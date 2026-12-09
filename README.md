@@ -8,9 +8,9 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.1.3-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.1.4-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
-在会话输入框下方选择内核、切换模式并查看 TPS。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
+在会话输入框下方选择内核、切换模式并查看 TPS。已有消息的会话在空闲时也可切换标准、PTC、极简和创造模式，供下一轮执行使用。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
 Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发。首次选用 Claude Code 时，Natsum 用随包 Node 和 npm 从官方 npm 注册表下载锁定的 Claude Agent SDK，校验完整性并安装到用户数据目录内的 `kernels/`。自动路由命中 Claude 同样会准备内核。下载失败可重新选择。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
 

@@ -50,7 +50,7 @@ export function SessionControls({runtime, inline, toggle, records}: {
       <SelectTrigger variant="ghost" size="sm" aria-label="选择内核" data-testid="natsum-executor"><SelectValue/></SelectTrigger>
       <SelectContent><ExecutorOptions executors={runtime.info.executors}/></SelectContent>
     </Select>
-    <DumpsNativeSlot kind={view.turns.length ? "presetLabel" : "preset"}/>
+    <DumpsNativeSlot kind="preset"/>
     <ConversationMenu adapter={runtime.modes.adapter} planAvailable={!!enabled["ui-plan"] && capabilities?.toolCalls!==false}
       goalAvailable={!!enabled["ui-goal"] && capabilities?.toolCalls!==false} onPlan={()=>void runtime.modes.change("plan",{active:!mode.plan?.active})}
       onGoal={()=>toggle(inline==="goal"?null:"goal")} onWorkflow={()=>toggle(inline==="workflow"?null:"workflow")}

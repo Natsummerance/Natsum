@@ -18,7 +18,19 @@ export function wrapSnapshot(){
     if(typeof row==='string' && row.endsWith('.js'))wrap(join(out,'plugins',row))
   }
 }
+// Keep the original selector and its Natsum source adaptation in the shipped snapshot.
+// Bug: copying source alone left Dumps' prebuilt blank-session guard active at runtime.
+export function adaptPresetBundle(source) {
+  const before='if(!session.blank||presetOf(session)===staged)'
+  const after='if(presetOf(session)===staged)'
+  if(source.includes(before))return source.replace(before,after)
+  if(source.includes(after))return source
+  throw Error('Review the upstream preset-selection guard before building Natsum')
+}
 export function writeCarriers(){
+  const bundle=join(out,'plugins.js')
+  fs.writeFileSync(bundle,adaptPresetBundle(fs.readFileSync(bundle,'utf8')))
+
   const carriers=['local-media','models','terminal','forge','manager','transport']
   const scripts=carriers.map(name=>'(function(){\n'+fs.readFileSync(join(out,name+'.js'),'utf8')+'\n})();').join('\n')
   fs.writeFileSync(join(out,'carriers.js'),closure('install',scripts))
