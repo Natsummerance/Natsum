@@ -8,6 +8,10 @@ export class ApiError extends Error {
 }
 
 let csrfToken = '';
+function natsumSitePath() {
+  const base=window.__NATSUM_BASE_PATH__;
+  return (typeof base==='string'&&/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base)?base:'/')+'natsum-files/v1/natsum/site';
+}
 let reauthenticate;
 export function setReauthenticateHandler(handler) { reauthenticate = handler; }
 function mutationHeaders(method) { return method !== 'GET' && method !== 'HEAD' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}; }
@@ -39,7 +43,7 @@ export async function api(path, { method = 'GET', body, signal, retryReauth = tr
   if (!path.startsWith('/api/')) throw new Error('接口必须使用同源 /api/ 路径。');
   let response;
   try {
-    response = await fetch('/natsum-files/v1/natsum/site', {
+    response = await fetch(natsumSitePath(), {
       ...options,
       method: "POST",
       credentials: 'same-origin',

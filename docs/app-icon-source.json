@@ -1,0 +1,19 @@
+{
+  "canonical": "frontend/gloom-app/packages/ui/src/assets/natsum-app-icon.png",
+  "date": "2026-12-09",
+  "origin": "imagegen optimization of the existing N mark",
+  "generation_dimensions": [
+    1280,
+    1280
+  ],
+  "canonical_dimensions": [
+    1254,
+    1254
+  ],
+  "usage": [
+    "macOS application icon",
+    "Pocket/PWA icons"
+  ],
+  "original_svg_retained": "frontend/gloom-app/packages/ui/src/assets/natsum-product-logo.svg",
+  "sha256": "abd4466ecfb6851d7e380b82e998a0697d1186dd6f6b27cb8d62a8a3a5510af9"
+}

@@ -1,8 +1,10 @@
 // Rasterize the retained, rotated SVG with the browser's SVG renderer.
 import {createRequire} from "node:module";
-import {readFileSync} from "node:fs";
+import {readFileSync,existsSync,copyFileSync} from "node:fs";
 import {resolve} from "node:path";
 const root=resolve(import.meta.dirname,"..");
+const icon=root+"/frontend/gloom-app/packages/ui/src/assets/natsum-app-icon.png";
+if(existsSync(icon)){copyFileSync(icon,root+"/.release/logo-master.png");process.exit(0);}
 const require=createRequire(root+"/frontend/gloom-app/package.json");
 const {chromium}=require("playwright-core");
 const browser=await chromium.launch({executablePath:process.env.NATSUM_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless:true});

@@ -3,11 +3,12 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch,MagicMock
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from deeksuck_auth import DeekSuckBridge
+from deeksuck_auth import DeekSuckBridge,AuthError
 from service import Server, Workspace
 
 ORIGIN = "http://127.0.0.1:5188"
@@ -30,6 +31,12 @@ class FakeDeekSuck(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.calls.append(("GET", self.path))
+        if self.path=="/api/recharge":
+            if self.headers.get("Cookie")!="deeksuck_session=synthetic-site-token" or not self.server.active:
+                self.reply(401,{"error":{"code":"login_required","message":"请登录本站查看套餐"}});return
+            if getattr(self.server,'plan_failure',False):
+                self.reply(503,{"error":{"code":"plans_unavailable","message":"本站套餐暂时维护（合成）"}});return
+            self.reply(200,{'tier':'pro50x','tier_label':'网站Pro50x','plans':[{'id':'pro50x','name':'网站套餐','amount_fen':2399,'credits':50000}],'orders':[]});return
         if self.path != "/api/session":
             self.reply(404, {"error": {"code": "not_found"}}); return
         if self.headers.get("Cookie") != "deeksuck_session=synthetic-site-token" or not self.server.active:
@@ -137,6 +144,31 @@ class DeekSuckIntegrationTest(unittest.TestCase):
             status, _, _ = self.request("session", {}, cookie="deeksuck_session=synthetic-site-token", **kwargs)
             self.assertEqual(status, 403)
         self.assertEqual(len(self.fixture.calls), before)
+
+    def test_site_plans_use_authenticated_website_and_preserve_its_error(self):
+        _,_,header=self.request('login',{'username':'fixture-user','password':'synthetic-password'})
+        parsed=SimpleCookie();parsed.load(header)
+        cookie=f"natsum_deeksuck_session={parsed['natsum_deeksuck_session'].value}"
+        def site(cookie=None):
+            client=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=5)
+            client.request('POST','/v1/natsum/site',json.dumps({'method':'GET','path':'/api/recharge'}),{'Content-Type':'application/json','Origin':ORIGIN,'X-Natsum-Intent':'1',**({'Cookie':cookie} if cookie else {})})
+            reply=client.getresponse();result=json.loads(reply.read());status=reply.status;client.close();return status,result
+        before=len(self.fixture.calls)
+        self.assertEqual(site()[0],401);self.assertEqual(len(self.fixture.calls),before)
+        status,value=site(cookie)
+        self.assertEqual(status,200);self.assertEqual(value['value']['tier_label'],'网站Pro50x')
+        self.assertEqual(self.fixture.calls[-1],('GET','/api/recharge'))
+        self.fixture.plan_failure=True
+        try:
+            status,value=site(cookie)
+            self.assertEqual((status,value['error']['message']),(503,'本站套餐暂时维护（合成）'))
+        finally:self.fixture.plan_failure=False
+
+    def test_site_failure_does_not_start_embedded_replacement(self):
+        client=MagicMock();client.connect.side_effect=ConnectionRefusedError()
+        with patch('local_services.connection',return_value=client),patch('embedded_deeksuck.prepare') as embedded:
+            with self.assertRaises(AuthError):self.bridge._request('GET','/api/recharge',site_cookie='synthetic-site-token')
+            embedded.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -129,7 +129,7 @@ class DeekSuckBridge:
             except ConnectionRefusedError:
                 conn.close()
                 # 公网账号站点失联不能悄悄创建本地同名账号服务。
-                if target['host'] not in ('localhost','127.0.0.1','::1'):
+                if allowed_site or target['host'] not in ('localhost','127.0.0.1','::1'):
                     raise
                 from embedded_deeksuck import prepare
                 self.managed_url=prepare()
@@ -153,7 +153,8 @@ class DeekSuckBridge:
                 code = error.get("code")
                 if not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,64}", code):
                     code = "account_error"
-                message = "账号操作失败，请核对信息后重试"
+                detail=error.get("message")
+                message = detail.strip()[:300] if isinstance(detail,str) and detail.strip() else "账号操作失败，请核对信息后重试"
                 if code == "registration_unknown":
                     message = "注册结果尚未确认，请勿重复提交；请尝试登录或联系管理员"
                 raise AuthError(response.status if 400 <= response.status <= 599 else 502, code, message)
