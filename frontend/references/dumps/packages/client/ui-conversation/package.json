@@ -1,0 +1,121 @@
+{
+  "name": "@dumps/dumps-client-ui-conversation",
+  "description": "Target-neutral Conversation assembly, shell, composer, queue, and view navigation",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-conversation"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-file-upload",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dumps/schemastery": "workspace:~"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-api-workspace-controller": "workspace:*",
+    "@dumps/dumps-attachment": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-file-upload": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-layout": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-client-ui-session-status": "workspace:*",
+    "@dumps/dumps-client-ui-settings": "workspace:*",
+    "@dumps/dumps-client-ui-workspace": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-commands": "workspace:*",
+    "@dumps/dumps-goal": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-llm-retry": "workspace:*",
+    "@dumps/dumps-plan-mode": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@dumps/dumps-token-meter": "workspace:*",
+    "@dumps/dumps-tool-todo": "workspace:*",
+    "@dumps/dumps-util-crypto": "workspace:*",
+    "@dumps/dumps-workspace": "workspace:*",
+    "@dumps/dumps-file-reference": "workspace:*",
+    "@dumps/dumps-util-workspace-path": "workspace:*",
+    "react": "^19.3.1",
+    "@lexical/headless": "^0.49.0",
+    "react-dom": "^19.3.1",
+    "lexical": "^0.49.0",
+    "clsx": "^2.0.0",
+    "@lexical/utils": "^0.49.0",
+    "@lexical/text": "^0.49.0",
+    "@lexical/plain-text": "^0.49.0",
+    "@lexical/history": "^0.49.0",
+    "@dumps/dumps-agent": "workspace:*",
+    "@dumps/dumps-settings": "workspace:*",
+    "@dumps/dumps-client-shortcuts": "workspace:*",
+    "@dumps/dumps-client-product-analytics": "workspace:*",
+    "@dumps/dumps-message-quotes": "workspace:*",
+    "@dumps/dumps-session-projection": "workspace:*",
+    "@dumps/dumps-brand": "workspace:*",
+    "zod": "4.6.6",
+    "@dumps/dumps-client-ui-context-menu": "workspace:*",
+    "@dumps/dumps-client-config": "workspace:*",
+    "@dumps/dumps-client-ui-responsive": "workspace:*",
+    "@dumps/dumps-session-data-persisted": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

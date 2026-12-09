@@ -1,0 +1,23 @@
+{
+  "source": "upstream/zcode/apps/zcode-cli/packages",
+  "packages": [
+    "dynamic-workflow",
+    "dynamic-workflow-runtime"
+  ],
+  "head": "82a618d43999f50b22115cfba5d602ec2c6b9e8b",
+  "note": "Copied source; runtime uses the existing isolated Gloom TypeScript dependency; no upstream backends started.",
+  "gloom": {
+    "source": "Gloom",
+    "head": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+    "root": "apps/gloom-cli/packages",
+    "files": {
+      "gloom/frontmatter.ts": "core/src/tool/handlers/saved-workflows/frontmatter.ts",
+      "gloom/args.ts": "core/src/tool/handlers/saved-workflows/args.ts",
+      "gloom/create-workflow-graph-bounds.ts": "core/src/tool/handlers/create-workflow-graph-bounds.ts",
+      "gloom/create-workflow-graph-fold.ts": "core/src/tool/handlers/create-workflow-graph-fold.ts",
+      "gloom/metadata.ts": "contracts/src/tools/saved-workflow.ts",
+      "gloom/graph-limits.ts": "contracts/src/tools/create-workflow.ts (graph limits only)"
+    },
+    "note": "Rewired imports to standalone workspace. UI uses original saved-workflow card, metadata form, timeline, graph and event reducer in frontend/gloom-app directly."
+  }
+}

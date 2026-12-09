@@ -1,0 +1,18 @@
+{
+  "extensionName": { "message": "Gloom Browser Bridge" },
+  "extensionDescription": {
+    "message": "Lets the Gloom desktop app control the Chrome tabs it opens, using this Chrome profile's sign-ins."
+  },
+  "popupTitle": { "message": "Gloom Browser Bridge" },
+  "statusConnected": { "message": "Connected to Gloom" },
+  "statusDisconnected": { "message": "Gloom is not running" },
+  "statusConnecting": { "message": "Looking for Gloom…" },
+  "controlledTabs": {
+    "message": "Tabs controlled by Gloom: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "popupHint": {
+    "message": "Gloom opens its tabs in a \"Gloom\" tab group. Chrome shows a debugging bar while Gloom controls a tab; click Cancel there to stop it."
+  },
+  "reconnect": { "message": "Reconnect" }
+}

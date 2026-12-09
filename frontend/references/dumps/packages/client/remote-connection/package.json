@@ -1,0 +1,110 @@
+{
+  "name": "@dumps/dumps-client-remote-connection",
+  "description": "QR login, private login links, and owner-approved browser pairing",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/remote-connection"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-client-resources"
+      ]
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "src"
+  ],
+  "dependencies": {
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/schemastery": "workspace:~",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-credentials": "workspace:*",
+    "@dumps/dumps-error": "workspace:*",
+    "@dumps/dumps-host-webserver": "workspace:*"
+  },
+  "devDependencies": {
+    "@dumps/dumps-client-connection": "workspace:*",
+    "@dumps/dumps-host-webserver": "workspace:*",
+    "@dumps/dumps-web-app": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-layout": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-remote-mock": "workspace:*",
+    "@dumps/dumps-credentials": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "react": "^19.3.1",
+    "qrcode.react": "^4.2.0",
+    "@dumps/dumps-client-ui-settings": "workspace:*",
+    "@dumps/dumps-api-gateway": "workspace:*",
+    "@dumps/dumps-typert-registry": "workspace:*",
+    "@dumps/dumps-client-ui-settings-general": "workspace:*",
+    "@dumps/dumps-host-authentication-token": "workspace:*",
+    "@dumps/dumps-host-frontend-static": "workspace:*",
+    "@dumps/dumps-api-remote-access": "workspace:*",
+    "@dumps/dumps-client-resources": "workspace:*",
+    "@dumps/dumps-error": "workspace:*"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "license": "MIT",
+  "name": "@dumps/dumps-client-ui-action-cards",
+  "description": "Action cards below completed answers: the shared card frame, kind bodies and the layer that hides the answer blocks offering them",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-action-cards"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-settings"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-chat": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "react": "^19.3.1",
+    "@dumps/dumps-action-cards": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-settings": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

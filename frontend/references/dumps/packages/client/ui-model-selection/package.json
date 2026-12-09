@@ -1,0 +1,86 @@
+{
+  "name": "@dumps/dumps-client-ui-model-selection",
+  "description": "Model selection over the shared model catalog, Session projection, and session.selectModel",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-model-selection"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-agent": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-api-settings-controller": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-commands": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-input-trigger": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-subagent": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "clsx": "^2.1.1",
+    "@dumps/dumps-client-product-analytics": "workspace:*",
+    "@dumps/dumps-util-text-search": "workspace:*",
+    "@dumps/dumps-client-ui-responsive": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "name": "@dumps/dumps-client-ui-open-in-app",
+  "description": "Session application submenus and native opening controls for directories and previewed files",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-open-in-app"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ],
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-api-gateway": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-layout": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-documentpreview": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-files": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-host-open-in-app": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "react": "^19.3.1",
+    "@dumps/dumps-client-ui-deliverables": "workspace:*",
+    "@dumps/dumps-native-command": "workspace:*",
+    "@dumps/dumps-client-shortcuts": "workspace:*",
+    "@dumps/dumps-client-ui-context-menu": "workspace:*",
+    "@dumps/dumps-client-ui-file-actions": "workspace:*",
+    "@dumps/dumps-util-workspace-path": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-right": "workspace:*",
+    "@dumps/dumps-api-workspace-files": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-browser": "workspace:*",
+    "@dumps/dumps-client-ui-workspace": "workspace:*"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "source": "Gloom working tree",
+  "head": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+  "changes": "Local TypeScript imports, extract only the two runtime timeout constants from mcp.port.ts, remove type imports from descriptor.ts.",
+  "files": [
+    {
+      "path": "apps/gloom-cli/packages/adapters/src/mcp/descriptor.ts",
+      "sourceSha256": "f78b12ef4ea01400b30935e78fc17ae51d2a90166e2873547629a35b67b33ea7",
+      "adaptedSha256": "bca258a1a01af4e4952645422d1191e0245f5190c8a59fdda4d2a75d01c85820"
+    },
+    {
+      "path": "apps/gloom-cli/packages/adapters/src/mcp/timeout.ts",
+      "sourceSha256": "fc8e7a632a68b54ed5a8f3412e76e733af69785e1500ed7b211b916193e610b6",
+      "adaptedSha256": "fc8e7a632a68b54ed5a8f3412e76e733af69785e1500ed7b211b916193e610b6"
+    },
+    {
+      "path": "packages/shared/src/mcp-apps/toolMeta.ts",
+      "sourceSha256": "8b93e87450139b9597274208c5006686fac6b17d8d59d199c43785ab3db881bc",
+      "adaptedSha256": "5d0960dd25b4225b94674dfc05ff5537308977a34a2f5e94f5ad7c4339880094"
+    },
+    {
+      "path": "packages/shared/src/mcp-apps/contract.ts",
+      "sourceSha256": "d812f1ee8923b193239df5b58df2f219bc6548db8d61c9da7b4331d7f79055a0",
+      "adaptedSha256": "5e58552bc8e7f446ac23f77babf6d085a59cacfca1a8d5c37d819b449813ea46"
+    },
+    {
+      "path": "apps/gloom-cli/packages/contracts/src/interfaces/mcp.port.ts",
+      "sourceSha256": "304e6fef4506932c278bc1a8a62fa457a67c9676380871f1dcf832785b226ccf",
+      "adaptedSha256": "871dba6580c0384402924163009bd11efc8918d42dc24373621086d8a5967ac9"
+    },
+    {
+      "path": "LICENSE",
+      "sourceSha256": "00208bb1ad078891cc87b90f744f91a7e00523d1ac933a7e6331cc95d9d8c7b2",
+      "adaptedSha256": "00208bb1ad078891cc87b90f744f91a7e00523d1ac933a7e6331cc95d9d8c7b2"
+    },
+    {
+      "path": "packages/shared/src/mcp-apps/resourceMime.ts",
+      "sourceSha256": "b21b1ac738deb13ec89ce7ffd88cadb57101f4687ed20b044ff2d7ab2547ce5d",
+      "adaptedSha256": "b21b1ac738deb13ec89ce7ffd88cadb57101f4687ed20b044ff2d7ab2547ce5d"
+    }
+  ]
+}

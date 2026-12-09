@@ -1,0 +1,8 @@
+{
+  "name": "@natsum/dumps-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.tsx", "./file-tree": "./src/file-tree.tsx", "./workspace-tree": "./src/workspace-tree.tsx", "./mode-controls": "./src/mode-controls.tsx", "./native-goal": "./src/native-goal-plugin.ts", "./trajectory": "./src/trajectory.tsx", "./trajectory-turns": "./src/trajectory-turns.tsx", "./plugin-surface": "./src/plugin-surface.tsx", "./plugin-manager": "./src/plugin-manager.tsx", "./vite": "./vite.mjs" },
+  "peerDependencies": { "react": ">=19" }
+}

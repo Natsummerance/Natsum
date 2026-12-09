@@ -1,0 +1,86 @@
+{
+  "name": "@dumps/dumps-web-frontend",
+  "description": "Web application entry: vite build over the @dumps/dumps-client-web shell library; dist/ served by apps/cli's dumps web",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "apps/web"
+  },
+  "type": "module",
+  "exports": {
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/preview.html",
+    "!dist/preview",
+    "src"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "watch": "vite build --watch --no-emptyOutDir",
+    "build:preview": "pnpm --filter @dumps/dumps-experimental-webworker-runtime exec tsdown && pnpm --filter @dumps/dumps-experimental-webworker-packer exec tsdown && vite build && dumps-pack-vfs-image --out dist/preview/vfs-image.tar.gz",
+    "serve:preview": "http-server dist -a 0.0.0.0 -p 4173 -c-1",
+    "render:app-icons": "tsx scripts/render-app-icons.ts"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "zod": "4.6.6",
+    "@dumps/cordis": "workspace:~",
+    "@dumps/cordis-plugin-group": "workspace:~",
+    "@dumps/dumps-client-modules": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-llm-mock-server": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-deliverables": "workspace:*",
+    "@dumps/dumps-client-ui-dockkit": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-web": "workspace:*",
+    "@dumps/dumps-cmdline": "workspace:*",
+    "@dumps/dumps-pwsh-local": "workspace:*",
+    "@dumps/dumps-agent-team": "workspace:*",
+    "@dumps/dumps-experimental-webworker-packer": "workspace:*",
+    "@dumps/dumps-experimental-webworker-runtime": "workspace:*",
+    "@dumps/dumps-remote-mock": "workspace:*",
+    "@dumps/dumps-session-projection-cache": "workspace:*",
+    "@dumps/dumps-tool-testkit": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@types/node": "^22.20.1",
+    "@types/ws": "8.18.1",
+    "http-server": "^14.1.1",
+    "fflate": "^0.8.2",
+    "playwright": "^1.49.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "0.35.5",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.3",
+    "vitest": "^4.1.11",
+    "ws": "8.21.3",
+    "@dumps/dumps-client-ui-theme": "workspace:*",
+    "@dumps/dumps-launch-environment": "workspace:*",
+    "@dumps/dumps-workspace-changes": "workspace:*",
+    "@dumps/dumps-subprocess-local": "workspace:*",
+    "@dumps/dumps-experimental-auto-review": "workspace:*",
+    "@dumps/dumps-experimental-speech-to-text": "workspace:*",
+    "@dumps/dumps-experimental-voice-input-bundle": "workspace:*",
+    "@dumps/dumps-read-aloud-bundle": "workspace:*",
+    "@dumps/dumps-experimental-cot-translation-bundle": "workspace:*",
+    "@dumps/dumps-experimental-worktree": "workspace:*",
+    "@dumps/dumps-experimental-plugin-market-bundle": "workspace:*",
+    "@dumps/dumps-experimental-forge-bundle": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-agent-loop-testkit": "workspace:*"
+  },
+  "dependencies": {
+    "@dumps/dumps-message-quotes": "workspace:*"
+  }
+}

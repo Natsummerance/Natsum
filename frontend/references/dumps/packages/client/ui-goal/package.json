@@ -1,0 +1,81 @@
+{
+  "name": "@dumps/dumps-client-ui-goal",
+  "description": "Session goal surface: GoalBar docked above the composer, read from the goal session projection",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-goal"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-chat": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-commands": "workspace:*",
+    "@dumps/dumps-goal": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@dumps/cordis": "workspace:~",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

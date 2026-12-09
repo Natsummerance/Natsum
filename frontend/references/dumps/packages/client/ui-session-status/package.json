@@ -1,0 +1,104 @@
+{
+  "name": "@dumps/dumps-client-ui-session-status",
+  "description": "Client Session status table over Host reading records: running state, the effective pending interaction, and read or unread reminders shared by clients of one Host",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-session-status"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dumps/dumps-deque": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-agent-loop-testkit": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-api-gateway": "workspace:*",
+    "@dumps/dumps-api-remote-access": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-client-connection": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-remote-mock": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-session-persistence": "workspace:*",
+    "@dumps/dumps-session-projection": "workspace:*",
+    "@dumps/dumps-typert-registry": "workspace:*",
+    "@dumps/dumps-session-data-persisted": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "src"
+  ]
+}

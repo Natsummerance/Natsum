@@ -1,0 +1,110 @@
+"""Start the packaged local service from a desktop launcher."""
+import argparse
+import fcntl
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import webbrowser
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+MAC = sys.platform == "darwin"
+DATA = (Path.home() / "Library/Application Support/Natsum" if MAC else
+        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "Natsum")
+DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+def install_code():
+    digest = (HERE / "core.sha256").read_text().split()[0]
+    target = DATA / "versions" / digest
+    if target.is_dir():
+        return target
+    target.parent.mkdir(exist_ok=True)
+    archive = HERE / "core.zip"
+    if hashlib.file_digest(archive.open("rb"), "sha256").hexdigest() != digest:
+        raise ValueError("Natsum application archive is damaged")
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        staging = Path(temp) / "code"
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(staging)
+        (staging / "node_modules/@zcode").mkdir(exist_ok=True)
+        (staging / "node_modules/@zcode/dynamic-workflow").symlink_to("../../backend/natsum-workflow/vendor/dynamic-workflow", target_is_directory=True)
+        staging.rename(target)
+    return target
+
+def start(workspace=None):
+    lock = (DATA / "launcher.lock").open("a+")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    cfg_file = DATA / "desktop.json"
+    cfg = json.loads(cfg_file.read_text()) if cfg_file.exists() else {}
+    root = install_code()
+    selected = Path(workspace or cfg.get("workspace") or (Path.home() / "Natsum Workspace")).expanduser()
+    selected.mkdir(parents=True, exist_ok=True)
+    port = int(cfg.get("port", 5279))
+    url = f"http://127.0.0.1:{port}"
+    status = DATA / "process.json"
+    if status.exists():
+        try:
+            previous = json.loads(status.read_text())
+            if previous.get("url") == url and previous.get("version") == root.name:
+                os.kill(previous["pid"], 0)
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+                try:
+                    connection.request("POST", "/natsum-files/v1/workspace/info", "{}", {"Origin": url, "Content-Type":"application/json"})
+                    reply = connection.getresponse()
+                    if reply.status == 200 and json.load(reply)["value"]["root"] == str(selected.resolve()):
+                        return url, previous["pid"], False
+                finally:
+                    connection.close()
+        except (OSError, ValueError, KeyError):
+            pass
+    # Paths to separately installed kernels are configured locally. The archive contains the common runtime.
+    optional = cfg.get("kernelSource")
+    if optional:
+        source = Path(optional).expanduser().resolve(strict=True)
+        for sub in ["runtime/deps", *["backend/natsum-"+name+"/node_modules" for name in ("codex","claude","dsh")]]:
+            link = root / sub
+            if not link.exists() and (source / sub).is_dir():
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(source / sub, target_is_directory=True)
+    empty = DATA / "defaults.json"
+    if not empty.exists(): empty.write_text("{}\n")
+    catalog = DATA / "models.json"
+    if not catalog.exists(): catalog.write_text('{"discover":true}\n')
+    env = os.environ.copy()
+    env["PATH"] = os.pathsep.join([str(HERE/"bin"), str(Path(sys.executable).parent), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH","/usr/bin:/bin")])
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    command = [sys.executable, "-u", str(root/"backend/natsum-service/service.py"),
+               "--workspace", str(selected), "--origin", url, "--port", str(port),
+               "--frontend-dir", str(root/"frontend/gloom-app/natsum-web-dist"), "--enable-omlx",
+               "--omlx-port", str(cfg.get("omlxPort",8000)), "--omlx-settings", str(cfg.get("omlxSettings",empty)),
+               "--model-catalog", str(cfg.get("modelCatalog",catalog)), "--model-policy", str(cfg.get("modelPolicy",empty)),
+               "--history-db", str(DATA/"natsum.sqlite")]
+    if cfg.get("deeksuckPort"):
+        command.extend(["--enable-deeksuck","--deeksuck-port",str(cfg["deeksuckPort"])])
+    with (DATA/"desktop.log").open("ab") as log:
+        proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
+        line = proc.stdout.readline()
+        proc.stdout.close()
+        if not line or json.loads(line).get("port") != port:
+            if proc.poll() is None: proc.terminate()
+            raise RuntimeError("Natsum 服务启动失败，请查看 "+str(DATA/"desktop.log"))
+    record={"url":url,"pid":proc.pid,"workspace":str(selected.resolve()),"version":root.name}
+    status.write_text(json.dumps(record))
+    return url,proc.pid,True
+
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--open", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--workspace")
+    args=parser.parse_args()
+    url,pid,owner=start(args.workspace)
+    if args.open: webbrowser.open(url)
+    print(json.dumps({"url":url,"pid":pid,"owner":owner}) if args.json else url,flush=True)

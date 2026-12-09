@@ -1,0 +1,85 @@
+{
+  "name": "@dumps/dumps-client-ui-plan",
+  "description": "Plan mode controls, persistent transcript plan cards, and sidebar Markdown previews",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-plan"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-api-session-controller"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-plan-mode": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "react": "^19.3.1",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-client-ui-chat": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-right": "workspace:*",
+    "@dumps/dumps-client-ui-user-questions": "workspace:*",
+    "@dumps/dumps-client-resources": "workspace:*",
+    "@dumps/dumps-tool-registry-ptc": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-util-crypto": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "builtinFile": "../gloom-builtin.json",
+  "providerRules": [
+    {
+      "providerId": "test-gloom-api",
+      "templateId": "gloom-api",
+      "config": {
+        "group": "standard-personal",
+        "access": {
+          "type": "api-key",
+          "apiKey": ""
+        }
+      }
+    },
+    {
+      "providerId": "test-gloom-standard-api",
+      "templateId": "gloom-standard-api",
+      "config": {
+        "group": "standard-personal",
+        "access": {
+          "type": "api-key",
+          "apiKey": ""
+        }
+      }
+    },
+    {
+      "providerId": "test-gloomcn-api",
+      "templateId": "gloomcn-api",
+      "config": {
+        "group": "standard-personal",
+        "access": {
+          "type": "api-key",
+          "apiKey": ""
+        }
+      }
+    },
+    {
+      "providerId": "test-gloomcn-standard-api",
+      "templateId": "gloomcn-standard-api",
+      "config": {
+        "group": "standard-personal",
+        "access": {
+          "type": "api-key",
+          "apiKey": ""
+        }
+      }
+    }
+  ]
+}

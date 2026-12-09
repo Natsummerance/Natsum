@@ -1,0 +1,93 @@
+{
+  "name": "@dumps/dumps-client-product-analytics",
+  "description": "Desktop product event collection and authenticated Host reporting",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/product-analytics"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./types": {
+      "types": "./lib/types/events.d.ts"
+    },
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-gateway"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-agent-loop-testkit": "workspace:*",
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-api-gateway": "workspace:*",
+    "@dumps/dumps-compaction": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-host-product-telemetry-otel": "workspace:*",
+    "@dumps/dumps-dumps-account": "workspace:*",
+    "@dumps/dumps-host-webserver": "workspace:*",
+    "@dumps/dumps-settings": "workspace:*",
+    "@dumps/cordis-plugin-loader": "workspace:~",
+    "@dumps/dumps-otel": "workspace:*",
+    "@dumps/dumps-app-boot": "workspace:*",
+    "@dumps/dumps-loader-smoke": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "src"
+  ],
+  "dependencies": {
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/schemastery": "workspace:~",
+    "zod": "4.6.6"
+  }
+}

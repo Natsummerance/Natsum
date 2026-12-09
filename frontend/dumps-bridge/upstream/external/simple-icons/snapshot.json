@@ -1,0 +1,20 @@
+{
+  "name": "simple-icons",
+  "version": "16.31.0",
+  "license": "CC0-1.0",
+  "source": "existing Dumps dependency; no download",
+  "files": [
+    {
+      "path": "index.mjs",
+      "sha256": "a68a7c3790d68f9c26ef24cfb765843bb8859ec65ecb3bab9ec4aa8c340e6325"
+    },
+    {
+      "path": "LICENSE.md",
+      "sha256": "9046848b63a5c92bff14e4accca80bd987e0623b74adf9226ce5198d312b79d5"
+    },
+    {
+      "path": "package.json",
+      "sha256": "9ad641b04835a34e69b119b11f2ae38d50bd767bbb22ef8a7153dc03abeb00bb"
+    }
+  ]
+}

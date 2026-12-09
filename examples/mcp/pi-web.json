@@ -1,0 +1,1 @@
+{"mcpServers":{"pi-web":{"type":"http","url":"http://127.0.0.1:13968/mcp","tools":["web_search","web_fetch"],"timeoutMs":30000}}}

@@ -1,0 +1,19 @@
+/* Dumps InputBar dock, sharing a wrapping footer with the Gloom permission picker. */
+.natsum-composer-stats {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 4px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+@supports not (bottom: anchor(top)) {
+  [data-natsum-stat-panel] {
+    inset: auto 12px 82px auto;
+  }
+}

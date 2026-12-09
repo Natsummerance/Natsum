@@ -1,0 +1,151 @@
+"""One ephemeral MCP endpoint per worker. The selected kernel dispatches its own tools."""
+import hmac
+import json
+import threading
+from tool_wire import Round, request_stream
+from omlx import ModelError
+import codex_responses
+
+
+class KernelTools:
+    def __init__(self, agent):
+        self.agent = agent
+        self.pending = []
+        self.lock = threading.Lock()
+        self.model_lock = threading.Lock()
+        self.action_lock = threading.Lock()
+
+    def original(self, native):
+        if not isinstance(native, str):
+            return None
+        # Each kernel uses its own namespace for the single configured server.
+        for prefix in ("mcp__natsum__", "mcp_natsum_", "natsum__", "natsum_", "natsum.", "natsum:", ""):
+            if native.startswith(prefix):
+                name = native[len(prefix):]
+                if name in self.agent.by_name:
+                    return name
+        return None
+
+    def definitions(self, items):
+        kept = []
+        for t in items or []:
+            if not isinstance(t, dict):
+                continue
+            if t.get("type") == "namespace":
+                if t.get("name") not in ("mcp__natsum", "mcp__natsum__", "natsum"):
+                    continue
+                inner = self.definitions(t.get("tools", []))
+                if inner:
+                    kept.append({**t, "tools": inner})
+            elif self.original(t.get("function", t).get("name")):
+                kept.append(t)
+        return kept
+
+    def forward(self, bridge, path, incoming, active):
+        # Only the caller may request another inference. No Python tool loop or followup.
+        if not self.model_lock.acquire(blocking=False):
+            raise ModelError(409, "overlap", "内核正在等待上一次推理")
+        try:
+            self.agent.begin_step()
+            items = self.definitions(incoming.get("tools"))
+            body = dict(incoming)
+            if items:
+                body["tools"] = items
+            else:
+                for key in ("tools","tool_choice","parallel_tool_calls"):
+                    body.pop(key, None)
+            codex = active.executor == "codex" and path == "/v1/responses"
+            codex_offered = codex_responses.flatten(body, self.original) if codex else {}
+            turn = Round(path)
+            for _ in request_stream(bridge, active, body, turn, proxy=True):
+                pass
+            self.agent.record_usage(turn.usage)
+            # Responses can encode built-in effects outside ordinary function calls.
+            if path == "/v1/responses":
+                for line in turn.raw.splitlines():
+                    if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+                        continue
+                    event=json.loads(line[5:])
+                    data=[event.get("item",{}), *(event.get("response") or {}).get("output",[])]
+                    for item in data:
+                        kind=item.get("type","")
+                        if kind.endswith("_call") and kind != "function_call":
+                            raise ModelError(403, "unknown_tool", "内核请求了未提供的内置工具")
+            calls = []
+            offered={leaf.get("function",leaf).get("name") for t in items for leaf in (t["tools"] if t.get("type")=="namespace" else [t])}
+            for call in turn.calls():
+                name = self.original(call["name"])
+                if not name or call["name"] not in offered:
+                    raise ModelError(403, "unknown_tool", "模型请求了该会话未开放的工具")
+                self.agent.allow_next_tool_step()
+                calls.append((name, json.loads(call["arguments"]), call["id"]))
+            if codex:
+                turn.raw = codex_responses.restore(turn.raw, codex_offered)
+            with self.lock:
+                self.pending = calls
+            return turn
+        finally:
+            self.model_lock.release()
+
+    def rpc(self, req):
+        if not isinstance(req,dict) or req.get("jsonrpc")!="2.0":
+            raise ValueError("invalid JSON-RPC")
+        method, params = req.get("method"), req.get("params") or {}
+        response = {"jsonrpc":"2.0","id":req.get("id")}
+        if "id" not in req:
+            return None
+        if method=="initialize":
+            version=params.get("protocolVersion")
+            result={"protocolVersion":version if version in ("2024-11-05","2025-03-26","2025-06-18","2025-11-25") else "2025-03-26",
+                    "capabilities":{"tools":{}},"serverInfo":{"name":"natsum","version":"1.0"}}
+        elif method=="tools/list":
+            result={"tools":[{"name":f["name"], "description":f.get("description",""), "inputSchema":f["parameters"]}
+                             for f in self.agent.functions]}
+        elif method=="tools/call":
+            name,args=params.get("name"),params.get("arguments",{})
+            with self.lock:
+                i=next((i for i,(n,a,_) in enumerate(self.pending) if n==name and a==args),None)
+                matched=self.pending.pop(i) if i is not None else None
+            if not matched or self.agent.active.cancelled.is_set():
+                return {**response,"error":{"code":-32602,"message":"没有待执行的对应模型调用"}}
+            with self.action_lock:
+                value=self.agent.execute({"id":matched[2], "name":name, "arguments":json.dumps(args,ensure_ascii=False)})
+            try:
+                parsed=json.loads(value)
+            except ValueError:
+                parsed=None
+            result={"content":[{"type":"text","text":value}], "isError":isinstance(parsed,dict) and bool(parsed.get("error"))}
+        elif method=="ping":
+            result={}
+        else:
+            return {**response,"error":{"code":-32601,"message":"Method not found"}}
+        return {**response,"result":result}
+
+
+def serve_rpc(handler, path):
+    server=handler.server
+    if not path.startswith("/kernel/"):
+        return False
+    if (not server.kernel or not hmac.compare_digest(path.encode(),server.kernel_path.encode()) or
+            handler.headers.get("Host")!=server.host or handler.headers.get("Origin") or server.active.cancelled.is_set()):
+        handler.send_error(403)
+        return True
+    if handler.command!="POST":
+        handler.send_error(405)
+        return True
+    try:
+        size=int(handler.headers.get("Content-Length","-1"))
+        if not 0<size<=2*1024*1024 or handler.headers.get("Transfer-Encoding"):
+            raise ValueError("invalid body")
+        result=server.kernel.rpc(json.loads(handler.rfile.read(size)))
+        raw=json.dumps(result,ensure_ascii=False).encode() if result is not None else b""
+        handler.send_response(200 if result is not None else 202)
+        handler.send_header("Content-Type","application/json")
+        handler.send_header("Cache-Control","no-store")
+        handler.send_header("Content-Length",str(len(raw)))
+        handler.end_headers()
+        handler.wfile.write(raw)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        handler.send_error(400)
+    return True
+

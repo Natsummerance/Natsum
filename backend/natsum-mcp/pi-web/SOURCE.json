@@ -1,0 +1,29 @@
+{
+  "piCore": "configs/pi-extensions/local-web-core.mjs",
+  "piCoreSha256": "b1a33db37e23d530e03f16321f281641606d61891c5a106a7282580e4419ef78",
+  "upstream": "https://github.com/fangchenghao/dsh-web-search",
+  "commit": "1f69be46bc685765ce094684d5b2adf52543ca22",
+  "version": "0.24.0",
+  "included": [
+    "arxiv-url.js",
+    "cache-persist.js",
+    "cache.js",
+    "engines.js",
+    "errors.js",
+    "fetch.js",
+    "freshness.js",
+    "keys.js",
+    "markdown.js",
+    "parsers.js",
+    "proxy.js",
+    "rank.js",
+    "relevance.js",
+    "render.js",
+    "semaphore.js",
+    "transport.js",
+    "types.js",
+    "untrusted.js",
+    "variants.js"
+  ],
+  "adjustments": "Local import paths; public-only connection address validation for webpage fetches."
+}

@@ -1,0 +1,66 @@
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Context } from '@dumps/cordis'
+import { installIconSprite } from '../../references/dumps/packages/client/ui-theme/src/client/icon-sprite.ts'
+import { zh as commonZh } from '../../references/dumps/packages/client/locale/src/locales/zh.ts'
+import { zh as chatZh } from '../../references/dumps/packages/client/ui-chat/src/client/locale.ts'
+import { zh as conversationZh } from '../../references/dumps/packages/client/ui-conversation/src/client/locales.ts'
+import { ContextMeter } from '../../references/dumps/packages/client/ui-conversation/src/client/skeleton/ContextMeter.tsx'
+import { LIVE_RUN_CLOCK_INTERVAL_MS } from '../../references/dumps/packages/client/ui-chat/src/client/chat/message-chrome.ts'
+import { selectPerformance, type StatsChat, type ModelCatalog } from './composer-metrics.ts'
+import { ActivityPill, UsagePill, ElapsedPill } from './ComposerStatsPills.tsx'
+import './dumps-theme.css'
+import './composer-performance.css'
+
+const labels: Record<string, string> = { ...commonZh, ...conversationZh, ...chatZh }
+const t = (key: string, fields: Record<string, string | number> = {}) =>
+  (labels[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name) =>
+    fields[name] == null ? placeholder : String(fields[name]))
+const emptyCatalog: ModelCatalog = []
+
+function Portal({ children, onKeyDown }: { children: ReactNode; onKeyDown?: (e: KeyboardEvent) => void }) {
+  useEffect(() => {
+    if (!onKeyDown) return
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onKeyDown])
+  return createPortal(children, document.body)
+}
+
+function LiveElapsed({ running, started, ended }: { running: boolean; started: number; ended?: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => setNow(Date.now()), LIVE_RUN_CLOCK_INTERVAL_MS)
+    return () => window.clearInterval(id)
+  }, [running])
+  if (!Number.isFinite(started) || (!running && !Number.isFinite(ended))) return null
+  return <ElapsedPill elapsed={Math.max(0, (ended ?? now) - started)} t={t} />
+}
+
+export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {
+  chat: StatsChat
+  mode: 'compact' | 'detailed'
+  catalog?: ModelCatalog
+}) {
+  const getProjection = useMemo(() => selectPerformance(chat, catalog), [chat, catalog])
+  const view = useSyncExternalStore(chat.subscribe, getProjection)
+  useEffect(() => {
+    const ctx = new Context()
+    installIconSprite(ctx, undefined)
+    return () => { void ctx.fiber.dispose().catch(() => {}) }
+  }, [])
+  if (!view.current) return null
+  return (
+    <div key={view.sessionId} data-natsum-composer-stats data-composer-dock
+      className="natsum-dumps-theme natsum-composer-stats">
+      <LiveElapsed key={view.current.id} {...view.current} />
+      <ActivityPill stats={view.sessionStats} mode={mode} t={t} />
+      <UsagePill usage={view.tokenUsage} mode={mode} t={t} />
+      <ContextMeter Portal={Portal} t={t}
+        useProjection={(key: string) => key === 'contextPressure' ? view.contextPressure : undefined} />
+    </div>
+  )
+}
+
+export { projectPerformance, lastContext } from './composer-metrics.ts'

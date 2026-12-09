@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-09",
+  "platform": "darwin-arm64",
+  "node": "v24.22.3",
+  "python": "3.12.16",
+  "note": "Local SHA-256 values for the tested installation. Published releases are not assumed to be built from the parallel source snapshots.",
+  "executors": [
+    {
+      "id": "zcode",
+      "implementation": "ZCode TurnMachineImpl + ToolScheduler + AiSdkModelAdapter",
+      "versionOrRevision": "0.18.4",
+      "entry": "backend/natsum-zcode/runner.mjs",
+      "sha256": {
+        "backend/natsum-zcode/runner.mjs": "987ccc7786958666fd4d01b6316d8b16fb3b119308bb5be9f40f54e049ea2620",
+        "backend/natsum-zcode/machine.mjs": "9c540bfaa622ea7f249147f17602a483d40783b5db1ab7836e067ee0f3b7a985",
+        "backend/natsum-zcode/adapter.mjs": "aa7fbea84966d13436817b33e0b44630e728e737ffae2cc1e54ac766391e6674",
+        "backend/natsum-workflow/runner.mjs": "d9d6639e15f7eab62055b09b3fc6cfac4e753d3d97396d6c7694c0cec85a0c75",
+        "backend/natsum-zcode/tools.mjs": "ce67758c8fe88d2442b401ea68b7b0733d46b50836b908f260e726a42a5e3eed"
+      }
+    },
+    {
+      "id": "dsh",
+      "implementation": "@deepseek-ai/dsh",
+      "versionOrRevision": "0.2.3-alpha.4",
+      "entry": "backend/natsum-dsh/runner.mjs",
+      "sha256": {
+        "backend/natsum-dsh/runner.mjs": "0f5256596d486622f0657a1571db673754535fb183c329a8e0c0900b5108a59e",
+        "backend/natsum-dsh/package-lock.json": "f8a4b22b91b0a15ec43c0c92c70580a0f25d29c834d0037b1c299998d54d42ed",
+        "runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js": "d35e3bd512c438ff509e4b0d0a39fc63d07076d340ea9d6a2a848c3a7c7e74ce",
+        "backend/natsum-dsh/natsum.patch.yml": "97f9f936fd95f752b239dd475bd295e4323601eeae6ce61b925b4d4cb2b31419",
+        "backend/natsum-mcp/kernel-url.mjs": "af1106b202df8f9e6f4a2e6026384e0609e793727a2e1e898d52323ac4f8bbf6"
+      }
+    },
+    {
+      "id": "codex",
+      "implementation": "@openai/codex",
+      "versionOrRevision": "0.174.0",
+      "entry": "backend/natsum-codex/run.mjs",
+      "sha256": {
+        "backend/natsum-codex/run.mjs": "d38f7893a194ed8b55804939de13e08d46b3a2c2a42d93b1c305c582fa388036",
+        "backend/natsum-codex/package-lock.json": "81ffc3b22251682df601b92d375169939c37b0e4182828835ecd30b9b5048bce",
+        "backend/natsum-codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+        "backend/natsum-service/kernel_mcp.py": "0339bd67da444ca30417eb7094e754fd31f73ea0490d677da4297150194f6ddc",
+        "backend/natsum-service/native.py": "aeaa88b0f5c6d3edec2016a5c8b539095a3824e27073c1fb5acb0cc31158b03c",
+        "backend/natsum-service/codex_responses.py": "ea0f9597341ebf614ae265243f2cb816de82120cdc8fc0440d9e95ef147d07db"
+      }
+    },
+    {
+      "id": "opencode",
+      "implementation": "OpenCode",
+      "versionOrRevision": "2.4.6",
+      "entry": "backend/natsum-opencode/runner.mjs",
+      "sha256": {
+        "backend/natsum-opencode/runner.mjs": "6dca5ef3c48f4b2239956ca812926dd707a4860c5e83f5f161bacf8338eeb140",
+        "backend/natsum-opencode/main.py": "cf0717e5bfa24532c9efd135af7b561851546597d01a819c820e764ff55de642",
+        "runtime/deps/opencode/opencode": "d70e06a81dd8649f8b7fec89a3064d1f4690b05f356b10df7f0beec3ce6a250f",
+        "runtime/deps/opencode/opencode-darwin-arm64-v2.4.6.zip": "95a6c89aa5e6a73ba96ce74ac991c2a9069e15dee55b06abc3ef0b8c8bcc952e",
+        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f"
+      }
+    },
+    {
+      "id": "pi",
+      "implementation": "Upstream runAgentLoop with Natsum provider and tool callbacks",
+      "versionOrRevision": "e628224421",
+      "entry": "backend/natsum-pi/dist/main.mjs",
+      "sha256": {
+        "backend/natsum-pi/dist/main.mjs": "607c1cfc83d9fb878962186c41c8fcde6ff587190856a3a7c8d5c87f98dc0ee7",
+        "backend/natsum-pi/upstream/snapshot.json": "e78be59551d844dc917884f3288703411108c95365fffdcc8360d658ffecb56d"
+      }
+    },
+    {
+      "id": "claude",
+      "implementation": "@anthropic-ai/claude-agent-sdk",
+      "versionOrRevision": "0.3.337",
+      "entry": "backend/natsum-claude/run.mjs",
+      "sha256": {
+        "backend/natsum-claude/run.mjs": "df3f9a264ae1ae4b2daa8d22055eb6739e2b597756649bd25aaa25a2c5e6ee85",
+        "backend/natsum-claude/package-lock.json": "121c1cfb9bbb9776b8593ca84ad3c4f40147b3380a14fa77ae6aefa342266110",
+        "backend/natsum-claude/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude": "75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f",
+        "backend/natsum-service/kernel_mcp.py": "0339bd67da444ca30417eb7094e754fd31f73ea0490d677da4297150194f6ddc",
+        "backend/natsum-service/native.py": "aeaa88b0f5c6d3edec2016a5c8b539095a3824e27073c1fb5acb0cc31158b03c"
+      }
+    },
+    {
+      "id": "loop",
+      "implementation": "Loop",
+      "versionOrRevision": "0.7.1",
+      "entry": "backend/natsum-loop/main.py",
+      "sha256": {
+        "backend/natsum-loop/main.py": "8109ff647d302a0e3effa9c4440e3080b5359650c828814f0e01db44d1db6dee",
+        "runtime/deps/loop/loop-aarch64-apple-darwin/loop": "fe0922bd32dc7daaf3acc58d6a367153db74de726d91258955196a52815da202",
+        "runtime/deps/loop/loop-v0.7.1-darwin-arm64.tar.gz": "fb39691f156824d045a73ce74ee6a6a5523c5fdd8b633563a59c5d92169d260f",
+        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f"
+      }
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "name": "@dumps/dumps-client-ui-schedule",
+  "description": "Host task management page and Session reminder catalog",
+  "version": "0.2.3-alpha.4",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dumps": {
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-primitives"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/client/ui-schedule"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-api-remote-access": "workspace:*",
+    "@dumps/dumps-api-remotes": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-api-workspace-controller": "workspace:*",
+    "@dumps/dumps-client-connection": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-store": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-layout": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-session": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar-right": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-ui-tool": "workspace:*",
+    "@dumps/dumps-client-ui-workspace": "workspace:*",
+    "@dumps/dumps-schedule": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-util-time": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "clsx": "^2.1.1",
+    "@dumps/cordis": "workspace:~",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@dumps/dumps-util-text-search": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ]
+}

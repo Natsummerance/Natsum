@@ -1,0 +1,2710 @@
+{
+  "release": {
+    "version": "0.2.3-alpha.4",
+    "commit": "f466e549889a12029b1c3be07fc6babab6ebf767"
+  },
+  "rev": "fabd8fbd5d347e05ccd256be97bd8835768307779335e47e729db3fe6155fe09",
+  "entries": [
+    {
+      "id": "@dumps/dumps-api-gateway",
+      "version": "0.2.3-alpha.4",
+      "description": "Typert Remote Host dispatcher and Client API endpoint",
+      "source": "packages/api/gateway/lib/client.browser.js",
+      "remoteReferences": [],
+      "sha256": "70f2fbc868981e69f81493a3c0b4d224de2677f6f8bb6e3fbde5ffe2f1ed2df8",
+      "browserSha256": "dda2e235aef04e2807706eca364ca225097801d0476b22ccb22af6366350fe7b",
+      "inject": [
+        "@dumps/dumps-typert-registry",
+        "@dumps/dumps-client-connection"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-job-controller",
+      "version": "0.2.3-alpha.4",
+      "description": "Job Remote observation stream and the reference-counted client job-output service",
+      "source": "packages/api/job-controller/lib/client.js",
+      "remoteReferences": [
+        "job/follow",
+        "job/kill",
+        "job/list"
+      ],
+      "sha256": "55996a860d61060c895366d754707502e75a2faf5100be245bad90e3b4b2d5a0",
+      "browserSha256": "d4b8b37182b87a6bdce31dd73fc4095eef7522302b31ca0bf382a3af46dbe1a3",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-connection"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-remote-access",
+      "version": "0.2.3-alpha.4",
+      "description": "Method-level Remote access control for non-owner Peers and the per-Peer access snapshot",
+      "source": "packages/api/remote-access/lib/client.js",
+      "remoteReferences": [
+        "remoteAccess/follow"
+      ],
+      "sha256": "f046fd019d5f276256adae8584169b0b096b0ad98809267ac55d16db211e19ae",
+      "browserSha256": "f8a35e8fde59b765e78893343538527e18e3a72fbeca4c065bb269a2099a5fe4",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-remotes",
+      "version": "0.2.3-alpha.4",
+      "description": "Remote BFF assembly for application-selected Host capabilities",
+      "source": "packages/api/remotes/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "ae9de2c546d3b0eddfbdc5eb91bb69526655ca2300ae367f58b9fb791cd8c5c0",
+      "browserSha256": "7a45040984b7be4ab7ade73428e02917ec4b869cd5ecde8f94cb5aefdd550dbe",
+      "inject": [
+        "@dumps/dumps-api-gateway"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-session-controller",
+      "version": "0.2.3-alpha.4",
+      "description": "Session Remote commands, cold reads, and live control transport",
+      "source": "packages/api/session-controller/lib/client.js",
+      "remoteReferences": [
+        "commands/execute",
+        "session/attachment",
+        "session/cancel",
+        "session/control",
+        "session/create",
+        "session/follow",
+        "session/fork",
+        "session/list",
+        "session/page",
+        "session/projections",
+        "session/prompt",
+        "session/rename",
+        "session/search",
+        "session/updateQueue",
+        "subagents/interruptByUser",
+        "subagents/prompt"
+      ],
+      "sha256": "2a7b52e3bab5787edd516e9f7937125fffc37f6ebb33cce07338669aee43b970",
+      "browserSha256": "7c805ed95e39aad7f2082d15ad269616b27cda79a5049356a72fa7ae18def5a2",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-file-upload"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-terminal-controller",
+      "version": "0.2.3-alpha.4",
+      "description": "Session-owned interactive terminals with shell discovery, screen recovery and typed Remote control",
+      "source": "packages/api/terminal-controller/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "4a13447531c15503cbe9e2d4802c8ca7c7e105124e357547dd102f7df87f1be3",
+      "browserSha256": "79402b1c35f5016b7280e836f153ecf7a3f67a621bde12aad199456289b7cfb9",
+      "inject": [
+        "@dumps/dumps-api-gateway"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-workspace-controller",
+      "version": "0.2.3-alpha.4",
+      "description": "Workspace Remote commands and reconnect-safe state transport",
+      "source": "packages/api/workspace-controller/lib/client.js",
+      "remoteReferences": [
+        "workspace/follow"
+      ],
+      "sha256": "bd997f11d44a797b78d4844615f766207a0c6a3cf2aa8e3fd86724dfb77fc5e8",
+      "browserSha256": "842a07184ab88090e728e577f272abba1e11e8076642c414826e4fb47ea4c923",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-connection"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-api-workspace-files",
+      "version": "0.2.3-alpha.4",
+      "description": "Workspace file service and Client resource provider: bounded reads, directory listing, and live metadata over the workspaceFiles Remote namespace, plus verified native desktop opening over desktopFiles",
+      "source": "packages/api/workspace-files/lib/client.js",
+      "remoteReferences": [
+        "workspaceFiles/changes",
+        "workspaceFiles/stat"
+      ],
+      "sha256": "994ebad9aa9b1738c74d27f4763a29d0fe4a3d74a8d9f9e8067e0c9feca0d84c",
+      "browserSha256": "2030a4fd0eb4412946cfa59a32ac3f9f9eb4c9856e95752729dd7f52a7d7c955",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-resources"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-config",
+      "version": "0.2.3-alpha.4",
+      "description": "Types of browser-synced plugin configuration",
+      "source": "packages/client/config/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f92c48584f373ad64279cb42562e1f4d954a10628418497bc2f98249306c1ab9",
+      "browserSha256": "e7482ff64569615a309f161fee840286d329219503602702b6ea25a54326fcd8",
+      "inject": [],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-connection",
+      "version": "0.2.3-alpha.4",
+      "description": "Authenticated RPC transport and generation lifecycle",
+      "source": "packages/client/connection/lib/client.browser.js",
+      "remoteReferences": [],
+      "sha256": "d3f4d11103fdf9f6f7e200f7c2fbd9935fb6ccd6bfb1e413575d1abbcb8e3755",
+      "browserSha256": "c1602a6efe83ed90928ce7bf83601948bc54a20436cd179549bebeef56dbdf39",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-file-upload",
+      "version": "0.2.3-alpha.4",
+      "description": "Agent-scoped browser file upload, streaming intake, and staged receipt service",
+      "source": "packages/client/file-upload/lib/client.js",
+      "remoteReferences": [
+        "fileUploads/upload"
+      ],
+      "sha256": "9ead7402bec1dca988852a36d67ecb56debef04768d3ec974c085fa5c521616c",
+      "browserSha256": "28124ec4033e3977dbd82e22eadfaee33fc57d6cc0dd5d29473abe9728384eea",
+      "inject": [
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-hmr",
+      "version": "0.2.3-alpha.4",
+      "description": "Web client graph and rebuilt-bundle delivery over an authenticated Remote stream",
+      "source": "packages/client/hmr/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "8c82aa4ebc5a196726a17f12a2706c832e4987778ac888dc7939aef56c40e018",
+      "browserSha256": "1c6d8a56402722d2e3980a7afd2a20acbb30baa4488a23f849d2d44181d957d2",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-client-modules"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-locale",
+      "version": "0.2.3-alpha.4",
+      "description": "Locale plugin: Host-backed preference, extensible language catalog, browser fallback, and typed built-in dictionaries",
+      "source": "packages/client/locale/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "4f1365272f1dff84d0154497a5eb6a0295ad236ce5211ff9d6e46339e8885e4e",
+      "browserSha256": "760f78c9da354142d5e42afa43f92942426cbe5fff3e312f9c75dfe2ed146bfb",
+      "inject": [
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-modules",
+      "version": "0.2.3-alpha.4",
+      "description": "Client module system, dual-face: node half composes the __DUMPS_BOOT__ entry graph (incremental dumps.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam",
+      "source": "packages/client/modules/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "6379f485b5fba9123016e3af8fd6dca56bdb65c9d4078eaccfbf3dc5c2a82dac",
+      "browserSha256": "b556153b8e405ead9d3f54aafc507e75dd6783ee1a58666e1775ee6e434831b0",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-product-analytics",
+      "version": "0.2.3-alpha.4",
+      "description": "Desktop product event collection and authenticated Host reporting",
+      "source": "packages/client/product-analytics/lib/client.js",
+      "remoteReferences": [
+        "productAnalytics/report",
+        "productAnalytics/watchPolicy"
+      ],
+      "sha256": "704f1d82545c8bafd54044a085150e66cad6c58344c818b20018bc54d4481997",
+      "browserSha256": "3f2dccc43c005fa6571e3c3ea151728c1235d7894046a8fd966894c4c4bd5873",
+      "inject": [
+        "@dumps/dumps-api-gateway"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-remote-connection",
+      "version": "0.2.3-alpha.4",
+      "description": "QR login, private login links, and owner-approved browser pairing",
+      "source": "packages/client/remote-connection/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "4d7b869e5139f1ceaeae45fd5889d26352730d2e5c301382d33b2cc4466e5b69",
+      "browserSha256": "fdc6b627d96a5afb9132aefbb9357bda4f073f69211d55477847d91e48c41ca2",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-client-resources"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-resources",
+      "version": "0.2.3-alpha.4",
+      "description": "Unified client resource model: protocol-registered providers turn URL addresses into live values, consumed through the useResource global standard hook",
+      "source": "packages/client/resources/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "2a240ee441a09d1d2b364ee24da335b9d2fb108e871b486d2f67469b549d6dec",
+      "browserSha256": "a91210df827cedfb26e1ba3a32cdea07435d26f09986dc5c46de35027f5143bc",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-script-realm",
+      "version": "0.2.3-alpha.4",
+      "description": "Direct-reference script environments and Cordis-owned provider registration",
+      "source": "packages/client/script-realm/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "2085b73ccfc01cb155f269fcbc3b01a676a29b6cfa87f7b0ec84c1a53f2868bb",
+      "browserSha256": "ecf48bbc90d4b85645e517e8041ace02d08c7223b9a463df8a5338f424438c57",
+      "inject": [],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-script-realm-iframe",
+      "version": "0.2.3-alpha.4",
+      "description": "Optional iframe ScriptRealm provider",
+      "source": "packages/client/script-realm-iframe/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "932e5ede9c18912851ab6d1150629131e61b46d0e67d86ad184b993eb4b1a06c",
+      "browserSha256": "d6bfc9ee9c20768a6d247a51d973dd1acac5c00b4b3b5b2db1c9e21c43f7d9ca",
+      "inject": [],
+      "external": [
+        "@dumps/dumps-client-script-realm/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-shortcuts",
+      "version": "0.2.3-alpha.4",
+      "description": "Application keyboard command registry and physical-key routing",
+      "source": "packages/client/shortcuts/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "77914363265f346c0fdc0ad0909e2c86da287ade4a21583c53817fc70cda7db7",
+      "browserSha256": "446cb1de96d0121c730d10c1bfff298d04970aeaf483038328631d8590f03d7f",
+      "inject": [
+        "@dumps/dumps-client-locale"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-account-notifications",
+      "version": "0.2.3-alpha.4",
+      "description": "Display account notifications and refresh localized content",
+      "source": "packages/client/ui-account-notifications/lib/client.js",
+      "remoteReferences": [
+        "account/getNotificationContent",
+        "account/getNotifications",
+        "account/reportNotificationEvent"
+      ],
+      "sha256": "2e9d99aa71d1f0da31d53cb4807a0554a34afeca55765f91e7d75c8b2c5d3105",
+      "browserSha256": "4eb403ea00e416734d14b3dc3cb4a5b0b121787336f0ce079c3e787e7c2bb78b",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings-account"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-action-cards",
+      "version": "0.2.3-alpha.4",
+      "description": "Action cards below completed answers: the shared card frame, kind bodies and the layer that hides the answer blocks offering them",
+      "source": "packages/client/ui-action-cards/lib/client.js",
+      "remoteReferences": [
+        "actionCards/act"
+      ],
+      "sha256": "b5c09fe837b94ccc24cc05bf1a0f97002e20fa80d8614a4670432b5f83210362",
+      "browserSha256": "b6f49b2e21f8d69e368cbf536e94d36a538a34a6ea28a981d60328045711ecb0",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-settings"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-agent-preset",
+      "version": "0.2.3-alpha.4",
+      "description": "Agent-preset surfaces: the default for later sessions, this session's seat, and the composition editor",
+      "source": "packages/client/ui-agent-preset/lib/client.js",
+      "remoteReferences": [
+        "agentPresets/list",
+        "agentPresets/read",
+        "agentPresets/select",
+        "settings/update"
+      ],
+      "sha256": "8427f9186817cdf00a6b52cd6b724ff076486aa9c4e841be7e2fccfd3da30cfe",
+      "browserSha256": "9b5459666199a68c7f0f4d4854c2ade6b92f0245b7725d077eac82ac76d200ac",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-agent-team",
+      "version": "0.2.3-alpha.4",
+      "description": "Web shared task board for a subagent tree",
+      "source": "packages/client/ui-agent-team/lib/client.js",
+      "remoteReferences": [
+        "agentTeams/setEnabled"
+      ],
+      "sha256": "e627b1f998ffd913a0f3168f44f6579fbaeac928cbb207c60bc830ee40a66d90",
+      "browserSha256": "77f9de50d51b8d33867860280b73e080dcebb1b7520f6bdce4298b9f2f66c2ab",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-session-panel"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-approval",
+      "version": "0.2.3-alpha.4",
+      "description": "Approval composer takeover over the scoped Remote Event waterfall",
+      "source": "packages/client/ui-approval/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "ceeedc909bf2b8c94ea9247af8d59f486ce6993f2bc1216cba5c73e069583609",
+      "browserSha256": "357384e3faaf560dcee286f6f0f8b0bcae6c936e285f7f032c2e472e9b694c09",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-attachment",
+      "version": "0.2.3-alpha.4",
+      "description": "Dynamic attachment presentation plugin for conversation input, message-image, and trajectory image slots",
+      "source": "packages/client/ui-attachment/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "50e579eaf57c2359c500497bdcd47d5c5a43af5582a1fba790a1db12582109ef",
+      "browserSha256": "3198aa196966ce3d7d4b8a0a246fbb5fd676dc2e5908a002f645de25fa85a4cd",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-file-drag",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-brand-official",
+      "version": "0.2.3-alpha.4",
+      "description": "Official Dumps brand artwork and click-triggered home background",
+      "source": "packages/client/ui-brand-official/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "cccb2f538ceade7fb0aba945597ce2ae0561710bb291d8332e9acb5c4a28369f",
+      "browserSha256": "64300482e9caa978fe3867da0643fc90fff430d72bf26bba8bc60afec1d48e0b",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-theme"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "assets/breach-atlas-43c5305a3d4d.webp": "6ab7c778b7085b0248525bd5640933eee2891c836ba33129a1bd6bbae80eaf63"
+      },
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-chat",
+      "version": "0.2.3-alpha.4",
+      "description": "Chat Conversation target, node definitions, renderers, and details surface",
+      "source": "packages/client/ui-chat/lib/client.js",
+      "remoteReferences": [
+        "session/events"
+      ],
+      "sha256": "13f676414d81150563b3aec0c5772c31dc2752868d08484b88168dcf73cfa2f0",
+      "browserSha256": "18431aa7205f837a7a0fa7cb0e2cff988ba81137090c753b5e510b22b98c6c16",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-file-drag",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "assets/running-whale@2x-06738fa29b2f.png": "0fd990d118113d19af7af4480f2b55d610b103451a08be6f7bf5a146823f8bd3"
+      },
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-commands",
+      "version": "0.2.3-alpha.4",
+      "description": "Client command surface: global directory cache, '/' source, three command UI kinds, popupSelect registry",
+      "source": "packages/client/ui-commands/lib/client.js",
+      "remoteReferences": [
+        "commands/execute",
+        "commands/list"
+      ],
+      "sha256": "8afae8f3820e8cd8bcb4dfd6cedb49c8819a144e9456caec1b8d55294da6e5da",
+      "browserSha256": "5dd2d5f208bf1a1d0d6c42542f33e1521e56f262df04fcf7df743b679d1bdfdf",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-conversation"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-connector-account",
+      "version": "0.2.3-alpha.4",
+      "description": "Connector account surfaces: the Host registry CLI app plugins and MCP connectors register their accounts with, and the Plugins page section, title tag, activation prompt, and notices it serves over one Remote",
+      "source": "packages/client/ui-connector-account/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "38b79a7d181b263e6c1bc70be415bdb07838bb24bd33108d96fecd71b0359a14",
+      "browserSha256": "2371882ed7d9b1532f9c30602f7aa4a55dcd2bcbee524a9bd180cd3ef3c5114b",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-plugin-manager"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-context-menu",
+      "version": "0.2.3-alpha.4",
+      "description": "Typed, plugin-extensible context menus with captured targets and shared Web presentation",
+      "source": "packages/client/ui-context-menu/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f97d0b3af0ff50762aef4c05d1fc36e95686d8d814f4b06995dc5539c9efbd85",
+      "browserSha256": "c7ffc5577bc6888e9ace03978fe3836c17a2285cd293bb7ba766e39ecf5fba9b",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-shortcuts"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-conversation",
+      "version": "0.2.3-alpha.4",
+      "description": "Target-neutral Conversation assembly, shell, composer, queue, and view navigation",
+      "source": "packages/client/ui-conversation/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "05c3b30c0b8e3ba02b0b01fccdaf57751c04aef6affaf3b083993db48a67cd0b",
+      "browserSha256": "1b6e6f493ff86fe236d622b4781820f0b2db84b02b1e3ddce44d661bea47294f",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-file-upload",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-creation-recommendations",
+      "version": "0.2.3-alpha.4",
+      "description": "Body of the personalized page card: location choice, creation progress, Undo and Restore",
+      "source": "packages/client/ui-creation-recommendations/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "2b885eb85c1e43f2fc1e04ce23c4faf721fc95b65ca334c3ac28da54fe8ba52c",
+      "browserSha256": "d96b3fcea507e26d8b1182df7b159169666ffe6f60de31cf4993f4740c9d6f93",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-action-cards"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-deliverables",
+      "version": "0.2.3-alpha.4",
+      "description": "Changed-files card with per-file comparison tabs, delivery cards, and clickable final-response file references for Web",
+      "source": "packages/client/ui-deliverables/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "7ceb2ea52738a1a9b9b5a32cbfc599bc46ae409d11630b786f0a00f329ff9b9f",
+      "browserSha256": "51fcc6f024233913d5205a99d918dcfbe9e6227a78fb940a31202ca1b9f1c113",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-directory-picker-browse",
+      "version": "0.2.3-alpha.4",
+      "description": "In-app directory browsing surface: provider of the `directory.browser.web` Component Factory, rendering the host's listing and creation primitives",
+      "source": "packages/client/ui-directory-picker-browse/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "b7eea43cc68af3ecaecd8f493120b4938418ccf8542f8394b0b67860cb32e44c",
+      "browserSha256": "c9af14927c07996680b8cdbe9fdb750c149e165d00440582f5c471069b14e661",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-locale"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-directory-picker-native",
+      "version": "0.2.3-alpha.4",
+      "description": "Native directory-picker surface: provider of the `directory.browser.native` Component Factory, a renderless driver of the local Desktop or Host OS chooser",
+      "source": "packages/client/ui-directory-picker-native/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f519742c7b3ee4200c09c272c7a11950d48382b50ee10d8f68aa4c3f294ceced",
+      "browserSha256": "d3b6d136536012c2ccac303cadf884b67bc01b06b80d2d07b8044660ede046bf",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-dockkit",
+      "version": "0.2.3-alpha.4",
+      "description": "Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis)",
+      "source": "packages/client/ui-dockkit/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "74feaf991def69a1f80dc23651b97abbd18a930ab4940aa92ff1140ebab844ed",
+      "browserSha256": "1a2c225251e0d298bb25839d806075b6bc36d33101ac8607690ca6f6ee76d005",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-entry-customization",
+      "version": "0.2.3-alpha.4",
+      "description": "Customize plugin entries in the left sidebar, conversation views, and right sidebar, and quickly create new plugins.",
+      "source": "packages/client/ui-entry-customization/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "fc72fe656c97f8f155d5ca137c3223fa5c1f319e1d59ae4cac0eebca2d2f294e",
+      "browserSha256": "b8932813fb31caeafa1e41a4865e4834ed99c9128b8df0acb92a1f36a134aef9",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-file-actions",
+      "version": "0.2.3-alpha.4",
+      "description": "Original-file saving and image clipboard actions for Web and Desktop",
+      "source": "packages/client/ui-file-actions/lib/client.js",
+      "remoteReferences": [
+        "desktopFiles/open",
+        "workspaceFiles/readBytes",
+        "workspaceFiles/stat"
+      ],
+      "sha256": "942493d8cb3b15d3a08ae19b3efd62199af7c3163a865a9710f653fe7ef21ae2",
+      "browserSha256": "8bd8190f4858e2dad3f3bf86421c05d69d5d4b196e6ed0cd630436de8a371f6a",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-api-workspace-files"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-file-drag",
+      "version": "0.2.3-alpha.4",
+      "description": "Application-owned file drag transfers and localized failure feedback",
+      "source": "packages/client/ui-file-drag/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "86a4454c592d732b755c90c62609eccb503ee45f9abae97ff3a465cc027dca40",
+      "browserSha256": "15679f9104218d77050c945699d44bb68a03f0f8b4a3c6a35b51c7e876eb9a9c",
+      "inject": [
+        "@dumps/dumps-client-ui-layout"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-goal",
+      "version": "0.2.3-alpha.4",
+      "description": "Session goal surface: GoalBar docked above the composer, read from the goal session projection",
+      "source": "packages/client/ui-goal/lib/client.js",
+      "remoteReferences": [
+        "goals/clear",
+        "goals/edit",
+        "goals/get",
+        "goals/pause",
+        "goals/resume"
+      ],
+      "sha256": "bb0e6ce0db79056147958e12864503be3cf5acba0bc96ab884afbc23dbeeed15",
+      "browserSha256": "af069ec4892401a988d89d9c03121c44347400b55885b5f63470d7b277257f01",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-input-trigger",
+      "version": "0.2.3-alpha.4",
+      "description": "Input trigger pipeline: '/' and '@' detection, candidate menu, pick routing to registered sources",
+      "source": "packages/client/ui-input-trigger/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "7e6497e91b218446c08d1ab9fb3157d84371fcfcd49a6e665c30e7386df90ca8",
+      "browserSha256": "92b3bad8c60672f314f0180d8abf54a2616985e06eb1da821d53cff21a3eb3b9",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-jobs",
+      "version": "0.2.3-alpha.4",
+      "description": "Session panel background-job list with on-demand streaming record panels",
+      "source": "packages/client/ui-jobs/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "5b0cd45917862010fc8683cf2fb8d9b5b431a6b15d1bf0965ea4980c326d6e6c",
+      "browserSha256": "745b0071f23334bd02241cfb807c46550600f18f593ee9779016eb33b38c6a67",
+      "inject": [
+        "@dumps/dumps-api-job-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-session-panel"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-layout",
+      "version": "0.2.3-alpha.4",
+      "description": "Shell plugin: three-column AppFrame with drag handles, ctx.layout viewing-state service (navigation + panels)",
+      "source": "packages/client/ui-layout/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "6ba51730ea590bee5afeda4f771bea9526f430445b8f43add7f25f1dc458ec9c",
+      "browserSha256": "3999026fb091e21227d3747bb6f23db7b2da30b074b72d9ad2b081d990deb213",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-shortcuts"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-message-feedback",
+      "version": "0.2.3-alpha.4",
+      "description": "The Web feedback surface: per-message Like/Dislike in the assistant-message action strip and the feedback dialog behind both ratings and /feedback, backed by the messageFeedback and sessionFeedback Host Remotes",
+      "source": "packages/client/ui-message-feedback/lib/client.js",
+      "remoteReferences": [
+        "sessionFeedback/record"
+      ],
+      "sha256": "2d4a4baef3ec725407b031aad6c295db3610d6b6a371e5d82016ee2568c9d079",
+      "browserSha256": "a38e7e521b67f09dc0d6cb918023a32f7558d4696716a98adfc6570cd061d0eb",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-commands"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-model-selection",
+      "version": "0.2.3-alpha.4",
+      "description": "Model selection over the shared model catalog, Session projection, and session.selectModel",
+      "source": "packages/client/ui-model-selection/lib/client.js",
+      "remoteReferences": [
+        "models/catalog",
+        "session/selectModel",
+        "subagents/selectModelByUser"
+      ],
+      "sha256": "55917014fa0fa4401d599ca32519f77d15074fdf5fcacbda92ef42671c94af42",
+      "browserSha256": "b67ebf7e7c5903ba615f4b9a797f9eb9e817aa9b2ba69481adc4d32d7d96170c",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-open-in-app",
+      "version": "0.2.3-alpha.4",
+      "description": "Session application submenus and native opening controls for directories and previewed files",
+      "source": "packages/client/ui-open-in-app/lib/client.js",
+      "remoteReferences": [
+        "desktopFiles/applications",
+        "desktopFiles/canOpen",
+        "desktopFiles/open",
+        "workspaceFiles/stat"
+      ],
+      "sha256": "6daceae5aa587df195cc6c137c7a199010491756c3343d52d486a5c2948456ae",
+      "browserSha256": "20d5d1ef15cb655644e5b83b3e28a7f3bc0f59ad2b0f84b8260b4777eff5be76",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-permission-presets",
+      "version": "0.2.3-alpha.4",
+      "description": "Permission surfaces: a new-session default in General settings and a current-session /permission popup over the permissions projection",
+      "source": "packages/client/ui-permission-presets/lib/client.js",
+      "remoteReferences": [
+        "permissionPresets/catalog",
+        "settings/mutate"
+      ],
+      "sha256": "c7c3529b3505a210a1d24160367943965728635ef06f40810ff27c1b7885b2c2",
+      "browserSha256": "99b2eb6505b5d666933ace394434880960544809873eee007dd6d4fa9912b9f7",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-settings"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plan",
+      "version": "0.2.3-alpha.4",
+      "description": "Plan mode controls, persistent transcript plan cards, and sidebar Markdown previews",
+      "source": "packages/client/ui-plan/lib/client.js",
+      "remoteReferences": [
+        "commands/execute"
+      ],
+      "sha256": "c1ab8e26ec408afec471705cb8b8f923114d99593d4537f810b543da112df68f",
+      "browserSha256": "9535b58023e8fc6b4663a2c024f1590c5275502d243e9e1931456c05abda85f8",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-api-session-controller"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-manager",
+      "version": "0.2.3-alpha.4",
+      "description": "Plugin management for the dumps web client: the sidebar Plugins panel installs, enables, disables, retries, and composes installed plugin packages",
+      "source": "packages/client/ui-plugin-manager/lib/client.js",
+      "remoteReferences": [
+        "pluginInventory/list",
+        "pluginManager/cancelInstall",
+        "pluginManager/inspect",
+        "pluginManager/installBundle",
+        "pluginManager/listBundles",
+        "pluginManager/listPlugins",
+        "pluginManager/listVersions",
+        "pluginManager/readBundleDetail",
+        "pluginManager/registries",
+        "pluginManager/removeBundle",
+        "pluginManager/setBundleEnabled",
+        "pluginManager/setPluginEnabled",
+        "pluginManager/updateBundle",
+        "pluginManager/waitForInstall",
+        "pluginRegistryProbe/fastest"
+      ],
+      "sha256": "a604a041890aaa97a3dfe85cf7705302fe661960063e2ab3b6bcd2918199ea7b",
+      "browserSha256": "da1d745fa7e31ec87d964ae58e072714ef163b4f3680c4809634c67fd929b818",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-modules",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-sidebar"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-market",
+      "version": "0.2.3-alpha.4",
+      "description": "Discover tab of the dumps web Plugins page: browse configured plugin market indexes and install their bundles",
+      "source": "packages/client/ui-plugin-market/lib/client.js",
+      "remoteReferences": [
+        "pluginMarket/listIndexes",
+        "pluginMarket/readEntryDetail",
+        "pluginMarket/search",
+        "pluginMarket/setIndexes",
+        "pluginRegistryProbe/fastest"
+      ],
+      "sha256": "cb72234bd69aaa7f2ad6e85f63356735fc4a75091453cff6e623aa6098f3227c",
+      "browserSha256": "c9ac03a171471db7801b56735c332995997bc0beb933fd5673b3cb049a693227",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-plugin-manager"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-recommendations",
+      "version": "0.2.3-alpha.4",
+      "description": "Official plugin card body with catalog text and enabling",
+      "source": "packages/client/ui-plugin-recommendations/lib/client.js",
+      "remoteReferences": [
+        "pluginRecommendations/describe"
+      ],
+      "sha256": "274060b7c4392402cdad32af1d3807e488b89282f866c53936eeda269483ad38",
+      "browserSha256": "f9f6d34800c784d43a91dd643231e65736331e6128e6e68f4fc83628e89215e7",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-action-cards"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-primitives",
+      "version": "0.2.3-alpha.4",
+      "description": "Pure React atoms for the dumps web UI: controls, icons, markdown, and JSON inspectors (zero cordis)",
+      "source": "packages/client/ui-primitives/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "3790501928df48ba5a06c9a8f172206e36d8ba1df1fa8187543976508c2042a0",
+      "browserSha256": "5b9a5dd9fcb78eb4da8049442ee55ac0604a0d47c498a5c1b2f6aa2f6949d777",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {
+        "client.asciidoc.js": "029e519ee23ef06cad4cd3f6666705c7d079682d20bfd3d9c96121d2c407dfcd",
+        "client.bat.js": "21bd46f375e09d600cbc51bf8af38e9b899e24538ee6c49f6bf175b247a55b5c",
+        "client.bibtex.js": "7c9815ec8872791865a059b481bcb4201cf250752232b89eb3b139b81a42469e",
+        "client.c.js": "ac3eb64250857d1df292bbcd8c392718eb7afaed55617475143ae58eaba99826",
+        "client.clojure.js": "7b8db1600b0d934fb6873de4feb6e782f8af65d644b39f9dc65de01ab2f1cc54",
+        "client.cmake.js": "7b3ae230e23efd21baa88cefbf075109adc987f4c7d79f69e804a89d4dceea33",
+        "client.cpp.js": "37667a2f290716bd8b0eba989cab8406aae87b4f29d4ae50c86f3c0aa6d66659",
+        "client.csharp.js": "df9a196422afba43ebc659a65434fd00577e0ece52010cc6e8ac3919ab052912",
+        "client.css.js": "2d8ac90d45f60a0e328e420dd824eca6dee3eb38021c65d135a6ab602c09cd76",
+        "client.csv.js": "cdec147170fea98895e30f53721162639e8be3eddc8a7bcddc293b37a561b2d2",
+        "client.dart.js": "ed9ab28274ecc8b034eb73b430f6dd1d3942b1f4272c374431909f28378812a8",
+        "client.diff.js": "f9395edaac6a34b60c2cec5fe1cc749ad509b48e3e740df50af352ec82e8ad0e",
+        "client.dotenv.js": "b87edcb70f5d97927241ab947ef1bfbb8bbfdddb96ad8868b333011a9c2ffcbf",
+        "client.elixir.js": "a84460db16b05e70627b7fb371240011e4b2be9999987329e538211d6d9e6b9d",
+        "client.erlang.js": "8199a796b18745842457e4429e8cee8a87a4677f0d0e6a58f2bf145503261e6c",
+        "client.fish.js": "9f49165fe502c0ee3ea4dc45b1b45fdcb3000005a280639959daed3367f508e3",
+        "client.fsharp.js": "186c2418c5ad42765eda8a3318c0865a8f1e5faf8b35517b340c59d3bc1b42cb",
+        "client.go.js": "58b3b15f7b4a2ee7348840a2a153c3cd885dd486f6c8257936e59f0daf98eb0c",
+        "client.graphql.js": "6561a59af7e9e5c6037e7792e3e79a6466dce44460fe791f968ff6d815a91f57",
+        "client.groovy.js": "e47f2ffec3ea6c85c2b0f44ca4daf74e1d1daff0f3df95204f0a6ec2b397fa10",
+        "client.haskell.js": "fc14645d41efdfaad13734618093b507f5ade4a3dea380be43bbf5417209f869",
+        "client.hcl.js": "77d9da0dfcd052ecbc4fbe18a66102ccc0878f08bb05cc99d2d8d33dbe405300",
+        "client.html-derivative.js": "5308c57ce9b757a1cb1c467b8d3d849bf7d38d8cca859d2a017cc033d30ce4b4",
+        "client.html.js": "5494da79eb6783d8cfff310f033bceeda6a110ea9fa6601c388c48703cf88b7b",
+        "client.http.js": "3a5064f055bb8b118d6024c252a0213fa24e78ad0f982c2b9fe7edfdd736c732",
+        "client.ini.js": "37e69189a5fa09464aadd429711671c4c8086c4eca478312f83bc522b39f437c",
+        "client.java.js": "f06b8ce884d9cd7e2e2c3f459834338f60041468afd294ed5ae859203c3ae69f",
+        "client.javascript.js": "05c18f1641369dbc1e923df6dc783256b362a24da32ae05c2c8be7897013a14f",
+        "client.julia.js": "f4c4a12ab58cc70678132a30fd84074ff81e5099a51b308478852e6fac24987b",
+        "client.kotlin.js": "13ece8bc6505f522015d71ad5795e4ed554237d93c1dd57bb475c0b72facf427",
+        "client.latex.js": "eb0d5a77931f99a9794c00415d71df081127ca55f300d0ba32b09aee9e10519c",
+        "client.less.js": "40a77f5c5ae76122fa65d8033f98b4147fa8ed8d06a6b1a6a9545046bb7ba981",
+        "client.log.js": "0dcfab979f051a307738015b3a04738600aa76ad0d00954b1738f74a1aac64db",
+        "client.lua.js": "a31470fb00b7a2c1d7a79ebd946f94a7b38057657bee11c05997d0c63df48a17",
+        "client.make.js": "24b22aa14483eb84507848b08141072333c476610e524ba32b791bbfa6c3129d",
+        "client.markdown.js": "211b5bb6c75cb7acd9a058dd2e58612e8b9fb437ffcebbbc062923f2c05b80aa",
+        "client.mdx.js": "9733c831c15c7e757744d79da30dbfe80db7c82db8340e098c033df709645a8d",
+        "client.nix.js": "e92046d260fa3860c1593857c2fd9a614f9e11d285719f66c2995fb5e7540635",
+        "client.perl.js": "29abc70478f5982b9481abbd8712bd5f1351fd3cea38941b166da294afae3d1b",
+        "client.php.js": "479853ee40b94065663d9823eba4f3b66def6a762d60435060c0fe412f05d565",
+        "client.powershell.js": "2f9f809e37f71141fed03a8e50d12193bd16fbb5b0f20eeaa286961de5abd61d",
+        "client.proto.js": "7223ea12445841d6636a4ead5af5c67736841bdb300e2e93b809de054f5bba28",
+        "client.python.js": "543b83b2df28472cd5db68a200b990d5326fca7e8459fa5202894da6d07dd43b",
+        "client.r.js": "cae6b73954e1b9004aad68839c578e27ee41baed8505f1e22f1e8667a06ffa9d",
+        "client.rst.js": "db5e43c3f465d09a4ec014af8f8cd7427b5626b4a23090277033327159ac1d4d",
+        "client.ruby.js": "8cf23023cc656ad0a5c830c553bbad3cf1d204e980286af0718e51e37629b655",
+        "client.rust.js": "0689d5c473b05bcfcd85ec6d432c6df62bd3de401051e794e89af76d5b5bc62c",
+        "client.scala.js": "d78b4c14b28e5dfd8968181ca98d7970c0e04c097a5bc99725a8d7ea27f9bc92",
+        "client.scss.js": "3b2dcd182a4f7a07e5c343a99e831716598d6b8adfad322c2bfe64d619f8d632",
+        "client.sql.js": "7593c45379ee42de76db81dca356d3e2f74dfddb49c7be144f774439cfb67bfe",
+        "client.svelte.js": "91e58d649babe4b078be6660997783d14e5595909f0f4f7cd0f927a59f7cea44",
+        "client.swift.js": "bca47fdbc12a13d812b3fd70fde9b22cbf29891ff18aa54fbcf05183309499ee",
+        "client.system-verilog.js": "e38b8a356d26bf3bf798e30de729b454919166c2d933506861b4d909f88d4ea8",
+        "client.toml.js": "ae53c482f96348a7c1e762a63a8ab91f5ac43d3f35cafe9a309d1216eb51d191",
+        "client.vb.js": "8dc4551604de85305acfc144bce9c7c51e8e827e67fac78ae790477c2c930100",
+        "client.verilog.js": "a18c7bcef4d69f8ae555e36d5ff30510316e7c6d9866b0c55fa8249b9abab5ba",
+        "client.vue.js": "6aa2234d096498902d18b6c4501d9e2f50af1a123c56562f83e9bc13c8cb26c4",
+        "client.xml.js": "89bed7127b566e3bf6dc9e3a28a6fff96ca7404a1a49cd93a91949674e95e60f",
+        "client.yaml.js": "9b4630135b09aba4768f4a7546ecc78afb117aba0068240deed865952721a690",
+        "assets/vendor/katex/dist/fonts/KaTeX_AMS-Regular-34494743736f.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
+        "assets/vendor/katex/dist/fonts/KaTeX_Caligraphic-Bold-5bfa49cac46c.woff2": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
+        "assets/vendor/katex/dist/fonts/KaTeX_Caligraphic-Regular-9f8077e0b38a.woff2": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
+        "assets/vendor/katex/dist/fonts/KaTeX_Fraktur-Bold-f98f89272eca.woff2": "74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f",
+        "assets/vendor/katex/dist/fonts/KaTeX_Fraktur-Regular-a5764c6e2784.woff2": "51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc",
+        "assets/vendor/katex/dist/fonts/KaTeX_Main-Bold-31050a1b1b12.woff2": "0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021",
+        "assets/vendor/katex/dist/fonts/KaTeX_Main-BoldItalic-a4a4905b8b12.woff2": "99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b",
+        "assets/vendor/katex/dist/fonts/KaTeX_Main-Italic-c9b2b5ffd2f2.woff2": "97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267",
+        "assets/vendor/katex/dist/fonts/KaTeX_Main-Regular-c884086c25ce.woff2": "c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866",
+        "assets/vendor/katex/dist/fonts/KaTeX_Math-BoldItalic-8fcb9d2de65a.woff2": "dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1",
+        "assets/vendor/katex/dist/fonts/KaTeX_Math-Italic-db4883d0cff9.woff2": "7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264",
+        "assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Bold-886e61797a52.woff2": "e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62",
+        "assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Italic-3d5fa3cb309f.woff2": "00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a",
+        "assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Regular-e45d5f4f4a7f.woff2": "68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342",
+        "assets/vendor/katex/dist/fonts/KaTeX_Script-Regular-63b80959f1fc.woff2": "036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b",
+        "assets/vendor/katex/dist/fonts/KaTeX_Size1-Regular-57fa599974a1.woff2": "6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe",
+        "assets/vendor/katex/dist/fonts/KaTeX_Size2-Regular-ee18713634a3.woff2": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd",
+        "assets/vendor/katex/dist/fonts/KaTeX_Size3-Regular-19a7caadfb66.woff2": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995",
+        "assets/vendor/katex/dist/fonts/KaTeX_Size4-Regular-9bed17fb92f2.woff2": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
+        "assets/vendor/katex/dist/fonts/KaTeX_Typewriter-Regular-7a08883fffc6.woff2": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b"
+      },
+      "embeddedChunks": {
+        "client.asciidoc.js": "1139a31dc3dc663d681bc13bdcf8ad5ba2bc9b023ce2cbfed1938cd8d8fa4be0",
+        "client.bat.js": "2f89b84bd5861a7e0d38aa489da4beeb627dea346c55927b21653a537dafb2a3",
+        "client.bibtex.js": "b2a27cdb25c8341a5c2ed9552e958f54aaaee8bcf1eadd6543b8828e298949e3",
+        "client.c.js": "d216a16b92c8ccd8faf4d1867d7bb57eedd5354a31c93613144c578b8de340b1",
+        "client.clojure.js": "1f288f913c929bbf198adc0be85c5bdc39410a71a29c6bc43838de51ec32e455",
+        "client.cmake.js": "57c0d4d3650d32915565d262fe5dee50eb981910760226660deb1751652e7337",
+        "client.cpp.js": "33880706007fc303ce0cdfc5c0cf8f84b474db1964f4867f69425f24d0e32c34",
+        "client.csharp.js": "82c4302f0e171da3532e753031d2a70ba787321e094f87c2b17a2751244a1129",
+        "client.css.js": "5c8502f4a1ce7ad3aa58f96e3c2af1ae3804b9e9bb1ea26ca2152f02d02f2858",
+        "client.csv.js": "ba04807c260041561d80d202c8dd50c88badd84ba8a1bfb9220f2a5adfae8b1f",
+        "client.dart.js": "3cfe61e72e0bde3398726252e41d1c0a1618bad1257178af490540ccd5cce85e",
+        "client.diff.js": "5f47492266548adedd63ab37f595fc905a63908ac14f7e5f218f6b30fa6191bc",
+        "client.dotenv.js": "1712ee03df617f054861ec456ef16414df8e29f325caed36b187d5a1c044da3e",
+        "client.elixir.js": "0fea2a95d0222e3cdd37f1378cbb49ecb3fe22d976a871bc4fde0e5461b4ef3b",
+        "client.erlang.js": "63b8ac5daffccead9fc60bc25bd4da152c1ef4398911b902e0c3ffdebad9c1bf",
+        "client.fish.js": "ff0103addab5a9ca6fd3d1bccbbc74d8a331175459ad98ab51fd870d581bc471",
+        "client.fsharp.js": "dc468a75dedf3b0f06eeaa99b4fd672008a6760cd24a691d97098977aa2da196",
+        "client.go.js": "4e6ad5ff2ef8700e073154d9d65e44eb96d461b84587579c2a80f7bbedfd6f68",
+        "client.graphql.js": "66fb2b6cbf9644f309bad4fbe2a26bebbade921f114747b88baa99ec3457b150",
+        "client.groovy.js": "99f3f24e28c1e1efe4dc6f86a1f3800de58175ba9aee244516b8a8748a621a17",
+        "client.haskell.js": "ce8542c4e139ecb506945ce986ddbd0172652333d69fe67940ab64d920f58a25",
+        "client.hcl.js": "61aec1e32fe156b66ab4a47cbaea4624e5fdd4fe6ebca96bebde3723fe8d8861",
+        "client.html-derivative.js": "0f4090f8d8cbe79f59da6f8758706dc804337261c74cfcc7e3b2648c61ddca22",
+        "client.html.js": "929f7a4d68fd30e1de3df2bbde071d4f46380aadb58386ee0c92d59231387dce",
+        "client.http.js": "9fa2572cde75563e92a45a699cc0b229b69632c4e25c5b1f71e16eaae0ab3180",
+        "client.ini.js": "3cc25cb81cfde949026d45fdde3a32546cd90a8f384c4f53d5714aee87c5508a",
+        "client.java.js": "744902339a1f47ce70b20551da250b86bcd9e1eb241531fd3956273093590bee",
+        "client.javascript.js": "1377fb1096338e9d95bf6f9b312449fb39c79360a61b17188b1b6e009eedd940",
+        "client.julia.js": "03c65a1a3d151c6e637830224579d2a45eed4b92c4f8bf8246f895b3a11bb9bf",
+        "client.kotlin.js": "78c90ee7a8feb600a43b2df3af81ddb47a39bca65bf0295eed4faa3950bc2922",
+        "client.latex.js": "fa145287df2629d8350b2f7e63e935c7816089eeb2cb1d9bbcc7a80e899e8bd5",
+        "client.less.js": "a34a4ceeab114958af756698f1b7abdd0baa72e5f14e3b9a38c6c369399fdbce",
+        "client.log.js": "e2fff1ec463b9379c1cd35ca715ce3aaacc7606e3acf64d7248b466f7a8e4d6c",
+        "client.lua.js": "5eaf8f245e77adc8c336c109270f72c4ba9c9010880aa151ce0dc6a30ba10076",
+        "client.make.js": "f9fc62047396f0569b7720467f616ae374664efb5001982a07197e544763a613",
+        "client.markdown.js": "8acd585c8451c0ac3a2a03a49d2aa0180e5fa043732f715e29508288d982f683",
+        "client.mdx.js": "b388c7b0b9765fb97f0fc3435b3f21f4ec52320f4b3b42409b1cdde8b100fd89",
+        "client.nix.js": "cc0c646b3e043dc989fb1ab93d7f80b97a7fa708f4b1e53b6fac5b66974b160f",
+        "client.perl.js": "01eb5e8d21b2a99f2883649381c557a387f695da35b302c57df7ebfe1e7ebd02",
+        "client.php.js": "790b08eda4dd52f5fd2fae6e58bfe1c92600f9c4bb04d1acaadb9ab78a2ec982",
+        "client.powershell.js": "adff918ab2cb0e7cb3134d6ddb80d2cd9d8bf4a41fa43aea66cb52ace93587e7",
+        "client.proto.js": "428cde9452dff6e81db3252a92bcef837ef1b5c7c5117f84c69b9e1e9dd26aa9",
+        "client.python.js": "c49b26095e1848c20af3bf29891f5b5b243c5986f2223bd15b891e69b6e1c56f",
+        "client.r.js": "dc5032eb6c327e2e257d32356d9e9d7e4888fce40a21d43138aad8451666bcd9",
+        "client.rst.js": "b85e01ee6e8547c6a6e1c6d471cf518e48bbec3469ec315c1cf2463258cdadaf",
+        "client.ruby.js": "d34a50fa747ac4703795ff622f1d1219c2445a1bfa017759a570e4ec43870779",
+        "client.rust.js": "cbe0465540f76de97650602328cbffa4335ed5f814606972d17616bf49452b34",
+        "client.scala.js": "56c43b33f4a9d98e52300aecc219a9834c2600c5f99a0ed8fe511779db7d9a1a",
+        "client.scss.js": "f3f8121273f21e83272b20d8fb009f03b7223d8ea8403eb04280d2aa9789cd31",
+        "client.sql.js": "3f45c9ab0bd83d807c05d7aa727c8a0e1f88c7af9eed4ddbd9d049a4ef88a468",
+        "client.svelte.js": "e9257ac314ed9b4490070eed46ad9bab40b116ad0016a4291db8d5f966a9f66a",
+        "client.swift.js": "ff82cf2f6999318ea7abdc7d83e39ecd4c459053dccc670101d448e08f7e55fb",
+        "client.system-verilog.js": "7b1660cba859bcd6a959e31d9343a5f88b8d16d5ba4aea1fdacff787f92b6c16",
+        "client.toml.js": "9d9fffc287955c506cfedac242a59dbdf969efde0c6e0a52d78057a79696f78e",
+        "client.vb.js": "a394ea76d5ce7178f798d2bb5bc7648aac781778ef062d65e734a9767104b11f",
+        "client.verilog.js": "e2fb038399a1698ac6f9340719ce954d23061bf28e18c30089ddc8956d5ab7df",
+        "client.vue.js": "abc4f592cd5b333be1c6dc318e2c2d69fce3de1cce0e6ea8d8d595629c659cb4",
+        "client.xml.js": "e8c95397b5e9a0795e0350eef0c2dc7f05dd10eec15b4dd558c46a80a8000188",
+        "client.yaml.js": "1a33b1ac2997fb074dd30fa4c9ff1e79ac1b7e98c286bf9389c778ea52d9dc30"
+      }
+    },
+    {
+      "id": "@dumps/dumps-client-ui-react",
+      "version": "0.2.3-alpha.4",
+      "description": "React, React DOM, and TanStack Virtual, provided to the browser module table by one replaceable row",
+      "source": "packages/client/ui-react/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "a3e6b10de8ae466af797f841ca78e4fb84af4b66708c5354e2314c1aa4f5ce78",
+      "browserSha256": "3f6b67ad9502f3e67df82a2470b7189c863880419f0a8bf5ff536693c9522402",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {
+        "client.react-dom-client.js": "1db64dc29f4863376f2c567b00ef2ba045c828e0292c1b54cc5740e408d24b49",
+        "client.react-dom.js": "99a3bc9bee30c61da81be8846ec7d23b27c3fdfa28581827ebf9b6556e8ba84d",
+        "client.react-jsx-runtime.js": "30464f968a710c3ee85bbd0a836401983832eb99deb3251fd75221c220134cfd",
+        "client.react-virtual.js": "d779d92af1d5bda0162f927962bffe8781fee19bada234c57a2f4aade1949223",
+        "client.react.js": "64a7f6f375f9d4f7877aceab4b13b436b5ac1e20194f0e2c8a089f14b9533cee",
+        "client.rolldown-runtime.js": "d49713a442f1d4de97474d06866774d5bf171764a98b668339da5f857e3c45bf"
+      },
+      "embeddedChunks": {
+        "client.react-dom-client.js": "a3c0494f9b29a5f9c8b36236bda4001f70e9ab11f5766562c1967c991e60ce8b",
+        "client.react-dom.js": "d716e461d55f0509a864139446501ee3684178d642eb7f06cf26e67d693f8bee",
+        "client.react-jsx-runtime.js": "989c9f18f9a159601275205a0c664aae69d0d4dd327decd4180aeeeaadb990ae",
+        "client.react-virtual.js": "7112e6744fb8b9c2eaff137f1357e053f1440bb6d595cd4e42972eae3cb3b8b6",
+        "client.react.js": "9662b9d26e9e2020d4df7f182246d18219a0f546db7a4c0ffe69690600573cb0",
+        "client.rolldown-runtime.js": "4dde5aa448ab10d29b712c97b0105d90a5965c9aac59ee1e5e5b074ecf4d8153"
+      }
+    },
+    {
+      "id": "@dumps/dumps-client-ui-reference",
+      "version": "0.2.3-alpha.4",
+      "description": "Unified Web @file and @session reference source",
+      "source": "packages/client/ui-reference/lib/client.js",
+      "remoteReferences": [
+        "fileReferences/list",
+        "sessionReferenceResolver/candidates",
+        "workspaceFiles/stat"
+      ],
+      "sha256": "cbd43b5c51f009c91850e71daed8b41bd94525d2827dc413d369d81e37c52675",
+      "browserSha256": "2f67cc89b72b6ab507713f4275b042095225079a942c339908525eb3f689139c",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-renderer",
+      "version": "0.2.3-alpha.4",
+      "description": "Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root",
+      "source": "packages/client/ui-renderer/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "7517ebbe33a61f4dd7e017af0340b5fd132eb85d6c7aa9509d2b6222df0a4e46",
+      "browserSha256": "1999f2d3d25590363bdbd8addf924b2bbe2145ad9abf48e315c5d55259e75071",
+      "inject": [
+        "@dumps/dumps-client-modules"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-responsive",
+      "version": "0.2.3-alpha.4",
+      "description": "Window media-query answers and mobile-device detection for every Web Client Slot component",
+      "source": "packages/client/ui-responsive/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "85b09424fd7816ed4c69b0607178ed2433814b2f8d851729fbb6f098a83fb835",
+      "browserSha256": "27f2b2e22bdfd6ba4d1a4db90d2f81f786d345429df9bc4ababa78c305403793",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-schedule",
+      "version": "0.2.3-alpha.4",
+      "description": "Host task management page and Session reminder catalog",
+      "source": "packages/client/ui-schedule/lib/client.js",
+      "remoteReferences": [
+        "schedule/catalog",
+        "schedule/create",
+        "schedule/deleteInactive",
+        "schedule/deliveryLimits",
+        "schedule/edit",
+        "schedule/history",
+        "schedule/run"
+      ],
+      "sha256": "933ff69c3d930a7377bb5848feb55a36c9408113fe2cf3104db4b4dba0f67b0c",
+      "browserSha256": "0589cbf2539f92f1f121e8bf9fc2289517ddb3a07ccbbf3df0bc0c766fb3ed8e",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-primitives"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-secret-mask",
+      "version": "0.2.3-alpha.4",
+      "description": "Web display masking for recognized credentials in sent user text",
+      "source": "packages/client/ui-secret-mask/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "073852784924236aa1bae418552ea486fec270a8ccc90f1d60ae25c2d71d63bd",
+      "browserSha256": "86fe07adc1f8b37c5085c1897405f7cda2a3d27cca386015aad8c3e4daf7851f",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session",
+      "version": "0.2.3-alpha.4",
+      "description": "Session Controller adapter for React and session-scoped slots",
+      "source": "packages/client/ui-session/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "697e3b72d6e80b05742ba244953aa6d770a4fac239d5a4b2a056590266e15292",
+      "browserSha256": "aaa0b43d731d12e8fa7cd50e4d832d6e18f2c62ec8de85e77d832a5e12b3ca62",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session-panel",
+      "version": "0.2.3-alpha.4",
+      "description": "Floating Session panel opened from the Session header, composed of sections that plugins register",
+      "source": "packages/client/ui-session-panel/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "76e21e7dead372c0601f553fbf3058796132a763005b0693e297a525607aebf0",
+      "browserSha256": "ac47f5e7f6075ee941911c52289a8fd63336d9101d3dc4e3cfaf4b591d764fd3",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session-status",
+      "version": "0.2.3-alpha.4",
+      "description": "Client Session status table over Host reading records: running state, the effective pending interaction, and read or unread reminders shared by clients of one Host",
+      "source": "packages/client/ui-session-status/lib/client.js",
+      "remoteReferences": [
+        "sessionStatus/follow"
+      ],
+      "sha256": "d4f9d5ecefc383be9157ee2a7bf9786b64f185e709b39bb8294b3876ade74c63",
+      "browserSha256": "d48dfb02f627224b88b096adda93b3e3a52422239dc221f9b791ec058882fdc8",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract",
+      "source": "packages/client/ui-settings/lib/client.js",
+      "remoteReferences": [
+        "settings/describe",
+        "settings/mutate"
+      ],
+      "sha256": "9d6d995518c2cec462afdeb23cf67340ba9f8ac8f07a62b726e1558ee42b9b96",
+      "browserSha256": "869ddd77bf1d8c299d8611b8ca6d81a188fadf251894d319cf2a02f6aff06318",
+      "inject": [
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-account",
+      "version": "0.2.3-alpha.4",
+      "description": "Manage Dumps login and open Platform billing pages",
+      "source": "packages/client/ui-settings-account/lib/client.js",
+      "remoteReferences": [
+        "account/cancelSignIn",
+        "account/getBalance",
+        "account/getProfile",
+        "account/hasRunningAccountTasks",
+        "account/signOut",
+        "account/startSignIn",
+        "account/watch",
+        "models/initializeDefaultModel"
+      ],
+      "sha256": "029193e2f6d65e29b85c960bcb30c526a464cf3b48cb3cd7cc586c66de9a2e80",
+      "browserSha256": "7d74b114e01eb95738f9ef6b66898cca6939a02e17e1f161b47a851aeb10ffad",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "assets/onboarding-back-04427ce3e26c.svg": "562dea9117caa889ee6a6000b7f81ea201f26cd92b7d4c2afa6a07dbb8aa63d7",
+        "assets/onboarding-code-130f4f9f819c.svg": "be96f41f767e713afec0ef2c8d085ad490fcbf1cf9d6ffb2ad25437f290acb4d",
+        "assets/onboarding-compact-4d29ad212f3b.svg": "7f0f539ff66f504cf4f1e546a4d6f4ce7b6d33b2c3f5f3bdf5ad06d0b3f198b6",
+        "assets/onboarding-detailed-0e44397e280d.svg": "b2a7183d59e52758bc05a993a51823d2b1b928d9b399d14987a2a6aa9f720c43",
+        "assets/onboarding-office-8ca45c77307a.svg": "a990a624188feb0f66e05fa2d31c46c50ce5769cc0a8d39be220f01f6fe531b8",
+        "assets/onboarding-recharge-9a85d64a2d3b.webp": "daf860072838c7a523fe9fa26d38410704dc77b256710044a8911f43233f73b0",
+        "assets/onboarding-recharge-dark-9878e7197bac.webp": "4f15ead19e6dd0ab11e0c18e714100d93165e918bc5dff295768df990b867906",
+        "assets/onboarding-recharge-zh-aec6cd5fc265.webp": "a0b69c96f77d2fa17ce389138ff8f81440a763276797ded26a00f25b9225a46f",
+        "assets/onboarding-recharge-zh-dark-5289932ad3f8.webp": "d478f72fd6164dfdf1b5b6075de13da8d9a4c25c1ebe93a6551cf9f3dedb6e3e",
+        "assets/onboarding-standard-13b8aa0232ab.svg": "e2bc52463af6a23c1fa8263703b284566a93538e7727ae6193cbc68ce737b22f",
+        "assets/onboarding-welcome-8bee260fc9a4.webp": "dab00cd6076c7b59461977d95a41fcb3fe4862351bf628bbd362364d32dd048c",
+        "assets/onboarding-welcome-dark-1bdaf68d0d0a.webp": "de8464ad8be38ad86fcf216d349feae85631595d51771adec6925e2372316f5c",
+        "assets/onboarding-welcome-zh-9a237747664d.webp": "1c9c7a7f6c05c24130d68659bd6d94e244a8463f71acc19c3343ab77e25ca56b",
+        "assets/onboarding-welcome-zh-dark-6c914dc6013e.webp": "1e255fc10c7266954b462aef7dc40d9bc46c77aba1cb66dfd104426ef89e7504"
+      },
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-agent-loop",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings page of the agent loop on the dumps web client's Plugins page: the parallel tool-call cap of the agent-loop namespace",
+      "source": "packages/client/ui-settings-agent-loop/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "6437c40f74c393e05051523c7b65b5443fd2feb907d588be8bdc49d430088ef3",
+      "browserSha256": "efa76d93a46e95f6b9dbe1ee75f04d278635b3e8522dd413b850408483099be0",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-plugin-manager"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-general",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings ownerless-copy and product onboarding plugin: the General section, shell trigger/header chrome content, settings dictionaries, and the versioned welcome notice",
+      "source": "packages/client/ui-settings-general/lib/client.js",
+      "remoteReferences": [
+        "settings/openSettingsDocument"
+      ],
+      "sha256": "d8a023ef4a943aa56585ff974ce9c3116e6f10092ce013132d34a051d7da65ce",
+      "browserSha256": "b84ddc9f644bf7fc2191678e69ac00625c5c54e9281fb806e190d1239916f32a",
+      "inject": [
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-modules",
+        "@dumps/dumps-client-ui-layout"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-models",
+      "version": "0.2.3-alpha.4",
+      "description": "Models settings and shared product-onboarding dialogs over existing settings and credential joins",
+      "source": "packages/client/ui-settings-models/lib/client.js",
+      "remoteReferences": [
+        "credentials/describe",
+        "credentials/set",
+        "credentials/unset",
+        "llm/discoverModels",
+        "llm/listConfigurableProviders",
+        "llm/listProviders",
+        "models/catalog",
+        "settings/mutate"
+      ],
+      "sha256": "b37e6fc11585f031694ba3567d306d8de2358092b5e48dfca59bb34ea9f0ab53",
+      "browserSha256": "0c436027e58a83bfbee9e7c5c039ff5eae0889c792c6d43029dc9728db591e5d",
+      "inject": [
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-session-log",
+      "version": "0.2.3-alpha.4",
+      "description": "General settings control for Session-log upload with Dumps API requests",
+      "source": "packages/client/ui-settings-session-log/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f738137a3d545d14aac7a227a6f5dda6648160314d09b9f8196051ddb99cf1c2",
+      "browserSha256": "c3115518c5190b702dafe6d275eed8322e519b83a9a955eaa766026435b4a945",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-layout"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-shell",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings page of the shell executor on the dumps web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace",
+      "source": "packages/client/ui-settings-shell/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "1ad862983d82e1eb078915607d68925cb8068eee652ce5513f46a7d063c1b281",
+      "browserSha256": "97079d98cebe56fc246ae09e9244324fe8b40991089f1e4d7ab4f8e3023f2be8",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-plugin-manager"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-subagent",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings page of Subagent delegation on the dumps web client's Plugins page: recursion depth, parallel capacity, the default Subagent model, and the models agents may choose for subagents",
+      "source": "packages/client/ui-settings-subagent/lib/client.js",
+      "remoteReferences": [
+        "models/catalog"
+      ],
+      "sha256": "97a702374859bd37b1ce27eb8ef28af5d0ee0f4f3142d589be0bd86e9eb8b239",
+      "browserSha256": "12ad27bdc314e0cbf8dc9f640f43b6684ff0653bee74c6197ca40b2eb61457b9",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-web-search",
+      "version": "0.2.3-alpha.4",
+      "description": "Settings page for web search and fetch on the dumps web client's Plugins page: the Search and Fetch provider menus, the Dumps Search API result count, Dumps Search and Fetch API billing, and legacy Messages search settings",
+      "source": "packages/client/ui-settings-web-search/lib/client.js",
+      "remoteReferences": [
+        "credentials/describe",
+        "credentials/set",
+        "web/listProviders"
+      ],
+      "sha256": "7619b9e191c1cd4efc62ce8d4a1f978235bf2f03b5066423463230217e3a4e6a",
+      "browserSha256": "46b6488ea2b5af00cebdcbc81a0161d7a3979cc10cc25611e50b0283b2fff774",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-shortcuts",
+      "version": "0.2.3-alpha.4",
+      "description": "Keyboard shortcut reference, recording, and local preference editing",
+      "source": "packages/client/ui-shortcuts/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "8fda6944af63a9da6001fb03b2417bb2f0441b3e6aac160b54bb7b0c73e3f999",
+      "browserSha256": "058134532be591cf239764a7906b48258ae3a800107a4754a848208827ce7940",
+      "inject": [
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-settings"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar",
+      "version": "0.2.3-alpha.4",
+      "description": "Sidebar plugin: session multi-level tree, search, grouping, state dots",
+      "source": "packages/client/ui-sidebar/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "c088ab3e3aec4b972e9c9cfea932e3a6299275de18122cdfe88a7cda9a5837f3",
+      "browserSha256": "b20e56c9ae8d87277f4037fb525aa4c409d32e452fe07bfef6d28180ced8a60d",
+      "inject": [
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-shortcuts"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-browser",
+      "version": "0.2.3-alpha.4",
+      "description": "Sandboxed Web browser tabs for the right Sidebar",
+      "source": "packages/client/ui-sidebar-browser/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "82b30a4d57b9f46d1e326f9febb34e7e7232e63e7414926aa56ac4e02304cab0",
+      "browserSha256": "d6325607c742bab85851b2165616921944b51fa06f6dccad2914524bdd3b7431",
+      "inject": [
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-documentpreview",
+      "version": "0.2.3-alpha.4",
+      "description": "Extensible Sidebar previews for Office documents, spreadsheets, Markdown, code, images, PDF, HTML, and plain text",
+      "source": "packages/client/ui-sidebar-documentpreview/lib/client.js",
+      "remoteReferences": [
+        "officeKit/generation",
+        "officeKit/render",
+        "workspaceFiles/read",
+        "workspaceFiles/readBytes",
+        "workspaceFiles/stat"
+      ],
+      "sha256": "b2907984804d871d3280f2ced7e42cf4094f3709d7972b4f240844f439c15f9b",
+      "browserSha256": "324eca92f95b36a8d859db3eb7326652f3e092966a58a47191510568a61b4ae8",
+      "inject": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-file-drag",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "client.excel.js": "e3e7b1d864ff88e063409ac03f6c69cc001679c803d495a7cc67534ef328c61c",
+        "client.frontmatter-fields.js": "c03e1df4a8a3abf6d73683974572508621225e6b98f269bbbd4f2ed58ce2b64a",
+        "client.pdf.js": "46d863eab3b6d480c6218066e8b242f7586b9eee2bf3be68ee8cff10a1ba1cea"
+      },
+      "embeddedChunks": {
+        "client.excel.js": "57c5f57725dcf4ee255fe2536b77808e60b93cc61ae2e7088d607f07592302a2",
+        "client.frontmatter-fields.js": "9d72e559d00d3c5e33b7c3f0e680cb8afca20cbb7ef01763c1f3e8df87fe8276",
+        "client.pdf.js": "72ca916c265f43f1a40776f88b81d9dd77fef8871e0079ef2098b67a4223fd75"
+      }
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-files",
+      "version": "0.2.3-alpha.4",
+      "description": "The workspace files page and one workspace directory tree per pane beside docked and floating file previews, listed lazily over the workspaceFiles Remote namespace",
+      "source": "packages/client/ui-sidebar-files/lib/client.js",
+      "remoteReferences": [
+        "workspaceFiles/changes",
+        "workspaceFiles/list",
+        "workspaceFiles/search"
+      ],
+      "sha256": "4215233271f550eb50207be765e693c67f9bc7fc6bd865d77cef74cffd7474b0",
+      "browserSha256": "f4792fa6dad0b694035a0ed2c84dfd8453c3a693447691d9ac63d40901d9b413",
+      "inject": [
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-right",
+      "version": "0.2.3-alpha.4",
+      "description": "Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it",
+      "source": "packages/client/ui-sidebar-right/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "803d242d84f0762823eb041e7dd46571d1101906c584fd47d637a462e610790d",
+      "browserSha256": "c99f89ca1cfc6796b7df8a25b96ad0abef546deffd58585fedfb1c4bb48d5d17",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-terminal",
+      "version": "0.2.3-alpha.4",
+      "description": "Interactive shell tabs for the right Sidebar",
+      "source": "packages/client/ui-sidebar-terminal/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "287d1113b685e97311ac5eba713fb84ac312ff808d459f70ba5da39bdbe55ce4",
+      "browserSha256": "046b2640c3031ce39e3ea4162c548d14e370f1a9911eb6542d20b953adefe6b5",
+      "inject": [
+        "@dumps/dumps-api-terminal-controller",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-shortcuts"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "client.terminal.js": "a99ce1d81b614fa38a8fcf278db372efc19ca4be890dace486d3c85b097f9b8e"
+      },
+      "embeddedChunks": {
+        "client.terminal.js": "27868566560408b9e15567766765999bf53a0e77e1576feb2493e66c617f8fe0"
+      }
+    },
+    {
+      "id": "@dumps/dumps-client-ui-skill",
+      "version": "0.2.3-alpha.4",
+      "description": "Web skill references and the dedicated skill tool row",
+      "source": "packages/client/ui-skill/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "05bb4bf786c3e7f82ebbac30031e7b8af42ce53bc1dbdd27effcb37e3148a1d7",
+      "browserSha256": "3d708f7733c8fd8f9ddc54e239ea8783752a926ac7e083fbe91a4743b672cfbe",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-sidebar-right"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-slots",
+      "version": "0.2.3-alpha.4",
+      "description": "Slot registry pure core: typed ordinary Slots and reusable Component Factories, derived props, Store seats, and renderer installation",
+      "source": "packages/client/ui-slots/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "076b2c342ea5cd4b33e1b585120f466d23563aa44fb94c2b2678aca0aa7ac096",
+      "browserSha256": "384ec6e1b1d6c47e0514e81c5b384ee4113e9cf7178de9209a3a3a7d38fe525e",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-subagent",
+      "version": "0.2.3-alpha.4",
+      "description": "Subagent conversation catalog, continuation routing UI, and '@' reference source",
+      "source": "packages/client/ui-subagent/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "8e9e20e6a580deca0d0fedfeb984f46aa5873546e5400018b28bfd03e97eea99",
+      "browserSha256": "36756146960c3c03399cfb2d2ea8b5c7235c18a56b274116217fa3712ce0b3f9",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-theme",
+      "version": "0.2.3-alpha.4",
+      "description": "Theme plugin: Host bootstrap for the pre-plugin palette; ThemeRuntime for light/dark/system state and icon replacements; --dsw-* token styles and Appearance settings row",
+      "source": "packages/client/ui-theme/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "291db714aa83dff7398f9c6ea2c4d2810a3ae608978bfd184dbf1c7ec6c23041",
+      "browserSha256": "d35e5ad99a92a0581db6608a71384a8dfa41024a823d7b4a0b4b34b815655d90",
+      "inject": [
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-api-remotes"
+      ],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-tool",
+      "version": "0.2.3-alpha.4",
+      "description": "Client Tool call-tree renderer and keyed per-tool presentation slot",
+      "source": "packages/client/ui-tool/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f7a8186cdee203b370509df17579ef9b3eb1100b2a996c1a147631a3e7447889",
+      "browserSha256": "bed45ae39e32c3d7c028f29f96011bf25a1a604dd3a9fd69e95f1167b75fabe5",
+      "inject": [
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-api-session-controller"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-trajectory",
+      "version": "0.2.3-alpha.4",
+      "description": "Trajectory event ledger and timing overview with live tool-result inspection",
+      "source": "packages/client/ui-trajectory/lib/client.js",
+      "remoteReferences": [
+        "toolResults/watch"
+      ],
+      "sha256": "46f52308fc26709c6242ce4963dad5bcf980e034689eb214fa14a43e4ebe19a7",
+      "browserSha256": "0c9c12b1ee0f89cbc53f9829925d63e222c27b105bcda629f964d61b78342a86",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-user-questions",
+      "version": "0.2.3-alpha.4",
+      "description": "Web ask_user_question composer takeover and plan-review presentation UI",
+      "source": "packages/client/ui-user-questions/lib/client.js",
+      "remoteReferences": [
+        "userQuestions/answer",
+        "userQuestions/attachWait"
+      ],
+      "sha256": "165f396da609ec3a108460ebf63475f350e47739fd46901e4472af41f3759f79",
+      "browserSha256": "a98b2cdc6f62be141c6cf9b9612b41e951e5df77295847dbcfc2ccebabd8dfff",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-chat"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-workflow-run",
+      "version": "0.2.3-alpha.4",
+      "description": "Durable workflow-run Conversation Node and nested member disclosure for dumps web",
+      "source": "packages/client/ui-workflow-run/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "f8fe145ac50b6b494035ec10d41fa2603c18f90a3d31989363075142f95f3fbf",
+      "browserSha256": "d3673b6a56eaa623c5e199e6379bfe38c0fdb619b1b0b958533f150fe866bd45",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-workspace",
+      "version": "0.2.3-alpha.4",
+      "description": "Workspace picker plugin: one WorkspacePicker registered into the sidebar and empty-state workspace slots",
+      "source": "packages/client/ui-workspace/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "7229d15100174e8ce87095385f57e61682865a8415dfc1889ba402e0cbfe043c",
+      "browserSha256": "868ee4e41e4571a1cdf54c53cfd1a7812efd7d7c08df4cd96f8505a5557439eb",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-context-menu"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-claude-code-mods",
+      "version": "0.2.3-alpha.4",
+      "description": "Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge",
+      "source": "packages/experimental/client-ui-claude-code-mods/lib/client.js",
+      "remoteReferences": [
+        "claudeCodeMods/pressBand",
+        "claudeCodeMods/watchBand"
+      ],
+      "sha256": "cda673903627f678b4fbcdc13147044a02bc2a9193bbe3441dbde176ed44f936",
+      "browserSha256": "ce47ca71d46fca6090e8208f72041fe065cfdd2a4e485d310e00386041675262",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-connectors",
+      "version": "0.2.3-alpha.4",
+      "description": "Plugins page tab that lists, installs, and opens the official connectors and manages custom MCP servers",
+      "source": "packages/experimental/client-ui-connectors/lib/client.js",
+      "remoteReferences": [
+        "connectors/removeServer",
+        "connectors/saveServer",
+        "connectors/setServerEnabled",
+        "connectors/watchServers",
+        "mcpManager/probe",
+        "pluginManager/listBundles",
+        "pluginManager/setBundleEnabled"
+      ],
+      "sha256": "07e3f8e8868c2477e11f243c93862ea382a41db188dbab092b169f305654041e",
+      "browserSha256": "e8f120e2b5f282d3fd25bcf8092e8e21083c58d5589bffd9cc6c63fb7739cb9f",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-connector-account",
+        "@dumps/dumps-client-ui-plugin-manager"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {
+        "assets/dingtalk-ebec8000a303.svg": "142f7d34f415fcd23ccb24175deffdb5d088053544a2dcc01955a05a76be7878",
+        "assets/feishu-2a508b0a2958.svg": "ee4915ebfdada2e0d2dfd5f0ba0c73ad5a1d2faa77848b3ec3cd4e87e5aa66c4",
+        "assets/linear-b8c2e10049b3.svg": "f16210f05b74fe95c1dbc77f4e93fb74b7f0b642f0cbb85f56c3c8c81709e282",
+        "assets/notion-39569d2af24a.svg": "1d2c1a7225903d7a5a851a5c659655b7a71b232e311a30c2d46f3a61694d06e4",
+        "assets/tencent-docs-cbd8285749ff.svg": "42806ac25af6e81dffa6f012ae9eecd3edf318ac31a565451bbf1e44a446fd93",
+        "assets/tencent-meeting-65c7de8ced24.svg": "6ffc7d8c17ea1ead478cd209577b25d9e57555650e00fd7a104e132d495012a0",
+        "assets/wecom-a0966c0fba9f.svg": "f47c741fddc9415efb988ee915101be3eae8417dbdce579847c2912978113a36"
+      },
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-cot-translation",
+      "version": "0.2.3-alpha.4",
+      "description": "Optional machine translation of expanded reasoning, preserving original Session text",
+      "source": "packages/experimental/client-ui-cot-translation/lib/client.js",
+      "remoteReferences": [
+        "cotTranslation/limits",
+        "cotTranslation/translate"
+      ],
+      "sha256": "5b2b03a1c58874e92c1c22c7bdb7b7884eeddc24ef43304c43433a2e6681897c",
+      "browserSha256": "11b1d6cedf600971d6a71622febf06f77faf5c2de0e0f9d070716253386c1171",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-settings"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-environment",
+      "version": "0.2.3-alpha.4",
+      "description": "New Session option that chooses the execution environment and directory the Session's tool calls run in",
+      "source": "packages/experimental/client-ui-environment/lib/client.js",
+      "remoteReferences": [
+        "environmentOption/clearSelection",
+        "environmentOption/listDirectories",
+        "environmentOption/setSelection",
+        "environmentOption/state"
+      ],
+      "sha256": "c76eae640365ccb1287aa6f6f87ed7f1196d24b4544b67e23e51bbad0da22488",
+      "browserSha256": "8d54df67126601823bd3c288c07e9a60d2608c86c7122a4b95c0d446162d92f7",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-session-panel"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-forge",
+      "version": "0.2.3-alpha.4",
+      "description": "Session panel entries for a Session's change requests, with a worktree option for new Sessions and its Host Remote",
+      "source": "packages/experimental/client-ui-forge/lib/client.js",
+      "remoteReferences": [
+        "branches/filter",
+        "forgePanel/cancelWorktree",
+        "forgePanel/changeRequestChecks",
+        "forgePanel/changeRequestCommits",
+        "forgePanel/changeRequestDiff",
+        "forgePanel/changeRequestReview",
+        "forgePanel/changeRequestReviewWrite",
+        "forgePanel/changeRequestStates",
+        "forgePanel/changeRequestText",
+        "forgePanel/changeRequestViewed",
+        "forgePanel/changesLens",
+        "forgePanel/continueInProject",
+        "forgePanel/diffBases",
+        "forgePanel/dismiss",
+        "forgePanel/extensions",
+        "forgePanel/follow",
+        "forgePanel/hostReadiness",
+        "forgePanel/localCommits",
+        "forgePanel/localDiff",
+        "forgePanel/localText",
+        "forgePanel/localWrite",
+        "forgePanel/markReady",
+        "forgePanel/merge",
+        "forgePanel/refresh",
+        "forgePanel/requestReviews",
+        "forgePanel/requestWorktree",
+        "forgePanel/rerunChecks",
+        "forgePanel/restoreWorktree",
+        "forgePanel/retryWorktree",
+        "forgePanel/reviewerCandidates",
+        "forgePanel/revisit",
+        "forgePanel/setAutoMerge",
+        "forgePanel/setFileViewed",
+        "forgePanel/stopCreation",
+        "forgePanel/submitReview",
+        "forgePanel/track",
+        "forgePanel/updateBranch",
+        "forgePanel/worktreeBases",
+        "forgePanel/worktreeCleanup"
+      ],
+      "sha256": "34081e6308860f7317deb6e94d810e294b2f4db1f1f1ded6850921aee4b06de1",
+      "browserSha256": "8ede72df2c81242112f6d89216400b58e78855c6802cea1d871f9080fb2eeab8",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-responsive",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-im-connector",
+      "version": "0.2.3-alpha.4",
+      "description": "IM bots page in the sidebar: add Feishu/Lark or QQ bots by QR code or credentials in a dialog, edit access and dispatch, check readiness",
+      "source": "packages/experimental/client-ui-im-connector/lib/client.js",
+      "remoteReferences": [
+        "agentPresets/list",
+        "models/catalog"
+      ],
+      "sha256": "a82d1788b813a023567b100f2631284ce96fd16fdb08c43175eb24f23cca4c72",
+      "browserSha256": "a11cb8be5c93449a49fd947cc794a17d8171624c088fd7c7e06cb53794bd6215",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-office-frame-forwarding",
+      "version": "0.2.3-alpha.4",
+      "description": "Experimental Desktop Office native read-only preview",
+      "source": "packages/experimental/client-ui-office-frame-forwarding/lib/client.js",
+      "remoteReferences": [
+        "officePreview/availability"
+      ],
+      "sha256": "6fe13decfaa3f89f5a01332625971124fdf172661e08125d1610eb9eb320df20",
+      "browserSha256": "ceaf355273155772c21c5507d5f47c140685a49836ba0e1efd8e500e6d27195a",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-locale"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-read-aloud",
+      "version": "0.2.3-alpha.4",
+      "description": "Read assistant replies aloud from the message action row",
+      "source": "packages/experimental/client-ui-read-aloud/lib/client.js",
+      "remoteReferences": [
+        "readAloud/configure",
+        "readAloud/follow",
+        "readAloud/plan",
+        "readAloud/sample",
+        "readAloud/synthesize"
+      ],
+      "sha256": "1205f267e84c6fe4fe0f07a4b66adfea6d0a919be033e5f18781cdc65f50ad1f",
+      "browserSha256": "a16827144ee1d16472379b65a6c364b1401b2a8ee596ba7effaf5590bcfbc164",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-settings-account"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidechat",
+      "version": "0.2.3-alpha.4",
+      "description": "Branch the conversation at its current point into a side conversation that opens in the right Sidebar",
+      "source": "packages/experimental/client-ui-sidechat/lib/client.js",
+      "remoteReferences": [
+        "session/rename",
+        "sidechat/fork"
+      ],
+      "sha256": "0e10de58d92c66cac124e7402c4f361e76a045432b54b48348db12dcfb244039",
+      "browserSha256": "34d40c7157c016ff4cc9b5bad01fa4fe69638f25570e81c879df615bb06171a9",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar-right"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-stats",
+      "version": "0.2.3-alpha.4",
+      "description": "Per-turn and per-step context, timing, cache, and tool-cost table contributed as an experimental conversation View",
+      "source": "packages/experimental/client-ui-stats/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "4f663e3a542aeb8d49241a51e91887cebb8c3f5847e65919290b422cbd5a225e",
+      "browserSha256": "a332312195143a0ba9d0dae4f817a76b66d2cd05bb908e6f08d609007546f087",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-voice-input",
+      "version": "0.2.3-alpha.4",
+      "description": "Record speech and insert editable text into the conversation draft",
+      "source": "packages/experimental/client-ui-voice-input/lib/client.js",
+      "remoteReferences": [
+        "speech/cancelPreparation",
+        "speech/configure",
+        "speech/follow",
+        "speech/prepare",
+        "speech/transcribe"
+      ],
+      "sha256": "e8c2660aa1fd0b9cad6d1ddbd82c6e2efe1d54c21fafe082bf6d7a9a1ca2c7ee",
+      "browserSha256": "45239031505371f38b01f20aeeba0b9c23a4296aa5d64a60d08f22d0e40121f9",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-settings-account"
+      ],
+      "external": [
+        "@dumps/dumps-api-gateway/client"
+      ],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-cua",
+      "version": "0.2.3-alpha.4",
+      "description": "Shared Computer Use application objects, authorization, and logged tool execution",
+      "source": "packages/experimental/cua/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "ddc93cf76c0fb358df1d551a1866fc57d64b7dce61c3d63ece93cadb5b778a9f",
+      "browserSha256": "32790d966126ce10e582454807ee048c4d47c56632fd82925228aeb4dc00f138",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-tool"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-dumps-chat-import",
+      "version": "0.2.3-alpha.4",
+      "description": "Import Dumps chat exports as stored Sessions in a chosen Workspace",
+      "source": "packages/experimental/dumps-chat-import/lib/client.js",
+      "remoteReferences": [
+        "dumpsChatImport/limits"
+      ],
+      "sha256": "255f4af92855d94d8b6a9ff283e385b79183951584063257da0291d21730c9d0",
+      "browserSha256": "c9d86147767c6712f2d57ee6c6c51ae281bd9cd136f580130fdee1369d4b00d2",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-frame-forwarding",
+      "version": "0.2.3-alpha.4",
+      "description": "Experimental native frame forwarding: transferable channels whose producer processes present frames through Desktop shared textures",
+      "source": "packages/experimental/frame-forwarding/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "31eac5766a0ef523d92842ad1cebcea0ad45501051aa0d42fd79a2f8918ac369",
+      "browserSha256": "0249dbb6aeaf61af3962225e33f78d707f1d2ede04f9b7feb279a06344d8f480",
+      "inject": [
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-shared-texture"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-inspector",
+      "version": "0.2.3-alpha.4",
+      "description": "Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection",
+      "source": "packages/experimental/inspector/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "713dec6aac6abf26f170a63293e070efd340909395b7f1d014de96431ba95f89",
+      "browserSha256": "908eb50a54791b4ced3b8a1d499185eda30809a17f6c21d6b241920fa4e5129e",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {
+        "client.page.js": "5301abc229a1dbd575bed44fdfea2342c3f5b8620132f61a991ee14115e9d966"
+      },
+      "embeddedChunks": {
+        "client.page.js": "cd2f6f946707c7b7d32a88cb2fd53d607d049acbe69c2aab30f5840ad2e66ac8"
+      }
+    },
+    {
+      "id": "@dumps/dumps-experimental-liveshare",
+      "version": "0.2.3-alpha.4",
+      "description": "Opt-in LiveShare host bundle: share a Session through a separate Relay at the view or bounded-write tier, with forking and attachment uploads as independent switches",
+      "source": "packages/experimental/liveshare/lib/client.js",
+      "remoteReferences": [
+        "models/catalog"
+      ],
+      "sha256": "653588b4d338891b65a9daa44fe575cc3c56b0a4e604864194b2d478c6f5df00",
+      "browserSha256": "df6a1c7f47864f0ef58dee90e6478a1cc11f5eab698d905a178982bbbb10b657",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-primitives",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-session-auto-resume",
+      "version": "0.2.3-alpha.4",
+      "description": "Resume the Sessions a Host restart interrupted, asking first when the previous Host process stopped soon after starting",
+      "source": "packages/experimental/session-auto-resume/lib/client.js",
+      "remoteReferences": [
+        "sessionAutoResume/decide",
+        "sessionAutoResume/watch"
+      ],
+      "sha256": "9c64b236693c8f3d36ce6836fbbd5eccc08eb9c1555828afedd82ef5896829ed",
+      "browserSha256": "f6e2c0aa076d1ec9bf7f548a8f14784864bad4e9144e0e478cf75662e2c05cec",
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-experimental-session-inspector",
+      "version": "0.2.3-alpha.4",
+      "description": "Experimental virtualized Session log and live Chat group/node inspectors",
+      "source": "packages/experimental/session-inspector/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "43fb9c9edee1a68b8da096e0ddbfa2988e6449e011cd696a9e0639bcf106546c",
+      "browserSha256": "99b4d6901af13ac2324ba3448af99438dfdb91cac5ca9424c6f63df2694930c4",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-responsive"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-timeline",
+      "version": "0.2.3-alpha.4",
+      "description": "Replace Todo in long-running sessions with task trees, a live progress bar, and timed reports",
+      "source": "packages/experimental/timeline/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "0b51fa50d58190aae45958a824d4764bfcdd8a138f02c5143ba4274551c508de",
+      "browserSha256": "cadb24f273b049cfbd40e32307db298b90760ead59801675e6d939c27584cc4d",
+      "inject": [
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-api-session-controller"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-cordis-client-runner",
+      "version": "0.2.3-alpha.4",
+      "description": "Browser half of dynamic dual-half plugin packages: event subscription, closure evaluation, guard facade, and loader entries",
+      "source": "packages/extensions/cordis-client-runner/lib/client.js",
+      "remoteReferences": [
+        "dynamicCordisRunner/getClientCode",
+        "dynamicCordisRunner/invoke",
+        "dynamicCordisRunner/reportClientGuardFailure",
+        "dynamicCordisRunner/reportRenderFailure",
+        "dynamicCordisRunner/resolveInspectQuery",
+        "dynamicCordisRunner/resolveRequestRun",
+        "dynamicCordisRunner/runHostHalf",
+        "dynamicCordisRunner/settleUserRun",
+        "dynamicCordisRunner/syncInspectManifest"
+      ],
+      "sha256": "8780e4fcaa0a6b191dbf285206c94d44170dc1df06c451a073655f87412c2174",
+      "browserSha256": "3b6fd708ce790d4b78d18ebe755aa96791fe51f6e2f91646dfd9fd1e73002be2",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-modules",
+        "@dumps/dumps-client-ui-theme"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-client-ui-cordis",
+      "version": "0.2.3-alpha.4",
+      "description": "Cordis dynamic-plugin definition card: the keyed cordis_define tool row with its run/stop switch",
+      "source": "packages/extensions/ui-cordis/lib/client.js",
+      "remoteReferences": [
+        "dynamicCordisRunner/inventory",
+        "dynamicCordisRunner/stopFromPanel",
+        "dynamicCordisRunner/undefineFromPanel"
+      ],
+      "sha256": "e268c08f0398621360ecc70017727f5525eb3b3536b3168a6722fdc31f831321",
+      "browserSha256": "adaff562d561fd9ac73a5fd8f7b27eb9cb0c6a708422ef88172a4e53da1e0c6d",
+      "inject": [
+        "@dumps/dumps-client-connection",
+        "@dumps/dumps-cordis-client-runner",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-sidebar"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-host-directory-picker-auto",
+      "version": "0.2.3-alpha.4",
+      "description": "Adaptive directory picker: resolves the host situation at boot, mounts the native or browse backend, and advertises that choice to its browser half, which fills ui-workspace's directory flows with the matching surface Factory",
+      "source": "packages/host/directory-picker-auto/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "7a402cfc930df241690c50f97704e0255ade8c020c8afa16f69fcedd35d955ed",
+      "browserSha256": "9f79416d0edc0497c55464f2eea4dd3565ea507e43cd2d7bbf32949ca2a4ebc2",
+      "inject": [
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-message-quotes",
+      "version": "0.2.3-alpha.4",
+      "description": "Selected-text quotation and Markdown blockquote presentation",
+      "source": "packages/session/message-quotes/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "95b90f53bbf6250d349a3eaabbf1c5e5b2109a1f002d91a565d91c415c8f195c",
+      "browserSha256": "215f70d6fb47db9d802505705f257bbfd7b675171565a0e407a1e815f4416d27",
+      "inject": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-session-log-export",
+      "version": "0.2.3-alpha.4",
+      "description": "Web Session-log ZIP export and Session Markdown copy",
+      "source": "packages/session-query/session-log-export/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "a07521a5649d03d5160eedee2205b06466ed8c4668c0160daa6742eb9a0435ec",
+      "browserSha256": "cad26068435a7f2f87f216b49d7adaee4beabea6825ed4f13f0a5f5bbd5308d0",
+      "inject": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-renderer"
+      ],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-shared-texture",
+      "version": "0.2.3-alpha.4",
+      "description": "Host and Client shared-texture Cordis services (ctx.sharedTexture) and renderer bridge types",
+      "source": "packages/shared-texture/shared-texture/lib/client.js",
+      "remoteReferences": [],
+      "sha256": "040955828c06c9d04e10121cb5092d5409747f4bed93c1b438e1f0ff0d2ad5d2",
+      "browserSha256": "0cec7be8fe8e7829f5d2a3508abfdbf00a3060c8bc9e1330a13081ee490e3f42",
+      "inject": [],
+      "external": [],
+      "immediately": false,
+      "chunks": {},
+      "embeddedChunks": {}
+    },
+    {
+      "id": "@dumps/dumps-typert-registry",
+      "version": "0.2.3-alpha.4",
+      "description": "Runtime registry for generated package reflection and Zod schemas",
+      "source": "packages/typert/registry/lib/client.browser.js",
+      "remoteReferences": [],
+      "sha256": "3e52f7b60db79513209d233c80427076b4fa4f07d8eda539b6fe11407d1af22a",
+      "browserSha256": "4ff8ff50c8f51be29429496a2bcbb8c820790fca3a6aebfa2e9b2d0ff6bcd56a",
+      "inject": [],
+      "external": [],
+      "immediately": true,
+      "chunks": {},
+      "embeddedChunks": {}
+    }
+  ],
+  "runtimeFiles": {
+    "environment.js": "62f4f908500a38415f7d89ab001088917ddea5f8908602d3a03506a10bbac93d",
+    "bootstrap.js": "4d1340755d2c2e7056dc50124b5e03ea447013409a77cbac3bdb3d5f93b31679",
+    "kernel.js": "af699544b56efa4fa7d2994fd1034072025027fa9b2e0a1c0cdf8c4b5c6513b0",
+    "plugins.js": "864f18d776ae11f0f4feb548857a6e5eafb5d77b7d156337c1467d85f70c84f6",
+    "carriers.js": "2a64fa398f3974f9961508b60a51d5a93873a64681a20e12c94a64b98b78eb46",
+    "runtime.js": "38b6e66933d0e2dcd748524f94a53d0d3daa09dc2afae006394cbfda4cc59d97"
+  }
+}

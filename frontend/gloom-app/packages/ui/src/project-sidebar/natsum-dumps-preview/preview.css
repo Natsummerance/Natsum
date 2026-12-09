@@ -1,0 +1,8 @@
+.natsum-dumps-text-preview {
+  --dsw-alias-label-primary: var(--color-foreground);
+  --dsw-font-markdown-code-block: inherit;
+  color: var(--color-foreground);
+  overflow: auto;
+  white-space: pre;
+  font-family: ui-monospace, monospace;
+}

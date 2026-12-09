@@ -1,0 +1,223 @@
+{
+  "source": "upstream/pi",
+  "commit": "e6282244219b72d79cc7ece74463a68d982d868c",
+  "note": "Copied from current local source tree; every file checked by SHA-256.",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
+    },
+    {
+      "path": "packages/agent/src/agent-loop.ts",
+      "sha256": "a2c7dc92644bae8655a263e1f5b6ecca6a0d3057002f978e709ed27ec8dd5a92"
+    },
+    {
+      "path": "packages/agent/src/stream-fn.ts",
+      "sha256": "1f9dee101a5ce1052558458d9ce47e53e05187224e879217899059a80d90bc45"
+    },
+    {
+      "path": "packages/agent/src/types.ts",
+      "sha256": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1"
+    },
+    {
+      "path": "packages/ai/src/types.ts",
+      "sha256": "c9622b3c594eb1363b6ac73cf45efb13e6b1ac44ac13cd9cc8a53f57261e2fe8"
+    },
+    {
+      "path": "packages/ai/src/utils/event-stream.ts",
+      "sha256": "9fd5e33a8e295d88b5911af71d7afbfd437c9620288808d18331f16811e24dac"
+    },
+    {
+      "path": "packages/ai/src/utils/identity.ts",
+      "sha256": "873fded86c5310497e6cc375256f3c85fffb2a9528145d96e6464142778ba1de"
+    },
+    {
+      "path": "packages/ai/src/utils/text.ts",
+      "sha256": "afd14685bef440b184b32c2ddb8bc5c751c542e5114d4384b66befbc6af0cec3"
+    },
+    {
+      "path": "packages/ai/src/utils/transcript.ts",
+      "sha256": "1a99597907e03b3716de601e3beff5b97698f8b1d5ba67f71f37eeea57b92218"
+    },
+    {
+      "path": "packages/ai/src/utils/validation.ts",
+      "sha256": "78675918c09c649aba19b6d268cc07aacb25629351ae2950d18d5b3d282867ad"
+    },
+    {
+      "path": "packages/ai/src/utils/version.ts",
+      "sha256": "e68c23386397a170c69a5d2b1cb1342ccd27c6cd839fb805d1c33c8216966ba0"
+    },
+    {
+      "path": "packages/schema/src/annotations.ts",
+      "sha256": "026b1ced7f5bf5b226403da294b03eb084c5609e607ecc7c5e49d7f7154fd545"
+    },
+    {
+      "path": "packages/schema/src/builders.ts",
+      "sha256": "24ddac642ce8dc3b7ee61b7fb5b406e8a4e5f120383f9c4b0f761e1dc3eeebdc"
+    },
+    {
+      "path": "packages/schema/src/checks.ts",
+      "sha256": "2f8f2bfbc03da9af440cc76d0b72714f31c65ec1e4afb4bdddcb319d5498e6fd"
+    },
+    {
+      "path": "packages/schema/src/coerce.ts",
+      "sha256": "24082dc163740800b6e692e33ace6af4659c974d07d2be1f8b2a2b58c0d873e5"
+    },
+    {
+      "path": "packages/schema/src/compiler.ts",
+      "sha256": "68d686ea84b1340e3f2c247e6f5aaf76049e42cff3199636f7059c58821a92e4"
+    },
+    {
+      "path": "packages/schema/src/explain.ts",
+      "sha256": "660f5da517156522da13b6d4d0971c5454be5a407a9d311e25df2d47bf573fda"
+    },
+    {
+      "path": "packages/schema/src/formats/index.ts",
+      "sha256": "3ef8c2ef13abed6435130021d9f86c2a2a57afa53919cca46132c9fe195a1abd"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/date.ts",
+      "sha256": "4e7236a32373ebb191c23429c247e5b8dd1e1b51db47db61a0458427b50f218b"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/date_time.ts",
+      "sha256": "7e17fae3ba72d3d9b156e0979f95c14b54ad7ec5788d968ec3752589a7a7d245"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/duration.ts",
+      "sha256": "2dc2a8e50308e99872d72f37c364a552dd79a0a2e83f197a962cf994192e44a1"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/email.ts",
+      "sha256": "a25fdcd9556f0cb16351e0e238091625ca015fc0bcfefb736545c1cd624c185b"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/hostname.ts",
+      "sha256": "8da0f6293ab2c31e11ab58123b0c5d54df8565bfe528670bd662eda8602680cb"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idn_email.ts",
+      "sha256": "6106132bdc225657c56a535d29df8bfe1a5a5550b1fb716ca6ffd7a0fa2fec6b"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idn_hostname.ts",
+      "sha256": "dc49ef8d5f5ef13969d5300d7aacc527ca4513f1653c4adea1db094fd021c682"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/format/bidi.ts",
+      "sha256": "2d230f8653145259c4c8f6636dd2f3bc2c0c4ac43b3738c9d06300b2bdfc112a"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/format/puny.ts",
+      "sha256": "9684a1b30818e6907c9ae4fe5fb7c6bb57c0515749b0faf7b0f9477842f94af5"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/hostname.ts",
+      "sha256": "130f7a2c457da01680c41e55c9f7dfba8ac8e980140ac9d951ce43da59502a88"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/idn-hostname.ts",
+      "sha256": "8c1a28e5abe830f9145f1b93e345eac68be796dfb3d9f824f86863b8fdfced4b"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/index.ts",
+      "sha256": "7a6931b89002a711a4376dd73c6151ed74d42ad72d0e4c7a557c6649552fe612"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/label/ascii.ts",
+      "sha256": "78921bb06c6e3cb12b9f12e572be5a3a829bb73e5e51b94537db85b0518f86d7"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/label/puny.ts",
+      "sha256": "4a9391d029e091db5783012e0d4c54009d6ed36ca36da87f07e493ebafc691d6"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/label/unicode.ts",
+      "sha256": "d6924a583f7d9b8f78425969a4e6dc1fb063340c7e144ebae542d2712199abe4"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/idna/pattern/pattern.ts",
+      "sha256": "28250478aba9902dde7c688d40d03d45a20eb2bec6b50da85d3269d160552afa"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/ipv4.ts",
+      "sha256": "5d3ac28bb7416a9baa5a83c8730e18dcda6b80b20ad0faa72f182b78c341d997"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/ipv6.ts",
+      "sha256": "3032b0ce5a6b31efccd7724d73042e6cb264f8a0daf1dc9b00dd760bdac1591c"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/iri.ts",
+      "sha256": "6cb40c02152c80b019c2e18c41afee952da30fdf66cd465c4a4b68be2a42a4f6"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/iri_reference.ts",
+      "sha256": "19a7cdf721c7839a0f4689241d3c5e62d6aa0b17cd16e54a1edc29d74cf6729f"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/json_pointer.ts",
+      "sha256": "21850b35d7ba4abb03ea6476e40088f06cd1ecda8bd98580bbc5250fa441e770"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/json_pointer_uri_fragment.ts",
+      "sha256": "e815f3595527684f07f92fcff0ca49f8ed67776bf1079f5a328429e7e7673a93"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/regex.ts",
+      "sha256": "27c362e3b0d1fc3ab3cd0fb310061634ce814e618664a130f2d873fde4f8cfd0"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/relative_json_pointer.ts",
+      "sha256": "f1c9313b17afea1197da7e9e6c19c351c4a0f9d0966229b3368d5eb2300bacf4"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/time.ts",
+      "sha256": "e960d95a550422e2c69d8b74af65305dc8cb425d2ef3d8a4140d2b89099ffb47"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/uri.ts",
+      "sha256": "be17dccf4ea743684e63c5fa0d18b313b20af4a8ed67a40477ed31a055300c89"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/uri_reference.ts",
+      "sha256": "e4516dd7ad28fd96557609878d3f4db2a865918a7601a9720fa7be3ae945b0c1"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/uri_template.ts",
+      "sha256": "588d34367c65d3f8d81f6c5d8f9bdc3ccabe7db77ed06898a27d2128d6c5691c"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/url.ts",
+      "sha256": "b628eb1f8dea2ff51d58472998be998933c4aa5802cf265a45b3da55e49c497d"
+    },
+    {
+      "path": "packages/schema/src/formats/typebox/uuid.ts",
+      "sha256": "f2da24b55cecc9b975a944c4eb98566a2c1a5761190d42febfef52b6da722f59"
+    },
+    {
+      "path": "packages/schema/src/index.ts",
+      "sha256": "a346d771ead9f32e78c3823df38547486528f53b8026db7ec3f83cec36465688"
+    },
+    {
+      "path": "packages/schema/src/resolver.ts",
+      "sha256": "f928532fb72d5f6ee7bebbdc9207dee63ee2a465644e1ff238a237e6b38c720c"
+    },
+    {
+      "path": "packages/schema/src/shared.ts",
+      "sha256": "9625cd5c7708d645724451bf9ad25112b7bbbef022df7b5c7028ba25c131e0df"
+    },
+    {
+      "path": "packages/schema/src/typebox-static.ts",
+      "sha256": "258ee678eb46c22d9f6f9fdcb8ca17e48bb3756722efc4132d3c7ea41865aca9"
+    },
+    {
+      "path": "packages/schema/src/types.ts",
+      "sha256": "80974ecbd34add9253bf96ee4876e463f69744d6bffd7043627342cbc8b71824"
+    },
+    {
+      "path": "packages/schema/src/validator.ts",
+      "sha256": "173734355e3c770dad137503635e87e2438fc2769f37800470cb0b555ea182cd"
+    }
+  ]
+}
