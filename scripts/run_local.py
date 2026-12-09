@@ -14,6 +14,8 @@ DIST = APP / "natsum-web-dist"
 
 
 def build():
+    subprocess.run(['node','backend/natsum-core/build-usage.mjs'],cwd=ROOT,check=True)
+    subprocess.run(['node','frontend/dumps-host/embed-build.mjs'],cwd=ROOT,check=True)
     if (ROOT / "backend/natsum-pi/build.mjs").is_file():
         subprocess.run(["node", "backend/natsum-pi/build.mjs"], cwd=ROOT, check=True)
     for module in ("workflow/build", "zcode/build", "zcode/build-adapter"):

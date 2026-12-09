@@ -1,3 +1,4 @@
+import {localAccountServices} from "./natsum-local-services.js";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/src/components/ui/tabs.js";
 import { SessionControls, SessionInline, type InlineTool } from "./natsum-session-controls.js";
@@ -77,6 +78,7 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
   const preferences = createPreferences(initial);
   const runtime = createChat(info, models);
   const local = {
+    ...localAccountServices(preferences),
     settingService: preferences.settingService,
     modelSelectionService: models.modelSelectionService,
     providerSettingsService: models.providerSettingsService,
@@ -90,7 +92,8 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
   });
   return { ...runtime, services: connected, models, catalog, preferences, info,
     async refreshModels() {
-      const next = await localValue<{models: Model[]}>("models", {});
+      const [next,status] = await Promise.all([localValue<{models: Model[]}>("models", {}),getWorkspaceInfo()]);
+      Object.assign(info,status);
       models.updateModels(next.models);
       catalog.splice(0, catalog.length, ...next.models);
       runtime.publish();
@@ -125,6 +128,18 @@ function NatsumApp() {
     total_tokens: typeof t.usage?.total_tokens === "number" ? t.usage.total_tokens : undefined,
   }]));
   useEffect(() => () => runtime?.dispose(), [runtime]);
+  useEffect(()=>{
+    if(!runtime)return;
+    const refresh=()=>{if(document.visibilityState==="visible")void runtime.refreshModels().catch(()=>{});};
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+  },[runtime]);
+  useEffect(()=>{
+    const open=()=>setAccountOpen(true);
+    window.addEventListener("natsum:open-account",open);
+    return ()=>window.removeEventListener("natsum:open-account",open);
+  },[]);
   const [root, setRoot] = useState<string>();
   const [connection, setConnection] = useState<"disconnected" | "connecting" | "ready">(
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",

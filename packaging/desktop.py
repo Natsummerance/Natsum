@@ -91,6 +91,8 @@ def start(workspace=None):
         env["NATSUM_ROUTING_EVIDENCE"] = str(Path(cfg["routingEvidence"]).expanduser())
     env["NATSUM_KERNEL_HOME"] = str(DATA/"kernels")
     env["NATSUM_NPM_CLI"] = str(HERE/"lib/node_modules/npm/bin/npm-cli.js")
+    env["NATSUM_DATA_ROOT"] = str(DATA)
+    env["NATSUM_SERVICES_CONFIG"] = str(cfg_file)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     command = [sys.executable, "-u", str(root/"backend/natsum-service/service.py"),
                "--workspace", str(selected), "--origin", url, "--port", str(port),
@@ -98,8 +100,8 @@ def start(workspace=None):
                "--omlx-port", str(cfg.get("omlxPort",8000)), "--omlx-settings", str(cfg.get("omlxSettings",empty)),
                "--model-catalog", str(cfg.get("modelCatalog",catalog)), "--model-policy", str(cfg.get("modelPolicy",empty)),
                "--history-db", str(DATA/"natsum.sqlite")]
-    if cfg.get("deeksuckPort"):
-        command.extend(["--enable-deeksuck","--deeksuck-port",str(cfg["deeksuckPort"])])
+    if cfg.get("deeksuckPort") or cfg.get("deeksuckBaseUrl"):
+        command.extend(["--enable-deeksuck","--deeksuck-port",str(cfg.get("deeksuckPort",8800))])
     with (DATA/"desktop.log").open("ab") as log:
         proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
         line = proc.stdout.readline()

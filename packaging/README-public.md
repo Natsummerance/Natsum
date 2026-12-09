@@ -8,7 +8,7 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.1.2-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.1.3-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
 在会话输入框下方选择内核、切换模式并查看 TPS。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
@@ -22,15 +22,21 @@ macOS 原生窗口控制嵌入顶栏。插件设置直接使用 Dumps PluginMana
 
 推理连接回环地址上的 oMLX/Splash 服务，默认端口为 8000。模型需在服务中加载。Windows / Linux 可在服务所在环境建立回环端口转发。公开分发包含应用，不包含模型、账号、聊天和第三方商业内核。
 
-默认工作区是用户主目录下的 `Natsum Workspace`。Mac 配置位于 `~/Library/Application Support/Natsum/desktop.json`，Linux 及 WSL 位于 `~/.local/share/Natsum/desktop.json`。没有配置文件时使用默认值，修改后重启服务。可用配置如下。
+默认工作区是用户主目录下的 `Natsum Workspace`。Mac 配置位于 `~/Library/Application Support/Natsum/desktop.json`，Linux 及 WSL 位于 `~/.local/share/Natsum/desktop.json`。没有配置文件时使用默认值。设置中的本地服务地址保存后即时生效，已有请求继续使用启动时的连接。可用配置如下。
 
 ```json
 {
   "workspace": "/path/to/workspace",
-  "omlxPort": 8000,
+  "omlxBaseUrl": "http://127.0.0.1:8000",
+  "splashBaseUrl": "",
+  "deeksuckBaseUrl": "",
   "omlxSettings": "/path/to/omlx/settings.json"
 }
 ```
+
+oMLX、独立 Splash 和 Deeksuck 都只允许本机回环地址；独立 Splash 从原生 `/v1/models` 和 `/status` 读取模型、上下文与思考档位，不固定模型 ID。省略独立 Splash 地址时使用 oMLX 管理的 Splash 条目。
+
+账号、套餐、充值、用量页使用 Deeksuck 原代码；应用用量图复用 Gloom 组件和 ZCode 的原生统计逻辑。默认免登录，本机调用不收费。不将本机 Token 换算成虚构账单。配置已有 Deeksuck 时复用它；未配置且未运行时，显式打开账号页面会按需启动随包的 Deeksuck / New API，仅在本机监听。首次创建自己的本地管理员后才可登录。账号库保存在 Natsum 自己的数据目录中，关闭应用会退出自己启动的账号服务。套餐与手动充值流程保留原站逻辑，需要配置自己的收款资料，不会凭空产生有效套餐。前端资源与图表均随包，未接入上游云端登录、订阅、CDN 或遥测。外部 MCP、网页搜索以及首次 Claude 安装等由用户选择触发的联网不属于内置服务依赖。
 
 可选的 `modelCatalog` 与 `modelPolicy` 接受模型目录与推理策略文件路径。省略模型目录时工作台读取 oMLX 已公布的模型。
 
@@ -39,6 +45,7 @@ macOS 原生窗口控制嵌入顶栏。插件设置直接使用 Dumps PluginMana
 - `frontend/gloom-app` 包含主工作台，`frontend/dumps-bridge` 与 `frontend/dumps-host` 负责接入 Dumps 原组件，`frontend/references/dumps` 包含对应客户端源码。
 - `backend/` 包含七个适配器、公共权限与 MCP 服务和工作流执行器。Pi 源码随项目提供。ZCode 使用 `docs/upstream-lock.json` 固定的源码修订。
 - 使用 Node 24。前端依赖遵循 `frontend/gloom-app/pnpm-lock.yaml`。运行 `python3 packaging/restore-source.py` 拉取 ZCode 指定修订，在 `frontend/gloom-app` 中安装依赖，再于项目根目录运行 `python3 scripts/run_local.py --build --workspace /path/to/workspace`。
+- 内置账号运行依赖使用 `packaging/local-services-requirements.txt`。从同版本 Release 下载并解压 `local-services-source.tar.gz`，运行 `python3 packaging/local-services-assets.py --new-api-source /path/to/new-api --platform darwin-arm64` 或 `linux-x64` 构建 New API 并准备对应 Python 依赖。程序会校验实际对应源码清单，保留原 AGPL 许可。
 - 桌面分发复用构建产物。运行 `python3 packaging/kernel-assets.py` 准备 Linux 原生文件，按 `packaging/kernel-bundle.py` 的输入布局准备两个平台的 DSH 及 macOS 原生文件，为每个平台运行 `python3 packaging/kernel-bundle.py darwin-arm64` 或 `python3 packaging/kernel-bundle.py linux-x64`。运行 `python3 packaging/core.py` 生成公共包，`python3 packaging/release.py icons` 生成图标。macOS 构建机需要 Xcode 命令行工具、ImageMagick、MinGW-w64，以及 `packaging/release.py` 指定的 Node 官方 tar 包、SHA-256 清单与可重定位的 CPython 3.13。运行 `python3 packaging/release.py mac /path/to/portable-python` 与 `python3 packaging/release.py other` 输出三平台安装包。
 
 Natsum 原创代码采用 [Apache-2.0](LICENSE)。上游组件保留各自许可，见 [NOTICE](NOTICE.md)。

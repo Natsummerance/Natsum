@@ -21,9 +21,14 @@ from design.router import Candidate, Request, select
 PI = ROOT / "backend/natsum-pi/dist/main.mjs"
 
 
+def capabilities(key):
+    path=ROOT/"backend"/("natsum-"+key)/"capabilities.json"
+    try:return json.loads(path.read_text())
+    except (OSError,ValueError):return {}
+
 def catalog():
-    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file()},
-            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key)} for key, value in WORKERS.items()]]
+    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file(),"capabilities":capabilities("pi")},
+            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key),"capabilities":capabilities(key)} for key, value in WORKERS.items()]]
 
 
 def route_for(params, model, task, preferences, messages=(), bridge=None):

@@ -1,0 +1,10 @@
+{
+  "source": "Deeksuck project supplied by the user",
+  "files": {
+    "backend/usage.py": "9fb9930804728cae41900709fb689edd1b68bc1d4a67319a1c95b79cd6225eb8",
+    "backend/core.py": "0ea91f441eefb208743a2e8f0698cac8c653d1ba62b3ffa267377f542ae636d4",
+    "web/modules/pages.js": "54abd4f3bbab0bcba080af23c519ddffa00e3a6298b5d3bba8ee339d1472c51c",
+    "web/modules/recharge.js": "67e942347ab5b1b9f5fb6e3811241df4e79dc3eaa62d3d906313cedfc49140db"
+  },
+  "adaptation": "same-origin local transport and scoped theme; original page components and usage aggregation"
+}

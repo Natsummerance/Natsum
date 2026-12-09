@@ -22,10 +22,16 @@ items = [
     (deps/f"loop/loop-{loop_triple}/loop" if mac else linux/"loop/loop", f"runtime/deps/loop/loop-{loop_triple}/loop"),
     ((ROOT/codex_dir if mac else linux/"codex/package")/"vendor"/codex_triple, f"{codex_dir}/vendor/{codex_triple}"),
     (dsh, "backend/natsum-dsh/node_modules"),
+    (OUT/"cache"/("new-api-darwin" if mac else "new-api-linux"),"runtime/deps/new-api/new-api"),
+    (ROOT/"runtime/py-services"/("darwin-arm64-cp313" if mac else "linux-x64-cp311"),"runtime/py-services/"+("darwin-arm64-cp313" if mac else "linux-x64-cp311")),
 ]
 addon = "@deepseek-ai/node-addon-system-" + platform
 if not (dsh/addon/"package.json").is_file() and mac:
     items.append((ROOT/"backend/natsum-dsh/node_modules"/addon, "backend/natsum-dsh/node_modules/"+addon))
+if not mac:
+    for abi in ("cp312","cp313","cp314"):
+        module=ROOT/"runtime/py-services"/("linux-x64-"+abi)
+        if module.is_dir():items.append((module,"runtime/py-services/linux-x64-"+abi))
 for kernel in ("codex","loop","opencode","dsh"):
     items.append((ROOT/"upstream"/kernel/"LICENSE", "licenses/"+kernel+"/LICENSE"))
 for module in ("@deepseek-ai/dsh/lib/bin.js","@deepseek-ai/dsh-llm-pi-ai/package.json"):

@@ -1,3 +1,5 @@
+import {LocalUsagePages} from "./natsum-deeksuck-pages.js";
+import {LocalServiceSettings} from "./natsum-service-settings.js";
 import { ExecutorOptions } from "./natsum-executor-options.js";
 import { DumpsNativeSlot } from "./natsum-native-dumps-host.js";
 import { SharedPermissionDefaults } from "./natsum-permission-defaults.js";
@@ -97,7 +99,7 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
   useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  return <div data-testid="natsum-local-models">
+  return <div data-testid="natsum-local-models"><LocalServiceSettings runtime={runtime}/>
     <SettingsGroupCard>
       <SettingsRow label="本机模型服务" description="读取实时驻留状态和引擎配置。切换模型不会自动加载权重。"
         control={<Button variant="outline" disabled={busy} onClick={async () => {
@@ -135,6 +137,7 @@ function DumpsPreferences({runtime, section}: {runtime: Runtime; section: "shell
 }
 export function settingsFor(runtime: Runtime, section: string) {
   switch (section) {
+    case "usage": return <LocalUsagePages/>;
     case "mcp": return <NatsumMcpSettings/>;
     case "plugin": return <DumpsNativeSlot kind="plugins" className="min-h-[60dvh]"/>;
     case "modelProvider": return <LocalModels runtime={runtime}/>;

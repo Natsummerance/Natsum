@@ -926,7 +926,7 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
     const title=saved?.title||v.turns[0]?.text.slice(0,70)
     return {sessionId:v.sessionId,cwd:v.root,updatedAt:saved?.updatedAt||last?.ended||last?.started||opened,
       agentAvailable:true,running:last?.state==='running',blank:!last,
-      ...(title?{projections:{kind:'cached',asOfSeq:-1,values:{title,agentPreset:v.executor}}}:{})}
+      ...(title?{projections:{kind:'cached',asOfSeq:-1,values:{title,agentPreset:v.mode?.preset || "standard"}}}:{})}
   }
   function summaries(v) {
     const rows=(v.sessions||[]).filter(item=>item.id!==v.sessionId).map(item=>({
@@ -1036,7 +1036,7 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
     },{inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0})
     const tokenUsage={uncachedInputTokens:totals.inputTokens,outputTokens:totals.outputTokens,cacheReadTokens:totals.cacheReadTokens,cacheWriteTokens:totals.cacheWriteTokens}
     const ended=v.turns.filter(t=>t.ended)
-    return {asOfSeq:Math.max(0,seq)+(v.projectionRevision||0),values:{timeline:window.NatsumLocalMedia?.timeline?.(v),agentPreset:v.executor,agentTeam:agentTeam(v),modelSelection:{lastUsed:last?.model && last.provider?{provider:last.provider,model:last.model,...(last.effort?{reasoningEffort:last.effort}:{})}:null,next},title:v.turns[0]?.text.slice(0,70),todos:null,
+    return {asOfSeq:Math.max(0,seq)+(v.projectionRevision||0),values:{timeline:window.NatsumLocalMedia?.timeline?.(v),agentPreset:v.mode?.preset || "standard",agentTeam:agentTeam(v),modelSelection:{lastUsed:last?.model && last.provider?{provider:last.provider,model:last.model,...(last.effort?{reasoningEffort:last.effort}:{})}:null,next},title:v.turns[0]?.text.slice(0,70),todos:null,
       ...(v.mode.permissions?{permissions:{options:v.mode.permissionCatalog?.options||[],...v.mode.permissions}}:{}),plan:v.mode.plan,goal:v.mode.goal||null,tokenUsage:v.metrics?.tokenUsage??tokenUsage,
       contextPressure:v.metrics?v.metrics.contextPressure:{contextWindow:model?.contextWindow,pressureTokens:last?.usage?.prompt_tokens},
       sessionStats:v.metrics?.sessionStats??{turns:v.turns.length,steps:v.turns.length,llmMs:ended.reduce((sum,t)=>sum+t.ended-t.started,0),toolMs:0,
@@ -1212,7 +1212,7 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
         }
         case 'environmentOption/state':return ok({hosts:[],selection:null,startDirectory:view.root})
         case 'session/list':return ok({items:summaries(view)})
-        case 'agentPresets/list':return ok({presets:[{id:'auto',name:'自动路由'},...(view.executors||[])].map(e=>({id:e.id,name:e.name,trust:'system',isDefault:view.executor===e.id}))})
+        case 'agentPresets/list':return ok({presets:Object.entries({standard:'标准模式',ptc:'PTC 模式',minimal:'极简模式',cordis:'创造模式'}).map(([id,name])=>({id,name,trust:'system',isDefault:id==='standard'}))})
         case 'session/projections': {
           const id=args[0]?.sessionId
           if(!id || id===view.sessionId)return ok(projections(view))

@@ -50,6 +50,6 @@ export function NatsumSettingsSlot({section, children}: {section: SettingsSectio
   if (!panel) return children;
   // The Natsum model, plugin and agent sections own the configured local services.
   // Gloom's other settings can share a page with additional workspace preferences.
-  if (["mcp", "plugin", "modelProvider", "subagents"].includes(section)) return panel;
+  if (["usage", "mcp", "plugin", "modelProvider", "subagents"].includes(section)) return panel;
   return <>{panel}{children}</>;
 }

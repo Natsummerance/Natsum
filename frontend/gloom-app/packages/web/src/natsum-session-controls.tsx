@@ -4,11 +4,10 @@ import { DumpsNativeSlot } from "./natsum-native-dumps-host.js";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Input } from "../../ui/src/components/ui/input.js";
-import { Popover, PopoverContent, PopoverTrigger } from "../../ui/src/components/ui/popover.js";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "../../ui/src/components/ui/select.js";
 import { ExecutorOptions } from "./natsum-executor-options.js";
 import { AgentControls } from "./natsum-agent-controls.js";
-import { ConversationBadges, ConversationTeam } from "@natsum/dumps-plugins";
+import { ConversationBadges, ConversationMenu } from "@natsum/dumps-plugins";
 import { NatsumWorkflowPanel } from "./natsum-workflow-panel.js";
 import { requestLocal } from "./natsum-chat.js";
 import { usePlugins } from "./natsum-plugins.js";
@@ -21,6 +20,7 @@ export function SessionControls({runtime, inline, toggle, records}: {
 }) {
   const view = useSyncExternalStore(runtime.chat.subscribe,runtime.getView);
   const mode = view.mode;
+  const capabilities=runtime.info.executors?.find(e=>e.id===view.executor)?.capabilities;
   const openSettings = useTabStore(store=>store.openSettingsTab);
   useEffect(()=>{
     const open = (event:Event)=>{event.preventDefault();setPendingSettingsSectionIntent("modelProvider");openSettings();};
@@ -28,7 +28,6 @@ export function SessionControls({runtime, inline, toggle, records}: {
     return ()=>window.removeEventListener("natsum:open-model-settings",open);
   },[openSettings]);
   const enabled = usePlugins(runtime);
-  const [menu,setMenu] = useState(false);
   const [pending,setPending] = useState("");
   const [error,setError] = useState("");
   async function select(id:string) {
@@ -46,26 +45,16 @@ export function SessionControls({runtime, inline, toggle, records}: {
     }
     runtime.selectExecutor(id);
   }
-  const disabled = mode.locked || !mode.connected;
   return <div className="flex min-w-0 flex-wrap items-center gap-1">
     <Select value={view.executor} onValueChange={id=>void select(id)} disabled={!!pending || view.phase==="running"}>
       <SelectTrigger variant="ghost" size="sm" aria-label="选择内核" data-testid="natsum-executor"><SelectValue/></SelectTrigger>
       <SelectContent><ExecutorOptions executors={runtime.info.executors}/></SelectContent>
     </Select>
     <DumpsNativeSlot kind={view.turns.length ? "presetLabel" : "preset"}/>
-    <Popover open={menu} onOpenChange={setMenu}>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm">会话模式</Button></PopoverTrigger>
-      <PopoverContent side="top" align="start" className="max-h-[65dvh] overflow-auto p-2" aria-label="会话模式">
-        {mode.teamAvailable && <div className="natsum-dumps-theme mt-1 border-t pt-2"><ConversationTeam adapter={runtime.modes.adapter}/></div>}
-        {enabled["ui-plan"] && <Button variant="ghost" size="sm" className="w-full justify-start" disabled={disabled}
-          aria-pressed={!!mode.plan?.active} onClick={async()=>{if (!await runtime.modes.change("plan",{active:!mode.plan?.active})) setMenu(false);}}>计划模式</Button>}
-        {enabled["ui-goal"] && !mode.goal && <Button variant="ghost" size="sm" className="w-full justify-start" disabled={disabled}
-          onClick={()=>{toggle(inline==="goal"?null:"goal");setMenu(false);}}>设定会话目标</Button>}
-        <Button variant="ghost" size="sm" className="w-full justify-start" aria-pressed={inline==="workflow"}
-          onClick={()=>{toggle(inline==="workflow"?null:"workflow");setMenu(false);}}>工作流</Button>
-        <Button variant="ghost" size="sm" className="w-full justify-start" onClick={()=>{setMenu(false);records();}}>运行记录</Button>
-      </PopoverContent>
-    </Popover>
+    <ConversationMenu adapter={runtime.modes.adapter} planAvailable={!!enabled["ui-plan"] && capabilities?.toolCalls!==false}
+      goalAvailable={!!enabled["ui-goal"] && capabilities?.toolCalls!==false} onPlan={()=>void runtime.modes.change("plan",{active:!mode.plan?.active})}
+      onGoal={()=>toggle(inline==="goal"?null:"goal")} onWorkflow={()=>toggle(inline==="workflow"?null:"workflow")}
+      onRecords={records}/>
     <AgentControls runtime={runtime} onOpenActivity={records}/>
     {pending && <span role="status">{pending}</span>}
     {(error || mode.error) && <span role="alert">{error || mode.error}</span>}

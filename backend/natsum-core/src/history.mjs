@@ -1,3 +1,4 @@
+import {usageSnapshot} from "./usage.mjs"
 import { createHash } from 'node:crypto'
 import { NatsumStore, StoreError } from './index.mjs'
 
@@ -78,6 +79,11 @@ export class ConversationHistory {
       db.prepare('INSERT OR REPLACE INTO workspace_preferences VALUES (?,?,?)').run(workspace, prior.revision + 1, body)
       return { revision: prior.revision + 1, values }
     })
+  }
+  appUsage(params) {return usageSnapshot(this.store.db,params)}
+  usage({workspace}) {
+    text(workspace,'workspace')
+    return this.store.db.prepare("SELECT session_id, turn_id, json_extract(turn_json,'$.model') AS model, json_extract(turn_json,'$.started') AS started, json_extract(turn_json,'$.ended') AS ended, json_extract(turn_json,'$.state') AS state, json_extract(turn_json,'$.usage') AS usage, json_extract(turn_json,'$.tools') AS tools FROM history_turns WHERE workspace=? ORDER BY ordinal").all(workspace).map(row=>({...row,usage:row.usage?JSON.parse(row.usage):{},tools:row.tools?JSON.parse(row.tools):[]}))
   }
   sessionPreset({workspace,sessionId,value}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)

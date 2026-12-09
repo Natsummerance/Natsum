@@ -152,4 +152,4 @@ export function DumpsPluginSurface({ connected, enabled = {}, sessionId, turns, 
   </ModeAdapterContext.Provider></div>
 }
 
-export { ComposerPermission, ConversationTeam, ConversationBadges } from './mode-controls.tsx'
+export { ComposerPermission, ConversationTeam, ConversationBadges, ConversationMenu } from './mode-controls.tsx'

@@ -59,6 +59,8 @@ def model_choice(bridge, model, messages, effort, candidates, task):
         {"role":"user","content":json.dumps(context,ensure_ascii=False)}],
         "reasoning_effort":effort,"chat_template_kwargs":{"enable_thinking":True,"reasoning_effort":effort},
         "max_tokens":2048,"stream":True}
+    if effort is None:
+        payload.pop("reasoning_effort",None);payload.pop("chat_template_kwargs",None)
     request_id="route-"+uuid4().hex
     active=ActiveRequest()
     text=""

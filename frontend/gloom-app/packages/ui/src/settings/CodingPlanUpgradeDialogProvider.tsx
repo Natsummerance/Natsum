@@ -1,3 +1,6 @@
+import {NatsumIntegration} from "@/NatsumIntegration.js";
+import {useTabStore} from "@/store/TabStoreProvider.js";
+import {setPendingSettingsSectionIntent} from "@/lib/settingsNavigation.js";
 import {
   createContext,
   useCallback,
@@ -34,6 +37,8 @@ const CodingPlanUpgradeDialogContext = createContext<CodingPlanUpgradeDialogCont
 
 export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
+  const local=useContext(NatsumIntegration);
+  const openSettings=useTabStore(store=>store.openSettingsTab);
   const inventory = useCodingPlanEntryPlanList();
   const inventoryRef = useRef(inventory);
   inventoryRef.current = inventory;
@@ -47,6 +52,14 @@ export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactN
       nextTarget: CodingPlanUpgradeDialogTarget,
       observation?: { signal: AbortSignal; onResult: (opened: boolean) => void },
     ) => {
+      if(local) {
+        if(observation?.signal.aborted)return false;
+        sessionStorage.setItem("natsum:usage-tab","billing");
+        setPendingSettingsSectionIntent("usage");openSettings();
+        window.dispatchEvent(new Event("natsum:billing-open"));
+        observation?.onResult(true);
+        return true;
+      }
       // 所有入口统一守卫；查询完成后不自动重放之前被拦截的点击。
       const { status, entryPlanList } = inventoryRef.current;
       if (observation?.signal.aborted) return false;
@@ -82,7 +95,7 @@ export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactN
       setOpenVersion((version) => version + 1);
       return true;
     },
-    [platform],
+    [platform,local,openSettings],
   );
   const value = useMemo(
     () => ({ openCodingPlanUpgrade, inventory }),

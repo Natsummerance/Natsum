@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loopback Natsum service with optional local inference, identity and history."""
 from __future__ import annotations
+import signal
 
 import argparse
 import errno
@@ -13,7 +14,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlsplit,parse_qs
 from modes import Modes
 from preferences import Preferences, valid_rules
 from executors import catalog, route_for
@@ -22,6 +23,7 @@ from mcp_bridge import McpBridge
 from terminal import AVAILABLE, Terminals
 from history import History, LocalWorker
 from omlx import ModelError, OmlxBridge
+from model_services import LocalModelServices
 from deeksuck_auth import AuthError, DeekSuckBridge, LOCAL_COOKIE, SITE_COOKIE, TTL_SECONDS, get_cookie
 
 MAX_BODY = 32 * 1024
@@ -29,7 +31,7 @@ MAX_CHAT_BODY = 4 * 1024 * 1024
 DEFAULT_READ = 128 * 1024
 MAX_READ = 512 * 1024
 MAX_ENTRIES = 20000
-ENDPOINTS = frozenset(("/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
+ENDPOINTS = frozenset(("/v1/natsum/auth/setup", "/v1/natsum/services", "/v1/natsum/site", "/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
 
 
 class RequestError(Exception):
@@ -203,6 +205,18 @@ class Handler(BaseHTTPRequestHandler):
         if frontend is None or self._header("Host") != self.server.expected_host:
             self._response(403, {"error": {"code": "forbidden", "message": "Static frontend unavailable or untrusted host"}})
             return
+        if urlsplit(self.path).path=="/natsum-files/v1/natsum/site-resource":
+            try:
+                if self._header("Sec-Fetch-Site") not in (None,"same-origin"):
+                    raise AuthError(403,"forbidden","资源来源验证失败")
+                path=parse_qs(urlsplit(self.path).query).get("path",[""])[0]
+                value,content_type=self.server.deeksuck.resource(get_cookie(self._header("Cookie"),LOCAL_COOKIE),path)
+                self.send_response(200);self.send_header("Content-Type",content_type)
+                self.send_header("Content-Length",str(len(value)));self.send_header("Cache-Control","no-store")
+                self.end_headers();self.wfile.write(value)
+            except AuthError as error:self._response(error.status,{"error":{"code":error.code,"message":error.message}})
+            except OSError:self._response(503,{"error":{"code":"resource_unavailable","message":"本机账号图片暂不可用"}})
+            return
         try:
             path = unquote(urlsplit(self.path).path)
             if path == "/":
@@ -305,6 +319,11 @@ class Handler(BaseHTTPRequestHandler):
                         raise RequestError(400, "invalid_request", "Session 不接受参数")
                     data, new_token = self.server.deeksuck.session(local_token, site_cookie)
                     clear = not data.get("authenticated") and local_token is not None
+                elif self.api_path == "/v1/natsum/auth/setup":
+                    if not self.server.deeksuck.managed_url or self.server.deeksuck.origin()!=self.server.deeksuck.managed_url:
+                        raise RequestError(409,"account_not_managed","已有 Deeksuck 服务请使用原站点管理入口")
+                    from embedded_deeksuck import setup
+                    data=setup(params)
                 elif self.api_path == "/v1/natsum/auth/login":
                     data, new_token = self.server.deeksuck.login(params, local_token)
                 elif self.api_path == "/v1/natsum/auth/register":
@@ -321,10 +340,22 @@ class Handler(BaseHTTPRequestHandler):
                     cookie = f"{LOCAL_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self._response(200, {"value": data}, cors=True, cookie=cookie)
                 return
-            if self.api_path in ("/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
+            if self.api_path in ("/v1/natsum/services","/v1/natsum/site","/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
                 if self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None):
                     raise RequestError(403, "intent_required", "操作需要在工作台内确认")
-                if self.api_path.endswith("/kernels"):
+                if self.api_path.endswith("/services"):
+                    from local_services import manage
+                    data = manage(params)
+                elif self.api_path.endswith("/site"):
+                    if self.server.deeksuck is None:
+                        raise RequestError(503,"account_unavailable","请在模型设置中配置本机 Deeksuck 服务")
+                    token=get_cookie(self._header("Cookie"),LOCAL_COOKIE)
+                    if not self.server.deeksuck._get(token) and params.get("method","GET")=="GET" and urlsplit(params.get("path","")).path in ("/api/overview","/api/usage","/api/keys"):
+                        from local_usage import site_usage
+                        data=site_usage(self.server.history,params,self.server.origin)
+                    else:
+                        data = self.server.deeksuck.site(token,params)
+                elif self.api_path.endswith("/kernels"):
                     if params != {"op":"prepare","id":"claude"}:
                         raise RequestError(400,"invalid_kernel","内核无效")
                     from kernel_install import prepare
@@ -404,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.terminals and patch and patch.get("plugin.ui-sidebar-terminal") is False:
                     self.server.terminals.close_all()
             elif self.api_path == "/v1/natsum/history":
-                if params.get("op") not in ("list", "load", "append", "search"):
+                if params.get("op") not in ("list", "load", "append", "search", "appUsage"):
                     raise RequestError(400, "invalid_request", "不支持此会话操作")
                 if self.server.history is None:
                     raise RequestError(503, "history_disabled", "未开启本地历史记录")
@@ -434,6 +465,9 @@ class Handler(BaseHTTPRequestHandler):
                     active, payload = self.server.omlx.begin(
                         params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], self.server.omlx))
                     mode = task.get("permission", "text")
+                    from executors import capabilities
+                    if not capabilities(active.executor).get("parallelTools"):
+                        preferences={**preferences,"maxParallelToolCalls":1}
                     if mode in TOOL_MODES:
                         stream = agent_stream(self.server, params["requestId"], active, payload, mode, {**preferences,"sessionPreset":task.get("preset","standard")},
                                               team_enabled=task["teamEnabled"],
@@ -510,8 +544,8 @@ def main() -> int:
             frontend = Workspace(args.frontend_dir)
             check_fd = frontend._open(["natsum.html"], False)
             os.close(check_fd)
-        bridge = OmlxBridge(args.omlx_port, args.omlx_settings, args.model_catalog, args.model_policy) if args.enable_omlx else None
-        account = DeekSuckBridge(args.deeksuck_port) if args.enable_deeksuck else None
+        bridge = LocalModelServices(args.omlx_port, args.omlx_settings, args.model_catalog, args.model_policy) if args.enable_omlx else None
+        account = DeekSuckBridge(args.deeksuck_port)
         server = Server(args.port, workspace, args.origin, frontend, bridge, account)
         try:
             if bridge and frontend:
@@ -521,6 +555,9 @@ def main() -> int:
             print(json.dumps({"host": "127.0.0.1", "port": server.server_address[1], "origin": server.origin,
                               "workspace": workspace.root}), flush=True)
             try:
+                def terminate_service(_signum,_frame):
+                    raise KeyboardInterrupt
+                signal.signal(signal.SIGTERM,terminate_service)
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
@@ -534,6 +571,8 @@ def main() -> int:
                 server.workflow.close()
             if server.history is not None:
                 server.history.close()
+            from embedded_deeksuck import stop
+            stop()
     finally:
         if frontend is not None:
             frontend.close()

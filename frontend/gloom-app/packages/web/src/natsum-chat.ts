@@ -47,10 +47,10 @@ const makeSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
 const endpoint = "/natsum-files/v1/natsum/";
 export function requestLocal(action: string, params: object, signal?: AbortSignal) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["kernels", "workflow", "terminal", "mcp", "approval"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+  const explicit = ["services", "site", "kernels", "workflow", "terminal", "mcp", "approval"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
   return fetch(endpoint + action, {
-    method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+    method: "POST", credentials: action==="site" ? "same-origin" : "omit", redirect: "error", cache: "no-store",
     headers: { "Content-Type": "application/json", ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
   });
 }

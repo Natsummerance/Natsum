@@ -75,7 +75,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction, decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let u=action.request.url else {decisionHandler(.cancel);return}
         if action.shouldPerformDownload {decisionHandler(.download);return}
-        if action.targetFrame?.isMainFrame == false || ["about","blob","data"].contains(u.scheme ?? "") || (u.host==origin?.host && u.port==origin?.port && u.scheme=="http") {decisionHandler(.allow);return}
+        if ["about","blob","data"].contains(u.scheme ?? "") || (u.host==origin?.host && u.port==origin?.port && u.scheme=="http") {decisionHandler(.allow);return}
         if action.navigationType == .linkActivated && ["https","http"].contains(u.scheme ?? "") {NSWorkspace.shared.open(u)}
         decisionHandler(.cancel)
     }

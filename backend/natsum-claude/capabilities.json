@@ -1,0 +1,12 @@
+{
+  "streaming": true,
+  "toolCalls": true,
+  "fileWrites": true,
+  "mcp": true,
+  "teams": true,
+  "workflow": true,
+  "reasoning": true,
+  "nativeSessionResume": false,
+  "wireFormat": "messages",
+  "parallelTools": false
+}

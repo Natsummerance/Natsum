@@ -81,7 +81,7 @@ class History(LocalWorker):
             raise
 
     def call(self, params: dict):
-        allowed = {"search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
+        allowed = {"appUsage":{"range","timeZone"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
                    "append": {"sessionId", "turn", "expectedTurnCount"}, "sessionPreset":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:

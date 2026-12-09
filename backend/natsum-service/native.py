@@ -51,15 +51,20 @@ def apply_session(path, incoming, request, kernel=False):
     prior = request["messages"][:-1]
     system = "\n".join(m["content"] for m in prior if m["role"] == "system")
     history = [m for m in prior if m["role"] != "system"]
-    effort = request["reasoning_effort"]
+    effort = request.get("reasoning_effort")
     for name in ("tools", "tool_choice", "functions", "function_call", "parallel_tool_calls",
                  "previous_response_id", "conversation", "background", "service_tier"):
         if not kernel or name not in ("tools", "tool_choice", "parallel_tool_calls"):
             message.pop(name, None)
-    message["chat_template_kwargs"] = {"reasoning_effort": effort, "enable_thinking": True}
+    if effort is not None:
+        message["chat_template_kwargs"] = {"reasoning_effort":effort,"enable_thinking":True}
+    else:
+        message.pop("chat_template_kwargs",None)
+        message.pop("reasoning_effort",None)
+        message.pop("reasoning",None)
     if path == "/v1/responses":
         message["store"] = False
-        message["reasoning"] = {"effort": effort}
+        if effort is not None:message["reasoning"] = {"effort": effort}
         if system:
             message["instructions"] = (message.get("instructions") or "") + "\n" + system
         items = message.get("input", [])
@@ -78,7 +83,7 @@ def apply_session(path, incoming, request, kernel=False):
         else:
             if system:
                 history = [{"role": "system", "content": system}, *history]
-            message["reasoning_effort"] = effort
+            if effort is not None:message["reasoning_effort"] = effort
     if not isinstance(items, list) or not items:
         raise ValueError("invalid native prompt")
     last = next((i for i in reversed(range(len(items))) if isinstance(items[i], dict)
@@ -151,7 +156,7 @@ class InferenceHandler(BaseHTTPRequestHandler):
                         self.send_error(409)
                         return
                     self.server.started = True
-            bridge = self.server.bridge
+            bridge = getattr(self.server.active,"model_bridge",self.server.bridge)
             if self.server.kernel and path != "/v1/messages/count_tokens":
                 turn = self.server.kernel.forward(bridge, path, payload, active)
                 self.server.usage = turn.usage
@@ -162,10 +167,10 @@ class InferenceHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(turn.raw)
                 return
-            connection = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=180)
+            connection = bridge.connection(timeout=180,active=self.server.active)
             connection.connect()
             active.bind(connection)
-            connection.request("POST", path, body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers())
+            connection.request("POST", bridge.request_path(path,self.server.active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(self.server.active))
             response = connection.getresponse()
             if response.status != 200:
                 self.server.issue = f"oMLX 的 {path} 返回 HTTP {response.status}"

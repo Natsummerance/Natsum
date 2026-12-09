@@ -5,6 +5,7 @@ declare module "@natsum/dumps-workspace" {
   export function DumpsWorkspaceTree(props: { root?: string; service?: FileService; onOpen?: (entry: Entry) => void }): ReactElement;
 }
 declare module "@natsum/dumps-plugins" {
+  export function ConversationMenu(props:{adapter:ReturnType<typeof import("./natsum-modes.js").createModes>["adapter"];planAvailable:boolean;goalAvailable:boolean;onPlan():void;onGoal():void;onWorkflow():void;onRecords():void}):import("react").ReactElement;
   export function ConversationTeam(props: {adapter: ReturnType<typeof import("./natsum-modes.js").createModes>["adapter"]}): import("react").ReactElement;
   export function ConversationBadges(props: {adapter: ReturnType<typeof import("./natsum-modes.js").createModes>["adapter"];plan:boolean;goal:boolean}): import("react").ReactElement;
   export function ComposerPermission(props: {adapter: ReturnType<typeof import("./natsum-modes.js").createModes>["adapter"]}): import("react").ReactElement;
