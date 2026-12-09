@@ -163,7 +163,9 @@ class Workspace:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False
+    # Restart after a completed HTTP connection leaves the old socket in TIME_WAIT.
+    # SO_REUSEADDR does not permit a second live listener on the same address.
+    allow_reuse_address = True
 
     def __init__(self, port: int, workspace: Workspace, origin: str, frontend: Workspace | None = None, omlx: OmlxBridge | None = None, deeksuck: DeekSuckBridge | None = None, *, title_provider=None):
         self.terminals = Terminals(workspace.root) if frontend and AVAILABLE else None
