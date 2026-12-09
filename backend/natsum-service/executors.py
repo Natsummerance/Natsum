@@ -27,8 +27,8 @@ def capabilities(key):
     except (OSError,ValueError):return {}
 
 def catalog():
-    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file(),"capabilities":capabilities("pi")},
-            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key),"capabilities":capabilities(key)} for key, value in WORKERS.items()]]
+    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": installed("pi"),"capabilities":capabilities("pi")},
+            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key),"capabilities":capabilities(key)} for key, value in WORKERS.items() if key != "pi"]]
 
 
 def route_for(params, model, task, preferences, messages=(), bridge=None, requirements=()):
@@ -58,7 +58,7 @@ def route_for(params, model, task, preferences, messages=(), bridge=None, requir
 
 def choose(params, model, preference,requirements=()):
     executor = params.get("executor", "auto")
-    provider = params.get("provider", "oMLX")
+    provider = params.get("provider") or model["provider"]
     if not isinstance(executor, str) or not isinstance(provider, str):
         raise ModelError(400, "invalid_route", "执行器或供应商无效")
     if kernel_install.available(executor) and not installed(executor):
@@ -77,6 +77,10 @@ def choose(params, model, preference,requirements=()):
 
 def pi_stream(bridge, request_id, active, payload):
     """Run Pi in a per-turn process. Only the host receives model credentials."""
+    if getattr(active, "runtime_context", None) is not None:
+        from native import native_stream
+        yield from native_stream(bridge, request_id, active, payload)
+        return
     if getattr(active, "agent", None) is not None:
         from pi_tools import run_pi_tools
         yield from run_pi_tools(PI, bridge, active, payload)

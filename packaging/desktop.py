@@ -60,6 +60,10 @@ def start(workspace=None):
     fcntl.flock(lock, fcntl.LOCK_EX)
     cfg_file = DATA / "desktop.json"
     cfg = json.loads(cfg_file.read_text()) if cfg_file.exists() else {}
+    if not cfg.get('deeksuckPort') and not cfg.get('deeksuckBaseUrl'):
+        cfg['deeksuckBaseUrl']='https://ai.iphone5.cn'
+        descriptor=os.open(cfg_file,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+        with os.fdopen(descriptor,'w') as stream:json.dump(cfg,stream,ensure_ascii=False,indent=2)
     root = install_code()
     selected = Path(workspace or cfg.get("workspace") or (Path.home() / "Natsum Workspace")).expanduser()
     selected.mkdir(parents=True, exist_ok=True)
@@ -86,11 +90,17 @@ def start(workspace=None):
     catalog = DATA / "models.json"
     if not catalog.exists(): catalog.write_text('{"discover":true}\n')
     env = os.environ.copy()
-    env["PATH"] = os.pathsep.join([str(HERE/"bin"), str(Path(sys.executable).parent), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH","/usr/bin:/bin")])
+    codex_platform='darwin-arm64' if MAC else 'linux-x64'
+    codex_triple='aarch64-apple-darwin' if MAC else 'x86_64-unknown-linux-musl'
+    rg_path=root/'backend/natsum-codex/node_modules'/('@openai/codex-'+codex_platform)/'vendor'/codex_triple/'codex-path'
+    # Pi 原生 grep/find 复用随包工具，首个搜索无需另行联网下载。
+    env["PATH"] = os.pathsep.join([str(HERE/"bin"), str(root/'runtime/deps/file-tools'), str(rg_path), str(Path(sys.executable).parent), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH","/usr/bin:/bin")])
     if cfg.get("routingEvidence"):
         env["NATSUM_ROUTING_EVIDENCE"] = str(Path(cfg["routingEvidence"]).expanduser())
     env["NATSUM_KERNEL_HOME"] = str(DATA/"kernels")
-    env["NATSUM_NPM_CLI"] = str(HERE/"lib/node_modules/npm/bin/npm-cli.js")
+    # Claude's proprietary runtime is user-managed. A release must not turn
+    # selecting an adapter into implicit acceptance/download of that runtime.
+    env.pop("NATSUM_NPM_CLI",None)
     env["NATSUM_DATA_ROOT"] = str(DATA)
     env["NATSUM_SERVICES_CONFIG"] = str(cfg_file)
     env["PYTHONDONTWRITEBYTECODE"] = "1"

@@ -40,7 +40,7 @@ def valid_rules(rules):
     for rule in rules:
         if not isinstance(rule, dict) or set(rule) != {"provider", "model", "task", "executor"}:
             return False
-        if (rule["provider"] != "oMLX" or not isinstance(rule["model"], str) or not 1 <= len(rule["model"]) <= 512
+        if (rule["provider"] not in ("oMLX", "DeekSuck") or not isinstance(rule["model"], str) or not 1 <= len(rule["model"]) <= 512
                 or rule["task"] not in TASKS or rule["executor"] not in ("model", "natsum", "pi", "zcode", "codex", "claude", "dsh", "opencode", "loop")):
             return False
         key = (rule["provider"], rule["model"], rule["task"])
@@ -113,7 +113,7 @@ class Preferences:
                 elif key in ("subagentAllowedModels", "subagentDefaultModel"):
                     models = value if key == "subagentAllowedModels" else [value]
                     valid = value is None or (isinstance(models, list) and len(models) <= 128 and all(
-                        isinstance(m, dict) and set(m) == {"provider", "model"} and m["provider"] == "oMLX"
+                        isinstance(m, dict) and set(m) == {"provider", "model"} and m["provider"] in ("oMLX", "DeekSuck")
                         and isinstance(m["model"], str) and 1 <= len(m["model"]) <= 512 for m in models))
                 elif key == "userInstructions":
                     valid = isinstance(value, str) and len(value.encode("utf-8")) <= 102400

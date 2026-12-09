@@ -440,7 +440,7 @@ await check("upload-redaction-matches-manual-export", async () => {
     join(appDir, "main.log"),
     [
       // 使用 FAKE_SECRET 占位标记测试缺 END 的单行私钥头脱敏，避免触发开源私钥门禁。
-      `[2026-12-01 19:38:36.348] [debug] [pid:78844] [main] cert REDACTED_EXAMPLE_CREDENTIAL FAKE_SECRET ${secret}`,
+      `[2026-12-01 19:38:36.348] [debug] [pid:78844] [main] cert -----BEGIN RSA PRIVATE KEY----- FAKE_SECRET ${secret}`,
       ...kept,
       `[2026-12-01 20:13:01.000] [info] [main] login password=${secret} ok`,
       `[2026-12-01 20:13:02.000] [info] [main] request Authorization: Bearer ${secret}`,

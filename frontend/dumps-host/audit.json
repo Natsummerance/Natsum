@@ -1,0 +1,1735 @@
+{
+  "source": {
+    "version": "0.2.3-alpha.4",
+    "commit": "f466e549889a12029b1c3be07fc6babab6ebf767"
+  },
+  "revision": "fabd8fbd5d347e05ccd256be97bd8835768307779335e47e729db3fe6155fe09",
+  "scope": "Isolated headless Cordis, synthetic Gloom DOM and session. No model.",
+  "active": 113,
+  "total": 113,
+  "widgets": [
+    "team",
+    "timeline",
+    "changes",
+    "stats"
+  ],
+  "iframeCount": 0,
+  "appFrameCount": 0,
+  "globalFetchAndStoragePreserved": true,
+  "inspectProviders": [
+    {
+      "id": "Service",
+      "description": "Progressive Client Service discovery: compact capability/signature directory, then one exact coding contract.",
+      "methods": [
+        {
+          "name": "listService",
+          "description": "Progressive Client Service discovery: compact capability/signature directory, then one exact coding contract.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "description": "Exact Service key. Omit it for the compact Service and method-signature directory."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Compact Service directory, or one exact Service contract with only its referenced type declarations."
+          }
+        }
+      ]
+    },
+    {
+      "id": "Event",
+      "description": "Progressive Client Event discovery: compact listener directory, then one exact event contract.",
+      "methods": [
+        {
+          "name": "listEvents",
+          "description": "Progressive Client Event discovery: compact listener directory, then one exact event contract.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "string",
+                "description": "Exact Event name. Omit it for the compact Event and listener-signature directory."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Compact Event directory, or one exact Event contract with only its referenced type declarations."
+          }
+        }
+      ]
+    },
+    {
+      "id": "Builtin",
+      "description": "Plain-JavaScript symbols available to a dynamic Client half.",
+      "methods": [
+        {
+          "name": "listBuiltins",
+          "description": "Plain-JavaScript symbols available to a dynamic Client half.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "JSON data owned by this inspect provider."
+          }
+        }
+      ]
+    },
+    {
+      "id": "Slots",
+      "description": "Progressive live Slot inspection with explicit Slot and Factory topology nodes.",
+      "methods": [
+        {
+          "name": "listSubTree",
+          "description": "Return compact live Slot and Factory trees, plus available detail for one exact root.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string",
+                "description": "Exact live Slot key or factory:<name>. When supplied, selected contains that declaration."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Compact topology trees. An exact Slot includes its catalog and occupants; an exact Factory includes identity, scope, and registrant."
+          }
+        }
+      ]
+    },
+    {
+      "id": "Theme",
+      "description": "Current theme token names and light/dark override requirements.",
+      "methods": [
+        {
+          "name": "listTokens",
+          "description": "Current theme token names and light/dark override requirements.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "JSON data owned by this inspect provider."
+          }
+        }
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "@dumps/dumps-api-gateway",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-job-controller",
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-remotes",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-api-terminal-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-hmr",
+        "@dumps/dumps-client-product-analytics",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-experimental-client-ui-voice-input"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-job-controller",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-jobs"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-remote-access",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-hmr",
+        "@dumps/dumps-client-remote-connection",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-session-auto-resume"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-remotes",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-file-upload",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-remote-connection",
+        "@dumps/dumps-client-ui-account-notifications",
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-connector-account",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-directory-picker-browse",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-model-selection",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-plugin-market",
+        "@dumps/dumps-client-ui-plugin-recommendations",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-settings",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-settings-models",
+        "@dumps/dumps-client-ui-settings-subagent",
+        "@dumps/dumps-client-ui-settings-web-search",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-files",
+        "@dumps/dumps-client-ui-sidebar-terminal",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-claude-code-mods",
+        "@dumps/dumps-client-ui-connectors",
+        "@dumps/dumps-experimental-client-ui-cot-translation",
+        "@dumps/dumps-client-ui-environment",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-client-ui-office-frame-forwarding",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-frame-forwarding",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-cordis-client-runner",
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-session-controller",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-model-selection",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-claude-code-mods",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-stats",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-message-quotes"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-terminal-controller",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-sidebar-terminal"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-workspace-controller",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-browser",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-workspace"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-api-workspace-files",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-file-actions",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-files"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-config",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-connection",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-gateway",
+        "@dumps/dumps-api-job-controller",
+        "@dumps/dumps-api-workspace-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-file-upload",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-ui-conversation"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-hmr",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-locale",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-remote-connection",
+        "@dumps/dumps-client-shortcuts",
+        "@dumps/dumps-client-ui-account-notifications",
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-connector-account",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-creation-recommendations",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-directory-picker-browse",
+        "@dumps/dumps-client-ui-entry-customization",
+        "@dumps/dumps-client-ui-file-actions",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-jobs",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-model-selection",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-plugin-market",
+        "@dumps/dumps-client-ui-plugin-recommendations",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-secret-mask",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-settings-agent-loop",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-settings-models",
+        "@dumps/dumps-client-ui-settings-session-log",
+        "@dumps/dumps-client-ui-settings-shell",
+        "@dumps/dumps-client-ui-settings-subagent",
+        "@dumps/dumps-client-ui-settings-web-search",
+        "@dumps/dumps-client-ui-shortcuts",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-claude-code-mods",
+        "@dumps/dumps-client-ui-connectors",
+        "@dumps/dumps-experimental-client-ui-cot-translation",
+        "@dumps/dumps-client-ui-environment",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-client-ui-office-frame-forwarding",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-stats",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-session-auto-resume",
+        "@dumps/dumps-experimental-session-inspector",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-client-ui-cordis",
+        "@dumps/dumps-message-quotes",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-modules",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-hmr",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-cordis-client-runner"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-product-analytics",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-remote-connection",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-resources",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-workspace-files",
+        "@dumps/dumps-client-remote-connection",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-sidechat"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-script-realm",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-script-realm-iframe"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-script-realm-iframe",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-shortcuts",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-shortcuts",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-files",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-sidebar-terminal",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-workspace"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-account-notifications",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-action-cards",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-creation-recommendations",
+        "@dumps/dumps-client-ui-plugin-recommendations"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-agent-preset",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-agent-team",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-approval",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-cua"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-attachment",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-brand-official",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-chat",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-experimental-client-ui-cot-translation",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-message-quotes"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-commands",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-model-selection",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-connector-account",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-connectors"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-context-menu",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-file-actions",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-files",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-conversation",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-brand-official",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-secret-mask",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-tool",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-claude-code-mods",
+        "@dumps/dumps-client-ui-environment",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-stats",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-experimental-session-inspector",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-message-quotes",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-creation-recommendations",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-deliverables",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-directory-picker-browse",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-directory-picker-native",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-dockkit",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-entry-customization",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-file-actions",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-file-drag",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-sidebar-documentpreview"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-goal",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-input-trigger",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-commands",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-subagent"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-jobs",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-layout",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-connector-account",
+        "@dumps/dumps-client-ui-context-menu",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-file-drag",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-settings-session-log",
+        "@dumps/dumps-client-ui-shortcuts",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-session-auto-resume",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-message-feedback",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-model-selection",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-open-in-app",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-permission-presets",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [
+        "permissionPresets/catalog"
+      ],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plan",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-manager",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-connector-account",
+        "@dumps/dumps-client-ui-entry-customization",
+        "@dumps/dumps-client-ui-plugin-market",
+        "@dumps/dumps-client-ui-plugin-recommendations",
+        "@dumps/dumps-client-ui-settings-agent-loop",
+        "@dumps/dumps-client-ui-settings-shell",
+        "@dumps/dumps-client-ui-settings-subagent",
+        "@dumps/dumps-client-ui-settings-web-search",
+        "@dumps/dumps-client-ui-connectors",
+        "@dumps/dumps-experimental-client-ui-cot-translation",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-timeline"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-market",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-plugin-recommendations",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-primitives",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-jobs",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-experimental-client-ui-claude-code-mods",
+        "@dumps/dumps-client-ui-environment",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-voice-input",
+        "@dumps/dumps-experimental-liveshare"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-react",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-reference",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-renderer",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-resources",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-brand-official",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-directory-picker-browse",
+        "@dumps/dumps-client-ui-directory-picker-native",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-input-trigger",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-message-feedback",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-responsive",
+        "@dumps/dumps-client-ui-secret-mask",
+        "@dumps/dumps-client-ui-session",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-client-ui-stats",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-experimental-session-inspector",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-cordis-client-runner",
+        "@dumps/dumps-client-ui-cordis",
+        "@dumps/dumps-host-directory-picker-auto",
+        "@dumps/dumps-message-quotes",
+        "@dumps/dumps-session-log-export"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-responsive",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-model-selection",
+        "@dumps/dumps-client-ui-session-panel",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-experimental-session-inspector"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-schedule",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-secret-mask",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-approval",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-goal",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-session-status",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-sidebar-browser",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-files",
+        "@dumps/dumps-client-ui-sidebar-right",
+        "@dumps/dumps-client-ui-trajectory",
+        "@dumps/dumps-client-ui-user-questions",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-experimental-liveshare",
+        "@dumps/dumps-experimental-session-inspector",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session-panel",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-team",
+        "@dumps/dumps-client-ui-jobs",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-environment",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-sidechat"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-session-status",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-sidechat"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-action-cards",
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-permission-presets",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-settings-agent-loop",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-settings-models",
+        "@dumps/dumps-client-ui-settings-session-log",
+        "@dumps/dumps-client-ui-settings-shell",
+        "@dumps/dumps-client-ui-settings-subagent",
+        "@dumps/dumps-client-ui-settings-web-search",
+        "@dumps/dumps-client-ui-shortcuts",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-theme",
+        "@dumps/dumps-experimental-client-ui-cot-translation",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-timeline"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-account",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-account-notifications",
+        "@dumps/dumps-client-ui-read-aloud",
+        "@dumps/dumps-experimental-client-ui-voice-input"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-agent-loop",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-general",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-remote-connection"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-models",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-session-log",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-shell",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-subagent",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-settings-web-search",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-shortcuts",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-brand-official",
+        "@dumps/dumps-client-ui-plugin-manager",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-settings-general",
+        "@dumps/dumps-client-ui-workspace",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-browser",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-documentpreview",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-open-in-app"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-files",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-right",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-client-ui-reference",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-sidebar-browser",
+        "@dumps/dumps-client-ui-sidebar-documentpreview",
+        "@dumps/dumps-client-ui-sidebar-files",
+        "@dumps/dumps-client-ui-sidebar-terminal",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-office-frame-forwarding",
+        "@dumps/dumps-client-ui-sidechat",
+        "@dumps/dumps-experimental-session-inspector",
+        "@dumps/dumps-timeline"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidebar-terminal",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-skill",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-slots",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-subagent",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-theme",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-brand-official",
+        "@dumps/dumps-client-ui-layout",
+        "@dumps/dumps-client-ui-settings-account",
+        "@dumps/dumps-client-ui-sidebar-terminal",
+        "@dumps/dumps-cordis-client-runner"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-tool",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-attachment",
+        "@dumps/dumps-client-ui-deliverables",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-skill",
+        "@dumps/dumps-cua",
+        "@dumps/dumps-timeline",
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-trajectory",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-attachment"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-user-questions",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-plan",
+        "@dumps/dumps-cua"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-workflow-run",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-workspace",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-agent-preset",
+        "@dumps/dumps-client-ui-chat",
+        "@dumps/dumps-client-ui-conversation",
+        "@dumps/dumps-client-ui-directory-picker-browse",
+        "@dumps/dumps-client-ui-directory-picker-native",
+        "@dumps/dumps-client-ui-entry-customization",
+        "@dumps/dumps-client-ui-open-in-app",
+        "@dumps/dumps-client-ui-schedule",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-subagent",
+        "@dumps/dumps-client-ui-workflow-run",
+        "@dumps/dumps-experimental-client-ui-forge",
+        "@dumps/dumps-client-ui-im-connector",
+        "@dumps/dumps-dumps-chat-import",
+        "@dumps/dumps-session-auto-resume",
+        "@dumps/dumps-host-directory-picker-auto"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-claude-code-mods",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-connectors",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-cot-translation",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [
+        "cotTranslation/translate"
+      ],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-environment",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-forge",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-im-connector",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-office-frame-forwarding",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-read-aloud",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-client-ui-sidechat",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-stats",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-client-ui-voice-input",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [
+        "speech/follow"
+      ],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-cua",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-dumps-chat-import",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-frame-forwarding",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-inspector",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-liveshare",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-session-auto-resume",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-experimental-session-inspector",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-timeline",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-cordis-client-runner",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-client-ui-cordis"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-client-ui-cordis",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": true,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-host-directory-picker-auto",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-message-quotes",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-session-log-export",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": []
+    },
+    {
+      "id": "@dumps/dumps-shared-texture",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-frame-forwarding"
+      ]
+    },
+    {
+      "id": "@dumps/dumps-typert-registry",
+      "state": "active",
+      "missing": [],
+      "dependencies": [],
+      "unavailable": [],
+      "canToggle": false,
+      "dependents": [
+        "@dumps/dumps-api-gateway"
+      ]
+    }
+  ],
+  "missing": [],
+  "external": [],
+  "errors": []
+}

@@ -1,0 +1,38 @@
+{
+  "upstream": {
+    "name": "@awbuilds/dsh-pocket",
+    "version": "0.0.7",
+    "license": "MIT",
+    "author": "Abhijith Warrier",
+    "repository": "https://github.com/awbuilds/dsh-pocket",
+    "local_source": "vendor/dsh-pocket/0.0.7-local"
+  },
+  "files": {
+    "src/host/addresses.ts": "ba639832d6e5a7457e87c04456586a2376df47ce923a36bf4151caee31af2d91",
+    "src/host/devices.ts": "c94dba47ec1400e09dbffef055277976f8f566dd5073dce53d82a40716154b33",
+    "src/host/gateway-auth.ts": "a51442d729e4fe21b89976f805071eeb297818692cb68edc1ab9dd59a181ba9f",
+    "src/host/gateway.ts": "28c087c4405b5e004af4210a8b9108eee1d092bebb4e5853c530be6e8fa46981",
+    "src/host/pair-page.ts": "dbc3d414e34279a3bc238a826b5756280d8225eb893596afdd9bf4700f915af3",
+    "src/host/proxy.ts": "5c1adeea1f87843fed1235b4152c77b9f912f7871331fdecbe7a34e0ddb491d0",
+    "src/host/pwa.ts": "a1206dd5812df18b5f134123120a93be9d4aa27a6590feba4f9d452cbb4d7b4a",
+    "src/host/secret.ts": "0e59133abf6c5b80f8a9c35b14de3ab48d2720be387e7601b0c4216da8ddbf64",
+    "src/shared/types.ts": "e8764c289bf1c6a68fcc7619e21c9a51af6801a1e1c7ce8735adb6c638d69fc2"
+  },
+  "http_proxy": {
+    "license": "MIT",
+    "local_source": "vendor/pi-gui/node_modules/next/dist/compiled/http-proxy",
+    "sha256": "dbb51fe010fb81295979fc89ae69853c3f9f2cd90e66d255304b8fb3c5d361ad",
+    "patch": "Resolve copied MIT debug dependency by relative path"
+  },
+  "adaptations": [
+    "Natsum upstream without DSH launch-token exchange",
+    "Origin rewriting after paired-device validation",
+    "Existing responsive Gloom UI with Pocket marker",
+    "Natsum PWA brand and source-build entry"
+  ],
+  "debug": {
+    "license": "MIT",
+    "local_source": "vendor/pi-gui/node_modules/next/dist/compiled/debug",
+    "sha256": "a247114a81a1a9254577550a4abd42414c1ca911884fc15bbb96728c95fc1fce"
+  }
+}

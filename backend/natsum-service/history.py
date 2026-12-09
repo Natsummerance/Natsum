@@ -69,6 +69,7 @@ class History(LocalWorker):
             if root and path.is_relative_to(Path(root)):
                 raise ValueError("History database must be outside the workspace and web assets")
         self.root = workspace
+        self.filename = str(path)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         os.close(descriptor)
@@ -84,7 +85,7 @@ class History(LocalWorker):
 
     def call(self, params: dict):
         allowed = {"purge":{"sessionId","expectedTurnCount","expectedUpdatedAt"},"appUsage":{"range","timeZone"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
-                   "append": {"sessionId", "turn", "expectedTurnCount"}, "sessionPreset":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"}}
+                   "append": {"sessionId", "turn", "expectedTurnCount"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:
             raise ModelError(400, "invalid_request", "不支持此会话操作或参数")

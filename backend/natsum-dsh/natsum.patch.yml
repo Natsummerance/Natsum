@@ -1,48 +1,63 @@
-# Disable built-ins and expose only the caller's task-scoped MCP tools.
-- id: persistent-bash
-  disabled: true
-- id: persistent-pwsh
-  disabled: true
-- id: tool-fs
-  disabled: true
+# Configure the native SDK/base provider without replacing its tool pipeline.
 - id: llm-deepseek
   disabled: true
+- id: llm-pi-ai
+  config:
+    providers:
+      natsum:
+        apiKeyEnv: NATSUM_OPENAI_API_KEY
+        api: openai-completions
+        baseURL: !!js process.env.NATSUM_OPENAI_BASE_URL
+        compat:
+          supportsReasoningEffort: true
+          supportsUsageInStreaming: true
+          maxTokensField: max_tokens
+        models:
+          - id: !!js process.env.NATSUM_MODEL
+            contextWindow: !!js "Number(process.env.NATSUM_MAIN_CONTEXT_TOKENS || 262144)"
+            maxTokens: !!js "process.env.NATSUM_MAX_OUTPUT_TOKENS ? Number(process.env.NATSUM_MAX_OUTPUT_TOKENS) : undefined"
+            input: [text]
+            reasoningEfforts:
+              off: null
+              minimal: minimal
+              low: low
+              medium: medium
+              high: high
+              xhigh: xhigh
+              max: max
+
+      natsum_auxiliary:
+        apiKeyEnv: NATSUM_OPENAI_API_KEY
+        api: openai-completions
+        baseURL: !!js process.env.NATSUM_OPENAI_BASE_URL
+        compat:
+          supportsReasoningEffort: false
+          supportsUsageInStreaming: true
+          maxTokensField: max_tokens
+        models: !!js "process.env.NATSUM_AUX_MODEL ? [{id: process.env.NATSUM_AUX_MODEL, contextWindow: Number(process.env.NATSUM_AUX_CONTEXT_TOKENS || 2097152), maxTokens: Number(process.env.NATSUM_AUX_MAX_TOKENS || 32768), input: ['text'], reasoningEfforts: false}] : []"
+
 - insert:
-    - id: natsum-kernel-mcp
+    - id: natsum-local-web
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js '!process.env.NATSUM_WEB_MCP_URL'
+      config:
+        transport: streamable-http
+        serverName: natsum_web
+        url: !!js process.env.NATSUM_WEB_MCP_URL
+        failOnStartupError: true
+        toolLoading: eager
+
+- insert:
+    - id: natsum-preset-owner
+      name: './preset-owner.mjs'
+
+- insert:
+    - id: natsum-host-mcp
       name: '@deepseek-ai/dsh-mcp-client'
       disabled: !!js '!process.env.NATSUM_KERNEL_MCP_URL'
       config:
         transport: streamable-http
-        serverName: natsum
+        serverName: natsum_host
         url: !!js process.env.NATSUM_KERNEL_MCP_URL
         failOnStartupError: true
-        reconnect:
-          enabled: false
         toolLoading: eager
-        startupTimeoutMs: 12000
-        toolCallTimeoutMs: 180000
-    - id: natsum-openai
-      name: '@deepseek-ai/dsh-llm-pi-ai'
-      config:
-        providers:
-          natsum:
-            apiKeyEnv: NATSUM_OPENAI_API_KEY
-            api: openai-completions
-            baseURL: !!js process.env.NATSUM_OPENAI_BASE_URL
-            compat:
-              supportsReasoningEffort: true
-              supportsUsageInStreaming: true
-              maxTokensField: max_tokens
-            models:
-              - id: !!js process.env.NATSUM_MODEL
-                contextWindow: 262144
-                maxTokens: !!js "process.env.NATSUM_MAX_OUTPUT_TOKENS ? Number(process.env.NATSUM_MAX_OUTPUT_TOKENS) : undefined"
-                input: [text]
-                reasoningEfforts:
-                  off: null
-                  minimal: minimal
-                  low: low
-                  medium: medium
-                  high: high
-                  xhigh: xhigh
-                  max: max

@@ -26,6 +26,8 @@ try {
         else if (request.op === 'appUsage') value = await history.appUsage(request)
         else if (request.op === 'usage') value = history.usage(request)
         else if (request.op === 'sessionPreset') value = history.sessionPreset(request)
+        else if (request.op === 'sessionPresetLock') value = history.sessionPresetLock(request)
+        else if (request.op === 'title') value = history.title(request)
         else if (request.op === 'sessionTeam') value = history.sessionTeam(request)
         else if (request.op === 'preferences') value = history.preferences(request)
         else if (request.op === 'load') value = history.load(request)

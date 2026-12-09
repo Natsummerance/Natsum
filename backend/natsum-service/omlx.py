@@ -215,6 +215,8 @@ class OmlxBridge:
             output = settings.get("max_tokens")
             if isinstance(output, int) and not isinstance(output, bool) and output > 0:
                 item["maxOutputTokens"] = output
+            hard_output=model.get("hardMaxOutputTokens")
+            if type(hard_output) is int and hard_output > 0:item["hardMaxOutputTokens"]=hard_output
             result.append(item)
         return result
 
@@ -235,6 +237,8 @@ class OmlxBridge:
         model = next((item for item in self.models() if item["id"] == model_id), None)
         if model is None:
             raise ModelError(404, "model_unavailable", "所选模型未在本机清单中可用")
+        from pi_config import apply_client_policy
+        model=apply_client_policy([model])[0]
         if not model["loaded"] or model["loading"]:
             raise ModelError(409, "model_not_loaded", "所选模型尚未驻留；请先使用模型管理器手动加载")
         if model["efforts"] and effort not in model["efforts"]:
@@ -253,7 +257,7 @@ class OmlxBridge:
         active.service_endpoint=self.endpoint()
         active.service_headers=self._headers()
         active.executor = route(model) if route else "pi"
-        active.model_limits = {k: model[k] for k in ("maxOutputTokens", "contextWindow") if k in model}
+        active.model_limits = {k: model[k] for k in ("maxOutputTokens", "contextWindow", "backendContextWindow", "backendDefaultOutputTokens", "hardMaxOutputTokens") if k in model}
         with self.lock:
             if request_id in self.seen:
                 raise ModelError(409, "duplicate_request", "requestId 已使用，不会重复执行")

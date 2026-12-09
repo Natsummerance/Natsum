@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
 from configs.capability_memory import available_memory
 
-MODELS_PATH = Path('/Users/summer/AI/models/speech/tts')
+MODELS_PATH = Path(os.environ.get('DEEKSUCK_SPEECH_MODELS', str(Path.home() / 'AI/models/speech/tts'))).expanduser()
 
 
 def clip_path(store, owner, conversation, clip):

@@ -43,7 +43,9 @@ def main():
     tree(WEB/"package.json")
     tree(ROOT/"design", exclude=("__pycache__",))
     tree(ROOT/"backend/kernel_endpoint.py")
-    for part in ("natsum-service","natsum-core/src","natsum-mcp","natsum-pi/dist","natsum-workflow","natsum-zcode"):
+    tree(ROOT/"backend/native-runtime.mjs")
+    for part in ("natsum-service","natsum-core/src","natsum-mcp","natsum-pi/dist","natsum-workflow","natsum-zcode",
+                 "natsum-dsh/local-compactor"):
         tree(ROOT/"backend"/part)
     for part, names in {"codex":["run.mjs","package.json","package-lock.json"],"claude":["run.mjs","package.json","package-lock.json"],
                         "dsh":["runner.mjs","natsum.patch.yml"],"opencode":["runner.mjs","main.py"],"loop":["main.py"]}.items():
@@ -51,11 +53,38 @@ def main():
     tree(ROOT/"backend/natsum-claude/runtime")
     tree(ROOT/"backend/natsum-deeksuck")
     for kernel in ("pi","zcode","codex","claude","dsh","opencode","loop"): tree(ROOT/"backend"/("natsum-"+kernel)/"capabilities.json")
+    # 原生适配器及权限扩展必须和其共享transport一起发布，不能只携带旧runner。
+    for kernel in ("pi","zcode","codex","claude","dsh","opencode","loop"):
+        for source in (ROOT/"backend"/("natsum-"+kernel)).iterdir():
+            if source.is_file() and source.suffix in ('.mjs','.py','.ts'):
+                tree(source)
+    for part in ('dist', 'assets', 'package.json', 'LICENSE', 'upstream.json', 'README.md'):
+        pocket=ROOT/'backend/natsum-pocket'/part
+        if pocket.exists():tree(pocket)
     for pkg in dependencies(["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod"]):
         tree(pkg, Path("node_modules")/pkg.relative_to(MODULES))
+    for name in ('upstream-lock.json', 'runtime-lock.json', 'file-tools-lock.json', 'zcode-runtime-lock.json',
+                 'pi-runtime-lock.json', 'pi-native-package-lock.json', 'chisel-runtime-lock.json',
+                 'zcode-linux-native-lock.json', 'compaction-source-lock.json'):
+        tree(ROOT/'docs'/name)
     for p in [ROOT/"LICENSE",ROOT/"NOTICE.md",WEB/"LICENSE",WEB/"NOTICE.md",WEB/"THIRD-PARTY-NOTICES.md",ROOT/"backend/natsum-workflow/ZCODE-LICENSE", ROOT/"frontend/dumps-host/public/LICENSE-Dumps.txt", ROOT/"backend/natsum-pi/upstream/LICENSE"]:
         if p.is_file(): tree(p,Path("licenses")/p.relative_to(ROOT))
     assert (WEB/"natsum-web-dist/natsum.html").is_file() and (ROOT/"backend/natsum-pi/dist/main.mjs").is_file()
+    required = ['backend/native-runtime.mjs', 'backend/natsum-pi/native-runner.mjs',
+                'backend/natsum-service/auxiliary.py', 'backend/natsum-service/pi_config.py',
+                'backend/natsum-service/titles.py', 'backend/natsum-pi/quality-compaction.ts',
+                'backend/natsum-pi/compaction-extension.ts', 'backend/natsum-dsh/compaction.mjs',
+                'backend/natsum-dsh/local-compactor/index.mjs',
+                'backend/natsum-dsh/local-compactor/diagnostics.mjs', 'docs/compaction-source-lock.json',
+                'backend/natsum-pi/permission-extension.ts', 'backend/natsum-pocket/dist/main.mjs',
+                'backend/natsum-pocket/assets/apple-touch-icon.png',
+                'backend/natsum-pocket/assets/icon-192.png', 'backend/natsum-pocket/assets/icon-512.png',
+                'backend/natsum-pocket/LICENSE']
+    missing = [name for name in required if name not in files]
+    if missing:raise FileNotFoundError('Missing release input: ' + ', '.join(missing))
+    if '--check' in sys.argv:
+        print(json.dumps({'application_files':len(files),'required_files':len(required),'archive_written':False}))
+        return
     with zipfile.ZipFile(OUT/"core.zip","w",compression=zipfile.ZIP_DEFLATED,compresslevel=4) as archive:
         for name,source in sorted(files.items()): archive.write(source,name)
     with (OUT/"core.zip").open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()

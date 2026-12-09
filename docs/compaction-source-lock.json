@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "description": "Reuse the existing native compactor hooks; no new summarization/checkpoint loop.",
+  "sources": [
+    {
+      "source": "configs/pi-extensions/quality-compaction.ts",
+      "sha256": "fbad5066e811dc098273e30a1a4722158587148eabfd3abb813a2e59052a118d",
+      "destination": "backend/natsum-pi/quality-compaction.ts",
+      "destinationSha256": "49d54f779f0a7bfd9bfa0b4d53f348d80c10e6201fe51b5f97251db0c756ec5f"
+    },
+    {
+      "source": "configs/dsh-local-compactor/index.mjs",
+      "sha256": "5031288055151bb40ad9ac13991077ff5f9be51b9534ac3c2b4c40153fad9c08",
+      "destination": "backend/natsum-dsh/local-compactor/index.mjs",
+      "destinationSha256": "14be8f73351aaf49c5cc4aceb853bd95d49cb24f34412c85e24c9f4de8a56ee6"
+    },
+    {
+      "source": "configs/dsh-local-compactor/diagnostics.mjs",
+      "sha256": "74cf61da977888ec29d825f3930b3c92e7b4166e4beb8dc1e0f6f09af3c5f51c",
+      "destination": "backend/natsum-dsh/local-compactor/diagnostics.mjs",
+      "destinationSha256": "c6ea5a9f16c5a6e93a376591cb707ad7835ce0029b23f8ee8bae6a9259e1e09d"
+    }
+  ],
+  "adaptations": [
+    "Explicit Natsum environment supplies model/provider, relay token and eligibility.",
+    "Startup is injected by the host; missing standalone configuration fails without implicit local launch.",
+    "No developer machine paths remain in the Natsum copies.",
+    "DSH diagnostics are scoped to the owned native profile."
+  ]
+}

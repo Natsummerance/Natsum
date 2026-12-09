@@ -58,6 +58,10 @@ class DeekSuckBridge:
     def target(self):
         from local_services import endpoint,parse_endpoint,settings
         cfg=settings()
+        import os
+        default_url=os.environ.get('NATSUM_DEEKSUCK_URL')
+        if default_url and not cfg.get('deeksuckBaseUrl') and not cfg.get('deeksuckPort'):
+            return parse_endpoint(default_url,allow_remote=True)
         if self.managed_url and not cfg.get("deeksuckBaseUrl") and not cfg.get("deeksuckPort"):
             return parse_endpoint(self.managed_url)
         return endpoint("deeksuck",self.port)
@@ -100,13 +104,16 @@ class DeekSuckBridge:
     def _request(self, method: str, path: str, payload: dict | None = None, *, site_cookie: str | None = None, csrf: str | None = None) -> tuple[dict, str | None]:
         parsed=urlsplit(path)
         site_path=parsed.path
-        allowed_site=(method=="GET" and site_path in ("/api/overview","/api/usage","/api/keys","/api/recharge"))
+        allowed_site=(method=="GET" and site_path in ("/api/overview","/api/usage","/api/keys","/api/recharge","/api/harness/models"))
         allowed_site=allowed_site or (method=="POST" and re.fullmatch(r"/api/recharge/orders(?:/[a-zA-Z0-9_-]+/(?:submit|cancel))?",site_path) is not None)
+        allowed_site=allowed_site or (method=='GET' and site_path=='/api/harness/devices')
+        allowed_site=allowed_site or (method=='POST' and site_path=='/api/harness/auxiliary/title')
+        allowed_site=allowed_site or (method=='POST' and (site_path=='/api/harness/devices/register' or re.fullmatch(r'/api/harness/devices/[A-Za-z0-9_-]+/disable',site_path)))
         if not allowed_site and (method, path) not in {("GET", "/api/session"), ("POST", "/api/login"), ("POST", "/api/register"), ("POST", "/api/logout")}:
             raise AuthError(400, "unsupported", "账号操作不可用")
         from local_services import endpoint,connection
         target=self.target()
-        host=urlsplit(target["url"]).netloc 
+        host=urlsplit(target["url"]).netloc
         headers = {"Origin": f'{target["scheme"]}://{host}', "Accept": "application/json"}
         if site_cookie:
             headers["Cookie"] = f"{SITE_COOKIE}={site_cookie}"
@@ -116,11 +123,14 @@ class DeekSuckBridge:
         if payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        conn = connection(target,timeout=10)
+        conn = connection(target,timeout=75 if site_path=='/api/harness/auxiliary/title' else 10)
         try:
             try:conn.connect()
             except ConnectionRefusedError:
                 conn.close()
+                # 公网账号站点失联不能悄悄创建本地同名账号服务。
+                if target['host'] not in ('localhost','127.0.0.1','::1'):
+                    raise
                 from embedded_deeksuck import prepare
                 self.managed_url=prepare()
                 target=self.target()
@@ -213,6 +223,9 @@ class DeekSuckBridge:
 
     def session(self, local_token: str | None, browser_site_cookie: str | None) -> tuple[dict, str | None]:
         stored = self._get(local_token)
+        if stored and browser_site_cookie and browser_site_cookie!=stored['site_cookie']:
+            self._forget(local_token)
+            stored=None
         candidate = stored["site_cookie"] if stored else browser_site_cookie
         if candidate is None:
             self._request("GET","/api/session")

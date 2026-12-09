@@ -1,6 +1,6 @@
 // This carrier scopes trusted, pinned first-party plugins. It is not a sandbox for user-supplied scripts.
 export function createEnvironment(port) {
-  const host=window, source=host.document, base=new URL('/assets/dumps/',host.location.origin)
+  const host=window, source=host.document, prefix=host.__NATSUM_BASE_PATH__||'/', base=new URL(prefix+'assets/dumps/',host.location.origin)
   const local=source.implementation.createHTMLDocument('')
   local.documentElement.lang='zh-CN'
   local.documentElement.dataset.dsThemeSource='dark'

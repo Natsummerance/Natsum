@@ -50,11 +50,17 @@ export class ConversationHistory {
         PRIMARY KEY (workspace, session_id)
       );
       CREATE TABLE IF NOT EXISTS session_presets (workspace TEXT NOT NULL, session_id TEXT NOT NULL, preset TEXT NOT NULL, PRIMARY KEY(workspace,session_id));
+      CREATE TABLE IF NOT EXISTS native_preset_locks (workspace TEXT NOT NULL, session_id TEXT NOT NULL, preset TEXT NOT NULL, PRIMARY KEY(workspace,session_id));
+      CREATE TABLE IF NOT EXISTS session_titles (workspace TEXT NOT NULL, session_id TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(workspace,session_id));
       CREATE TABLE IF NOT EXISTS disabled_session_teams (
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (workspace,session_id)
       );
       CREATE TABLE IF NOT EXISTS workspace_preferences (
         workspace TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS purged_gui_sessions (
+        workspace TEXT NOT NULL, session_id TEXT NOT NULL, deleted_at REAL NOT NULL,
+        PRIMARY KEY (workspace, session_id)
       );
       CREATE TABLE IF NOT EXISTS history_turns (
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
@@ -90,8 +96,22 @@ export class ConversationHistory {
     const db=this.store.db
     if (value === undefined) return db.prepare('SELECT preset FROM session_presets WHERE workspace=? AND session_id=?').get(workspace,sessionId)?.preset ?? 'standard'
     if (!['standard','ptc','minimal','cordis'].includes(value)) fail('INVALID_INPUT','invalid session preset')
+    const locked=this.sessionPresetLock({workspace,sessionId})
+    if(locked!==null&&locked!==value)fail('PRESET_LOCK_CONFLICT','native DSH session has already started; start a new conversation to change its preset')
     db.prepare('INSERT OR REPLACE INTO session_presets VALUES (?,?,?)').run(workspace,sessionId,value)
     return value
+  }
+  sessionPresetLock({workspace,sessionId,value}) {
+    text(workspace,'workspace');text(sessionId,'sessionId',100)
+    return this.store.transaction(()=>{
+      const db=this.store.db,prior=db.prepare('SELECT preset FROM native_preset_locks WHERE workspace=? AND session_id=?').get(workspace,sessionId)?.preset??null
+      if(value===undefined)return prior
+      if(!['standard','ptc','minimal','cordis'].includes(value))fail('INVALID_INPUT','invalid native preset')
+      if(prior!==null&&prior!==value)fail('PRESET_LOCK_CONFLICT','native session preset is locked')
+      db.prepare('INSERT OR IGNORE INTO native_preset_locks VALUES (?,?,?)').run(workspace,sessionId,value)
+      db.prepare('INSERT OR REPLACE INTO session_presets VALUES (?,?,?)').run(workspace,sessionId,value)
+      return value
+    })
   }
   sessionTeam({workspace,sessionId,enabled}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)
@@ -102,16 +122,69 @@ export class ConversationHistory {
     else db.prepare('INSERT OR IGNORE INTO disabled_session_teams VALUES (?,?)').run(workspace,sessionId)
     return enabled
   }
+  title({workspace,sessionId,title,source,firstTurnId}) {
+    text(workspace,'workspace');text(sessionId,'sessionId',256);text(title,'title',512)
+    if(!['generated','custom'].includes(source))fail('INVALID_INPUT','invalid title source')
+    return this.store.transaction(()=>{
+      this.assertSessionActive({workspace,sessionId})
+      const db=this.store.db,session=db.prepare('SELECT title FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+      const prior=db.prepare('SELECT title,source FROM session_titles WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+      if(source==='generated'){
+        text(firstTurnId,'firstTurnId',256)
+        const first=db.prepare('SELECT turn_id,turn_json FROM history_turns WHERE workspace=? AND session_id=? AND ordinal=1').get(workspace,sessionId)
+        // Generated titles commit only once for this exact first turn. A user
+        // rename wins even if the local 9B request was already in flight.
+        if(!session||!first||first.turn_id!==firstTurnId||prior||session.title!==JSON.parse(first.turn_json).text.slice(0,80))return {updated:false,title:prior?.title??session?.title??null}
+      }
+      db.prepare('INSERT OR REPLACE INTO session_titles VALUES (?,?,?,?)').run(workspace,sessionId,title.trim(),source)
+      db.prepare('UPDATE history_sessions SET title=? WHERE workspace=? AND session_id=?').run(title.trim(),workspace,sessionId)
+      return {updated:true,title:title.trim()}
+    })
+  }
   close() { this.store.close() }
+  isSessionPurged({workspace,sessionId}) {
+    text(workspace,'workspace');text(sessionId,'sessionId',256)
+    return !!this.store.db.prepare('SELECT 1 FROM purged_gui_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+  }
+  assertSessionActive(params) {
+    if(this.isSessionPurged(params))fail('SESSION_PURGED','conversation was deleted; start a new conversation')
+  }
   purge({workspace,sessionId,expectedTurnCount,expectedUpdatedAt}) {
     text(workspace,'workspace');text(sessionId,'sessionId',256)
     return this.store.transaction(()=>{
       const db=this.store.db,row=db.prepare('SELECT turn_count,updated_at FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId)
-      if(!row)return {deleted:true}
-      if(row.turn_count!==expectedTurnCount || row.updated_at!==expectedUpdatedAt)fail('REVISION_CONFLICT','conversation changed since deletion preview')
-      for(const table of ['history_turns','session_presets','disabled_session_teams','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
-      return {deleted:true}
+      if(row && (row.turn_count!==expectedTurnCount || row.updated_at!==expectedUpdatedAt))fail('REVISION_CONFLICT','conversation changed since deletion preview')
+      const jobs=db.prepare("SELECT job_id,session_id,request_json,state FROM jobs WHERE json_extract(request_json,'$.workspace')=? AND json_extract(request_json,'$.guiSessionId')=?").all(workspace,sessionId)
+      if(jobs.some(job=>!['completed','failed','cancelled','uncertain'].includes(job.state)))fail('RUN_CONFLICT','conversation still owns an active run')
+      // 只删历史表会让持久 run 在手机重连时重建已删除会话；同一事务清理其事件与幂等账本。
+      db.prepare('INSERT OR IGNORE INTO purged_gui_sessions VALUES (?,?,?)').run(workspace,sessionId,Date.now())
+      const nativeSessions=new Set(),removedRunIds=[]
+      for(const job of jobs){
+        nativeSessions.add(job.session_id)
+        removedRunIds.push(JSON.parse(job.request_json).requestId)
+        db.prepare('DELETE FROM requests WHERE target_id=? OR event_id IN (SELECT event_id FROM events WHERE job_id=?)').run(job.job_id,job.job_id)
+        db.prepare('DELETE FROM events WHERE job_id=?').run(job.job_id)
+        db.prepare('DELETE FROM jobs WHERE job_id=?').run(job.job_id)
+      }
+      for(const nativeSession of nativeSessions){
+        if(db.prepare('SELECT 1 FROM jobs WHERE session_id=? LIMIT 1').get(nativeSession))continue
+        db.prepare('DELETE FROM requests WHERE target_id=?').run(nativeSession)
+        db.prepare('DELETE FROM sessions WHERE session_id=?').run(nativeSession)
+      }
+      for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
+      return {deleted:true,removedRunIds}
     })
+  }
+  reviseRunProjection({workspace,sessionId,turn}) {
+    this.assertSessionActive({workspace,sessionId})
+    const json=validateTurn(turn), digest=createHash('sha256').update(json).digest('hex')
+    // 仅服务端已提交run的后台投影可更新；用户文本和模型身份保持原记录。
+    const prior=this.store.db.prepare('SELECT turn_json FROM history_turns WHERE workspace=? AND session_id=? AND turn_id=?').get(workspace,sessionId,turn.id)
+    if(!prior)return false
+    const stored=JSON.parse(prior.turn_json)
+    if(stored.text!==turn.text || stored.model!==turn.model || stored.started!==turn.started)fail('IDEMPOTENCY_CONFLICT','run identity changed')
+    this.store.db.prepare('UPDATE history_turns SET digest=?,turn_json=? WHERE workspace=? AND session_id=? AND turn_id=?').run(digest,json,workspace,sessionId,turn.id)
+    return true
   }
   append({ workspace, sessionId, turn, expectedTurnCount }) {
     text(workspace, 'workspace'); text(sessionId, 'sessionId', 256)
@@ -120,6 +193,7 @@ export class ConversationHistory {
     if (Buffer.byteLength(json) > 24 * 1024 * 1024) fail('TOO_LARGE', 'turn exceeds 24 MiB')
     return this.store.transaction(() => {
       const db = this.store.db
+      this.assertSessionActive({workspace,sessionId})
       const existing = db.prepare('SELECT digest FROM history_turns WHERE workspace=? AND session_id=? AND turn_id=?').get(workspace, sessionId, turn.id)
       const session = db.prepare('SELECT * FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace, sessionId)
       if (existing) {
@@ -128,7 +202,10 @@ export class ConversationHistory {
       }
       const count = session?.turn_count ?? 0
       if (count !== expectedTurnCount) fail('REVISION_CONFLICT', 'session turn count has changed')
-      if (!session) db.prepare('INSERT INTO history_sessions VALUES (?,?,?,?,?,?)').run(workspace, sessionId, turn.text.slice(0, 80), turn.started, turn.ended, 0)
+      if (!session) {
+        const named=db.prepare('SELECT title FROM session_titles WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+        db.prepare('INSERT INTO history_sessions VALUES (?,?,?,?,?,?)').run(workspace, sessionId, named?.title??turn.text.slice(0, 80), turn.started, turn.ended, 0)
+      }
       db.prepare('INSERT INTO history_turns VALUES (?,?,?,?,?,?)').run(workspace, sessionId, turn.id, count + 1, digest, json)
       db.prepare('UPDATE history_sessions SET turn_count=?, updated_at=? WHERE workspace=? AND session_id=?')
         .run(count + 1, Math.max(session?.updated_at ?? turn.ended, turn.ended), workspace, sessionId)

@@ -1,0 +1,214 @@
+"""Native actor ownership fixtures: no model, network account or user history."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend/natsum-service"))
+from native_actors import NativeActors, identity
+from omlx import ActiveRequest
+
+FIXTURE = r'''
+import json, os, subprocess, sys, threading, time
+lock=threading.Lock(); current=None; jobs=[]
+def emit(value):
+ with lock: print(json.dumps(value),flush=True)
+def end_job(rid,scope):
+ time.sleep(.5)
+ emit({'kind':'tool','id':'old-job','state':'completed','result':'background-ok','requestId':rid})
+ emit({'kind':'background','active':False,'count':0,'requestId':rid,**scope})
+for line in sys.stdin:
+ d=json.loads(line)
+ if d.get('kind')=='shutdown':
+  for job in jobs:job.terminate();job.wait()
+  break
+ if d.get('kind')=='cancel':
+  emit({'kind':'done','requestId':current,'cancelled':True});emit({'kind':'actor_ready'});continue
+ current=d['requestId']
+ if d['messages'][-1]['content']=='wait-cancel':continue
+ if d['messages'][-1]['content'].startswith('start'):
+  job=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);jobs.append(job)
+  emit({'kind':'tool','id':'old-job','state':'running','requestId':current})
+  scope={'scope':'actor'} if d['messages'][-1]['content']=='start-actor' else {}
+  emit({'kind':'background','active':True,'count':1,'requestId':current,**scope})
+  threading.Thread(target=end_job,args=(current,scope),daemon=True).start()
+ if d.get('executor')=='dsh':emit({'kind':'native','executor':'dsh','method':'session.event','params':{'event':{'type':'turn/start'}}})
+ emit({'kind':'text','text':json.dumps({'pid':os.getpid(),'job':jobs[0].pid if jobs else None}),'requestId':current})
+ emit({'kind':'done','requestId':current});emit({'kind':'actor_ready'})
+'''
+
+
+class FixtureResources:
+    def __init__(self, script, profile):
+        self.profile = str(profile)
+        self.process = subprocess.Popen([sys.executable, str(script)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.server = SimpleNamespace(actor=None, active=None, payload={}, kernel=None, started=False, issue="", usage={})
+
+    def message(self, request_id, active, payload):
+        return {**payload, "requestId": request_id, "executor": active.executor}
+
+    def close(self):
+        try: os.killpg(self.process.pid, signal.SIGTERM)
+        except ProcessLookupError: pass
+        try: self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.process.pid, signal.SIGKILL); self.process.wait()
+        self.process.stdin.close(); self.process.stdout.close()
+
+
+class ActorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="natsum-actor-fixture-")
+        self.root = Path(self.temp.name)
+        script = self.root / "fixture.py"; script.write_text(FIXTURE)
+        self.background, self.launched, self.finished = [], [], []
+        self.owner = SimpleNamespace(runs=SimpleNamespace(publish_background=lambda rid, event: self.background.append((rid, event))))
+        def factory(bridge, rid, active, payload, *, actor, profile):
+            self.assertTrue(actor)
+            resource = FixtureResources(script, profile); self.launched.append(resource)
+            return resource
+        self.pool = NativeActors(self.owner, factory)
+        self.bridge = SimpleNamespace(finish=lambda rid, active: self.finished.append(rid))
+
+    def tearDown(self):
+        self.pool.close(); self.temp.cleanup()
+
+    def active(self, account="one", effort="high"):
+        value = ActiveRequest(); value.executor = "pi"; value.model_limits = {"context": 100}
+        value.runtime_context = {"workspace": str(self.root), "profile": str(self.root / "profile"),
+                                 "sessionId": "synthetic-session", "permission": "workspace-write", "preset": "standard"}
+        value.service_endpoint = {"url": "http://127.0.0.1:1"}; value.service_headers = {"Authorization": "Bearer " + account}
+        return value
+
+    def payload(self, text="next", model="fixture-model", effort="high"):
+        return {"model": model, "reasoning_effort": effort, "messages": [{"role": "user", "content": text}]}
+
+    def run_turn(self, rid, text="next", **kwargs):
+        active = kwargs.pop("active", self.active())
+        events = list(self.pool.stream(self.bridge, rid, active, self.payload(text, **kwargs)))
+        self.assertEqual(events[-1]["kind"], "done", events)
+        return events
+
+    def test_background_survives_done_and_second_turn(self):
+        first = self.run_turn("first", "start")
+        metadata = json.loads(next(x["text"] for x in first if x["kind"] == "text"))
+        os.kill(metadata["job"], 0)
+        self.assertIsNone(self.launched[0].process.poll())
+        second = self.run_turn("second")
+        self.assertEqual(json.loads(next(x["text"] for x in second if x["kind"] == "text"))["pid"], metadata["pid"])
+        deadline = time.monotonic() + 3
+        while not self.background and time.monotonic() < deadline: time.sleep(.02)
+        self.assertTrue(any(rid == "first" and frame.get("result") == "background-ok" for rid, frame in self.background), self.background)
+        self.assertFalse(any(rid == "second" for rid, frame in self.background))
+        self.assertEqual(self.finished, ["first", "second"])
+
+    def test_config_branches_are_stable_and_leave_prior_actor_alive(self):
+        self.run_turn("a", "start")
+        self.run_turn("b", model="other-model")
+        self.run_turn("c", "next")
+        self.assertEqual(len(self.launched), 2)
+        self.assertNotEqual(self.launched[0].profile, self.launched[1].profile)
+        self.assertTrue(all(r.process.poll() is None for r in self.launched))
+        left = identity(self.bridge, self.active("one"), self.payload())
+        right = identity(self.bridge, self.active("two"), self.payload())
+        self.assertNotEqual(left, right)
+        self.assertNotIn("Bearer", self.launched[0].profile)
+        with_instruction = {**self.payload(), "messages": [{"role": "system", "content": "新的会话语言配置"}, *self.payload()["messages"]]}
+        self.assertNotEqual(identity(self.bridge, self.active(), with_instruction), left)
+
+    def test_actor_background_zero_clears_every_related_turn(self):
+        self.run_turn("first", "start-actor"); self.run_turn("second")
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            cleared = {rid for rid, event in self.background if event.get("kind") == "background" and not event["active"]}
+            if cleared == {"first", "second"}: break
+            time.sleep(.02)
+        self.assertEqual(cleared, {"first", "second"}, self.background)
+
+    def test_idle_background_snapshots_are_deduplicated_but_activity_changes_are_not(self):
+        self.run_turn('first')
+        actor=next(iter(self.pool.actors.values()))
+        event={'kind':'background','scope':'actor','active':False,'count':0}
+        for _ in range(50):actor.background_activity(event)
+        self.assertEqual(len(self.background),1)
+        actor.resources.server.model_active=1
+        for _ in range(50):actor.background_activity(event)
+        self.assertEqual(len(self.background),2);self.assertTrue(self.background[-1][1]['active'])
+        actor.resources.server.model_active=0
+        actor.publish('first',{'kind':'question','id':'native-question'})
+        actor.background_activity(event)
+        self.assertEqual(len(self.background),3)
+        actor.publish('first',{'kind':'question_end','id':'native-question'})
+        self.assertEqual(len(self.background),5);self.assertFalse(self.background[-1][1]['active'])
+        actor.publish('first',{'kind':'tool','id':'native-tool','state':'running'})
+        actor.publish('first',{'kind':'tool','id':'native-tool','state':'running'})
+        self.assertEqual(len(self.background),7)
+
+    def test_dsh_native_start_locks_preset_across_model_branches(self):
+        from omlx import ModelError
+        locks = {}
+        def check(sid, preset):
+            if sid in locks and locks[sid] != preset:
+                raise ModelError(409, "native_preset_locked", "new session required")
+        def freeze(sid, preset): check(sid, preset); locks.setdefault(sid, preset)
+        self.owner.modes = SimpleNamespace(check_preset=check, lock_preset=freeze)
+        active = self.active(); active.executor = "dsh"
+        self.run_turn("first", active=active)
+        self.assertEqual(locks, {"synthetic-session": "standard"})
+        other = self.active(); other.executor = "dsh"; other.runtime_context["preset"] = "ptc"
+        frames = list(self.pool.stream(self.bridge, "other", other, self.payload(model="new-model")))
+        self.assertEqual(frames[-1]["kind"], "error", frames)
+        self.assertEqual(len(self.launched), 1)
+
+    def test_cancel_retains_actor_and_accepts_next_turn(self):
+        active = self.active(); result = []
+        thread = threading.Thread(target=lambda: result.extend(self.pool.stream(self.bridge, "cancel", active, self.payload("wait-cancel"))))
+        thread.start()
+        deadline = time.monotonic() + 3
+        while not self.launched and time.monotonic() < deadline: time.sleep(.01)
+        time.sleep(.1); active.cancel(); thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(result[-1].get("cancelled"), result)
+        self.run_turn("after-cancel")
+        self.assertEqual(len(self.launched), 1)
+
+    def test_close_terminates_only_owned_process_group(self):
+        self.run_turn("a", "start")
+        outside = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(60)"], start_new_session=True)
+        try:
+            self.pool.close()
+            self.assertIsNotNone(self.launched[0].process.poll())
+            self.assertIsNone(outside.poll())
+            events = list(self.pool.stream(self.bridge, "closed", self.active(), self.payload()))
+            self.assertEqual(events[-1]["kind"], "error")
+        finally: outside.terminate(); outside.wait()
+
+
+class NativeRelayPolicyTests(unittest.TestCase):
+    def test_native_compaction_keeps_its_own_budget_and_reasoning(self):
+        from native import apply_session
+        policy = {"nativeRuntime": True, "model": "fixture-model", "reasoning_effort": "high", "max_tokens": 65536}
+        cases = [
+            ("/v1/responses", {"reasoning": {"effort": "none"}, "max_output_tokens": 2048}, {"reasoning": {"effort": "none"}, "max_output_tokens": 2048}),
+            ("/v1/chat/completions", {"reasoning_effort": "none", "max_completion_tokens": 100000}, {"reasoning_effort": "none", "max_completion_tokens": 65536}),
+            ("/v1/responses/compact", {}, {}), ("/v1/messages/count_tokens", {}, {}),
+        ]
+        for path, body, expected in cases:
+            with self.subTest(path=path):
+                result = apply_session(path, body, policy)
+                for key, value in expected.items(): self.assertEqual(result[key], value)
+                if path.endswith(("compact", "count_tokens")):
+                    self.assertFalse(any(key.startswith("max_") for key in result))
+        self.assertEqual(apply_session("/v1/responses", {}, policy)["max_output_tokens"], 65536)
+
+
+if __name__ == "__main__": unittest.main()

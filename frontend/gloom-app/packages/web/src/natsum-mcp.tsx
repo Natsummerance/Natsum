@@ -5,6 +5,7 @@ import {
 } from "../../ui/src/components/ui/dialog.js";
 import { McpServerList } from "../../ui/src/settings/McpServerList.js";
 import { webProviderDirectory } from "./natsum-web-providers.js";
+import {natsumPath,natsumCredentials} from "./natsum-chat.js";
 import { SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { SettingsResourceGroupHeader } from "../../ui/src/settings/SettingsResourceGroup.js";
 
@@ -32,8 +33,8 @@ const example = JSON.stringify({
 }, null, 2);
 
 async function command(op: Action, item: Server | undefined, signal: AbortSignal): Promise<Snapshot> {
-  const response = await fetch("/natsum-files/v1/natsum/mcp", {
-    method: "POST", credentials: "omit", cache: "no-store", redirect: "error",
+  const response = await fetch(natsumPath("/natsum-files/v1/natsum/mcp"), {
+    method: "POST", credentials: natsumCredentials(), cache: "no-store", redirect: "error",
     headers: { "Content-Type": "application/json", "X-Natsum-Intent": "1" },
     body: JSON.stringify(item ? { op, server: item.id, digest: item.digest } : { op }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),

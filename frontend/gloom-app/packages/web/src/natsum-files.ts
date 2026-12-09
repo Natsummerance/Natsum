@@ -1,4 +1,5 @@
 import { createNatsumClient, createGloomFileAdapter } from "@natsum/frontend-protocol";
+import {natsumPath} from "./natsum-chat.js";
 
 export interface WorkspaceEntry { name: string; path: string; type: "file" | "directory"; isSymbolicLink?: boolean }
 export interface TextSlice { path: string; content: string; offset: number; bytesRead: number; totalBytes: number; truncated: boolean; isBinary: boolean }
@@ -24,7 +25,7 @@ const client = createNatsumClient({
     if (!path) throw new Error(`Natsum 不支持此文件操作：${operation}`);
     let response: Response;
     try {
-      response = await fetch(`/natsum-files${path}`, {
+      response = await fetch(natsumPath(`/natsum-files${path}`), {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request), signal: options.signal,
       });
     } catch (error) {
@@ -55,7 +56,7 @@ export const fileService: WorkspaceFileService = {
 };
 export interface WorkspaceInfo {
   agentTools?: {modes:string[]; mcp:boolean; maxSteps:number; maxTotalSteps:number; maxDepth:number; maxChildren:number} | null;
-  root: string; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean; installable?:boolean; capabilities?:Record<string,boolean|string>}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
+  root: string; runsEnabled?:boolean; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean; installable?:boolean; capabilities?:Record<string,unknown>}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
 export async function getWorkspaceInfo(signal?: AbortSignal): Promise<WorkspaceInfo> {
   const info = await client.call("workspace.info", {}, {signal});
   if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string" || !info.root.startsWith("/")) {

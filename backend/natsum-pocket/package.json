@@ -1,0 +1,8 @@
+{
+  "name": "natsum-pocket",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {"build": "node build.mjs", "start": "node dist/main.mjs", "typecheck": "../../frontend/gloom-app/node_modules/.bin/tsc -p tsconfig.json", "test": "node --test gateway.test.mjs"}
+}

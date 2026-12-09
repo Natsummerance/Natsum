@@ -1,0 +1,41 @@
+{
+  "version": "0.1.6",
+  "purpose": "Explicit source delivery allowlist; never stage the entire working tree.",
+  "files": [".gitignore", "LICENSE", "NOTICE.md", "README.md"],
+  "removed_files": ["frontend/gloom-app/packages/ui/src/app-shell/NatsumDockContents.tsx"],
+  "trees": [
+    "backend", "design", "docs", "packaging", "scripts", "tests",
+    "frontend/deeksuck", "frontend/dumps-bridge", "frontend/dumps-host",
+    "frontend/gloom-app", "frontend/natsum-protocol", "frontend/references/dumps"
+  ],
+  "exclude_trees": [
+    "backend/natsum-claude/src", "frontend/gloom-app/natsum-web-dist",
+    "frontend/gloom-app/packages/desktop/build",
+    "frontend/gloom-app/packages/desktop/out",
+    "frontend/gloom-app/packages/e2e-report/dist-node",
+    "frontend/gloom-app/packages/e2e-report/dist-viewer"
+  ],
+  "exclude_files": ["backend/natsum-zcode/adapter.mjs", "backend/natsum-zcode/machine.mjs"],
+  "exclude_names": [
+    ".git", ".release", ".cache", "node_modules", "__pycache__", ".venv",
+    ".DS_Store", "dist", "coverage", "sessions", "credentials"
+  ],
+  "exclude_suffixes": [".pyc", ".tsbuildinfo", ".map", ".log"],
+  "required": [
+    "backend/native-runtime.mjs", "backend/natsum-service/native_actors.py",
+    "backend/natsum-service/remote.py", "backend/natsum-service/runs.py",
+    "backend/natsum-core/src/runs-jsonl.mjs", "backend/natsum-pocket/main.ts",
+    "backend/natsum-claude/resident.mjs", "backend/natsum-dsh/preset-owner.mjs",
+    "backend/natsum-dsh/presets.patch.yml", "backend/natsum-mcp/pi-web/native-server.mjs",
+    "backend/natsum-service/native_questions.py",
+    "frontend/gloom-app/packages/web/src/natsum-chat.ts",
+    "frontend/gloom-app/packages/web/src/natsum-agent-controls.tsx",
+    "frontend/dumps-host/public/runtime.js", "frontend/dumps-host/snapshot.mjs",
+    "packaging/README-public.md", "packaging/audit-release.py"
+  ],
+  "separate_assets": [
+    "Platform kernel archives contain fixed upstream released runtimes, not personal runtime state.",
+    "Same-version local-services-source.tar.gz supplies New API corresponding source (AGPL).",
+    "Dumps browser snapshots are retained beside corresponding source; source snapshot is not a claim that every upstream runtime was rebuilt from source."
+  ]
+}

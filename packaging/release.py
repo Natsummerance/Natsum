@@ -17,7 +17,7 @@ from core import ROOT, OUT
 PKG=ROOT/"packaging"
 CACHE=OUT/"cache"
 RELEASE=OUT/"artifacts"
-VERSION="0.1.5"
+VERSION="0.1.6"
 NODE="24.22.3"
 
 def call(*args,cwd=None):
@@ -61,6 +61,8 @@ def icon():
 
 def mac(py):
     app=OUT/"Mac/Natsum.app"; c=app/"Contents"; res=c/"Resources"
+    if app.is_symlink():raise ValueError('Release app staging must not be a symlink')
+    if app.exists():shutil.rmtree(app)
     (c/"MacOS").mkdir(parents=True,exist_ok=True);runtime(res,"darwin-arm64")
     call("xcrun","swiftc","-O","-target","arm64-apple-macos13.0",PKG/"Mac.swift","-o",c/"MacOS/Natsum")
     py=Path(py).resolve()
@@ -71,7 +73,7 @@ def mac(py):
         if not link.exists():link.symlink_to("python3.13")
     shutil.copytree(py/"lib",dst/"lib",dirs_exist_ok=True,symlinks=True,ignore=shutil.ignore_patterns("site-packages","__pycache__","pkgconfig","test","tests","*.a"))
     shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
-    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="6",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
+    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="7",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
     call("codesign","--force","--deep","--sign","-",app)
     target=RELEASE/f"Natsum-{VERSION}-macOS-arm64.dmg"
     link=app.parent/"Applications"
@@ -116,6 +118,9 @@ if __name__=="__main__":
     if sys.argv[1]=="icons": icon()
     elif sys.argv[1]=="mac": mac(sys.argv[2])
     elif sys.argv[1]=="other":
-        shared=OUT/"linux-runtime";runtime(shared,"linux-x64")
+        shared=OUT/"linux-runtime"
+        if shared.is_symlink():raise ValueError('Release staging must not be a symlink')
+        if shared.exists():shutil.rmtree(shared)
+        runtime(shared,"linux-x64")
         linux(shared);windows(shared)
 

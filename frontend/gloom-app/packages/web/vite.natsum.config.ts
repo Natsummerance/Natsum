@@ -62,7 +62,7 @@ export default defineConfig(async (env) => {
             if (path === "/") req.url = "/natsum.html";
             if (path === "/natsum-files" || path?.startsWith("/natsum-files/")) {
               const count = (name: string) => req.rawHeaders.filter((_, index) => index % 2 === 0 && req.rawHeaders[index]?.toLowerCase() === name).length;
-              const allowedPaths = new Set(["/natsum-files/v1/workspace/info", "/natsum-files/v1/files/readdir", "/natsum-files/v1/files/read-text", "/natsum-files/v1/natsum/models", "/natsum-files/v1/natsum/chat", "/natsum-files/v1/natsum/chat/cancel", ...["gloom", "site", "services", "kernels", "auth/setup", "history", "modes", "settings", "workflow", "terminal", "mcp", "approval", "forge", "search-files", "auth/session", "auth/login", "auth/register", "auth/logout"].map(name => "/natsum-files/v1/natsum/" + name)]);
+              const allowedPaths = new Set(["/natsum-files/v1/workspace/info", "/natsum-files/v1/files/readdir", "/natsum-files/v1/files/read-text", "/natsum-files/v1/natsum/models", "/natsum-files/v1/natsum/chat", "/natsum-files/v1/natsum/chat/cancel", ...["gloom", "site", "services", "kernels", "auth/setup", "history", "modes", "settings", "workflow", "terminal", "mcp", "approval", "question", "runs", "remote", "forge", "search-files", "auth/session", "auth/login", "auth/register", "auth/logout"].map(name => "/natsum-files/v1/natsum/" + name)]);
               if (!proxyEnabled || count("origin") !== 1 || count("host") !== 1 || req.headers.origin !== `http://127.0.0.1:${webPortValue}` || req.headers.host !== `127.0.0.1:${webPortValue}` || req.url !== path || !allowedPaths.has(path) || !["POST", "OPTIONS"].includes(req.method ?? "")) {
                 res.statusCode = 403;
                 res.end("Untrusted file service request");
@@ -75,7 +75,7 @@ export default defineConfig(async (env) => {
                 const value = req.headers[name];
                 if (typeof value === "string") headers[name] = value;
               }
-              if (["gloom", "site", "services", "kernels", "terminal", "mcp", "approval", "modes", "settings"].some(op => path === "/natsum-files/v1/natsum/" + op)
+              if (["gloom", "site", "services", "kernels", "terminal", "mcp", "approval", "question", "remote", "modes", "settings"].some(op => path === "/natsum-files/v1/natsum/" + op)
                   && req.headers["x-natsum-intent"] === "1") headers["x-natsum-intent"] = "1";
               if (path === "/natsum-files/v1/natsum/site" || path.startsWith("/natsum-files/v1/natsum/auth/")) {
                 if (req.headers["x-natsum-intent"] === "1") headers["x-natsum-intent"] = "1";

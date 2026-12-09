@@ -312,17 +312,21 @@ class Agent:
         try:
             if not acquired:
                 raise ValueError("并发子代理已满")
+            bridge = getattr(self.active, "catalog_bridge", self.server.omlx)
             model = self.payload["model"]
+            provider = getattr(self.active, "provider", None)
             if self.prefs.get("subagentModelSelectionEnabled"):
                 routes = self.prefs.get("subagentAllowedModels") or []
                 default = self.prefs.get("subagentDefaultModel") or routes[0]
                 model = task.get("model") or default["model"]
-                if not any(m["provider"] == "oMLX" and m["model"] == model for m in routes):
+                approved = next((m for m in routes if m["model"] == model), None)
+                if not approved:
                     raise ValueError("未获准使用该子代理模型")
+                provider = approved["provider"]
             elif task.get("model") and task["model"] != model:
                 raise ValueError("子代理独立选模未开启")
             executor = task.get("executor", self.active.executor)
-            selected = next((m for m in self.server.omlx.models() if m["id"] == model and m["loaded"]), None)
+            selected = next((m for m in bridge.models() if m["id"] == model and m["loaded"] and (not provider or m["provider"] == provider)), None)
             if not selected:
                 raise ValueError("子代理模型未驻留")
             effort = self.payload.get("reasoning_effort")
@@ -333,8 +337,13 @@ class Agent:
                 {"role": "user", "content": task["task"]}]}
             if "max_tokens" in self.payload:
                 params["maxOutputTokens"] = min(self.payload["max_tokens"], selected.get("maxOutputTokens", 65536))
-            child, payload = self.server.omlx.begin(params, route=lambda m: choose(
-                {"executor": executor, "provider": "oMLX", "effort": effort}, m, [self.active.executor,"pi"]))
+            child, payload = bridge.begin(params, route=lambda m: choose(
+                {"executor": executor, "provider": selected["provider"], "effort": effort}, m, [self.active.executor,"pi"]),
+                **({"provider": selected["provider"]} if hasattr(bridge, "for_account") else {}))
+            child.catalog_bridge = bridge
+            if getattr(self.active, "runtime_context", None):
+                from native import runtime_context
+                child.runtime_context = runtime_context(self.server, child_id, "read-only")
             self.active.add_child(child)
             event.update(executor=child.executor, model=model)
             self.emit(dict(event))
@@ -383,9 +392,10 @@ def agent_stream(server, request_id, active, payload, mode, prefs, *, team_enabl
         try:
             agent = Agent(server, active, request_id, payload, mode, prefs, events.put, team_enabled=team_enabled, team_guard=team_guard)
             for event in dispatch(server.omlx, request_id, active, payload):
-                if event["kind"] == "usage":
-                    continue  # The relay reports each model operation, including subagents, exactly once.
-                if event["kind"] == "done":
+                native_runtime = bool(getattr(active, "runtime_context", None))
+                if event["kind"] == "usage" and not native_runtime:
+                    continue  # Host-scheduled loops already recorded this operation.
+                if event["kind"] == "done" and not native_runtime:
                     events.put({"kind": "usage", "usage": agent.budget.snapshot()})
                 events.put(event)
         except Exception as exc:

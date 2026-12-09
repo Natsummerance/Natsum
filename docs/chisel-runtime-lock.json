@@ -1,0 +1,17 @@
+{
+  "version": "1.12.0",
+  "source": "https://github.com/jpillora/chisel/releases/tag/v1.12.0",
+  "license": "MIT",
+  "wire_protocol": "chisel-v3",
+  "scope": "Account-owned Natsum outbound remote connection, private to Natsum",
+  "assets": {
+    "darwin-arm64": {
+      "name": "chisel_1.12.0_darwin_arm64.gz",
+      "sha256": "707a4b932eea214765146504a0df246cefc415b4297af65a80dd67cf69ba85a9"
+    },
+    "linux-x64": {
+      "name": "chisel_1.12.0_linux_amd64.gz",
+      "sha256": "f3f180f1d93aa72cce4e6386f98cc06569a0146fbd65eb4423cf83e6434bcfe6"
+    }
+  }
+}

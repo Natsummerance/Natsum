@@ -44,10 +44,12 @@ function Routing({runtime}: {runtime: Runtime}) {
   const {adapter} = runtime.preferences;
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const rules = (state.values.routeRules ?? []) as Rule[];
-  const [modelId, setModelId] = useState(runtime.models.getSelection()?.id);
+  const modelKey=(model:{provider:string;id:string})=>JSON.stringify([model.provider,model.id]);
+  const selected=runtime.models.getSelection();
+  const [modelId, setModelId] = useState(selected ? modelKey(selected) : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const model = runtime.catalog.find(m => m.id === modelId) ?? runtime.catalog[0];
+  const model = runtime.catalog.find(m => modelKey(m) === modelId) ?? runtime.catalog[0];
   if (!model) return null;
   return <section className="mt-6" data-testid="natsum-routing-rules">
     <h2 className="mb-2 text-ui-lg font-semibold">自动路由</h2>
@@ -57,9 +59,9 @@ function Routing({runtime}: {runtime: Runtime}) {
         <SelectContent><SelectItem value="quality">质量</SelectItem><SelectItem value="speed">耗时</SelectItem><SelectItem value="tokens">Token 消耗</SelectItem></SelectContent>
       </Select>}/>
       <SettingsRow label="适用模型" description="规则只在自动路由时生效，按工作区保存。手动指定的执行器优先。"
-        control={<Select value={model.id} onValueChange={setModelId} disabled={busy}>
+        control={<Select value={modelKey(model)} onValueChange={setModelId} disabled={busy}>
           <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
-          <SelectContent>{runtime.catalog.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.provider} · {m.name}</SelectItem>)}</SelectContent>
         </Select>}/>
       {tasks.map(([task, label]) => {
         const matches = (r: Rule) => r.model === model.id && r.provider === model.provider && r.task === task;
@@ -111,11 +113,11 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
       {runtime.catalog.map(m => {
         const acceleration = Object.entries(m.acceleration ?? {}).filter(([key]) => acceleratorLabels[key])
           .map(([key, value]) => acceleratorLabels[key] + " " + (value === true ? "开" : value === false ? "关" : value));
-        return <SettingsRow key={m.id} label={m.name}
+        return <SettingsRow key={JSON.stringify([m.provider,m.id])} label={m.name}
           description={[engineName(m.engine), m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
             m.maxOutputTokens && "单次输出 " + formatTokens(m.maxOutputTokens), ...acceleration].filter(Boolean).join(" · ")}
           detail={<span className="text-ui-sm text-muted-foreground">{m.id}　{m.efforts.join(" / ")}</span>}
-          control={<SettingsBadge>{m.loaded ? "已驻留" : m.loading ? "加载中" : "未驻留"}</SettingsBadge>}/>;
+          control={<SettingsBadge>{m.provider==="DeekSuck" ? (m.loaded ? "账号可用" : "未连接") : m.loaded ? "已驻留" : m.loading ? "加载中" : "未驻留"}</SettingsBadge>}/>;
       })}
     </SettingsGroupCard>
     <Routing runtime={runtime}/>

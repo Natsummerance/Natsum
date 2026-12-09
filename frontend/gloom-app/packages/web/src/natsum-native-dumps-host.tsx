@@ -1,6 +1,6 @@
 import { lastContext, projectPerformance } from "@natsum/dumps-performance";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { localValue } from "./natsum-chat.js";
+import { localValue,natsumPath } from "./natsum-chat.js";
 import {kernelCapability} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
@@ -89,6 +89,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
     }
     case "agentPresets/select": {
       if(!kernelCapability(runtime,"dumpsModes"))return fail("此会话内核不提供 Dumps 模式，请先选择 DSH");
+      if(mode.presetLocked)return fail("DSH 原生预设已绑定此会话，请新建会话后切换预设");
       const id=string(args[1]);
       if (args[0]!==sessionId) return fail("会话已切换");
       const error = await runtime.modes.change("preset",{value:id},sessionId);
@@ -239,7 +240,7 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
           post({type:"result",id:msg.id,result});
         });
     };
-    const path="/assets/dumps/runtime.js";
+    const path=natsumPath("/assets/dumps/runtime.js");
     void import(/* @vite-ignore */ path).then(module=>{
       if(disposed)return;
       embedded=module.createDumpsRuntime(channel.port2) as Embedded;

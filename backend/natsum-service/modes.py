@@ -33,6 +33,36 @@ class Modes:
             invalid("会话标识无效")
         return value
 
+    def lock_preset(self, sid, preset):
+        """Called only after the native DSH agent starts its first turn."""
+        self.check_id(sid)
+        if preset not in ("standard", "ptc", "minimal", "cordis"):
+            invalid("未知原生预设")
+        with self.lock:
+            history = self.history_source() if self.history_source else None
+            if history:
+                history.call({"op":"sessionPresetLock","sessionId":sid,"value":preset})
+            state = self.sessions.get(sid)
+            if state is None:
+                # Actual launches pass through apply/get first; retaining this
+                # branch also supports service-created native sessions.
+                self.sessions[sid] = {"sessionId":sid,"preset":preset,"connected":True,"plan":{"active":False,"pending":False},
+                    "goal":None,"teamEnabled":True,"permissions":{"currentValue":DEFAULT_PERMISSION},"revision":0}
+                state=self.sessions[sid]
+            if state.get("presetLockValue") not in (None,preset):
+                raise ModelError(409,"preset_locked","原生会话已开始，请新建会话后切换预设")
+            state["preset"]=preset;state["presetLocked"]=True;state["presetLockValue"]=preset
+
+    def check_preset(self, sid, preset):
+        """Read native ownership without applying UI preferences or defaults."""
+        self.check_id(sid)
+        with self.lock:
+            history = self.history_source() if self.history_source else None
+            locked = history.call({"op":"sessionPresetLock","sessionId":sid}) if history else self.sessions.get(sid,{}).get("presetLockValue")
+            if locked is not None and locked!=preset:
+                raise ModelError(409,"preset_locked","原生会话已开始，请新建会话后切换预设")
+            return locked
+
     def change(self, params, preferences=None):
         preferences = preferences or {}
         default = DEFAULT_PERMISSION if preferences.get("plugin.ui-permission-presets") is False else default_permission(preferences)
@@ -59,6 +89,9 @@ class Modes:
             history = self.history_source() if self.history_source else None
             if history:
                 state["preset"] = history.call({"op":"sessionPreset","sessionId":sid})
+                locked = history.call({"op":"sessionPresetLock","sessionId":sid})
+                state["presetLocked"]=locked is not None
+                state["presetLockValue"]=locked
                 stored = history.call({"op":"sessionTeam","sessionId":sid})
                 if state["teamEnabled"] != stored:
                     state["teamEnabled"] = stored
@@ -102,6 +135,8 @@ class Modes:
             elif op == "preset":
                 if params["value"] not in ("standard","ptc","minimal","cordis"):
                     invalid("未知会话模式")
+                if state.get("presetLocked") and params["value"]!=state.get("presetLockValue"):
+                    raise ModelError(409,"preset_locked","原生会话已开始，请新建会话后切换预设")
                 if history: history.call({"op":"sessionPreset","sessionId":sid,"value":params["value"]})
                 state["preset"] = params["value"]
             elif op == "team":
@@ -143,15 +178,12 @@ class Modes:
         from executors import capabilities, catalog
         selected=request.get("executor","auto")
         available = [e["capabilities"] for e in catalog()] if selected in ("auto","model") else [capabilities(selected)]
+        available=[{**row,**row.get("presetCapabilities",{}).get(state["preset"],{})} for row in available]
         supports=lambda key:bool(available) and (all(row.get(key) is True for row in available) if selected in ("auto","model") else available[0].get(key) is True)
         preset=state["preset"] if supports("dumpsModes") else "standard"
         plan_active=state["plan"]["active"] and supports("planMode")
         goal_active=bool(state["goal"] and state["goal"]["phase"]=="active" and supports("goals"))
         preamble = []
-        if preset == "ptc":
-            preamble.append("本轮为 PTC 模式。将相互独立的读取合并为一批工具调用，再按任务需要筛选、去重、统计与汇总结果。")
-        if preset == "cordis":
-            preamble.append("本轮为创造模式。按用户请求在工作区中开发 Cordis 插件或模式。先用 read_plugin_guide 读取宿主插件接口和示例，再生成插件源码；写入遵循当前权限。")
         if preferences and isinstance(preferences.get("gloom.replyLanguage"),str) and preferences["gloom.replyLanguage"].strip():
             preamble.append("用户设置的回复语言为："+preferences["gloom.replyLanguage"].strip())
         if preferences and preferences.get("userInstructions"):

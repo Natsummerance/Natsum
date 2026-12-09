@@ -1,15 +1,18 @@
 // Adapt the original Gloom scheduler's dispatch requests to Natsum's seven-kernel API.
 import {randomUUID} from "node:crypto";
 const origin=process.env.NATSUM_LOCAL_ORIGIN;
-export const runtimeState={pending:new Map(),activeJobs:0,historyRevision:0};
-export async function localCall(name,body){
+export const runtimeState={pending:new Map(),activeJobs:0,historyRevision:0,account:null};
+export async function localCall(name,body,account=runtimeState.account){
  if(!origin)throw Error("Natsum execution service is unavailable");
- const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1"},body:JSON.stringify(body)});
+ const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1",...(account?{Cookie:account.cookie}:{})},body:JSON.stringify(body)});
  if(!response.ok){const data=await response.json();throw Error(data.error?.message || "Local request failed");}
  return response;
 }
-async function value(name,body){return(await(await localCall(name,body)).json()).value;}
 export async function dispatchScheduled(request){
+ const account=runtimeState.account;
+ runtimeState.authorizeAutomation?.(request,account);
+ const call=(name,body)=>localCall(name,body,account);
+ const value=async(name,body)=>(await(await call(name,body)).json()).value;
  const sessionId=request.targetTaskId || randomUUID(),id=randomUUID(),started=Date.now();
  const tools=new Map();
  const turn={id,text:request.prompt,answer:"",reasoning:"",model:"",provider:"oMLX",requestedExecutor:"auto",tools:[],started,state:"failed"};
@@ -17,9 +20,13 @@ export async function dispatchScheduled(request){
  try{
   const {models}=await value("models",{}),selection=request.modelSelection || {};
   const selectedId=selection.modelId || selection.model;
-  const model=selectedId ? models.find(m=>m.id===selectedId && (!selection.providerId || m.provider===selection.providerId)) : models.find(m=>m.loaded && (!m.efforts.length || m.defaultEffort));
+  const model=selectedId ? models.find(m=>m.id===selectedId && (!selection.providerId || m.provider===selection.providerId)) : models.find(m=>m.loaded && (!selection.providerId || m.provider===selection.providerId) && (!m.efforts.length || m.defaultEffort));
   if(!model || !model.loaded)throw Error("请先选择已经驻留的本机模型及有效思考档位");
+  // A default selection may resolve to an account model. Check the resolved
+  // provider too, so an unowned task cannot silently borrow the next login.
+  if(model.provider==='DeekSuck')runtimeState.authorizeAutomation?.({...request,modelSelection:{...selection,providerId:model.provider}},account);
   turn.model=model.id;
+  turn.provider=model.provider;
   let mode=await value("modes",{op:"get",sessionId});
   if(request.mode==="plan")mode=await value("modes",{op:"plan",sessionId,active:true});
   const loaded=await value("history",{op:"load",sessionId}).catch(()=>({turns:[]}));
@@ -31,7 +38,7 @@ export async function dispatchScheduled(request){
   const effort=wanted || model.defaultEffort;
   if(model.efforts.length && !effort)throw Error("请在自动化的模型选择中设置思考档位");
   if(effort)turn.effort=effort;
-  const response=await localCall("chat",{requestId:id,sessionId,modeRevision:mode.revision,executor:"auto",provider:model.provider,model:model.id,...(effort?{effort}:{}),messages});
+  const response=await call("chat",{requestId:id,sessionId,modeRevision:mode.revision,executor:"auto",provider:model.provider,model:model.id,...(effort?{effort}:{}),messages});
   turn.executor=response.headers.get("X-Natsum-Executor") || undefined;
   let buffer="",done=false;
   const decoder=new TextDecoder();
@@ -51,10 +58,10 @@ export async function dispatchScheduled(request){
     if(frame.kind==="done")done=true;
    }
   }
-  if(!done || !turn.answer.trim())throw Error("后台内核未完整结束");
+  if(!done)throw Error("后台内核未完整结束");
   turn.state="completedSuccess";
   turn.ended=Date.now();turn.tools=[...tools.values()];
-  await value("history",{op:"append",sessionId,expectedTurnCount:prior.length,turn});
+  if(response.headers.get('X-Natsum-Run-Owner')!=='server')await value("history",{op:"append",sessionId,expectedTurnCount:prior.length,turn});
   runtimeState.historyRevision++;
   return {taskId:sessionId,sessionId};
  }finally{

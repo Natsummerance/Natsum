@@ -47,6 +47,7 @@ export function createLocalTasks(workspace){
   if(!meta)throw Error("Conversation not found");
   if(method==="renameTask"){
    if(typeof params.title!=="string" || !params.title.trim() || params.title.length>512)throw Error("Invalid conversation title");
+   await localCall('history',{op:'title',sessionId:target.taskId,title:params.title.trim(),source:'custom'});
    await repo.applyCliFacts({meta:{...meta,title:params.title.trim()},titleSource:"custom"});
    return organizationMeta(target.taskId);
   }

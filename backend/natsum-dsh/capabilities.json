@@ -6,14 +6,61 @@
   "teams": true,
   "workflow": true,
   "reasoning": true,
-  "nativeSessionResume": false,
+  "nativeSessionResume": true,
   "wireFormat": "chat-completions",
   "parallelTools": true,
   "dumpsModes": true,
   "planMode": true,
-  "goals": true,
+  "goals": false,
   "runRecords": true,
-  "nativePlan": false,
-  "featureScope": "integrated-adapter",
-  "hooks": false
+  "nativePlan": true,
+  "featureScope": "native-runtime",
+  "hooks": false,
+  "nativeTools": true,
+  "nativeCompaction": true,
+  "nativeApprovals": true,
+  "nativeQuestions": true,
+  "skills": true,
+  "commands": true,
+  "memory": false,
+  "automations": true,
+  "integrationVerification": "native-cli-mock-text-resume-tools-mcp-resident-cancel",
+  "nativeResidentSession": true,
+  "nativePresets": [
+    "standard",
+    "ptc",
+    "minimal",
+    "cordis"
+  ],
+  "nativePresetScope": "new-session",
+  "presetCapabilities": {
+    "standard": {
+      "planMode": true,
+      "goals": false,
+      "teams": true,
+      "workflow": true,
+      "skills": true
+    },
+    "ptc": {
+      "planMode": true,
+      "goals": false,
+      "teams": true,
+      "workflow": false,
+      "skills": true
+    },
+    "minimal": {
+      "planMode": false,
+      "goals": false,
+      "teams": false,
+      "workflow": false,
+      "skills": false
+    },
+    "cordis": {
+      "planMode": true,
+      "goals": false,
+      "teams": true,
+      "workflow": true,
+      "skills": true
+    }
+  }
 }

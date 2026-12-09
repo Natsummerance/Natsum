@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit,parse_qs
 from modes import Modes
 from preferences import Preferences, valid_rules
 from executors import catalog, route_for
+from native_questions import Questions
 from agents import Approvals, TOOL_MODES, MAX_STEPS, MAX_TOTAL_STEPS, MAX_DEPTH, MAX_AGENTS, agent_stream, dispatch
 from mcp_bridge import McpBridge
 from terminal import AVAILABLE, Terminals
@@ -31,7 +32,10 @@ MAX_CHAT_BODY = 4 * 1024 * 1024
 DEFAULT_READ = 128 * 1024
 MAX_READ = 512 * 1024
 MAX_ENTRIES = 20000
-ENDPOINTS = frozenset(("/v1/natsum/gloom", "/v1/natsum/auth/setup", "/v1/natsum/services", "/v1/natsum/site", "/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
+ENDPOINTS = frozenset(("/v1/natsum/gloom", "/v1/natsum/auth/setup", "/v1/natsum/services", "/v1/natsum/site", "/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/question", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
+
+
+ENDPOINTS |= frozenset(('/v1/natsum/runs','/v1/natsum/remote'))
 
 
 class RequestError(Exception):
@@ -161,13 +165,21 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, port: int, workspace: Workspace, origin: str, frontend: Workspace | None = None, omlx: OmlxBridge | None = None, deeksuck: DeekSuckBridge | None = None):
+    def __init__(self, port: int, workspace: Workspace, origin: str, frontend: Workspace | None = None, omlx: OmlxBridge | None = None, deeksuck: DeekSuckBridge | None = None, *, title_provider=None):
         self.terminals = Terminals(workspace.root) if frontend and AVAILABLE else None
         self.approvals = Approvals()
+        self.questions = Questions()
         self.mcp = None
         self.workflow = None
         self.workflow_lock = threading.Lock()
         self.history = None
+        self.titles = None
+        self.title_provider = title_provider
+        self.runs = None
+        self.runs_lock = threading.Lock()
+        self.remote = None
+        self.remote_lock = threading.Lock()
+        self.native_actors = None
         self.local_features = None
         self.local_features_lock = threading.Lock()
         self.data_root = None
@@ -177,6 +189,7 @@ class Server(ThreadingHTTPServer):
         self.frontend = frontend
         self.omlx = omlx
         self.deeksuck = deeksuck
+        self.account_token = None
         self.origin = validate_origin(origin)
         super().__init__(("127.0.0.1", port), Handler)
         self.expected_host = f"127.0.0.1:{self.server_address[1]}"
@@ -184,10 +197,64 @@ class Server(ThreadingHTTPServer):
             self.server_close()
             raise ValueError("Embedded frontend requires --origin to match the exact service address")
 
+    def server_close(self):
+        super().server_close()
+        if self.titles is not None:self.titles.close()
+        if self.native_actors is not None:self.native_actors.close()
+        if self.runs is not None:self.runs.close()
+
+    def feature_account(self):
+        row=self.deeksuck._get(self.account_token) if self.deeksuck else None
+        return {'cookie':LOCAL_COOKIE+'='+self.account_token,'userId':row['user']['id'],'origin':row['origin']} if row else None
+
 
 class Handler(BaseHTTPRequestHandler):
     server: Server
     server_version = "NatsumLocal/0.1"
+
+    def _runs(self):
+        if self.server.history is None:
+            raise RequestError(503,'runs_disabled','运行恢复需要开启本地历史记录')
+        with self.server.runs_lock:
+            if self.server.runs is None:
+                from runs import Runs
+                self.server.runs=Runs(self.server,self.server.history.filename)
+                from titles import Titles
+                self.server.titles=Titles(self.server,self.server.title_provider)
+        return self.server.runs
+
+    def _remote(self):
+        with self.server.remote_lock:
+            if self.server.remote is None:
+                from remote import RemoteBinding
+                self.server.remote=RemoteBinding(self.server)
+        return self.server.remote
+
+    def _account_token(self):
+        remote_auth=self.headers.get_all('X-Natsum-Remote-Auth',[])
+        if remote_auth:
+            return self.server.remote.authorize(remote_auth[0]) if len(remote_auth)==1 and self.server.remote is not None else None
+        return get_cookie(self._header('Cookie'),LOCAL_COOKIE)
+
+    def _run_events(self,events,executor=None,task=None):
+        self.send_response(200)
+        self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+        self.send_header('X-Natsum-Run-Owner','server')
+        if executor:self.send_header('X-Natsum-Executor',executor)
+        if task:self.send_header('X-Natsum-Task',task)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Access-Control-Allow-Origin',self.server.origin)
+        self.send_header('Vary','Origin')
+        self.end_headers()
+        try:
+            for frame in events:
+                self.wfile.write((json.dumps(frame,ensure_ascii=True,separators=(',',':'))+'\n').encode('utf-8'))
+                self.wfile.flush()
+        except (BrokenPipeError,ConnectionResetError):
+            # 网页/手机只是订阅者；断线不能取消服务端拥有的原生长任务。
+            pass
+        finally:events.close()
 
     def log_message(self, *_args: object) -> None:
         pass  # Do not log user paths or file contents.
@@ -197,6 +264,8 @@ class Handler(BaseHTTPRequestHandler):
         return values[0] if len(values) == 1 else None
 
     def _authorize(self) -> None:
+        if self.headers.get_all('X-Natsum-Remote-Auth',[]) and not self._account_token():
+            raise RequestError(403,'remote_owner_mismatch','远控实例授权已失效')
         if self._header("Host") != self.server.expected_host or self._header("Origin") != self.server.origin:
             raise RequestError(403, "forbidden", "Untrusted request origin or host")
         self.api_path = self.path.removeprefix("/natsum-files") if self.path.startswith("/natsum-files/") else self.path
@@ -213,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self._header("Sec-Fetch-Site") not in (None,"same-origin"):
                     raise AuthError(403,"forbidden","资源来源验证失败")
                 path=parse_qs(urlsplit(self.path).query).get("path",[""])[0]
-                value,content_type=self.server.deeksuck.resource(get_cookie(self._header("Cookie"),LOCAL_COOKIE),path)
+                value,content_type=self.server.deeksuck.resource(self._account_token(),path)
                 self.send_response(200);self.send_header("Content-Type",content_type)
                 self.send_header("Content-Length",str(len(value)));self.send_header("Cache-Control","no-store")
                 self.end_headers();self.wfile.write(value)
@@ -304,6 +373,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise RequestError(400, "invalid_request", "Invalid JSON body") from exc
             if not isinstance(params, dict):
                 raise RequestError(400, "invalid_request", "Expected a JSON object")
+            scoped = self.server.omlx
+            if scoped is not None and hasattr(scoped, "for_account"):
+                scoped = scoped.for_account(self.server.deeksuck, self._account_token())
             if self.api_path.startswith("/v1/natsum/auth/"):
                 if self.server.deeksuck is None:
                     raise RequestError(503, "account_unavailable", "本机账号服务尚未启用")
@@ -313,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(cookie_headers) > 1:
                     raise RequestError(400, "invalid_request", "账号会话格式无效")
                 cookie_header = cookie_headers[0] if cookie_headers else None
-                local_token = get_cookie(cookie_header, LOCAL_COOKIE)
+                local_token = self._account_token()
                 site_cookie = get_cookie(cookie_header, SITE_COOKIE)
                 new_token = None
                 clear = False
@@ -329,13 +401,23 @@ class Handler(BaseHTTPRequestHandler):
                     data=setup(params)
                 elif self.api_path == "/v1/natsum/auth/login":
                     data, new_token = self.server.deeksuck.login(params, local_token)
+                    if self.server.remote is not None:self.server.remote.logout(self.server.remote.token)
                 elif self.api_path == "/v1/natsum/auth/register":
                     data = self.server.deeksuck.register(params)
                 else:
                     if params:
                         raise RequestError(400, "invalid_request", "Logout 不接受参数")
+                    if self.server.remote is not None:self.server.remote.logout(local_token)
                     data = self.server.deeksuck.logout(local_token)
                     clear = True
+                if data.get('authenticated'):
+                    if new_token and self.server.remote is not None and self.server.remote.token==local_token:
+                        self.server.remote.logout(local_token)
+                    self.server.account_token=new_token or local_token
+                elif clear:
+                    if self.server.remote is not None:self.server.remote.logout(local_token)
+                    self.server.account_token=None
+                if self.server.local_features is not None:self.server.local_features.refresh_account()
                 cookie = None
                 if new_token:
                     cookie = f"{LOCAL_COOKIE}={new_token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={TTL_SECONDS}"
@@ -343,14 +425,14 @@ class Handler(BaseHTTPRequestHandler):
                     cookie = f"{LOCAL_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self._response(200, {"value": data}, cors=True, cookie=cookie)
                 return
-            if self.api_path in ("/v1/natsum/gloom","/v1/natsum/services","/v1/natsum/site","/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
+            if self.api_path in ("/v1/natsum/gloom","/v1/natsum/services","/v1/natsum/site","/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/question", "/v1/natsum/kernels"):
                 if self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None):
                     raise RequestError(403, "intent_required", "操作需要在工作台内确认")
                 if self.api_path.endswith("/gloom"):
                     from local_features import LocalFeatures
                     with self.server.local_features_lock:
                         if self.server.local_features is None:
-                            self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                            self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                     data=self.server.local_features.call(params)
                     if params.get("service")=="hooks" and params.get("method")=="loadHooks":
                         preferences=self.server.preferences.call({},self.server.history)["values"]
@@ -361,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif self.api_path.endswith("/site"):
                     if self.server.deeksuck is None:
                         raise RequestError(503,"account_unavailable","请在模型设置中配置本机 Deeksuck 服务")
-                    token=get_cookie(self._header("Cookie"),LOCAL_COOKIE)
+                    token=self._account_token()
                     if not self.server.deeksuck._get(token) and params.get("method","GET")=="GET" and urlsplit(params.get("path","")).path in ("/api/overview","/api/usage","/api/keys"):
                         from local_usage import site_usage
                         data=site_usage(self.server.history,params,self.server.origin)
@@ -375,10 +457,14 @@ class Handler(BaseHTTPRequestHandler):
                     data = {"executors":catalog()}
                 elif self.api_path.endswith("/approval"):
                     data = self.server.approvals.respond(params)
+                elif self.api_path.endswith("/question"):
+                    data = self.server.questions.respond(params)
                 elif self.server.mcp:
                     data = self.server.mcp.manage(params)
                 else:
                     raise RequestError(503, "mcp_unavailable", "当前服务未启用 MCP")
+            elif self.api_path == "/v1/natsum/question":
+                data = self.server.questions.respond(params)
             elif self.api_path == "/v1/natsum/search-files":
                 from dumps_files import search_files
                 data = search_files(self.server.workspace, params)
@@ -430,12 +516,13 @@ class Handler(BaseHTTPRequestHandler):
                     prior = self.server.preferences.call({}, self.server.history)["values"].get("routeRules", [])
                     additions = [rule for rule in rules if rule not in prior]
                     if additions:
-                        known = {(m["provider"], m["id"]) for m in self.server.omlx.models()} if self.server.omlx else set()
+                        known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
                         ready = {"model", *[e["id"] for e in catalog() if e["ready"] or e.get("installable")]}
+                        if 'pi' in ready:ready.add('natsum')
                         if any((r["provider"], r["model"]) not in known or r["executor"] not in ready for r in additions):
                             raise RequestError(400, "invalid_route", "模型或执行器不可用")
                 if isinstance(patch, dict) and ("subagentAllowedModels" in patch or "subagentDefaultModel" in patch):
-                    known = {(m["provider"], m["id"]) for m in self.server.omlx.models()} if self.server.omlx else set()
+                    known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
                     selections = patch.get("subagentAllowedModels") or []
                     if not isinstance(selections, list):
                         raise RequestError(400, "invalid_model", "模型清单格式无效")
@@ -447,10 +534,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.terminals and patch and patch.get("plugin.ui-sidebar-terminal") is False:
                     self.server.terminals.close_all()
             elif self.api_path == "/v1/natsum/history":
-                if params.get("op") not in ("list", "load", "append", "search", "appUsage","purge"):
+                if params.get("op") not in ("list", "load", "append", "search", "appUsage","purge","title"):
                     raise RequestError(400, "invalid_request", "不支持此会话操作")
+                if params.get("op")=="title" and (params.get("source")!="custom" or self._header("X-Natsum-Intent")!="1"):
+                    raise RequestError(403,"intent_required","会话改名需要明确确认")
                 if params.get("op")=="purge":
                     if self._header("X-Natsum-Intent")!="1":raise RequestError(403,"intent_required","永久删除需要明确确认")
+                    if self.server.runs is not None and self.server.runs.has_active(params.get('sessionId')):
+                        raise RequestError(409,'session_busy','运行中的会话不能删除')
                     if self.server.omlx:
                         with self.server.omlx.lock:
                             values=list(self.server.omlx.active.values())
@@ -458,21 +549,45 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.history is None:
                     raise RequestError(503, "history_disabled", "未开启本地历史记录")
                 data = self.server.history.call(params)
+                if params.get('op')=='purge' and self.server.runs is not None:self.server.runs.forget(data.get('removedRunIds',[]))
             elif self.api_path == "/v1/natsum/modes" and self.server.omlx is not None:
                 if (params.get("op") == "permission" and params.get("value") == "danger-full-access"
                         and (self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None))):
                     raise RequestError(403, "intent_required", "请在权限菜单中确认完全权限")
                 data = self.server.modes.change(params, self.server.preferences.call({}, self.server.history)["values"])
+            elif self.api_path == '/v1/natsum/remote':
+                if params.get('op','status')!='status' and self._header('X-Natsum-Intent')!='1':
+                    raise RequestError(403,'intent_required','远控设置需要在工作台确认')
+                if params.get('op') in ('enable','selection') and params.get('provider')=='DeekSuck':
+                    model_id=params.get('model')
+                    if not isinstance(model_id,str) or not any(m['id']==model_id and m['provider']=='DeekSuck' for m in scoped.models()):
+                        raise RequestError(409,'remote_model_required','请选择当前账号的 DeekSuck 模型')
+                data=self._remote().call(params,self.server.deeksuck,self._account_token())
+            elif self.api_path == '/v1/natsum/runs':
+                op=params.get('op','snapshot')
+                if op=='snapshot' and not set(params)-{'op','sessionId'}:
+                    sid=params.get('sessionId')
+                    if sid is not None and not isinstance(sid,str):raise RequestError(400,'invalid_session','会话标识无效')
+                    data=self._runs().snapshot(sid)
+                elif op=='events' and not set(params)-{'op','requestId','after'}:
+                    self._run_events(self._runs().events(params.get('requestId'),params.get('after',0)))
+                    return
+                else:raise RequestError(400,'invalid_run_operation','运行记录操作无效')
             elif self.api_path.startswith("/v1/natsum/"):
                 if self.server.omlx is None:
                     raise RequestError(503, "backend_unavailable", "本地模型服务尚未启用")
                 if self.api_path == "/v1/natsum/models":
                     if params:
                         raise RequestError(400, "invalid_request", "Models 接口不接受参数")
-                    data = {"models": self.server.omlx.models()}
+                    data = {"models": scoped.models()}
                 elif self.api_path == "/v1/natsum/chat/cancel":
-                    data = self.server.omlx.cancel(params)
+                    if self.server.runs is not None:
+                        data = self.server.runs.cancel(params.get('requestId'))
+                    else:data = self.server.omlx.cancel(params)
                 else:
+                    client_turn=params.pop('clientTurn',None)
+                    if client_turn is not None and (not isinstance(client_turn,dict) or set(client_turn)-{'text','textAttachments','workflowStep','selectedFile','started'}):
+                        raise RequestError(400,'invalid_turn','用户消息展示字段无效')
                     preferences = self.server.preferences.call({}, self.server.history)["values"]
                     messages=params.get("messages")
                     if isinstance(messages,list) and messages and isinstance(messages[-1],dict):
@@ -481,14 +596,14 @@ class Handler(BaseHTTPRequestHandler):
                         if isinstance(content,str) and (content.lstrip().startswith("/") or "$" in content):
                             from local_features import LocalFeatures
                             with self.server.local_features_lock:
-                                if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                                if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                             expanded=self.server.local_features.call({"service":"runtime","method":"promptContext","args":[{"prompt":content}]})
                             params["messages"]=[*messages[:-1],{**last,"content":expanded["prompt"]}]
                     native_hooks={}
                     if params.get("executor")=="claude" and preferences.get("gloom.hooksEnabled") is not False:
                         from local_features import LocalFeatures
                         with self.server.local_features_lock:
-                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                         native_hooks=self.server.local_features.call({"service":"hooks","method":"nativeSettings"})
                         # 每轮会创建 SDK 进程，但 SessionStart 属于逻辑会话，续聊不重复执行。
                         if sum(1 for m in params.get("messages",[]) if isinstance(m,dict) and m.get("role")=="user")>1:
@@ -496,7 +611,7 @@ class Handler(BaseHTTPRequestHandler):
                     if preferences.get("gloom.memoryEnabled") is True:
                         from local_features import LocalFeatures
                         with self.server.local_features_lock:
-                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                         memory=self.server.local_features.call({"service":"memory","method":"context"})
                         messages=params.get("messages")
                         if messages and isinstance(messages[-1],dict) and isinstance(messages[-1].get("content"),str):
@@ -510,11 +625,22 @@ class Handler(BaseHTTPRequestHandler):
                     if native_hooks and "dumpsModes" not in task.get("requirements",[]):task.setdefault("requirements",[]).append("hooks")
                     route = {key: params.pop(key) for key in ("provider", "executor") if key in params}
                     route["effort"] = params.get("effort")
-                    active, payload = self.server.omlx.begin(
-                        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], self.server.omlx,task.get("requirements",())))
+                    active, payload = scoped.begin(
+                        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], scoped,task.get("requirements",())),
+                        **({"provider": route.get("provider")} if hasattr(scoped, "for_account") else {}))
+                    active.catalog_bridge = scoped
+                    active.native_owner = self.server
+                    route['provider']=getattr(active,'provider',route.get('provider') or 'oMLX')
+                    if route.get('provider')=='DeekSuck' and self.server.deeksuck is not None:
+                        self._remote().ensure(self.server.deeksuck,self._account_token())
+                    elif self.server.remote is not None:
+                        self.server.remote.stop(revoke=True)
                     active.native_hooks=native_hooks if active.executor=="claude" else {}
                     active.session_id=task.get("sessionId")
                     mode = task.get("permission", "text")
+                    from native import runtime_context
+                    active.runtime_context = runtime_context(self.server, task.get("sessionId"), mode,
+                                                             preset=task.get("preset", "standard"), plan=task["kind"] == "plan")
                     from executors import capabilities
                     if not capabilities(active.executor).get("parallelTools"):
                         preferences={**preferences,"maxParallelToolCalls":1}
@@ -524,6 +650,16 @@ class Handler(BaseHTTPRequestHandler):
                                               team_guard=lambda: self.server.modes.team_enabled(task["sessionId"]))
                     else:
                         stream = dispatch(self.server.omlx, params["requestId"], active, payload)
+                    if self.server.history is not None:
+                        try:
+                            owner=self._runs()
+                            owner.start(params['requestId'],task.get('sessionId') or active.runtime_context['sessionId'],active,payload,stream,
+                                        route.get('provider') or 'oMLX',task['kind'],client_turn)
+                        except Exception:
+                            active.cancel();stream.close();self.server.omlx.finish(params['requestId'],active)
+                            raise
+                        self._run_events(owner.events(params['requestId']),active.executor,task['kind'])
+                        return
                     try:
                         self.send_response(200)
                         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
@@ -551,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "maxSteps": MAX_STEPS, "maxTotalSteps": MAX_TOTAL_STEPS, "maxDepth": MAX_DEPTH, "maxChildren": MAX_AGENTS}
                                       if self.server.omlx else None,
                         "executors": catalog() if self.server.omlx else [],
-                        "terminalEnabled": bool(self.server.terminals), "modesEnabled": bool(self.server.omlx), "deeksuckEnabled": bool(self.server.deeksuck), "historyEnabled": bool(getattr(self.server, "history", None))}
+                        "terminalEnabled": bool(self.server.terminals), "modesEnabled": bool(self.server.omlx), "deeksuckEnabled": bool(self.server.deeksuck), "historyEnabled": bool(getattr(self.server, "history", None)), "runsEnabled":bool(self.server.history)}
             elif self.api_path == "/v1/files/readdir":
                 data = self.server.workspace.readdir(params)
             else:
@@ -614,6 +750,9 @@ def main() -> int:
                 pass
         finally:
             server.server_close()
+            if server.remote is not None:server.remote.stop(revoke=True)
+            if server.runs is not None:
+                server.runs.close()
             if server.mcp:
                 server.mcp.close()
             if server.terminals:

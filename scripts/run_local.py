@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Start only Natsum's loopback server. No model, package or external CLI installation."""
 import argparse
+import json
 import os
 import subprocess
 import shutil
@@ -8,6 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend/natsum-service"))
 APP = ROOT / "frontend/gloom-app"
 WEB = APP / "packages/web"
 DIST = APP / "natsum-web-dist"
@@ -37,6 +39,7 @@ def main():
     parser.add_argument("--mcp-config", type=Path, help="独立 MCP 定义文件，仍需逐项启用")
     parser.add_argument("--omlx-port", type=int, default=8000)
     parser.add_argument("--deeksuck-port", type=int, default=8800)
+    parser.add_argument("--deeksuck-url", default=os.environ.get('NATSUM_DEEKSUCK_URL','https://ai.iphone5.cn'), help="DeekSuck 账号和模型服务地址")
     parser.add_argument("--no-account", action="store_true")
     parser.add_argument("--no-history", action="store_true")
     parser.add_argument("--state-dir", type=Path, default=ROOT / "runtime")
@@ -50,12 +53,28 @@ def main():
         parser.error("请选择工作区之外的 --state-dir，避免通过文件预览访问历史数据库")
     if args.build or not (DIST / "natsum.html").exists():
         build()
+    if not os.environ.get('NATSUM_SERVICES_CONFIG'):
+        state=args.state_dir.expanduser().resolve()
+        state.mkdir(parents=True,exist_ok=True,mode=0o700)
+        config=state/'services.json'
+        try:
+            descriptor=os.open(config,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        except FileExistsError:pass
+        else:
+            with os.fdopen(descriptor,'w') as stream:
+                from pi_config import safe_client_config
+                defaults=safe_client_config()['defaults']
+                json.dump({'deeksuckBaseUrl':args.deeksuck_url if '--deeksuck-url' in sys.argv or os.environ.get('NATSUM_DEEKSUCK_URL') else defaults.get('deeksuckBaseUrl',args.deeksuck_url),
+                           'omlxBaseUrl':f'http://127.0.0.1:{args.omlx_port}' if '--omlx-port' in sys.argv else defaults.get('omlxBaseUrl',f'http://127.0.0.1:{args.omlx_port}')},stream)
+                stream.write('\n')
+        os.environ['NATSUM_SERVICES_CONFIG']=str(config)
     command = [sys.executable, str(ROOT / "backend/natsum-service/service.py"), "--workspace", str(path),
                "--port", str(args.port), "--origin", f"http://127.0.0.1:{args.port}", "--frontend-dir", str(DIST),
                "--enable-omlx", "--omlx-port", str(args.omlx_port)]
     if args.mcp_config:
         command.extend(["--mcp-config", str(args.mcp_config.expanduser().resolve(strict=True))])
     if not args.no_account:
+        os.environ['NATSUM_DEEKSUCK_URL']=args.deeksuck_url
         command.extend(["--enable-deeksuck", "--deeksuck-port", str(args.deeksuck_port)])
     if not args.no_history:
         command.extend(["--history-db", str(db)])

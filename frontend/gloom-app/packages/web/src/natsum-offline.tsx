@@ -11,9 +11,9 @@ import { DumpsComposerStats } from "@natsum/dumps-performance";
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
-import { useSyncExternalStore, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type {IPlatformService} from "@gloom/shared";
+import type {IPlatformService,WebRemoteControlWorkspaceListResult,WebRemoteControlWorkspaceSwitchOptions} from "@gloom/shared";
 import { AppErrorBoundary, GloomIntlProvider, Root } from "@gloom/ui";
 import { DumpsWorkspaceTree } from "@natsum/dumps-workspace";
 import { NatsumIntegration } from "../../ui/src/NatsumIntegration.js";
@@ -73,6 +73,11 @@ document.addEventListener("click", (event) => {
 const offlineWorkspaceKey = "natsum://未连接";
 
 type Model = NatsumModel & {engine?: string; loading?: boolean; contextWindow?: number; maxOutputTokens?: number; acceleration?: Record<string, unknown>};
+interface PocketWorkspaceSwitcher {
+  listWorkspaces():Promise<WebRemoteControlWorkspaceListResult>;
+  switchWorkspace(key:string,options?:WebRemoteControlWorkspaceSwitchOptions):Promise<void>;
+  startDraft(key:string):Promise<void>;
+}
 function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferences, featureMethods:Record<string,string[]>) {
   const models = createNatsumModelService(catalog);
   const preferences = createPreferences(initial);
@@ -96,7 +101,20 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
     openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),
     openExternalFile:path=>localValue("gloom",{service:"platform",method:"openExternalFile",args:[path]}),
     setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})};
-  return { ...runtime, platform:connectedPlatform, services: connected, models, catalog, preferences, info,
+  // 复用 Gloom 现有手机 Home/Chat/抽屉布局；导航仍操作同一个 Natsum controller，不另建会话。
+  const mobileWorkspaceSwitcher:PocketWorkspaceSwitcher={
+    listWorkspaces:async()=>({workspaces:[{workspacePath:info.root,label:info.root.split("/").pop()||info.root,kind:"local",connectionState:"connected"}],
+      activeWorkspaceKey:info.root,...(runtime.getView().turns.length ? {activeTaskId:runtime.getView().sessionId} : {})}),
+    async switchWorkspace(key,options){
+      if(key!==info.root)throw Error("Pocket 仅连接当前 Natsum 工作区");
+      if(options?.taskId && !await runtime.openSharedSession(options.taskId))throw Error(runtime.getView().notice||"无法打开会话");
+    },
+    async startDraft(key){
+      if(key!==info.root)throw Error("Pocket 仅连接当前 Natsum 工作区");
+      if(!await runtime.openSharedSession())throw Error(runtime.getView().notice||"无法新建会话");
+    },
+  };
+  return { ...runtime, mobileWorkspaceSwitcher, platform:connectedPlatform, services: connected, models, catalog, preferences, info,
     async refreshModels() {
       const [next,status] = await Promise.all([localValue<{models: Model[]}>("models", {}),getWorkspaceInfo()]);
       Object.assign(info,status);
@@ -107,6 +125,18 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
   };
 }
 export type Runtime = ReturnType<typeof connectRuntime>;
+const remoteChanges=new WeakMap<Runtime,Promise<void>>();
+function syncRemoteSelection(runtime:Runtime):Promise<void> {
+  if(window.__NATSUM_POCKET__===true)return Promise.resolve();
+  // 顺序提交，并在提交时读取最新选择，防止快速切换的旧请求晚到而重开已停用通道。
+  const next=(remoteChanges.get(runtime)??Promise.resolve()).catch(()=>{}).then(async()=>{
+    const selection=runtime.models.getSelection();
+    if(!selection)return;
+    try{await localValue("remote",{op:"selection",provider:selection.provider==="DeekSuck"?"DeekSuck":"oMLX",model:selection.id});}
+    finally{window.dispatchEvent(new Event("natsum:remote-status-changed"));}
+  });
+  remoteChanges.set(runtime,next);return next;
+}
 const noEvents = () => () => {};
 const emptyPreferences = () => undefined;
 
@@ -115,7 +145,17 @@ function NatsumApp() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountEnabled, setAccountEnabled] = useState(false);
   const [runtime, setRuntime] = useState<Runtime>();
-  useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime ? [runtime.getView().executor,runtime.models.getSelection()?.id,runtime.models.getSelection()?.effort].join("/") : undefined);
+  const accountChanged=useCallback(async()=>{if(runtime){await runtime.refreshModels();await syncRemoteSelection(runtime).catch(()=>{});}},[runtime]);
+  useEffect(()=>{
+    if(!runtime || window.__NATSUM_POCKET__===true)return;
+    const sync=()=>{void syncRemoteSelection(runtime).catch(()=>{});};
+    sync();return runtime.models.subscribeSelection(sync);
+  },[runtime]);
+  useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>{
+    if(!runtime)return undefined;
+    const view=runtime.getView(),turn=view.turns.at(-1),selection=runtime.models.getSelection();
+    return [view.executor,turn?.state,turn?.executor,selection?.provider,selection?.id,selection?.effort].join("/");
+  });
   const [page,setPage] = useState<"records"|null>(null);
   const [tool,setTool] = useState<InlineTool>(null);
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
@@ -193,10 +233,12 @@ function NatsumApp() {
   };
   if (connection === "connecting") return <div className="natsum-wait" role="status">正在连接本机工作区…</div>;
   const rootProps = {
-    isDesktop: !!runtime,
+    isDesktop: !!runtime && window.__NATSUM_POCKET__!==true,
     isMacDesktop: window.__NATSUM_MAC_DESKTOP__ === true,
     services: runtime?.services ?? (connection === "ready" ? servicesWithFiles : services), platform:runtime?.platform ?? platform, natsumOffline: true,
     initialWorkspaceAbsPath: root ?? offlineWorkspaceKey, restoreSession: false, allowOpenWorkspace: false,
+    ...(window.__NATSUM_POCKET__===true && runtime ? {webRemoteControlWorkspaceSwitcher:runtime.mobileWorkspaceSwitcher,
+      initialWebRemoteControlMobileNavigationIntent:"chat" as const,composerClientNamespace:"natsum-pocket"} : {}),
     allowRemoteWorkspace: false, webRemoteControlFeatureEnabled: false,
   } as Parameters<typeof Root>[0];
   const projectTree = root && <DumpsWorkspaceTree key={fileRevision} root={root} service={fileService} onOpen={openFile}/>;
@@ -215,7 +257,7 @@ function NatsumApp() {
       nativeGloomPlugins:false,
       workflowSupported:runtime ? kernelCapability(runtime,"workflow") : false,
       savedWorkflows:runtime && kernelCapability(runtime,"workflow") ? <NatsumWorkflowPanel chat={runtime.chat} workspace={runtime.info.root} selection={runtime.models.getSelection()} executor={runtime.getView().executor}/> : undefined,
-      settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),browser:kernelCapability(runtime,"browserControl"),computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,shares:false,worktrees:kernelCapability(runtime,"worktrees")} : undefined,
+      settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl"),computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,shares:false,worktrees:kernelCapability(runtime,"worktrees")} : undefined,
       taskList: runtime?.windowControllerService,
       localProject:root ? {root,tree:projectTree} : undefined,
       conversationPage,
@@ -230,7 +272,7 @@ function NatsumApp() {
       settings: runtime ? section => settingsFor(runtime, section) : undefined,
     }}>
     {runtime && <CurrentApproval runtime={runtime}/>}
-    {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser}/>}
+    {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser} onChanged={accountChanged} runtime={runtime}/>}
     {!runtime && <div className="natsum-offline-status" role="status">
       <span className="natsum-offline-dot"/>{connection==="ready"?"文件服务已连接，模型与任务未连接":"本机工作区服务未就绪"}
     </div>}

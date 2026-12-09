@@ -1,5 +1,6 @@
 // Thin transport for the original Gloom local business services.
 import {dispatchScheduled,runtimeState} from "./local-dispatch.mjs";
+import {accountContext,createAutomationAccounts} from './automation-accounts.mjs';
 import {createLocalTasks,taskMethods} from "./local-tasks.mjs";
 import {createInterface} from "node:readline";
 import {execFile} from "node:child_process";
@@ -9,6 +10,8 @@ import {resolve,join,relative,isAbsolute,dirname,basename} from "node:path";
 import {expandCustomCommandPrompt,createFileService,createMemoryService,createSkillsService,createCommandsService,createHooksService,AutomationRepo,AutomationService,getWorkspaceHash,setDataBaseDir} from "./upstream-services.mjs";
 const profile=resolve(process.env.NATSUM_AUX_ROOT),workspace=resolve(process.argv[2]);
 await mkdir(profile,{recursive:true,mode:0o700});
+const accountOwners=await createAutomationAccounts(profile);
+runtimeState.authorizeAutomation=(request,account)=>accountOwners.authorize(request,account);
 setDataBaseDir(profile);
 const tasks=createLocalTasks(workspace);
 process.env.NATSUM_PROJECT_MEMORY_ROOT=join(workspace,".natsum/memories/projects");
@@ -116,11 +119,13 @@ async function dispatch({service,method,args=[]}){
  }
  if(service==="automation"){
   const p=args[0] ?? {},scope={workspacePath:workspace};
+  if(p.automationId)accountOwners.check(p.automationId,runtimeState.account);
+  if(['createAutomation','updateAutomation'].includes(method)&&p.modelSelection?.providerId==='DeekSuck'&&!runtimeState.account)throw Error('请先登录 DeekSuck 后保存本站模型自动化');
   switch(method){
-   case "listAllAutomations":case "listAutomations":return automation.list(scope);
-   case "createAutomation":return automation.create({...p,workspacePath:workspace});
-   case "updateAutomation":return automation.update(p.automationId,p,scope);
-   case "deleteAutomation":return automation.delete(p.automationId,scope);
+   case "listAllAutomations":case "listAutomations":return (await automation.list(scope)).filter(row=>accountOwners.allowed(row.automationId,runtimeState.account));
+   case "createAutomation":{const row=await automation.create({...p,workspacePath:workspace});await accountOwners.bind(row,runtimeState.account);return row;}
+   case "updateAutomation":{const row=await automation.update(p.automationId,p,scope);await accountOwners.bind(row,runtimeState.account);return row;}
+   case "deleteAutomation":{const result=await automation.delete(p.automationId,scope);if(result)await accountOwners.remove(p.automationId);return result;}
    case "setAutomationEnabled":return automation.setEnabled(p.automationId,p.enabled,scope);
    case "pauseAutomation":return automation.pause(p.automationId,scope);
    case "restartAutomation":return automation.restart(p.automationId,scope);
@@ -146,7 +151,11 @@ async function dispatch({service,method,args=[]}){
     return {status:"queued"};
    }
    case "listAutomationRuns":return automation.listRuns(p.automationId,scope);
-   case "deleteAutomationRun":return automation.deleteRun(p.runId,scope);
+   case "deleteAutomationRun":{
+    const run=await repo.getRun(p.runId);
+    if(run)accountOwners.check(run.automationId,runtimeState.account);
+    return automation.deleteRun(p.runId,scope);
+   }
   }
  }
  if(!allowed[service]?.includes(method)||typeof services[service]?.[method]!=="function")throw Error("Unsupported local service operation");
@@ -156,7 +165,8 @@ for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity}
  let request;
  try{
   request=JSON.parse(line);
-  const value=await dispatch(request);
+  runtimeState.account=accountContext(request.account);
+  const value=request.op==='account'?{updated:true}:await dispatch(request);
   process.stdout.write(JSON.stringify({id:request.id,ok:true,value:value instanceof Uint8Array?{__natsumBytes:Buffer.from(value).toString("base64")}:value??null})+"\n");
  }catch(error){process.stdout.write(JSON.stringify({id:request?.id,ok:false,error:{code:"local_service_error",message:error.message}})+"\n");}
 }

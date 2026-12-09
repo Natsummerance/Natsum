@@ -15,6 +15,7 @@ export type ToolEvent = {
   role?: string; task?: string;
 };
 export type Approval = {requestId: string; id: string; callId: string; name: string; summary: string; preview: string};
+export type Question = {requestId:string;id:string;questions:{id:string;question:string;options?:{id:string;label:string;description?:string}[];multiple?:boolean;allowFreeText?:boolean}[]};
 type WorkflowStep = { runId: string; name: string; actor: string; stepId: string };
 export interface LocalTurn {
   textAttachments?: TextAttachment[];
@@ -36,8 +37,12 @@ export interface LocalTurn {
   state: "running" | "completedSuccess" | "completedInterrupted" | "failed";
   usage?: Record<string, unknown>;
   error?: string;
+  backgroundActive?:boolean;
+  backgroundTasks?:number;
 }
 type Session = { id: string; turns: LocalTurn[] };
+type ServerRun=LocalTurn & {requestId:string;sessionId:string;sequence:number};
+type RunSnapshot={runs:ServerRun[];pendingApprovals:Approval[];pendingQuestions:Question[];historyRevision:number};
 type WorkflowRequest = {
   workflowStep?: WorkflowStep;
   messages: readonly {role: "user" | "assistant" | "system"; content: string}[];
@@ -45,12 +50,22 @@ type WorkflowRequest = {
 };
 const makeSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
 const endpoint = "/natsum-files/v1/natsum/";
+export function natsumPath(path:string):string {
+  const base=typeof window!=="undefined" ? window.__NATSUM_BASE_PATH__ : undefined;
+  // 网站挂载只接受同源目录，不能把私有工作区请求发到外部地址。
+  const prefix=base && /^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base) ? base : "/";
+  return prefix+path.replace(/^\/+/,"");
+}
+export function natsumCredentials():RequestCredentials {
+  // 本机 DeekSuck 账号与 Pocket 设备凭据均使用 HttpOnly Cookie；接口路径始终限定同源。
+  return "same-origin";
+}
 export function requestLocal(action: string, params: object, signal?: AbortSignal) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
-  return fetch(endpoint + action, {
-    method: "POST", credentials: action==="site" ? "same-origin" : "omit", redirect: "error", cache: "no-store",
+  return fetch(natsumPath(endpoint + action), {
+    method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
     headers: { "Content-Type": "application/json", ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
   });
 }
@@ -124,12 +139,18 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   const removed = new Set<string>();
   let executor = "auto";
   let opening = false;
+  let disposed = false;
   let generation = 0;
   let selectedFile: string | undefined;
   let approval: Approval | undefined;
+  let question: Question | undefined;
   let fileRevision = 0;
   const canAttach = (): boolean => ["read-only", "workspace-write", "danger-full-access"].includes(modes.adapter.getSnapshot().permissions?.currentValue ?? "");
   const sessions = new Map<string, Session>();
+  let serverRuns = new Map<string,ServerRun>();
+  const runSequences = new Map<string,number>();
+  let restoringRun = false;
+  let historyRevision = -1;
   const draftChoices = new Map<string, {selection: ReturnType<typeof models.getSelection>; executor: string}>();
   const listeners = new Set<() => void>();
   const projectListeners = new Set<(evt: {channel: string}) => void>();
@@ -162,7 +183,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const state = last?.state;
     const mode = modes.adapter.getSnapshot();
     const phase: LocalSnapshot["phase"] = state === "failed" ? "error" : state ?? "draft";
-    return { sessionId: current.id, mode, executor, selectedFile, approval, fileRevision, turns: [...current.turns], rows: toGloomRows(current.turns),
+    return { sessionId: current.id, mode, executor, selectedFile, approval, question, fileRevision, turns: [...current.turns], rows: toGloomRows(current.turns),
       ready: models.canSend() && !active && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)), phase,
       notice: notice || mode.error || last?.error || (selectedFile ? "已附加 " + selectedFile.split("/").pop() : undefined) };
   }
@@ -192,13 +213,70 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     } catch { notice = "无法读取本机历史记录"; publish(); }
   }
   const listing = restoreList();
+  if(info.runsEnabled)void restoreServerRuns(true);
+  const runPolling=info.runsEnabled ? setInterval(()=>{if(!opening&&!disposed)void restoreServerRuns();},2000) : undefined;
+  async function restoreServerRuns(initial=false){
+    if(restoringRun||disposed)return;
+    restoringRun=true;
+    const version=initial?++generation:generation;
+    if(initial){opening=true;publish();}
+    try{
+      const state=await localValue<RunSnapshot>("runs",{op:"snapshot"});
+      await listing;
+      if(disposed||version!==generation)return;
+      if(state.historyRevision!==historyRevision){historyRevision=state.historyRevision;await restoreList();if(disposed||version!==generation)return;}
+      // 原生后台工作可以在主轮次完成后继续更新。只合并非当前订阅轮次，避免把未来文本重复追加。
+      for(const remote of state.runs){
+        if(remote.sessionId!==current.id||remote.requestId===active?.turn.id)continue;
+        const local=current.turns.find(turn=>turn.id===remote.requestId);
+        if(local&&remote.sequence>(runSequences.get(local.id)??-1)){Object.assign(local,remote,{id:local.id});runSequences.set(local.id,remote.sequence);}
+        else if(!local&&!active&&remote.started>(current.turns.at(-1)?.started??Infinity)){current.turns.push({...remote,id:remote.requestId});runSequences.set(remote.requestId,remote.sequence);}
+      }
+      if(active)return;
+      const running=state.runs.filter(item=>item.state==="running"||item.backgroundActive).sort((a,b)=>b.started-a.started);
+      serverRuns=new Map(running.map(item=>[item.sessionId,item]));
+      for(const item of running)if(!saved.has(item.sessionId))saved.set(item.sessionId,{id:item.sessionId,title:item.text.slice(0,80),createdAt:item.started,updatedAt:item.started,turnCount:1});
+      refreshProjects();
+      const run=running.find(item=>!current.turns.length||item.sessionId===current.id);
+      if(!run)return;
+      if(run.state!=="running"&&current.id===run.sessionId&&current.turns.some(turn=>turn.id===run.requestId)){
+        approval=state.pendingApprovals?.find(item=>item.requestId===run.requestId);
+        question=state.pendingQuestions?.find(item=>item.requestId===run.requestId);
+        return;
+      }
+      let session:Session={id:run.sessionId,turns:[]};
+      if(info.historyEnabled)try{session=await localValue<Session>("history",{op:"load",sessionId:run.sessionId});}catch{/* An active first turn is not in settled history yet. */}
+      if(disposed||version!==generation||active)return;
+      const turn:LocalTurn={...run,id:run.requestId};
+      runSequences.set(turn.id,run.sequence);
+      const index=session.turns.findIndex(item=>item.id===turn.id);
+      if(index<0)session.turns.push(turn);else session.turns[index]=turn;
+      sessions.set(session.id,session);current=session;
+      executor=turn.requestedExecutor??turn.executor??"auto";
+      models.modelSelectionService.applyNatsumSelection({providerId:turn.provider||"oMLX",modelId:turn.model,...(turn.effort?{options:{reasoningLevel:turn.effort}}:{})});
+      if(info.modesEnabled)await modes.bind(session.id);
+      if(disposed||version!==generation)return;
+      approval=state.pendingApprovals?.find(item=>item.requestId===turn.id);
+      question=state.pendingQuestions?.find(item=>item.requestId===turn.id);
+      if(run.state==="running"){
+        const controller=new AbortController();active={controller,turn};modes.lock(true);
+        void execute(session,turn,controller,false,undefined,run.sequence);
+      }
+      refreshProjects();
+    }catch{if(!disposed&&version===generation)notice="暂时无法恢复服务端运行，请刷新后重试。";}
+    finally{restoringRun=false;if(!disposed&&version===generation){if(initial)opening=false;publish();}}
+  }
   async function sharedSession(id: string): Promise<Session | undefined> {
     if (id === current.id) return current;
     const memory = sessions.get(id);
     if (memory || !info.historyEnabled) return memory;
     await listing;
     if (!saved.has(id)) return undefined;
-    const loaded = await localValue<Session>("history", {op:"load", sessionId:id});
+    let loaded:Session;
+    try{loaded = await localValue<Session>("history", {op:"load", sessionId:id});}
+    catch(error){const run=serverRuns.get(id);if(!run)throw error;loaded={id,turns:[]};}
+    const running=serverRuns.get(id);
+    if(running&&!loaded.turns.some(turn=>turn.id===running.requestId))loaded.turns.push({...running,id:running.requestId});
     if (loaded.id !== id || !Array.isArray(loaded.turns)) throw new Error("历史会话无效");
     if (!sessions.has(id)) sessions.set(id, loaded);
     return sessions.get(id);
@@ -229,6 +307,14 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       selectedFile = undefined;
       notice = "";
       if (info.modesEnabled) await modes.bind(current.id);
+      const run=serverRuns.get(current.id);
+      if(info.runsEnabled&&run&&run.state==="running"){
+        const turn=current.turns.find(item=>item.id===run.requestId)??{...run,id:run.requestId};
+        Object.assign(turn,run,{id:run.requestId});
+        if(!current.turns.includes(turn))current.turns.push(turn);
+        const controller=new AbortController();active={controller,turn};modes.lock(true);
+        void execute(current,turn,controller,false,undefined,run.sequence);
+      }
       return version===generation;
     } catch (error) {
       if (version === generation) notice = error instanceof Error ? error.message : "会话打开失败";
@@ -237,18 +323,63 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       if (version === generation) { opening = false; publish(); }
     }
   }
-  async function execute(session: Session, turn: LocalTurn, controller: AbortController, workflow: boolean, roleHistory?: WorkflowRequest["messages"]) {
+  async function* reconnectableEvents(response:Response,turn:LocalTurn,controller:AbortController,serverOwned:boolean,initialSequence=0){
+    let sequence=initialSequence;
+    const pause=(ms:number)=>new Promise<void>(resolve=>{
+      const done=()=>{clearTimeout(timer);controller.signal.removeEventListener("abort",done);resolve();};
+      const timer=setTimeout(done,ms);controller.signal.addEventListener("abort",done,{once:true});
+    });
+    for(;;){
+      try{
+        for await(const event of readEvents(response)){
+          const next=Number(event.sequence??event.seq);
+          if(Number.isSafeInteger(next)&&next>0){if(next<=sequence)continue;sequence=next;runSequences.set(turn.id,sequence);}
+          yield event;
+        }
+        if(turn.state!=="running")return;
+        throw Error("回复连接已中断");
+      }catch(error){
+        if(!serverOwned||controller.signal.aborted||disposed)throw error;
+        let delay=400;
+        for(;;){
+          notice="连接已中断，正在恢复同一个服务端任务…";publish();
+          await pause(delay);controller.signal.throwIfAborted();
+          if(disposed)return;
+          try{
+            const check=await requestLocal("runs",{op:"snapshot"},controller.signal);
+            const body=await check.json();if(!check.ok)throw Error("运行状态不可用");
+            const state=body.value as RunSnapshot,remote=state.runs.find(item=>item.requestId===turn.id);
+            if(!remote)throw Error("运行状态尚未恢复");
+            Object.assign(turn,remote,{id:turn.id});sequence=remote.sequence;
+            approval=state.pendingApprovals?.find(item=>item.requestId===turn.id);
+            question=state.pendingQuestions?.find(item=>item.requestId===turn.id);
+            notice="";publish();
+            if(turn.state!=="running"){yield {kind:"settled"};return;}
+            response=await requestLocal("runs",{op:"events",requestId:turn.id,after:sequence},controller.signal);
+            if(!response.ok)throw Error("运行事件暂不可用");
+            break;
+          }catch(reconnectError){if(controller.signal.aborted)throw reconnectError;delay=Math.min(5000,delay*2);}
+        }
+      }
+    }
+  }
+  async function execute(session: Session, turn: LocalTurn, controller: AbortController, workflow: boolean, roleHistory?: WorkflowRequest["messages"],fromSequence?:number) {
+    let serverOwned=fromSequence!==undefined;
     const messages = roleHistory ? roleHistory.map(message=>({...message})) : session.turns.filter(t => t.state === "completedSuccess").flatMap(t => [
       { role: "user", content: inputWithAttachments(t) }, { role: "assistant", content: t.answer },
     ]);
     if (!roleHistory) messages.push({ role: "user", content: inputWithAttachments(turn) });
     try {
-      const response = await requestLocal("chat", { provider: turn.provider, model: turn.model, effort: turn.effort, executor:turn.requestedExecutor, task: workflow ? "workflow" : "chat",
+      const response = fromSequence!==undefined ? await requestLocal("runs",{op:"events",requestId:turn.id,after:fromSequence},controller.signal) : await requestLocal("chat", { provider: turn.provider, model: turn.model, effort: turn.effort, executor:turn.requestedExecutor, task: workflow ? "workflow" : "chat",
         ...(info.modesEnabled ? { sessionId: session.id, modeRevision: modes.adapter.getSnapshot().revision } : {}),
         ...(turn.selectedFile ? {selectedFile: turn.selectedFile} : {}),
+        ...(info.runsEnabled?{clientTurn:{text:turn.text,textAttachments:turn.textAttachments,workflowStep:turn.workflowStep,selectedFile:turn.selectedFile,started:turn.started}}:{}),
         messages, requestId: turn.id }, controller.signal);
-      turn.executor = response.headers.get("X-Natsum-Executor") ?? undefined;
-      for await (const event of readEvents(response)) {
+      serverOwned ||= response.headers.get("X-Natsum-Run-Owner")==="server";
+      turn.executor = response.headers.get("X-Natsum-Executor") ?? turn.executor;
+      for await (const event of reconnectableEvents(response,turn,controller,serverOwned,fromSequence)) {
+        if(event.kind==="settled")break;
+        if(event.kind==="run_end"&&event.turn){Object.assign(turn,event.turn,{id:turn.id});publish();continue;}
         if (event.kind === "heartbeat") continue;
         if (event.kind === "tool") {
           turn.tools ??= [];
@@ -259,8 +390,11 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         }
         if (event.kind === "approval" && event.requestId === turn.id) approval = event;
         if (event.kind === "approval_end" && approval?.id === event.id) approval = undefined;
+        if (event.kind === "question" && event.requestId === turn.id) question = event;
+        if (event.kind === "question_end" && question?.id === event.id) question = undefined;
         if (event.kind === "error") throw new Error(event.message || "推理失败");
         if (event.kind === "done") {
+          if(event.cancelled){turn.state="completedInterrupted";break;}
           if (!turn.answer) throw new Error("模型结束时没有返回正文");
           turn.state = "completedSuccess";
           break;
@@ -276,15 +410,19 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
       if (turn.state === "running") throw new Error("模型流意外断开，未自动重试");
     } catch (error) {
-      turn.state = controller.signal.aborted ? "completedInterrupted" : "failed";
-      turn.error = controller.signal.aborted ? "已停止接收，服务端计算状态待确认" : String(error instanceof Error ? error.message : error);
+      if(!disposed){
+        if(turn.state==="running")turn.state = controller.signal.aborted ? "completedInterrupted" : "failed";
+        turn.error ??= controller.signal.aborted ? "已请求停止，服务端状态待确认" : String(error instanceof Error ? error.message : error);
+      }
     } finally {
+      if(!disposed){
       approval = undefined;
-      turn.ended = Date.now();
-      for (const tool of turn.tools ?? []) {
+      question = undefined;
+      turn.ended ??= Date.now();
+      for (const tool of serverOwned?[]:turn.tools ?? []) {
         if (tool.state === "running") { tool.state = "cancelled"; tool.ended = turn.ended; }
       }
-      if (info.historyEnabled) {
+      if (info.historyEnabled && !serverOwned) {
         try {
           await localValue("history", { op: "append", sessionId: session.id, turn, expectedTurnCount: session.turns.length - 1 });
         } catch (error) {
@@ -293,8 +431,10 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
       if (active?.turn === turn) active = undefined;
       modes.lock(false);
+      if(info.modesEnabled&&turn.executor==="dsh"&&current.id===session.id)await modes.bind(session.id);
       publish();
       refreshProjects();
+      }
     }
   }
   function start(text:string, selected:Omit<WorkflowRequest,"messages"> & {messages?:WorkflowRequest["messages"]}, workflow:boolean, textAttachments?:TextAttachment[]) {
@@ -485,6 +625,6 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     onMessage(fn: (evt: {channel: string}) => void) {
       projectListeners.add(fn); return { dispose: () => projectListeners.delete(fn) };
     },
-    dispose() { generation++; textFiles.clear(); modes.dispose(); stopSelection(); chat.stop(); listeners.clear(); projectListeners.clear(); taskListListeners.clear(); },
+    dispose() { disposed=true;generation++;if(runPolling)clearInterval(runPolling);textFiles.clear();modes.dispose();stopSelection();active?.controller.abort();listeners.clear();projectListeners.clear();taskListListeners.clear(); },
   };
 }
