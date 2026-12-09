@@ -48,6 +48,7 @@ export class ConversationHistory {
         created_at REAL NOT NULL, updated_at REAL NOT NULL, turn_count INTEGER NOT NULL,
         PRIMARY KEY (workspace, session_id)
       );
+      CREATE TABLE IF NOT EXISTS session_presets (workspace TEXT NOT NULL, session_id TEXT NOT NULL, preset TEXT NOT NULL, PRIMARY KEY(workspace,session_id));
       CREATE TABLE IF NOT EXISTS disabled_session_teams (
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (workspace,session_id)
       );
@@ -77,6 +78,14 @@ export class ConversationHistory {
       db.prepare('INSERT OR REPLACE INTO workspace_preferences VALUES (?,?,?)').run(workspace, prior.revision + 1, body)
       return { revision: prior.revision + 1, values }
     })
+  }
+  sessionPreset({workspace,sessionId,value}) {
+    text(workspace,'workspace'); text(sessionId,'sessionId',100)
+    const db=this.store.db
+    if (value === undefined) return db.prepare('SELECT preset FROM session_presets WHERE workspace=? AND session_id=?').get(workspace,sessionId)?.preset ?? 'standard'
+    if (!['standard','ptc','minimal','cordis'].includes(value)) fail('INVALID_INPUT','invalid session preset')
+    db.prepare('INSERT OR REPLACE INTO session_presets VALUES (?,?,?)').run(workspace,sessionId,value)
+    return value
   }
   sessionTeam({workspace,sessionId,enabled}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)

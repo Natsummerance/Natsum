@@ -24,7 +24,7 @@ async function supervise() {
   const sandbox='/usr/bin/sandbox-exec'
   const profile='(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote tcp "localhost:*"))'
   const args=[process.execPath,script,'--worker']
-  const child=process.env.NATSUM_PARENT_SANDBOX==='1' ? spawn(args[0],args.slice(1),{cwd:work,env,stdio:'inherit'}) :
+  const child=(process.platform !== 'darwin' || process.env.NATSUM_PARENT_SANDBOX==='1') ? spawn(args[0],args.slice(1),{cwd:work,env,stdio:'inherit'}) :
     spawn(sandbox,['-p',profile,...args],{cwd:work,env,stdio:'inherit'})
   const handlers=new Map()
   for (const sig of ['SIGINT','SIGTERM']) {const f=()=>child.kill(sig);handlers.set(sig,f);process.on(sig,f)}

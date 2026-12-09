@@ -38,7 +38,7 @@ class Modes:
         default = DEFAULT_PERMISSION if preferences.get("plugin.ui-permission-presets") is False else default_permission(preferences)
         sid = self.check_id(params.get("sessionId"))
         op = params.get("op")
-        fields = {"get": set(), "team": {"enabled"}, "plan": {"active"}, "permission": {"value"},
+        fields = {"get": set(), "preset":{"value"}, "team": {"enabled"}, "plan": {"active"}, "permission": {"value"},
                   "create": {"objective"}, "edit": {"ref", "objective"},
                   "pause": {"ref"}, "resume": {"ref"}, "clear": {"ref"}}
         if not isinstance(op, str) or op not in fields or set(params) != {"op", "sessionId"} | fields[op]:
@@ -47,17 +47,18 @@ class Modes:
         if op == "team" and not team_available:
             raise ModelError(403, "plugin_disabled", "团队插件已停用")
         plugin = {"team": "ui-agent-team", "plan": "ui-plan", "permission": "ui-permission-presets"}.get(op, "ui-goal")
-        if op != "get" and preferences.get("plugin." + plugin) is False:
+        if op not in ("get","preset") and preferences.get("plugin." + plugin) is False:
             raise ModelError(403, "plugin_disabled", "此插件已停用")
         with self.lock:
             if sid not in self.sessions and len(self.sessions) >= 10000:
                 raise ModelError(503, "mode_capacity", "本次模式服务会话数已达上限")
             state = self.sessions.setdefault(sid, {
-                "sessionId": sid, "connected": True, "plan": {"active": False, "pending": False},
+                "sessionId": sid, "preset":"standard", "connected": True, "plan": {"active": False, "pending": False},
                 "goal": None, "teamEnabled": True, "permissions": {"currentValue": default}, "revision": 0})
             state["teamAvailable"] = team_available
             history = self.history_source() if self.history_source else None
             if history:
+                state["preset"] = history.call({"op":"sessionPreset","sessionId":sid})
                 stored = history.call({"op":"sessionTeam","sessionId":sid})
                 if state["teamEnabled"] != stored:
                     state["teamEnabled"] = stored
@@ -98,6 +99,11 @@ class Modes:
                 if not isinstance(params["active"], bool):
                     invalid("计划状态无效")
                 state["plan"]["active"] = params["active"]
+            elif op == "preset":
+                if params["value"] not in ("standard","ptc","minimal","cordis"):
+                    invalid("未知会话模式")
+                if history: history.call({"op":"sessionPreset","sessionId":sid,"value":params["value"]})
+                state["preset"] = params["value"]
             elif op == "team":
                 if type(params["enabled"]) is not bool:
                     invalid("团队开关需要布尔值")
@@ -133,6 +139,10 @@ class Modes:
         if not isinstance(messages, list) or not messages:
             invalid("消息格式无效")
         preamble = []
+        if state["preset"] == "ptc":
+            preamble.append("本轮为 PTC 模式。将相互独立的读取合并为一批工具调用，再按任务需要筛选、去重、统计与汇总结果。")
+        if state["preset"] == "cordis":
+            preamble.append("本轮为创造模式。按用户请求在工作区中开发 Cordis 插件或模式。先用 read_plugin_guide 读取宿主插件接口和示例，再生成插件源码；写入遵循当前权限。")
         if preferences and preferences.get("userInstructions"):
             preamble.append(preferences["userInstructions"])
         goal = state["goal"]
@@ -141,6 +151,7 @@ class Modes:
                             "goal" if goal and goal["phase"] == "active" else
                             "file" if "selectedFile" in request else "chat")
         if task is not None:
+            task["preset"] = state["preset"]
             task["teamEnabled"] = state["teamEnabled"]
             task["sessionId"] = sid
             permission = state["permissions"]["currentValue"]

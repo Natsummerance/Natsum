@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from omlx import ModelError
+import kernel_install
 from native import WORKERS, installed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +23,7 @@ PI = ROOT / "backend/natsum-pi/dist/main.mjs"
 def catalog():
     return [{"id": "natsum", "name": "oMLX 直连", "ready": True},
             {"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file()},
-            *[{"id": key, "name": value[0], "ready": installed(key)} for key, value in WORKERS.items()]]
+            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key)} for key, value in WORKERS.items()]]
 
 
 def route_for(params, model, task, preferences):
@@ -41,6 +42,8 @@ def choose(params, model, preference):
     provider = params.get("provider", "oMLX")
     if not isinstance(executor, str) or not isinstance(provider, str):
         raise ModelError(400, "invalid_route", "执行器或供应商无效")
+    if kernel_install.available(executor) and not installed(executor):
+        kernel_install.prepare(executor)
     family, key = model["provider"], model["id"]
     candidates = [Candidate(x["id"], frozenset({(family, key)}), frozenset({"text"}),
                             frozenset(), x["ready"], False,

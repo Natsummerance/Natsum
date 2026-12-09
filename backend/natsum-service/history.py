@@ -82,7 +82,7 @@ class History(LocalWorker):
 
     def call(self, params: dict):
         allowed = {"search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
-                   "append": {"sessionId", "turn", "expectedTurnCount"}, "sessionTeam": {"sessionId","enabled"}}
+                   "append": {"sessionId", "turn", "expectedTurnCount"}, "sessionPreset":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:
             raise ModelError(400, "invalid_request", "不支持此会话操作或参数")

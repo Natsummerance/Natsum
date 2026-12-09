@@ -159,6 +159,10 @@ class Agent:
                 self.functions.extend(item["function"] for item in server.mcp.tools())
         if self.team_enabled and self.depth < min(prefs.get("maxDepth", 1), MAX_DEPTH):
             self.functions.append(DELEGATE)
+        if prefs.get("sessionPreset") == "minimal":
+            self.functions = [f for f in self.functions if f["name"] in ("read_file","inspect_shell")]
+        if prefs.get("sessionPreset") == "cordis":
+            self.functions.append(func("read_plugin_guide","Read the Cordis plugin authoring tutorial and host integration example.",{}))
         self.by_name = {f["name"]: f for f in self.functions}
         active.agent = self
 
@@ -254,6 +258,9 @@ class Agent:
                 result = self.server.mcp.call(name, args, cancelled=self.active.cancelled, approved_worker=binding)
                 if result.get("isError"):
                     event["state"] = "failed"
+            elif name == "read_plugin_guide":
+                from pathlib import Path
+                result = (Path(__file__).parent/"cordis-plugin-guide.md").read_text()
             elif name == "delegate_tasks":
                 result = self.delegate(args["tasks"], event["id"])
                 if any("error" in part for part in result):

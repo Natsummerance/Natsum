@@ -1,10 +1,8 @@
-import { PanelRightOpen } from "lucide-react";
 import { Button } from "../../ui/src/components/ui/button.js";
-import { ExecutorOptions } from "./natsum-executor-options.js";
-import { AgentControls, AgentPermission, CurrentApproval } from "./natsum-agent-controls.js";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/src/components/ui/tabs.js";
+import { SessionControls, SessionInline, type InlineTool } from "./natsum-session-controls.js";
+import { AgentPermission, CurrentApproval } from "./natsum-agent-controls.js";
 import { DumpsComposerStats } from "@natsum/dumps-performance";
-import { Select, SelectContent, SelectTrigger, SelectValue } from "../../ui/src/components/ui/select.js";
-import { NatsumWorkflowPanel } from "./natsum-workflow-panel.js";
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
@@ -17,12 +15,10 @@ import { NatsumIntegration } from "../../ui/src/NatsumIntegration.js";
 import { AccountDialog } from "./natsum-account.js";
 import type { DeekSuckUser } from "./deeksuck/login.js";
 import { NativeDumpsProvider, DumpsNativeSlot } from "./natsum-native-dumps-host.js";
-import { GloomAppLogo } from "../../ui/src/components/mobile-ui/GloomAppLogo.js";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/src/components/ui/tabs.js";
-import { AttachText, SessionTools, WorkspaceTerminal, MountedPlugins, usePlugins } from "./natsum-plugins.js";
+import { AttachText, WorkspaceTerminal } from "./natsum-plugins.js";
 import { createPreferences, type Preferences } from "./natsum-preferences.js";
 import { getDumpsPresentationPolicy } from "@natsum/dumps-settings";
-import { chatPreferences, engineName, formatTokens, settingsFor, LocalModels } from "./natsum-settings.js";
+import { chatPreferences, settingsFor } from "./natsum-settings.js";
 import { createWebPlatform } from "./platform/index.js";
 import { createNatsumOfflineServices, NatsumDisconnectedError } from "./natsum-offline-services.js";
 import { fileService, getWorkspaceInfo, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
@@ -101,57 +97,6 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
   };
 }
 export type Runtime = ReturnType<typeof connectRuntime>;
-type DockId = "workflow"|"activity"|"team"|"files"|"terminal"|"models";
-function ModelStatus({runtime,open}: {runtime:Runtime;open:(id:DockId)=>void}) {
-  const view = useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
-  const selection = runtime.models.getSelection();
-  const last = view.turns.at(-1);
-  const model = runtime.catalog.find(m => m.id === selection?.id);
-
-  return <div className="natsum-runtime" data-testid="natsum-runtime">
-    <div className="natsum-runtime-brand">
-      <span className="natsum-wordmark"><GloomAppLogo className="size-4"/>Natsum</span>
-    </div>
-    <Select value={view.executor} onValueChange={runtime.selectExecutor} disabled={view.phase === "running"}>
-      <SelectTrigger aria-label="选择执行器" data-testid="natsum-executor" size="sm" variant="ghost">
-        <SelectValue/>
-      </SelectTrigger>
-      <SelectContent>
-        <ExecutorOptions executors={runtime.info.executors}/>
-      </SelectContent>
-    </Select>
-    {last?.executor && view.executor === "auto" && <span data-testid="natsum-routed">{runtime.info.executors?.find(item => item.id === last.executor)?.name ?? last.executor}</span>}
-    <button type="button" className="natsum-engine" data-testid="natsum-engine" onClick={()=>open("models")}>
-      <i data-ready={model?.loaded}/>oMLX{model?.engine && model.engine!=="oMLX" ? " / "+engineName(model.engine) : ""}
-    </button>
-    <span className="natsum-model" title={model?.id}>{model ? model.name : "选择本机模型"}</span>
-    {model && !model.loaded && <span>未驻留，请在 oMLX 加载</span>}
-    {model?.contextWindow && <span>上下文 {formatTokens(model.contextWindow)}</span>}
-    {selection?.effort && <span data-testid="natsum-effort">{selection.effort}</span>}
-    {view.selectedFile && <button onClick={() => runtime.attach()}>移除 {view.selectedFile.split("/").pop()} ×</button>}
-    <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" data-testid="natsum-tools-open"
-      aria-label="工作区工具" title="工作区工具" onClick={()=>open("activity")}><PanelRightOpen className="size-4"/></Button>
-  </div>;
-}
-
-function EnabledFiles({runtime,children}:{runtime:Runtime;children:React.ReactNode}) {
-  const enabled=usePlugins(runtime);
-  return enabled["ui-sidebar-files"]?<><MountedPlugins runtime={runtime} ids="ui-sidebar-files"/>{children}</>:<p>文件浏览已在插件设置中关闭。</p>;
-}
-function WorkflowDock({runtime}:{runtime:Runtime}) {
-  const view=useSyncExternalStore(runtime.chat.subscribe,runtime.getView);
-  return <NatsumWorkflowPanel chat={runtime.chat} workspace={runtime.info.root} selection={runtime.models.getSelection()} executor={view.executor}/>;
-}
-function ActivityDock({runtime,section,onSection}:{runtime:Runtime;section:string;onSection:(v:string)=>void}) {
-  return <Tabs value={section} onValueChange={onSection} className="natsum-inline-tabs">
-    <TabsList aria-label="会话工具">
-      <TabsTrigger value="session">模式与轨迹</TabsTrigger>
-      <TabsTrigger value="tools">工具时间线</TabsTrigger>
-    </TabsList>
-    <TabsContent value="session"><SessionTools runtime={runtime}/></TabsContent>
-    <TabsContent value="tools"><DumpsNativeSlot kind="timeline"/></TabsContent>
-  </Tabs>;
-}
 const noEvents = () => () => {};
 const emptyPreferences = () => undefined;
 
@@ -160,14 +105,10 @@ function NatsumApp() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountEnabled, setAccountEnabled] = useState(false);
   const [runtime, setRuntime] = useState<Runtime>();
-  const [fileTab,setFileTab]=useState("files");
-  const [activityTab,setActivityTab]=useState("session");
-  const [dockState,setDockState]=useState<{active:string|null;openPanels:string[]}>({active:null,openPanels:[]});
-  const openDock=(id:string)=>setDockState(prev=>({active:id,openPanels:prev.openPanels.includes(id)?prev.openPanels:[...prev.openPanels,id]}));
-  const closeDock=(id:string)=>setDockState(prev=>{
-    const openPanels=prev.openPanels.filter(key=>key!==id);
-    return {active:prev.active===id?openPanels.at(-1)??null:prev.active,openPanels};
-  });
+  const [page,setPage] = useState<"records"|"file"|null>(null);
+  const [tool,setTool] = useState<InlineTool>(null);
+  const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
+  useEffect(()=>{setPage(null);setTool(null);},[sessionId]);
   const saved = useSyncExternalStore(runtime?.preferences.adapter.subscribe ?? noEvents,
     runtime?.preferences.adapter.getSnapshot ?? emptyPreferences);
   const chatPrefs = chatPreferences(saved?.values ?? {});
@@ -237,6 +178,7 @@ function NatsumApp() {
 
   const openFile = (entry: {path: string; type: "file" | "directory"}) => {
     if (entry.type !== "file" || connection !== "ready") return;
+    setPage("file");
     const generation = ++readGeneration.current;
     setPreview({status: "loading"});
     setTruncated(false);
@@ -257,35 +199,28 @@ function NatsumApp() {
     initialWorkspaceAbsPath: root ?? offlineWorkspaceKey, restoreSession: false, allowOpenWorkspace: false,
     allowRemoteWorkspace: false, webRemoteControlFeatureEnabled: false,
   } as Parameters<typeof Root>[0];
-  const files = <>
-    <DumpsWorkspaceTree key={fileRevision} root={root} service={root ? fileService : undefined} onOpen={openFile} />
-    {root && <div className="natsum-file-preview">
-      {runtime && preview.status === "ready" && !truncated && <AttachText runtime={runtime} path={preview.path}/>}
-      <TextPreview state={preview} />{truncated && <p role="status">文件较大，仅显示已读取的开头部分。</p>}
-    </div>}
-  </>;
-  const panels=runtime ? [
-    {id:"workflow",title:"工作流",content:<WorkflowDock runtime={runtime}/>},
-    {id:"team",title:"团队协作",content:<DumpsNativeSlot kind="team"/>},
-    {id:"activity",title:"运行记录",content:<ActivityDock runtime={runtime} section={activityTab} onSection={setActivityTab}/>},
-    {id:"files",title:"工作区",content:<Tabs value={fileTab} onValueChange={setFileTab} className="natsum-inline-tabs">
-      <TabsList aria-label="工作区工具"><TabsTrigger value="files">文件</TabsTrigger><TabsTrigger value="changes">变更</TabsTrigger></TabsList>
-      <TabsContent value="files"><EnabledFiles runtime={runtime}>{files}</EnabledFiles></TabsContent>
-      <TabsContent value="changes"><DumpsNativeSlot kind="tools" onOpenFile={path=>{setFileTab("files");openFile({path,type:"file"});}}/></TabsContent>
-    </Tabs>},
-    ...(runtime.info.terminalEnabled?[{id:"terminal",title:"终端",content:<WorkspaceTerminal runtime={runtime}/>}]:[]),
-    {id:"models",title:"本机模型",content:<LocalModels runtime={runtime}/>},
-  ]:[{id:"files",title:"工作区",content:<div className="p-3">{files}</div>}];
+  const projectTree = root && <DumpsWorkspaceTree key={fileRevision} root={root} service={fileService} onOpen={openFile}/>;
+  const conversationPage = page && runtime && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={page==="records"?"运行记录":"文件预览"}>
+    <header className="flex items-center gap-3 border-b border-border p-2">
+      <Button variant="ghost" size="sm" onClick={()=>setPage(null)}>返回会话</Button>
+      <h2 className="text-ui-base font-medium">{page==="records"?"运行记录":preview.status==="ready"?preview.path:"文件预览"}</h2>
+      {page==="file" && preview.status==="ready" && !truncated && <AttachText runtime={runtime} path={preview.path}/>}
+    </header>
+    <div className="min-h-0 flex-1 overflow-auto">{page==="records"?<Tabs defaultValue="trajectory" className="h-full">
+      <TabsList aria-label="运行记录视图"><TabsTrigger value="trajectory">运行轨迹</TabsTrigger><TabsTrigger value="timeline">工具时间线</TabsTrigger><TabsTrigger value="stats">统计</TabsTrigger></TabsList>
+      {(["trajectory","timeline","stats"] as const).map(kind=><TabsContent key={kind} value={kind} className="min-h-0 flex-1 overflow-auto"><DumpsNativeSlot kind={kind} className="h-full"/></TabsContent>)}
+    </Tabs>:<><TextPreview state={preview}/>{truncated && <p>文件较大，仅显示已读取的开头部分。</p>}</>}</div>
+  </main>;
   const shell=<NatsumIntegration.Provider value={{
       username: user?.username,
       taskList: runtime?.windowControllerService,
-      dock:{...dockState,panels,onOpen:openDock,onClose:closeDock},
-      runtimeStatus:runtime?<ModelStatus runtime={runtime} open={openDock}/>:<div className="natsum-runtime justify-end">
-        <Button type="button" variant="ghost" size="icon-sm" data-testid="natsum-files-open" aria-label="工作区文件"
-          aria-pressed={dockState.active==="files"} title="工作区文件" onClick={()=>openDock("files")}><PanelRightOpen className="size-4"/></Button>
-      </div>,
+      localProject:root ? {root,tree:projectTree} : undefined,
+      conversationPage,
+      conversationInline:runtime ? <SessionInline key={sessionId} runtime={runtime} tool={tool} close={()=>setTool(null)}/> : undefined,
+      terminal:runtime?.info.terminalEnabled ? <WorkspaceTerminal runtime={runtime}/> : undefined,
+      changes:runtime ? <DumpsNativeSlot kind="changes" onOpenFile={path=>openFile({path,type:"file"})}/> : undefined,
       composerPermission: runtime ? <AgentPermission runtime={runtime}/> : undefined,
-      composerTools: runtime ? <AgentControls runtime={runtime} onOpenActivity={()=>{setActivityTab("tools");openDock("activity");}}/> : undefined,
+      composerTools: runtime ? <SessionControls runtime={runtime} inline={tool} toggle={setTool} records={()=>setPage("records")}/> : undefined,
       composerStats: runtime ? <DumpsComposerStats chat={runtime.chat} mode={chatPrefs.performanceUsage} catalog={runtime.catalog}/> : undefined,
       chatPresentation: {...getDumpsPresentationPolicy(chatPrefs), performanceUsage: chatPrefs.performanceUsage}, turnUsage,
       showAccount: accountEnabled ? () => setAccountOpen(true) : undefined,

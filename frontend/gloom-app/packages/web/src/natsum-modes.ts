@@ -1,7 +1,7 @@
 type GoalRef = { id: string; revision: number };
 type ModeState = {
   connected: boolean; locked: boolean; running?: boolean; sessionId: string; revision: number;
-  teamEnabled?: boolean; teamAvailable?: boolean;
+  preset?: "standard"|"ptc"|"minimal"|"cordis"; teamEnabled?: boolean; teamAvailable?: boolean;
   plan?: { active: boolean; pending: boolean };
   goal?: (GoalRef & { objective: string; phase: "active" | "paused" | "blocked" | "complete"; maxGoalRounds: number }) | null;
   permissions?: { currentValue: string };

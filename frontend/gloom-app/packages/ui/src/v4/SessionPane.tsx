@@ -6882,6 +6882,7 @@ export function SessionPane({
       {/* 阻塞交互只隐藏编辑器；队列是已接纳输入，必须仍可管理。
           独立展示时抵消队列衔接输入框的负边距，不改变原命令或数据归属。 */}
       {blockingInteractionId && queueNode ? <div className="pb-7">{queueNode}</div> : null}
+      {local && !isFloatingPresentation && natsum?.conversationInline}
       {composerNode}
       {local && !isFloatingPresentation && !blockingInteractionId &&
        (natsum?.composerStats || natsum?.composerTools) ? (
@@ -7234,7 +7235,8 @@ export function SessionPane({
   );
   return (
     <ToolPresentationCapabilitiesProvider value={agentPresentationCapabilities}>
-      {paneContent}
+      {local && !isFloatingPresentation && natsum?.conversationPage}
+      <div className={local && !isFloatingPresentation && natsum?.conversationPage ? "hidden" : "contents"}>{paneContent}</div>
     </ToolPresentationCapabilitiesProvider>
   );
 }

@@ -1,10 +1,8 @@
-import { NatsumIntegration } from "@/NatsumIntegration.js";
-import { NatsumDockContents } from "@/app-shell/NatsumDockContents.js";
 import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 /* eslint-disable max-lines -- workspace shell 当前集中编排 sidebar、chat、terminal 和 browser pane 的布局联动，先保持单文件收口，避免为满足行数限制打散关键布局状态。*/
-import { memo, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   ReactNode,
@@ -496,8 +494,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       }),
     [tabStoreApi],
   );
-  const localHost = useContext(NatsumIntegration);
-  const localDock = localHost?.dock;
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const isWebRemoteControlShell = Boolean(webRemoteControlWorkspaceSwitcher);
   // Windows/Linux 原先遗漏外层留白，导致独立面板贴住窗口边缘；桌面统一使用 4px 间距。
@@ -671,7 +667,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     // 截图 surface 由 browser-use tab 自己的 fixed 承载层提供尺寸，不能再把整个右侧
     // ResizablePanel 撑开；否则自动化页会闪出空白的 tab 栏，且面板过渡期间 guest surface
     // 仍可能被 Chromium 判定为不可合成。
-    open: workspaceMainView === "chat" && (isSidePaneOpen || Boolean(localDock?.active)),
+    open: workspaceMainView === "chat" && isSidePaneOpen,
     expandedSize: SIDE_PANE_DEFAULT_EXPANDED_SIZE,
     rememberExpandedSize: true,
     resizeOnInitialVisibleMount: false,
@@ -2033,7 +2029,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       isVisible={
         isWorkspaceVisible &&
         workspaceMainView === "chat" &&
-        (isSidePaneOpen || (!options.mobileOverlay && Boolean(localDock?.active))) &&
+        isSidePaneOpen &&
         (options.mobileOverlay || isSidePaneVisible)
       }
       onCloseSidePane={handleToggleSidePane}
@@ -2243,8 +2239,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         onCloseSidePane={isSidePaneOpen ? handleToggleSidePane : undefined}
         renderTaskHome={renderWorkspaceSidebar}
         switcher={webRemoteControlWorkspaceSwitcher}
-        renderChatHeader={() => <>
-          {shouldRenderWorkspaceHeader ? (
+        renderChatHeader={() =>
+          shouldRenderWorkspaceHeader ? (
             <ScopedErrorBoundary
               scope="workspace-header"
               resetKeys={workspaceOnlyResetKeys}
@@ -2307,10 +2303,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                 allowOpenWorkspace={allowOpenWorkspace}
               />
             </ScopedErrorBoundary>
-          ) : null}
-          {workspaceMainView === "chat" && localHost?.runtimeStatus}
-          {workspaceMainView === "chat" && localDock?.active && <NatsumDockContents dock={localDock} compact />}
-        </>}
+          ) : null
+        }
         chatOverlay={workspaceMainView === "chat" ? renderChatFindDialog() : undefined}
         chatContent={
           workspaceMainView === "automations" && !isWebRemoteControlShell ? (
@@ -2725,7 +2719,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                           />
                         </ScopedErrorBoundary>
                       ) : null}
-                      {workspaceMainView === "chat" && localHost?.runtimeStatus}
                       {isWebRemoteControlShell ? (
                         <Button
                           type="button"

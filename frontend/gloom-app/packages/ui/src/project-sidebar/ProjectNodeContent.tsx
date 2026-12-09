@@ -1,7 +1,8 @@
 import { SidebarNativeTooltip, ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { ProjectIdentityHoverCard } from "@/project-sidebar/ProjectIdentityHoverCard.js";
 import { remoteHostLabel } from "@/project-sidebar/RemoteHostSection.js";
-import { memo } from "react";
+import { memo, useContext, useState } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import type { useSortable } from "@dnd-kit/sortable";
 import {
   Ellipsis,
@@ -119,6 +120,8 @@ export const ProjectNodeContent = memo(function ProjectNodeContent({
     isOpen: boolean;
   }) {
   const { intl } = useGloomIntl();
+  const localProject = useContext(NatsumIntegration)?.localProject;
+  const [showTree,setShowTree] = useState(false);
   const msg = (id: string) => intl.formatMessage({ id: `project.${id}` });
   // 修复原因：新项目行曾无条件显示本地文件夹；远程图标只读 Host 现有投影，复用统一五态。
   const remotePresentation = remoteHost
@@ -185,7 +188,7 @@ export const ProjectNodeContent = memo(function ProjectNodeContent({
     id: `files-${index}`,
     label: `${showFiles} · ${root.rootPath}`,
     icon: ListTree,
-    run: () => onViewFiles?.(root.rootPath),
+    run: () => localProject?.root === root.rootPath ? setShowTree(open => !open) : onViewFiles?.(root.rootPath),
     disabled: Boolean(primaryRootDisabledReason) || !onViewFiles,
   }));
   const contextActions = [
@@ -418,6 +421,7 @@ export const ProjectNodeContent = memo(function ProjectNodeContent({
         </ContextMenuContent>
       </ContextMenu>
       {/* 直接条件卸载曾跳过收起动画；复用旧侧栏的受控高度/透明度生命周期。 */}
+      {showTree && localProject && project.roots.some(r=>r.rootPath===localProject.root) && <div className="px-2">{localProject.tree}</div>}
       <CollapsibleContent data-testid="virtual-project-tasks">
         {/* 修复原因：仅左侧留白使项目任务比置顶任务向右多占 8px；统一左右留白，对齐行背景和时间。 */}
         <div className="px-2 pt-1">

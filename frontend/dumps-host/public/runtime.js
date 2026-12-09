@@ -5,6 +5,7 @@ import {install as installKernel} from './kernel.js'
 import {install as installCarriers} from './carriers.js'
 
 const choices={
+  trajectory:{slot:'conversation.view',options:{only:'trajectory'}},
   team:{slot:'conversation.session.panel.section',options:{only:'shared-tasks'}},
   timeline:{slot:'sidebar.right.pane.tab',options:{entryKey:'@dumps/dumps-timeline'}},
   stats:{slot:'conversation.view',options:{only:'stats'}},

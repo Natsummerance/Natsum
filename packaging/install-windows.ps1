@@ -20,5 +20,5 @@ Remove-Item -LiteralPath $dst -Recurse -Force
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Natsum'
 New-Item -Path $key -Force | Out-Null
 New-ItemProperty $key DisplayName -Value 'Natsum' -Force | Out-Null
-New-ItemProperty $key DisplayVersion -Value '0.1.0' -Force | Out-Null
+New-ItemProperty $key DisplayVersion -Value '0.1.1' -Force | Out-Null
 New-ItemProperty $key UninstallString -Value ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "'+$uninstall+'"') -Force | Out-Null

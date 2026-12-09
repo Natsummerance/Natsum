@@ -208,3 +208,13 @@ export function ComposerPermission({adapter}: {adapter: DumpsModeAdapter}) {
   }, [])
   return <ModeAdapterContext.Provider value={adapter}><PermissionSeat t={t}/></ModeAdapterContext.Provider>
 }
+
+export function ConversationTeam({adapter}: {adapter:DumpsModeAdapter}) {
+  return <ModeAdapterContext.Provider value={adapter}><TeamSeat/></ModeAdapterContext.Provider>
+}
+export function ConversationBadges({adapter,plan,goal}:{adapter:DumpsModeAdapter;plan:boolean;goal:boolean}) {
+  return <ModeAdapterContext.Provider value={adapter}>
+    {plan && <PlanSeat t={key=>(planZh as Record<string,string>)[key] ?? key}/>}
+    {goal && <GoalSeat t={key=>(goalZh as Record<string,string>)[key] ?? key}/>}
+  </ModeAdapterContext.Provider>
+}

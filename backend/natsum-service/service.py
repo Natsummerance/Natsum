@@ -29,7 +29,7 @@ MAX_CHAT_BODY = 4 * 1024 * 1024
 DEFAULT_READ = 128 * 1024
 MAX_READ = 512 * 1024
 MAX_ENTRIES = 20000
-ENDPOINTS = frozenset(("/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
+ENDPOINTS = frozenset(("/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
 
 
 class RequestError(Exception):
@@ -321,10 +321,16 @@ class Handler(BaseHTTPRequestHandler):
                     cookie = f"{LOCAL_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self._response(200, {"value": data}, cors=True, cookie=cookie)
                 return
-            if self.api_path in ("/v1/natsum/mcp", "/v1/natsum/approval"):
+            if self.api_path in ("/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
                 if self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None):
                     raise RequestError(403, "intent_required", "操作需要在工作台内确认")
-                if self.api_path.endswith("/approval"):
+                if self.api_path.endswith("/kernels"):
+                    if params != {"op":"prepare","id":"claude"}:
+                        raise RequestError(400,"invalid_kernel","内核无效")
+                    from kernel_install import prepare
+                    prepare("claude")
+                    data = {"executors":catalog()}
+                elif self.api_path.endswith("/approval"):
                     data = self.server.approvals.respond(params)
                 elif self.server.mcp:
                     data = self.server.mcp.manage(params)
@@ -382,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
                     additions = [rule for rule in rules if rule not in prior]
                     if additions:
                         known = {(m["provider"], m["id"]) for m in self.server.omlx.models()} if self.server.omlx else set()
-                        ready = {e["id"] for e in catalog() if e["ready"]}
+                        ready = {e["id"] for e in catalog() if e["ready"] or e.get("installable")}
                         if any((r["provider"], r["model"]) not in known or r["executor"] not in ready for r in additions):
                             raise RequestError(400, "invalid_route", "模型或执行器不可用")
                 if isinstance(patch, dict) and ("subagentAllowedModels" in patch or "subagentDefaultModel" in patch):
@@ -429,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                         params, route=lambda model: route_for(route, model, task["kind"], preferences))
                     mode = task.get("permission", "text")
                     if mode in TOOL_MODES:
-                        stream = agent_stream(self.server, params["requestId"], active, payload, mode, preferences,
+                        stream = agent_stream(self.server, params["requestId"], active, payload, mode, {**preferences,"sessionPreset":task.get("preset","standard")},
                                               team_enabled=task["teamEnabled"],
                                               team_guard=lambda: self.server.modes.team_enabled(task["sessionId"]))
                     else:

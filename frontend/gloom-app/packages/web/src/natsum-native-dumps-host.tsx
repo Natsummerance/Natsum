@@ -90,10 +90,9 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
     }
     case "agentPresets/select": {
       const id=string(args[1]);
-      if (args[0]!==sessionId || turns.at(-1)?.state==="running" || (id!=="auto" && !runtime.info.executors?.some(e=>e.ready && e.id===id)))
-        return fail("此执行器暂不可用");
-      runtime.selectExecutor(id);
-      return runtime.getView().executor===id ? ok(id) : fail("无法切换执行器");
+      if (args[0]!==sessionId) return fail("会话已切换");
+      const error = await runtime.modes.change("preset",{value:id},sessionId);
+      return error ? fail(error) : ok(id);
     }
     case "workspaceFiles/search":
       if (args[0]!==sessionId) return fail("当前会话已切换");
@@ -160,17 +159,15 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
     case "session/create": {
       if (turns.at(-1)?.state === "running") return fail("请等当前任务结束后再新建会话");
       const preset = string(input.agentPreset);
-      if (preset && preset!=="auto" && !runtime.info.executors?.some(e=>e.ready && e.id===preset)) return fail("所选执行器不可用");
+      if (preset && !["standard","ptc","minimal","cordis"].includes(preset)) return fail("所选模式不可用");
       if (!await runtime.openSharedSession()) return fail(runtime.getView().notice || "新建会话失败");
-      if (preset) runtime.selectExecutor(preset);
+      if (preset) { const error = await runtime.modes.change("preset",{value:preset}); if (error) return fail(error); }
       const next = runtime.getView().sessionId;
       return next !== sessionId ? ok({sessionId:next}) : fail("新建会话失败");
     }
     case "models/openLocalSettings": {
-      const trigger = document.querySelector<HTMLButtonElement>('[data-testid="natsum-engine"]');
-      if (!trigger || !trigger.isConnected) return fail("本机模型设置未就绪");
-      trigger.click();
-      return ok(true);
+      const intent = new Event("natsum:open-model-settings",{cancelable:true});
+      return window.dispatchEvent(intent) ? fail("本机模型设置未就绪") : ok(true);
     }
     case "session/selectModel": {
       const model = runtime.catalog.find(m=>m.id===input.model && m.provider===input.provider);
@@ -203,7 +200,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
 }
 
 
-type SlotKind = "team" | "timeline" | "stats" | "tools" | "changes";
+type SlotKind = "trajectory" | "team" | "timeline" | "stats" | "tools" | "changes";
 type Embedded = {
   mount(element:HTMLElement,kind:SlotKind,onOpenFile?:(path:string)=>void):()=>void;
   dispose():Promise<void>;

@@ -38,7 +38,8 @@ export function NatsumWorkflowPanel({chat,workspace="local",selection=null,execu
  const current=useSyncExternalStore(chat.subscribe,chat.getSnapshot);
  const [workspaceAccess,grant]=useState(false),[commandAccess,grantCommand]=useState(false),[historyId,setHistoryId]=useState(""),[deleteTarget,remove]=useState("");
  const file=useRef<HTMLInputElement|null>(null),sourceBox=useRef<HTMLTextAreaElement|null>(null);
- const latest=data.history[0],run=data.history.find(r=>r.id===historyId)||latest;
+ const history=data.history.filter(item=>item.sessionId===current.sessionId);
+ const latest=history[0],run=history.find(r=>r.id===historyId)||latest;
  const model=useMemo(()=>run?.graph?buildWorkflowTimeline(run.graph,run.runs?.runs[0]):undefined,[run]);
  const preview=useMemo(()=>inspection?.graph?buildWorkflowTimeline(inspection.graph,undefined):undefined,[inspection]);
  const locked=busy||!ready;
@@ -108,9 +109,9 @@ export function NatsumWorkflowPanel({chat,workspace="local",selection=null,execu
    </div>}
   </>}
   {busy&&<Button variant="outline" data-testid="natsum-workflow-stop" onClick={()=>store.stop()}>停止工作流</Button>}
-  {!!data.history.length&&<section className="space-y-2 border-t border-border pt-3">
+  {!!history.length&&<section className="space-y-2 border-t border-border pt-3">
    <label className="text-ui-sm">运行历史 <select aria-label="运行历史" value={run?.id} onChange={e=>setHistoryId(e.target.value)}>
-    {data.history.map(h=><option key={h.id} value={h.id}>{h.name} · {new Date(h.started).toLocaleString()} · {h.status}</option>)}</select></label>
+    {history.map(h=><option key={h.id} value={h.id}>{h.name} · {new Date(h.started).toLocaleString()} · {h.status}</option>)}</select></label>
    <p role="status" data-testid="natsum-workflow-status">{run?.status}</p>
    {model&&<WorkflowTimeline model={model}/>}
    {run?.result!==undefined&&<details open><summary>最终结果</summary><pre data-testid="natsum-workflow-result" className="max-h-52 overflow-auto whitespace-pre-wrap break-words">{typeof run.result==="string"?run.result:JSON.stringify(run.result,null,2)}</pre></details>}

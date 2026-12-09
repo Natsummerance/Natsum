@@ -25,18 +25,13 @@ export interface NatsumTaskList {
   getRevision(): number;
 }
 
-export interface NatsumDock {
-  active: string | null;
-  openPanels: readonly string[];
-  panels: readonly { id: string; title: string; content: ReactNode }[];
-  onOpen(id: string): void;
-  onClose(id: string): void;
-}
-
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
 export const NatsumIntegration = createContext<{
-  dock?: NatsumDock;
-  runtimeStatus?: ReactNode;
+  conversationInline?: ReactNode;
+  conversationPage?: ReactNode;
+  localProject?: {root:string;tree:ReactNode};
+  terminal?: ReactNode;
+  changes?: ReactNode;
   composerPermission?: ReactNode;
   composerTools?: ReactNode;
   composerStats?: ReactNode;

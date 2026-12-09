@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { SelectGroup, SelectLabel, SelectRichItem } from "../../ui/src/components/ui/select.js";
 
-type Executor = {id: string; name: string; ready: boolean};
+type Executor = {id: string; name: string; ready: boolean; installable?:boolean};
 
 const descriptions: Readonly<Record<string, string>> = {
   natsum: "直接请求本机 oMLX，按所选模型使用其推理引擎。",
@@ -21,7 +21,7 @@ export function ExecutorOptions({executors = [], autoLabel = "自动路由"}: {
 }) {
   const group = useId();
   const options = [
-    {id:"auto", name:autoLabel, ready:true, description:"根据当前模型和任务采用已保存的路由规则。"},
+    {id:"auto", name:autoLabel, ready:true, installable:false, description:"根据当前模型和任务采用已保存的路由规则。"},
     ...executors.map(item => ({...item, description:descriptions[item.id]})),
   ];
   return <SelectGroup>
@@ -31,9 +31,9 @@ export function ExecutorOptions({executors = [], autoLabel = "自动路由"}: {
     {options.map(option => {
       const id = group + "-" + option.id;
       return <SelectRichItem key={option.id} value={option.id} textValue={option.name}
-        title={option.name} disabled={!option.ready} aria-label={option.name}
+        title={option.name} disabled={!option.ready && !option.installable} aria-label={option.name}
         aria-describedby={option.description ? id : undefined}
-        titleAdornment={!option.ready && <span className="text-ui-xs text-muted-foreground">未就绪</span>}
+        titleAdornment={!option.ready && <span className="text-ui-xs text-muted-foreground">{option.installable?"首次选择时下载":"未就绪"}</span>}
         description={option.description && <span id={id} className="block max-w-80 whitespace-normal">{option.description}</span>}/>;
     })}
   </SelectGroup>;

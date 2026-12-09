@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { kernelUrl } from "../natsum-mcp/kernel-url.mjs";
-const path = fileURLToPath(new URL("./node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex", import.meta.url));
+const path = fileURLToPath(new URL(`./node_modules/@openai/codex-${process.platform}-${process.arch}/vendor/${process.platform === "darwin" ? "aarch64-apple-darwin" : "x86_64-unknown-linux-musl"}/bin/codex`, import.meta.url));
 const emit = value => process.stdout.write(JSON.stringify(value) + "\n");
 const { NATSUM_OPENAI_BASE_URL: base, NATSUM_OPENAI_API_KEY: key } = process.env;
 const lines = createInterface({input: process.stdin});

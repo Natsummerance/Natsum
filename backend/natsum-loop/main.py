@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / 'backend'))
 from kernel_endpoint import kernel_endpoint
 
 DEPS = ROOT / 'runtime/deps/loop'
-LOOP = DEPS / 'loop-aarch64-apple-darwin/loop'
+LOOP = DEPS / ('loop-aarch64-apple-darwin/loop' if sys.platform == 'darwin' else 'loop-x86_64-unknown-linux-gnu/loop')
 DENY = ('read', 'grep', 'glob', 'ls', 'write', 'edit', 'bash', 'web_fetch',
         'web_search', 'exit_plan', 'task', 'agent', 'skill', 'workflow', 'todo', 'subagent',
         'spawn_task', 'memory_read', 'memory_write', 'memory_list')

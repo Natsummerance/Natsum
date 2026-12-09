@@ -1,11 +1,11 @@
+import { useContext } from "react";
 import { NatsumIntegration } from "@/NatsumIntegration.js";
-import { NatsumDockContents } from "@/app-shell/NatsumDockContents.js";
 /* eslint-disable max-lines -- Side pane 当前集中承载 tabs、browser/git/code-viewer 内容；完整拆分需按 pane 功能边界继续推进。 */
 import { toast } from "@/components/ui/toast.js";
 import { NewTabLauncher } from "@/new-tab-launcher/index.js";
 import type { CreateTaskRequest } from "@/app-shell/types.js";
 import { ServiceProvider, useComposerClientNamespace } from "@/hooks/useServices.js";
-import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
 import type { IServiceAccessor } from "@gloom/services";
 import {
@@ -316,7 +316,7 @@ export function AnimatedSidePanePanel({
   isDesktop,
   isWindowsDesktop,
   isMacDesktop,
-  isVisible: panelVisible,
+  isVisible,
   sidePaneState,
   recentClosedSidePaneTabs,
   isBrowserOpen,
@@ -474,6 +474,7 @@ export function AnimatedSidePanePanel({
   mobileOverlay?: boolean;
   mobileStacked?: boolean;
 }) {
+  const localHost = useContext(NatsumIntegration);
   const onOpenPluginUi = useOpenPluginUi();
   const pluginUiTarget = usePluginUiPaneTarget({
     workspacePath: workspaceAbsPath,
@@ -487,11 +488,8 @@ export function AnimatedSidePanePanel({
   const isOfficeMode = useIsOfficeMode();
   const developerToolsEnabled = useDeveloperToolsVisibility();
   const isMobileTextInputViewport = useIsMobileTextInputViewport();
-  const localDock = useContext(NatsumIntegration)?.dock;
-  const showLocalDock = Boolean(localDock?.active) && !mobileOverlay;
-  const isVisible = panelVisible && !showLocalDock;
-  const isDragCollapsible = !panelVisible;
-  const isResizeDisabled = !panelVisible;
+  const isDragCollapsible = !isVisible;
+  const isResizeDisabled = !isVisible;
   const workspaceKey = workspaceIdentity?.trim() || workspaceAbsPath;
   const composerClientNamespace = useComposerClientNamespace();
   const draftProjectId = useGloomSessionStore(
@@ -1398,7 +1396,7 @@ export function AnimatedSidePanePanel({
                               visibleInlineSizePx: sidePaneVisibleInlineSizePx,
                             })}
                           />
-                        ) : tab.type === "git" && tab.repositorySource ? (
+                        ) : tab.type === "git" && localHost?.changes ? localHost.changes : tab.type === "git" && tab.repositorySource ? (
                           <GitRepositoryReviewPane
                             // 再次点击 Changes 是新的 branch 审阅意图，不能沿用上次手动选的 unstaged 来源。
                             key={tab.openedAt}
@@ -1521,7 +1519,7 @@ export function AnimatedSidePanePanel({
                               enabled={isVisible && tab.id === contentActiveTabId}
                             />
                           </ServiceProvider>
-                        ) : tab.type === "terminal" ? (
+                        ) : tab.type === "terminal" && localHost?.terminal ? localHost.terminal : tab.type === "terminal" ? (
                           <SidePaneTerminalPane
                             services={services}
                             sessionId={tab.id}
@@ -1619,7 +1617,7 @@ export function AnimatedSidePanePanel({
 
   return (
     <>
-      {panelVisible && !fullView ? (
+      {isVisible && !fullView ? (
         <ResizableHandle
           data-workspace-side-pane-resize-handle="true"
           className={cn(
@@ -1651,11 +1649,10 @@ export function AnimatedSidePanePanel({
             "max-md:!h-[min(45dvh,24rem)] max-md:!w-full max-md:!min-w-0 max-md:!max-w-none max-md:!flex-none max-md:!basis-auto max-md:border-l-0 max-md:border-t",
           // 截图期间 panel 仍保持 opacity=1，避免 opacity=0 让 Chromium 丢弃 guest
           // compositor surface；实际 browser surface 已 fixed 到窗口内的低透明合成层，不会露出 tab 栏。
-          panelVisible || isScreenshotSurfaceActive ? "opacity-100" : "pointer-events-none opacity-0",
+          isVisible || isScreenshotSurfaceActive ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
-        <div className={showLocalDock ? "hidden" : "contents"}>{panelContent}</div>
-        {showLocalDock && localDock && <NatsumDockContents dock={localDock}/>}
+        {panelContent}
       </ResizablePanel>
     </>
   );

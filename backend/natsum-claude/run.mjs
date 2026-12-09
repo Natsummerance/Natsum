@@ -12,7 +12,7 @@ try {
   if (!/^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(base) || !key) throw new Error("relay");
   const mcp = kernelUrl()?.href;
   const options = {
-    pathToClaudeCodeExecutable: fileURLToPath(new URL("./node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude", import.meta.url)),
+    pathToClaudeCodeExecutable: fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`, import.meta.url)),
     cwd: process.cwd(), settingSources: [], persistSession: false, strictMcpConfig: true,
     mcpServers: mcp ? {natsum:{type:"http", url:mcp, timeout:600000}} : {},
     // The only tools available to Claude come from this turn's Natsum MCP server.

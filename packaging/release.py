@@ -17,7 +17,7 @@ from core import ROOT, OUT
 PKG=ROOT/"packaging"
 CACHE=OUT/"cache"
 RELEASE=OUT/"artifacts"
-VERSION="0.1.0"
+VERSION="0.1.1"
 NODE="24.22.3"
 
 def call(*args,cwd=None):
@@ -35,6 +35,14 @@ def runtime(dest, platform):
     with tarfile.open(path) as t:
         for src,out in [("bin/node","bin/node"),("LICENSE","LICENSE-Node")]:
             with (dest/out).open("wb") as f: shutil.copyfileobj(t.extractfile(name+"/"+src),f)
+        prefix = name+"/lib/node_modules/npm/"
+        for member in t:
+            if member.isfile() and member.name.startswith(prefix):
+                out = dest/member.name[len(name)+1:]
+                out.parent.mkdir(parents=True,exist_ok=True)
+                with out.open("wb") as f: shutil.copyfileobj(t.extractfile(member),f)
+    for source,name in [(f"kernels-{platform}.tgz","kernels.tgz"),(f"kernels-{platform}.sha256","kernels.sha256")]:
+        shutil.copy2(CACHE/source,dest/name)
     (dest/"bin/node").chmod(0o755)
     for n in ["core.zip","core.sha256"]: shutil.copy2(OUT/n,dest/n)
     for n in ["desktop.py"]: shutil.copy2(PKG/n,dest/n)
@@ -61,7 +69,7 @@ def mac(py):
         if not link.exists():link.symlink_to("python3.13")
     shutil.copytree(py/"lib",dst/"lib",dirs_exist_ok=True,symlinks=True,ignore=shutil.ignore_patterns("site-packages","__pycache__","pkgconfig","test","tests","*.a"))
     shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
-    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="1",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
+    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="2",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
     call("codesign","--force","--deep","--sign","-",app)
     target=RELEASE/f"Natsum-{VERSION}-macOS-arm64.dmg"
     link=app.parent/"Applications"

@@ -19,13 +19,16 @@ from tool_wire import Round
 from kernel_mcp import KernelTools, serve_rpc
 
 ROOT = Path(__file__).resolve().parents[2]
+from kernel_install import PLATFORM
+CODEX_TRIPLE = "aarch64-apple-darwin" if sys.platform == "darwin" else "x86_64-unknown-linux-musl"
+LOOP_TRIPLE = "aarch64-apple-darwin" if sys.platform == "darwin" else "x86_64-unknown-linux-gnu"
 WORKERS = {
     "zcode": ("ZCode", "runner.mjs", "machine.mjs"),
     "dsh": ("DSH", "runner.mjs", "../../runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"),
     "opencode": ("OpenCode", "runner.mjs", "../../runtime/deps/opencode/opencode"),
-    "loop": ("Loop", "main.py", "../../runtime/deps/loop/loop-aarch64-apple-darwin/loop"),
-    "codex": ("Codex CLI", "run.mjs", "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"),
-    "claude": ("Claude Code · SDK", "run.mjs", "node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"),
+    "loop": ("Loop", "main.py", f"../../runtime/deps/loop/loop-{LOOP_TRIPLE}/loop"),
+    "codex": ("Codex CLI", "run.mjs", f"node_modules/@openai/codex-{PLATFORM}/vendor/{CODEX_TRIPLE}/bin/codex"),
+    "claude": ("Claude Code · SDK", "run.mjs", f"node_modules/@anthropic-ai/claude-agent-sdk-{PLATFORM}/claude"),
 }
 ROUTES = {"/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"}
 

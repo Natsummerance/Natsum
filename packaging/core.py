@@ -48,6 +48,7 @@ def main():
     for part, names in {"codex":["run.mjs","package.json","package-lock.json"],"claude":["run.mjs","package.json","package-lock.json"],
                         "dsh":["runner.mjs","natsum.patch.yml"],"opencode":["runner.mjs","main.py"],"loop":["main.py"]}.items():
         for n in names: tree(ROOT/"backend"/("natsum-"+part)/n)
+    tree(ROOT/"backend/natsum-claude/runtime")
     for pkg in dependencies(["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod"]):
         tree(pkg, Path("node_modules")/pkg.relative_to(MODULES))
     for p in [ROOT/"LICENSE",ROOT/"NOTICE.md",WEB/"LICENSE",WEB/"NOTICE.md",WEB/"THIRD-PARTY-NOTICES.md",ROOT/"backend/natsum-workflow/ZCODE-LICENSE", ROOT/"frontend/dumps-host/public/LICENSE-Dumps.txt", ROOT/"backend/natsum-pi/upstream/LICENSE"]:

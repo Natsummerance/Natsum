@@ -55,7 +55,7 @@ export const fileService: WorkspaceFileService = {
 };
 export interface WorkspaceInfo {
   agentTools?: {modes:string[]; mcp:boolean; maxSteps:number; maxTotalSteps:number; maxDepth:number; maxChildren:number} | null;
-  root: string; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
+  root: string; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean; installable?:boolean}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
 export async function getWorkspaceInfo(signal?: AbortSignal): Promise<WorkspaceInfo> {
   const info = await client.call("workspace.info", {}, {signal});
   if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string" || !info.root.startsWith("/")) {

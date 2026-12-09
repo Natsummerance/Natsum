@@ -6,4 +6,4 @@ Natsum integrates the Gloom frontend, Dumps client plugins and project-specific 
 - Dumps client code includes the license under `frontend/dumps-host/public/LICENSE-Dumps.txt`.
 - Pi and ZCode components retain their licenses and source attribution in their adapter directories. See `docs/upstream-lock.json` for upstream revisions.
 - Runtime JavaScript packages include their own licenses. Desktop packages include the official Node.js license. The Apple Silicon package also includes the Python runtime and its license materials.
-- Codex CLI, Claude Agent SDK, DSH, OpenCode and Loop use independent executables or SDK installations. Their licenses apply separately. This release distributes Natsum's adapters.
+- Desktop installers include Codex CLI (Apache-2.0), DSH (MIT), OpenCode (MIT) and Loop (Apache-2.0), with their license texts in the platform kernel archive. The Cordis authoring guide is adapted from DSH's MIT-licensed tutorial. The official Claude Agent SDK is fetched on first selection and is subject to its upstream terms.

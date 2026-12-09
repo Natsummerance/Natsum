@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import webbrowser
@@ -22,7 +23,8 @@ DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 
 def install_code():
     digest = (HERE / "core.sha256").read_text().split()[0]
-    target = DATA / "versions" / digest
+    kernel_digest = (HERE/"kernels.sha256").read_text().strip()
+    target = DATA / "versions" / hashlib.sha256((digest + kernel_digest).encode()).hexdigest()
     if target.is_dir():
         return target
     target.parent.mkdir(exist_ok=True)
@@ -35,6 +37,21 @@ def install_code():
             z.extractall(staging)
         (staging / "node_modules/@zcode").mkdir(exist_ok=True)
         (staging / "node_modules/@zcode/dynamic-workflow").symlink_to("../../backend/natsum-workflow/vendor/dynamic-workflow", target_is_directory=True)
+        kernel_archive = HERE/"kernels.tgz"
+        with kernel_archive.open("rb") as stream:
+            if hashlib.file_digest(stream,"sha256").hexdigest() != kernel_digest:
+                raise ValueError("Natsum kernel archive is damaged")
+        # Archives contain only regular files and directories. Never extract links or special files.
+        with tarfile.open(kernel_archive) as bundle:
+            for entry in bundle:
+                if (not (entry.isfile() or entry.isdir()) or Path(entry.name).is_absolute()
+                        or ".." in Path(entry.name).parts):
+                    raise ValueError("Invalid kernel archive entry")
+                bundle.extract(entry,staging)
+        sys.path.insert(0,str(staging/"backend/natsum-service"))
+        from kernel_install import destination
+        claude = staging/"backend/natsum-claude"
+        (claude/"node_modules").symlink_to(destination(DATA/"kernels",claude/"runtime")/"node_modules",target_is_directory=True)
         staging.rename(target)
     return target
 
@@ -64,21 +81,14 @@ def start(workspace=None):
                     connection.close()
         except (OSError, ValueError, KeyError):
             pass
-    # Paths to separately installed kernels are configured locally. The archive contains the common runtime.
-    optional = cfg.get("kernelSource")
-    if optional:
-        source = Path(optional).expanduser().resolve(strict=True)
-        for sub in ["runtime/deps", *["backend/natsum-"+name+"/node_modules" for name in ("codex","claude","dsh")]]:
-            link = root / sub
-            if not link.exists() and (source / sub).is_dir():
-                link.parent.mkdir(parents=True, exist_ok=True)
-                link.symlink_to(source / sub, target_is_directory=True)
     empty = DATA / "defaults.json"
     if not empty.exists(): empty.write_text("{}\n")
     catalog = DATA / "models.json"
     if not catalog.exists(): catalog.write_text('{"discover":true}\n')
     env = os.environ.copy()
     env["PATH"] = os.pathsep.join([str(HERE/"bin"), str(Path(sys.executable).parent), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH","/usr/bin:/bin")])
+    env["NATSUM_KERNEL_HOME"] = str(DATA/"kernels")
+    env["NATSUM_NPM_CLI"] = str(HERE/"lib/node_modules/npm/bin/npm-cli.js")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     command = [sys.executable, "-u", str(root/"backend/natsum-service/service.py"),
                "--workspace", str(selected), "--origin", url, "--port", str(port),
