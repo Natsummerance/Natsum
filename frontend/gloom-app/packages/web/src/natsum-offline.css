@@ -36,3 +36,14 @@
 
 .natsum-offline-root {height:100dvh}
 .natsum-offline-status+.natsum-offline-root {height:calc(100dvh - 38px)}
+
+/* WKWebView 没有 Electron vibrancy：透明根节点与 60% alt 外壳会在白底上合成 #808080。 */
+:root.platform-mac-desktop,
+:root.platform-mac-desktop body,
+:root.platform-mac-desktop #root {background:var(--color-background) !important}
+:root.platform-mac-desktop .natsum-offline-root [data-desktop-window-frame="true"] {
+  background-color:var(--color-background-win-alt);
+}
+:root.platform-mac-desktop .natsum-offline-root [data-workspace-sidebar-panel="true"] {
+  background-color:var(--color-sidebar);
+}
