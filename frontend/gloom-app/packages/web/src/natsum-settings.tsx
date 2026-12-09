@@ -1,24 +1,13 @@
 import { ExecutorOptions } from "./natsum-executor-options.js";
-import { DumpsPluginInventory } from "./natsum-native-dumps-host.js";
+import { DumpsNativeSlot } from "./natsum-native-dumps-host.js";
 import { SharedPermissionDefaults } from "./natsum-permission-defaults.js";
 import { NatsumMcpSettings } from "./natsum-mcp.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/src/components/ui/select.js";
 import { DumpsChatSettings, defaultDumpsChatPreferences, type DumpsChatPreferences, DumpsSettingsSurface, createDumpsScopes } from "@natsum/dumps-settings";
-import { DumpsPluginManager } from "@natsum/dumps-manager";
 import { SettingsBadge, SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { Button } from "../../ui/src/components/ui/button.js";
-import { enabledPlugins, pluginIds } from "./natsum-preferences.js";
 import type { Runtime } from "./natsum-offline.js";
-
-const descriptions = {
-  "ui-sidebar-files": ["工作区文件", "浏览授权目录、预览和引用文本"],
-  "ui-sidebar-terminal": ["只读终端", "在当前授权目录查看文件和运行只读命令"],
-  "ui-trajectory": ["运行轨迹", "按顺序、耗时、时间或实际时间查看当前会话"],
-  "ui-plan": ["计划模式", "让当前会话只输出分步方案"],
-  "ui-goal": ["会话目标", "编辑、暂停或恢复本会话的目标"],
-  "ui-permission-presets": ["权限预设", "限制自主读取、添加文件、子代理、修改和 MCP 执行权限"],
-};
 
 export function chatPreferences(values: Record<string, unknown>): DumpsChatPreferences {
   const result = {...defaultDumpsChatPreferences};
@@ -44,7 +33,7 @@ function ChatPreferences({runtime}: {runtime: Runtime}) {
 }
 
 const tasks = [
-  ["chat", "日常对话"], ["plan", "计划模式"], ["goal", "会话目标"],
+  ["coding","编程任务"], ["office","办公任务"], ["chat", "日常对话"], ["plan", "计划模式"], ["goal", "会话目标"],
   ["file", "所选文件问答"], ["workflow", "工作流步骤"],
 ] as const;
 type Rule = {provider: string; model: string; task: string; executor: string};
@@ -61,6 +50,10 @@ function Routing({runtime}: {runtime: Runtime}) {
   return <section className="mt-6" data-testid="natsum-routing-rules">
     <h2 className="mb-2 text-ui-lg font-semibold">自动路由</h2>
     <SettingsGroupCard>
+      <SettingsRow label="路由偏好" control={<Select value={String(state.values.routingObjective ?? "quality")} onValueChange={value=>void adapter.save({routingObjective:value},state.revision)}>
+        <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
+        <SelectContent><SelectItem value="quality">质量</SelectItem><SelectItem value="speed">耗时</SelectItem><SelectItem value="tokens">Token 消耗</SelectItem></SelectContent>
+      </Select>}/>
       <SettingsRow label="适用模型" description="规则只在自动路由时生效，按工作区保存。手动指定的执行器优先。"
         control={<Select value={model.id} onValueChange={setModelId} disabled={busy}>
           <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
@@ -82,44 +75,14 @@ function Routing({runtime}: {runtime: Runtime}) {
           }}>
           <SelectTrigger size="lg" className="w-64" data-testid={"route-" + task}><SelectValue/></SelectTrigger>
           <SelectContent>
-            <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "优先 oMLX 直连")}/>
+            <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "按模型、任务及记录选择内核")}/>
           </SelectContent>
         </Select>}/>;
       })}
     </SettingsGroupCard>
-    <p className="mt-2 text-ui-sm text-muted-foreground">多个条件同时满足时，依次采用工作流、计划、目标、文件、日常对话规则。指定执行器不可用时会暂停发送。</p>
+    <p className="mt-2 text-ui-sm text-muted-foreground">按当前模型和任务匹配规则，优先使用可比较的评测记录。缺少记录时采用初始任务策略。模型自主选择会增加一次模型请求。</p>
     {error && <p role="alert">{error}</p>}
   </section>;
-}
-
-function Plugins({runtime}: {runtime: Runtime}) {
-  const adapter = runtime.preferences.adapter;
-  const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
-  const enabled = enabledPlugins(state);
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  const plugins = pluginIds.filter(id => id !== "ui-sidebar-terminal" || runtime.info.terminalEnabled).map(id => ({
-    id, name: descriptions[id][0]!, description: descriptions[id][1]!, enabled: enabled[id], busy: busy === id, canToggle: !busy, phase: runtime.preferences.phases.active(id) ? "active" : null,
-  }));
-  return <div className="natsum-dumps-theme" data-testid="natsum-plugin-manager">
-    <DumpsPluginManager plugins={plugins} onSetEnabled={async (id, value) => {
-      if (busy) return false;
-      setBusy(id);
-      setError("");
-      try {
-        if (!await adapter.save({["plugin." + id]: value}, state.revision)) throw new Error("偏好已更新，请重新确认");
-        if (!value && (id === "ui-sidebar-files" || id === "ui-permission-presets")) runtime.attach();
-        const mode = runtime.modes.adapter.getSnapshot();
-        if (mode.connected && !mode.locked) await runtime.modes.bind(mode.sessionId);
-        return true;
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "插件设置保存失败");
-        return false;
-      } finally { setBusy(""); }
-    }}/>
-    <DumpsPluginInventory/>
-    {error && <p role="alert">{error}</p>}
-  </div>;
 }
 
 const acceleratorLabels: Record<string, string> = {
@@ -136,7 +99,7 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
   const [error, setError] = useState("");
   return <div data-testid="natsum-local-models">
     <SettingsGroupCard>
-      <SettingsRow label="oMLX · 本机模型" description="读取实时驻留状态和引擎配置。切换模型不会自动加载权重。"
+      <SettingsRow label="本机模型服务" description="读取实时驻留状态和引擎配置。切换模型不会自动加载权重。"
         control={<Button variant="outline" disabled={busy} onClick={async () => {
           setBusy(true);
           try { await runtime.refreshModels(); setError(""); }
@@ -173,7 +136,7 @@ function DumpsPreferences({runtime, section}: {runtime: Runtime; section: "shell
 export function settingsFor(runtime: Runtime, section: string) {
   switch (section) {
     case "mcp": return <NatsumMcpSettings/>;
-    case "plugin": return <Plugins runtime={runtime}/>;
+    case "plugin": return <DumpsNativeSlot kind="plugins" className="min-h-[60dvh]"/>;
     case "modelProvider": return <LocalModels runtime={runtime}/>;
     case "general": return <><ChatPreferences runtime={runtime}/><DumpsPreferences runtime={runtime} section="shell"/></>;
     case "agentBehavior": return <><SharedPermissionDefaults runtime={runtime}/><DumpsPreferences runtime={runtime} section="agentLoop"/></>;

@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
                     additions = [rule for rule in rules if rule not in prior]
                     if additions:
                         known = {(m["provider"], m["id"]) for m in self.server.omlx.models()} if self.server.omlx else set()
-                        ready = {e["id"] for e in catalog() if e["ready"] or e.get("installable")}
+                        ready = {"model", *[e["id"] for e in catalog() if e["ready"] or e.get("installable")]}
                         if any((r["provider"], r["model"]) not in known or r["executor"] not in ready for r in additions):
                             raise RequestError(400, "invalid_route", "模型或执行器不可用")
                 if isinstance(patch, dict) and ("subagentAllowedModels" in patch or "subagentDefaultModel" in patch):
@@ -432,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
                     route = {key: params.pop(key) for key in ("provider", "executor") if key in params}
                     route["effort"] = params.get("effort")
                     active, payload = self.server.omlx.begin(
-                        params, route=lambda model: route_for(route, model, task["kind"], preferences))
+                        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], self.server.omlx))
                     mode = task.get("permission", "text")
                     if mode in TOOL_MODES:
                         stream = agent_stream(self.server, params["requestId"], active, payload, mode, {**preferences,"sessionPreset":task.get("preset","standard")},

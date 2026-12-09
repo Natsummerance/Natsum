@@ -5,6 +5,9 @@ import {install as installKernel} from './kernel.js'
 import {install as installCarriers} from './carriers.js'
 
 const choices={
+  preset:{slot:"conversation.hero.agentPreset",options:{}},
+  presetLabel:{slot:"conversation.session.header.actions",options:{only:"agent-preset"}},
+  plugins:{slot:"main",options:{entryKey:"plugins"}},
   trajectory:{slot:'conversation.view',options:{only:'trajectory'}},
   team:{slot:'conversation.session.panel.section',options:{only:'shared-tasks'}},
   timeline:{slot:'sidebar.right.pane.tab',options:{entryKey:'@dumps/dumps-timeline'}},

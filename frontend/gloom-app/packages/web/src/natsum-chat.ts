@@ -459,7 +459,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   return { chat, projectService, windowControllerService, modes, publish,
     sharedSessions, sharedSession, searchSharedSessions, openSharedSession:openSession,
     selectExecutor(value: string) {
-      if (!active && (value === "auto" || info.executors?.some(e => e.ready && e.id === value))) {
+      if (!active && (value === "auto" || value === "model" || info.executors?.some(e => e.ready && e.id === value))) {
         executor = value;
         publish();
       }

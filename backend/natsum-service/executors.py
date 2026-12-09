@@ -11,6 +11,7 @@ from pathlib import Path
 
 from omlx import ModelError
 import kernel_install
+from routing import task_kind, preference, model_choice
 from native import WORKERS, installed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,20 +22,28 @@ PI = ROOT / "backend/natsum-pi/dist/main.mjs"
 
 
 def catalog():
-    return [{"id": "natsum", "name": "oMLX 直连", "ready": True},
-            {"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file()},
+    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file()},
             *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key)} for key, value in WORKERS.items()]]
 
 
-def route_for(params, model, task, preferences):
-    # A saved rule is a strict pin. Missing binaries must never switch models or resend the prompt.
-    if params.get("executor", "auto") == "auto":
-        for rule in preferences.get("routeRules", []):
-            if (rule["provider"], rule["model"], rule["task"]) == (model["provider"], model["id"], task):
-                params = {**params, "executor": rule["executor"]}
+def route_for(params, model, task, preferences, messages=(), bridge=None):
+    original_task = task
+    task = task_kind(task,messages)
+    selected = params.get("executor","auto")
+    if selected == "auto":
+        for wanted in dict.fromkeys((task,original_task)):
+            rule = next((r for r in preferences.get("routeRules", [])
+                         if (r["provider"],r["model"],r["task"]) == (model["provider"],model["id"],wanted)),None)
+            if rule:
+                selected=rule["executor"]
                 break
-    preference = ["pi", "natsum"] if task in ("plan", "goal") else ["natsum", "pi"]
-    return choose(params, model, preference)
+    # Old direct-service pins now use the native Pi loop.
+    if selected == "natsum": selected = "pi"
+    if selected == "model":
+        if bridge is None: raise ModelError(409,"routing_unavailable","模型路由服务未连接")
+        selected=model_choice(bridge,model,messages,params.get("effort"),catalog(),task)
+    order=preference(model,task,preferences.get("routingObjective","quality"))
+    return choose({**params,"executor":selected},model,order)
 
 
 def choose(params, model, preference):

@@ -204,7 +204,7 @@ class OmlxBridge:
                 raise ModelError(400, "invalid_request", "输出 token 上限超出本机配置或不可确认")
             payload["max_tokens"] = output
         active = ActiveRequest()
-        active.executor = route(model) if route else "natsum"
+        active.executor = route(model) if route else "pi"
         active.model_limits = {k: model[k] for k in ("maxOutputTokens", "contextWindow") if k in model}
         with self.lock:
             if request_id in self.seen:

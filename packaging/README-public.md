@@ -8,11 +8,15 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.1.1-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.1.2-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
 在会话输入框下方选择内核、切换模式并查看 TPS。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
 Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发。首次选用 Claude Code 时，Natsum 用随包 Node 和 npm 从官方 npm 注册表下载锁定的 Claude Agent SDK，校验完整性并安装到用户数据目录内的 `kernels/`。自动路由命中 Claude 同样会准备内核。下载失败可重新选择。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
+
+自动路由支持精确模型和编程、办公、文件、计划、目标、工作流等任务规则，可选质量、耗时或 Token 偏好。只在同模型、同任务的有效记录内比较指标。当前随包记录来自 Qwen4 的一次算术短请求，只用于算术任务；编程、办公的初始内核顺序是配置策略。可在内核菜单选择「模型自主选择」，由当前模型发起一次短请求决定本次内核。自有可比较记录可通过 `desktop.json` 的 `routingEvidence` 路径接入，格式见 `backend/natsum-service/routing-evidence.json`。
+
+macOS 原生窗口控制嵌入顶栏。插件设置直接使用 Dumps PluginManagerPage，保留 Gloom 设置导航。团队、模式、权限和计划/目标提示使用 Dumps 原组件。Gloom 原有右栏用于文件、终端等原有面板。
 
 ### 本地模型与工作区
 

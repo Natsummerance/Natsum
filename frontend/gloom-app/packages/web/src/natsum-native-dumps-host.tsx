@@ -200,7 +200,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
 }
 
 
-type SlotKind = "trajectory" | "team" | "timeline" | "stats" | "tools" | "changes";
+type SlotKind = "preset" | "presetLabel" | "plugins" | "trajectory" | "team" | "timeline" | "stats" | "tools" | "changes";
 type Embedded = {
   mount(element:HTMLElement,kind:SlotKind,onOpenFile?:(path:string)=>void):()=>void;
   dispose():Promise<void>;
@@ -276,27 +276,3 @@ export function DumpsNativeSlot({kind,className,onOpenFile}:{kind:SlotKind;class
     <div ref={ref} className="min-w-0" data-natsum-native-mount={kind}/>
   </div>;
 }
-
-export function DumpsPluginInventory() {
-  const context=useContext(Plugins);
-  const [query,setQuery]=useState("");
-  if(!context)return null;
-  const {audit,saving,message,control}=context;
-  if(!audit)return <p role="status">正在加载插件…</p>;
-  if(audit.error)return <p role="alert">{audit.error}</p>;
-  const active=audit.plugins.filter(p=>p.state==="active").length;
-  return <section className="space-y-2" data-testid="natsum-dumps-plugin-audit">
-    <div className="flex items-center justify-between gap-2"><span>{active}/{audit.plugins.length} 已激活</span>
-      <Button variant="outline" size="sm" disabled={saving} onClick={()=>control()}>恢复默认插件</Button></div>
-    <Input aria-label="查找插件" placeholder="按插件名或状态查找" value={query} onChange={event=>setQuery(event.target.value)} />
-    {message&&<p role="alert">{message}</p>}
-    {Boolean(audit.inspectProviders?.length)&&<details><summary>客户端检查提供者（{audit.inspectProviders?.length}）</summary>
-      {audit.inspectProviders?.map(p=><p key={p.id} className="break-words text-xs">{p.id} · {p.description} · {p.methods.length} 项只读查询</p>)}</details>}
-    {audit.unavailable.length>0&&<details><summary>暂无本机服务（{audit.unavailable.length}）</summary><p className="break-words text-xs">{audit.unavailable.join("、")}</p></details>}
-    <div className="max-h-[55vh] overflow-auto">{audit.plugins.filter(p=>(p.id+" "+p.state).toLowerCase().includes(query.toLowerCase())).map(p=>
-      <div key={p.id} className="flex items-center gap-2 border-b py-2 text-xs"><code className="min-w-0 flex-1 break-all">{p.id}</code>
-        <span>{[p.state,...p.missing,...p.dependencies,...p.unavailable,p.error].filter(Boolean).join(" · ")}</span>
-        {p.canToggle?<Button variant="ghost" size="sm" disabled={saving} onClick={()=>control(p)}>{p.state==="disabled"?"启用":"停用"}</Button>:<span className="text-muted-foreground">内置依赖</span>}</div>)}</div>
-  </section>;
-}
-

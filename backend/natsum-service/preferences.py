@@ -30,7 +30,7 @@ CHAT_CHOICES = {
     "foldedReplies": ("all", "final"),
     "performanceUsage": ("compact", "detailed"),
 }
-TASKS = ("chat", "plan", "goal", "file", "workflow")
+TASKS = ("coding","office","arithmetic","chat", "plan", "goal", "file", "workflow")
 
 
 def valid_rules(rules):
@@ -41,7 +41,7 @@ def valid_rules(rules):
         if not isinstance(rule, dict) or set(rule) != {"provider", "model", "task", "executor"}:
             return False
         if (rule["provider"] != "oMLX" or not isinstance(rule["model"], str) or not 1 <= len(rule["model"]) <= 512
-                or rule["task"] not in TASKS or rule["executor"] not in ("natsum", "pi", "zcode", "codex", "claude", "dsh", "opencode", "loop")):
+                or rule["task"] not in TASKS or rule["executor"] not in ("model", "natsum", "pi", "zcode", "codex", "claude", "dsh", "opencode", "loop")):
             return False
         key = (rule["provider"], rule["model"], rule["task"])
         if key in seen:
@@ -92,7 +92,9 @@ class Preferences:
                     or type(revision) is not int or revision < 0 or len(patch) > 64):
                 raise ModelError(400, "invalid_settings", "需要设置内容和当前版本")
             for key, value in patch.items():
-                if key == "routeRules":
+                if key == "routingObjective":
+                    valid = value in ("quality","speed","tokens")
+                elif key == "routeRules":
                     valid = valid_rules(value)
                 elif key == "natsumDumpsDisabledPlugins":
                     ids = dumps_plugin_ids()

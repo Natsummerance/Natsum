@@ -87,6 +87,8 @@ def start(workspace=None):
     if not catalog.exists(): catalog.write_text('{"discover":true}\n')
     env = os.environ.copy()
     env["PATH"] = os.pathsep.join([str(HERE/"bin"), str(Path(sys.executable).parent), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH","/usr/bin:/bin")])
+    if cfg.get("routingEvidence"):
+        env["NATSUM_ROUTING_EVIDENCE"] = str(Path(cfg["routingEvidence"]).expanduser())
     env["NATSUM_KERNEL_HOME"] = str(DATA/"kernels")
     env["NATSUM_NPM_CLI"] = str(HERE/"lib/node_modules/npm/bin/npm-cli.js")
     env["PYTHONDONTWRITEBYTECODE"] = "1"

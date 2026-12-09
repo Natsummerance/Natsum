@@ -41,6 +41,7 @@ const servicesWithFiles = new Proxy(services, {
     return property === "fileService" ? fileServices : Reflect.get(target, property, receiver);
   },
 });
+document.documentElement.classList.toggle("platform-mac-desktop",window.__NATSUM_MAC_DESKTOP__ === true);
 const web = createWebPlatform();
 const platform = {
   ...web,
@@ -173,7 +174,7 @@ function NatsumApp() {
     }, () => {
       if (!controller.signal.aborted) setConnection("disconnected");
     });
-    return () => { controller.abort(); readGeneration.current++; };
+    return () => { controller.abort(); };
   }, []);
 
   const openFile = (entry: {path: string; type: "file" | "directory"}) => {
@@ -195,6 +196,7 @@ function NatsumApp() {
   };
   if (connection === "connecting") return <div className="natsum-wait" role="status">正在连接本机工作区…</div>;
   const rootProps = {
+    isMacDesktop: window.__NATSUM_MAC_DESKTOP__ === true,
     services: runtime?.services ?? (connection === "ready" ? servicesWithFiles : services), platform, natsumOffline: true,
     initialWorkspaceAbsPath: root ?? offlineWorkspaceKey, restoreSession: false, allowOpenWorkspace: false,
     allowRemoteWorkspace: false, webRemoteControlFeatureEnabled: false,

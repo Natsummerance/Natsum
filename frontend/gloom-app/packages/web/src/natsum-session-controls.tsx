@@ -14,7 +14,6 @@ import { requestLocal } from "./natsum-chat.js";
 import { usePlugins } from "./natsum-plugins.js";
 import type { Runtime } from "./natsum-offline.js";
 
-export const presets = {standard:"标准模式", ptc:"PTC 模式", minimal:"极简模式", cordis:"创造模式"} as const;
 export type InlineTool = "workflow" | "goal" | null;
 
 export function SessionControls({runtime, inline, toggle, records}: {
@@ -48,20 +47,16 @@ export function SessionControls({runtime, inline, toggle, records}: {
     runtime.selectExecutor(id);
   }
   const disabled = mode.locked || !mode.connected;
-  const active = mode.preset ?? "standard";
   return <div className="flex min-w-0 flex-wrap items-center gap-1">
     <Select value={view.executor} onValueChange={id=>void select(id)} disabled={!!pending || view.phase==="running"}>
       <SelectTrigger variant="ghost" size="sm" aria-label="选择内核" data-testid="natsum-executor"><SelectValue/></SelectTrigger>
       <SelectContent><ExecutorOptions executors={runtime.info.executors}/></SelectContent>
     </Select>
+    <DumpsNativeSlot kind={view.turns.length ? "presetLabel" : "preset"}/>
     <Popover open={menu} onOpenChange={setMenu}>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm">{presets[active]}</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm">会话模式</Button></PopoverTrigger>
       <PopoverContent side="top" align="start" className="max-h-[65dvh] overflow-auto p-2" aria-label="会话模式">
-        {Object.entries(presets).map(([id,label])=><Button key={id} variant={active===id?"secondary":"ghost"} size="sm"
-          className="w-full justify-start" disabled={disabled} aria-pressed={active===id} onClick={async()=>{
-            if (!await runtime.modes.change("preset",{value:id})) setMenu(false);
-          }}>{label}</Button>)}
-        {mode.teamAvailable && enabled["ui-agent-team"]!==false && <div className="natsum-dumps-theme mt-1 border-t pt-2"><ConversationTeam adapter={runtime.modes.adapter}/></div>}
+        {mode.teamAvailable && <div className="natsum-dumps-theme mt-1 border-t pt-2"><ConversationTeam adapter={runtime.modes.adapter}/></div>}
         {enabled["ui-plan"] && <Button variant="ghost" size="sm" className="w-full justify-start" disabled={disabled}
           aria-pressed={!!mode.plan?.active} onClick={async()=>{if (!await runtime.modes.change("plan",{active:!mode.plan?.active})) setMenu(false);}}>计划模式</Button>}
         {enabled["ui-goal"] && !mode.goal && <Button variant="ghost" size="sm" className="w-full justify-start" disabled={disabled}

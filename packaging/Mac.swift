@@ -1,6 +1,17 @@
 import AppKit
 import WebKit
 
+final class WorkspaceWebView: WKWebView {
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from:nil)
+        guard point.y > bounds.height - 42 else { super.mouseDown(with:event); return }
+        evaluateJavaScript("(() => { const e=document.elementFromPoint(\(point.x),\(bounds.height-point.y)); return !!e && !e.closest('button,a,input,textarea,select,[role=button],[role=tab],[contenteditable=true],[data-no-drag]'); })()") { [weak self] draggable,_ in
+            if draggable as? Bool == true { self?.window?.performDrag(with:event) }
+        }
+        super.mouseDown(with:event)
+    }
+}
+
 final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     var window: NSWindow!
     var view: WKWebView!
@@ -21,10 +32,21 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
         let editItem=NSMenuItem(); editItem.submenu=edit; menu.addItem(editItem)
         NSApp.mainMenu=menu
-        view=WKWebView(frame:.zero)
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addUserScript(WKUserScript(
+            source:"window.__NATSUM_MAC_DESKTOP__=true;",
+            injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        view=WorkspaceWebView(frame:.zero,configuration:configuration)
+        view.underPageBackgroundColor=NSColor(calibratedWhite:0.08,alpha:1)
         view.uiDelegate=self; view.navigationDelegate=self
-        window=NSWindow(contentRect:NSMakeRect(0,0,1280,830),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        window.title="Natsum"; window.contentView=view; window.center()
+        window=NSWindow(contentRect:NSMakeRect(0,0,1280,830),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        window.title="Natsum"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = false
+        window.toolbarStyle = .unified
+        window.backgroundColor = NSColor(calibratedWhite:0.08,alpha:1)
+        window.contentView=view; window.center()
         window.setFrameAutosaveName("NatsumDesktop"); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         let assets=Bundle.main.resourceURL!

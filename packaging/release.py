@@ -17,7 +17,7 @@ from core import ROOT, OUT
 PKG=ROOT/"packaging"
 CACHE=OUT/"cache"
 RELEASE=OUT/"artifacts"
-VERSION="0.1.1"
+VERSION="0.1.2"
 NODE="24.22.3"
 
 def call(*args,cwd=None):
@@ -69,7 +69,7 @@ def mac(py):
         if not link.exists():link.symlink_to("python3.13")
     shutil.copytree(py/"lib",dst/"lib",dirs_exist_ok=True,symlinks=True,ignore=shutil.ignore_patterns("site-packages","__pycache__","pkgconfig","test","tests","*.a"))
     shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
-    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="2",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
+    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="3",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
     call("codesign","--force","--deep","--sign","-",app)
     target=RELEASE/f"Natsum-{VERSION}-macOS-arm64.dmg"
     link=app.parent/"Applications"

@@ -23,7 +23,7 @@ DELEGATE = func("delegate_tasks", "Delegate independent tasks to a team of separ
                 {"tasks": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object",
                  "properties": {"role": string("Specialist role"), "task": string("Self-contained task and scope"),
                                 "model": string("Optional allowed model ID"),
-                                "executor": {"type": "string", "enum": ["natsum", "pi", "codex", "dsh", "loop", "claude", "zcode", "opencode"]}},
+                                "executor": {"type": "string", "enum": ["pi", "codex", "dsh", "loop", "claude", "zcode", "opencode"]}},
                  "required": ["task"], "additionalProperties": False}}}, ["tasks"])
 
 
@@ -321,7 +321,7 @@ class Agent:
                     raise ValueError("未获准使用该子代理模型")
             elif task.get("model") and task["model"] != model:
                 raise ValueError("子代理独立选模未开启")
-            executor = task.get("executor", "natsum")
+            executor = task.get("executor", self.active.executor)
             selected = next((m for m in self.server.omlx.models() if m["id"] == model and m["loaded"]), None)
             if not selected:
                 raise ValueError("子代理模型未驻留")
@@ -334,7 +334,7 @@ class Agent:
             if "max_tokens" in self.payload:
                 params["maxOutputTokens"] = min(self.payload["max_tokens"], selected.get("maxOutputTokens", 65536))
             child, payload = self.server.omlx.begin(params, route=lambda m: choose(
-                {"executor": executor, "provider": "oMLX", "effort": effort}, m, ["natsum"]))
+                {"executor": executor, "provider": "oMLX", "effort": effort}, m, [self.active.executor,"pi"]))
             self.active.add_child(child)
             event.update(executor=child.executor, model=model)
             self.emit(dict(event))
