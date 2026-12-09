@@ -653,6 +653,16 @@ export function useAppPanels(options: {
     handleOpenFileManager(pendingFileManagerTarget);
   }, [pendingFileManagerTarget, activeWorkspaceKey, consumeFileManager, handleOpenFileManager]);
 
+  useEffect(() => {
+    // Dumps 文件树沿用 Gloom 原文件管理器与预览器，不另建一套预览界面。
+    const open = (event:Event) => {
+      const target=(event as CustomEvent<FileManagerTarget>).detail;
+      if(target?.workspacePath===workspaceAbsPath && !target.workspaceIdentity)handleOpenFileManager(target);
+    };
+    window.addEventListener("natsum:open-file",open);
+    return ()=>window.removeEventListener("natsum:open-file",open);
+  },[workspaceAbsPath,handleOpenFileManager]);
+
   // 扩展视图标签（docs/plugins/extension-host.md §8、§16.5）：启动页条目、能力 views.open 与
   // file.viewer 的 view 查看器共用这一个入口。
   const handleOpenExtensionView = useCallback(

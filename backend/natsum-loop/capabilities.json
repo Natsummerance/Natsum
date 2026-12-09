@@ -8,5 +8,12 @@
   "reasoning": true,
   "nativeSessionResume": false,
   "wireFormat": "chat-completions",
-  "parallelTools": false
+  "parallelTools": false,
+  "dumpsModes": false,
+  "planMode": true,
+  "goals": true,
+  "runRecords": true,
+  "nativePlan": false,
+  "featureScope": "integrated-adapter",
+  "hooks": false
 }

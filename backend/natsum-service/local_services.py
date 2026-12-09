@@ -25,12 +25,12 @@ def endpoint(name, default_port=None):
     if not base:
         if port is None:return None
         base=f"http://127.0.0.1:{port}"
-    return parse_endpoint(base)
+    return parse_endpoint(base,allow_remote=name=="deeksuck")
 
-def parse_endpoint(base):
+def parse_endpoint(base,*,allow_remote=False):
     if not isinstance(base,str) or any(ord(c)<32 for c in base):raise ModelError(400,"invalid_endpoint","服务地址无效")
     parsed=urlsplit(base)
-    if (parsed.scheme not in ("http","https") or parsed.hostname not in ("localhost","127.0.0.1","::1")
+    if (parsed.scheme not in ("http","https") or (parsed.hostname not in ("localhost","127.0.0.1","::1") and not (allow_remote and parsed.scheme=="https" and parsed.hostname))
         or parsed.username or parsed.password or parsed.query or parsed.fragment):
         raise ModelError(400,"local_endpoint_required","服务地址须为本机回环 HTTP 或 HTTPS 地址")
     try: port=parsed.port if parsed.port is not None else (443 if parsed.scheme=="https" else 80)
@@ -52,7 +52,7 @@ def manage(params):
         for key,value in patch.items():
             if not isinstance(value,str) or len(value)>4096 or "\0" in value:raise ModelError(400,"invalid_service_config","服务配置值无效")
             if key.endswith("BaseUrl") and value:
-                parse_endpoint(value)
+                parse_endpoint(value,allow_remote=key=="deeksuckBaseUrl")
         target=os.environ.get("NATSUM_SERVICES_CONFIG")
         if not target:raise ModelError(409,"config_not_managed","请使用 Natsum 桌面启动器配置本地服务")
         path=Path(target);path.parent.mkdir(parents=True,exist_ok=True)

@@ -30,6 +30,6 @@ export function localAccountServices(preferences:ReturnType<typeof createPrefere
     },
     getOffPeakClientConfig:async()=>({enabled:false,modelSelectionView:{revision:0,providers:[],selection:null}}),
   },{get(target,key){return Reflect.get(target,key) ?? unsupported;}}) as unknown as Services["codingPlanSubscriptionService"];
-  return {usageStatsService,codingPlanSubscriptionService};
+  return {usageStatsService,codingPlanSubscriptionService,clientScenesService:{list:async()=>({code:0,msg:"OK",data:[]})}};
 }
 

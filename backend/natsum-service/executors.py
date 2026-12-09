@@ -31,10 +31,11 @@ def catalog():
             *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key),"capabilities":capabilities(key)} for key, value in WORKERS.items()]]
 
 
-def route_for(params, model, task, preferences, messages=(), bridge=None):
+def route_for(params, model, task, preferences, messages=(), bridge=None, requirements=()):
     original_task = task
     task = task_kind(task,messages)
     selected = params.get("executor","auto")
+    manual = selected not in ("auto","model")
     if selected == "auto":
         for wanted in dict.fromkeys((task,original_task)):
             rule = next((r for r in preferences.get("routeRules", [])
@@ -44,14 +45,18 @@ def route_for(params, model, task, preferences, messages=(), bridge=None):
                 break
     # Old direct-service pins now use the native Pi loop.
     if selected == "natsum": selected = "pi"
+    if selected not in ("auto","model") and any(not capabilities(selected).get(key) for key in requirements):
+        if manual:
+            raise ModelError(409,"unsupported_capability","所选内核尚未适配本次任务需要的功能")
+        selected="auto"
     if selected == "model":
         if bridge is None: raise ModelError(409,"routing_unavailable","模型路由服务未连接")
-        selected=model_choice(bridge,model,messages,params.get("effort"),catalog(),task)
+        selected=model_choice(bridge,model,messages,params.get("effort"),[e for e in catalog() if all(e["capabilities"].get(key) for key in requirements)],task)
     order=preference(model,task,preferences.get("routingObjective","quality"))
-    return choose({**params,"executor":selected},model,order)
+    return choose({**params,"executor":selected},model,order,requirements)
 
 
-def choose(params, model, preference):
+def choose(params, model, preference,requirements=()):
     executor = params.get("executor", "auto")
     provider = params.get("provider", "oMLX")
     if not isinstance(executor, str) or not isinstance(provider, str):
@@ -61,7 +66,7 @@ def choose(params, model, preference):
     family, key = model["provider"], model["id"]
     candidates = [Candidate(x["id"], frozenset({(family, key)}), frozenset({"text"}),
                             frozenset(), x["ready"], False,
-                            frozenset((family, key, e) for e in model["efforts"])) for x in catalog()]
+                            frozenset((family, key, e) for e in model["efforts"])) for x in catalog() if all(x["capabilities"].get(key) for key in requirements)]
     request = Request(provider, key, frozenset({"text"}), frozenset(),
                       executor=None if executor == "auto" else executor, effort=params.get("effort"))
     chosen, _ = select(request, candidates, preference)

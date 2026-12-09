@@ -11,3 +11,11 @@ Natsum integrates the Gloom frontend, Dumps client plugins and project-specific 
 ## Local account and usage services
 
 Deeksuck account, recharge and usage pages are reused from the user-provided Deeksuck project. Its modified New API core is a separate loopback process under AGPL-3.0; LICENSE and NOTICE are retained in backend/natsum-deeksuck, and the exact corresponding source is supplied as a same-version Release asset. Python dependency licenses travel with their distributions. App usage queries and statistics builders reuse the pinned ZCode source under its retained license.
+# Local service reuse
+
+Natsum's local service bundle includes the retained Gloom Memory, Skills, Commands,
+Hooks, Automation and task organization implementations. The custom-command
+expansion source is copied from Gloom's `apps/gloom-cli/packages/contracts/src/commands/index.ts`
+into `backend/natsum-core/vendor/gloom-custom-commands.ts`. It retains the same
+upstream license identified in the Gloom notices distributed with Natsum.
+

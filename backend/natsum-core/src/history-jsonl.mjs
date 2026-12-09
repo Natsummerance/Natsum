@@ -20,6 +20,7 @@ try {
         if (!request || typeof request !== 'object' || typeof request.id !== 'string' || !request.id.trim() || request.id.length > 256) throw Object.assign(new Error('id is required'), { code: 'INVALID_INPUT' })
         let value
         if (request.op === 'append') value = history.append(request)
+        else if(request.op==='purge')value=history.purge(request)
         else if (request.op === 'search') value = history.search(request)
         else if (request.op === 'list') value = history.list(request)
         else if (request.op === 'appUsage') value = await history.appUsage(request)

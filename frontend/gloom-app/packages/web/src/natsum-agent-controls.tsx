@@ -1,8 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ComposerPermission } from "@natsum/dumps-plugins";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/src/components/ui/dialog.js";
 import type { Runtime } from "./natsum-offline.js";
+import {localValue} from "./natsum-chat.js";
 import type { Approval } from "./natsum-chat.js";
 import { usePlugins } from "./natsum-plugins.js";
 
@@ -63,5 +64,22 @@ export function AgentControls({runtime, onOpenActivity}: {runtime: Runtime; onOp
 
 export function CurrentApproval({runtime}: {runtime: Runtime}) {
   const state = useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
-  return state.approval ? <ApprovalDialog key={state.approval.id} item={state.approval}/> : null;
+  const [background,setBackground]=useState<Approval>();
+  useEffect(()=>{
+    let disposed=false,timer:ReturnType<typeof setTimeout>,revision=0;
+    const read=async()=>{
+      let delay=10000;
+      try{
+        const next=await localValue<{pendingApprovals:Approval[];activeJobs:number;historyRevision:number}>("gloom",{service:"runtime",method:"state"});
+        if(disposed)return;
+        setBackground(next.pendingApprovals[0]);
+        if(next.historyRevision!==revision){revision=next.historyRevision;await runtime.refreshSessions();}
+        if(next.activeJobs)delay=1000;
+      }catch{/* A disconnected host is reported by the shared workspace status. */}
+      if(!disposed)timer=setTimeout(()=>void read(),delay);
+    };
+    void read();return()=>{disposed=true;clearTimeout(timer);};
+  },[runtime]);
+  const item=state.approval || background;
+  return item ? <ApprovalDialog key={item.id} item={item}/> : null;
 }

@@ -28,6 +28,8 @@ export interface NatsumTaskList {
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
 export const NatsumIntegration = createContext<{
   conversationInline?: ReactNode;
+  savedWorkflows?: ReactNode;
+  workflowSupported?: boolean;
   conversationPage?: ReactNode;
   localProject?: {root:string;tree:ReactNode};
   terminal?: ReactNode;
@@ -37,6 +39,8 @@ export const NatsumIntegration = createContext<{
   composerStats?: ReactNode;
   taskList?: NatsumTaskList;
   username?: string;
+  nativeGloomPlugins?: boolean;
+  settingsAvailability?: Partial<Record<SettingsSectionId,boolean>>;
   showAccount?: () => void;
   openPlugins?: () => void;
   settings?: (section: SettingsSectionId) => ReactNode;

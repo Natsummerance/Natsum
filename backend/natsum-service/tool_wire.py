@@ -1,6 +1,5 @@
 """Provider-native function calls and tool results for the three oMLX protocols."""
 from __future__ import annotations
-import http.client
 import json
 from uuid import uuid4
 from omlx import MAX_SSE_LINE, ModelError
@@ -174,11 +173,13 @@ class Round:
 
 
 def request_stream(bridge, active, data, turn, proxy=False):
-    conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=180)
+    # 自主工具与普通聊天必须使用同一请求绑定，不能绕过动态服务选择或遗失认证头。
+    bridge = getattr(active, "model_bridge", bridge)
+    conn = bridge.connection(timeout=180, active=active)
     try:
         conn.connect()
         active.bind(conn)
-        conn.request("POST", turn.path, body=json.dumps(data, ensure_ascii=False).encode(), headers=bridge._headers())
+        conn.request("POST", bridge.request_path(turn.path, active), body=json.dumps(data, ensure_ascii=False).encode(), headers=bridge._headers(active))
         response = conn.getresponse()
         if response.status != 200:
             raise ModelError(502, "tool_model_error", f"本机模型拒绝了工具请求 · HTTP {response.status}")

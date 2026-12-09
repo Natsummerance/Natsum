@@ -1,4 +1,8 @@
 import {localAccountServices} from "./natsum-local-services.js";
+import {localFeatureServices} from "./natsum-local-features.js";
+import {kernelCapability} from "./natsum-capabilities.js";
+import {updateSettingsAndRefreshSnapshot} from "../../ui/src/hooks/useSettingService.js";
+import {NatsumWorkflowPanel} from "./natsum-workflow-panel.js";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/src/components/ui/tabs.js";
 import { SessionControls, SessionInline, type InlineTool } from "./natsum-session-controls.js";
@@ -7,16 +11,16 @@ import { DumpsComposerStats } from "@natsum/dumps-performance";
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
-import { useSyncExternalStore, useEffect, useRef, useState, type ComponentType } from "react";
+import { useSyncExternalStore, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import type {IPlatformService} from "@gloom/shared";
 import { AppErrorBoundary, GloomIntlProvider, Root } from "@gloom/ui";
-import * as sidebar from "../../ui/src/project-sidebar/index.js";
 import { DumpsWorkspaceTree } from "@natsum/dumps-workspace";
 import { NatsumIntegration } from "../../ui/src/NatsumIntegration.js";
 import { AccountDialog } from "./natsum-account.js";
 import type { DeekSuckUser } from "./deeksuck/login.js";
 import { NativeDumpsProvider, DumpsNativeSlot } from "./natsum-native-dumps-host.js";
-import { AttachText, WorkspaceTerminal } from "./natsum-plugins.js";
+import { WorkspaceTerminal } from "./natsum-plugins.js";
 import { createPreferences, type Preferences } from "./natsum-preferences.js";
 import { getDumpsPresentationPolicy } from "@natsum/dumps-settings";
 import { chatPreferences, settingsFor } from "./natsum-settings.js";
@@ -52,7 +56,7 @@ const platform = {
   canOpenCommunity: async () => false,
 };
 
-// Disconnected preview must not send the user to an upstream product or OAuth page.
+// 外部链接只响应用户点击，在系统浏览器打开，不把产品页面导航到外部服务。
 document.addEventListener("click", (event) => {
   const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!(anchor instanceof HTMLAnchorElement)) return;
@@ -62,22 +66,19 @@ document.addEventListener("click", (event) => {
   } catch { /* Invalid targets are blocked as well. */ }
   event.preventDefault();
   event.stopImmediatePropagation();
+  try{const target=new URL(anchor.href);if(["http:","https:"].includes(target.protocol))void localValue("gloom",{service:"platform",method:"openExternal",args:[target.href]}).catch(()=>{});}catch{/* Invalid targets stay blocked. */}
 }, true);
 
 // Internal presentation key only: not a real path, project, or persisted session.
 const offlineWorkspaceKey = "natsum://未连接";
-type Preview = { status: "disconnected" | "idle" | "loading" } | { status: "error"; message: string }
-  | { status: "ready"; path: string; text: string; pages: {offset: number; text: string; lines: number}[]; eof: boolean };
-// The reference UI's generated declarations may lag its source; this matches
-// the source's NatsumDumpsTextPreviewState until the upstream project is rebuilt.
-const TextPreview = (sidebar as unknown as {NatsumDumpsTextPreview: ComponentType<{state: Preview}>}).NatsumDumpsTextPreview;
 
 type Model = NatsumModel & {engine?: string; loading?: boolean; contextWindow?: number; maxOutputTokens?: number; acceleration?: Record<string, unknown>};
-function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferences) {
+function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferences, featureMethods:Record<string,string[]>) {
   const models = createNatsumModelService(catalog);
   const preferences = createPreferences(initial);
   const runtime = createChat(info, models);
   const local = {
+    ...localFeatureServices(services,featureMethods,runtime.refreshSessions),
     ...localAccountServices(preferences),
     settingService: preferences.settingService,
     modelSelectionService: models.modelSelectionService,
@@ -90,7 +91,12 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
   const connected = new Proxy(servicesWithFiles, {
     get: (target, key) => Object.hasOwn(local, key) ? Reflect.get(local, key) : Reflect.get(target, key),
   });
-  return { ...runtime, services: connected, models, catalog, preferences, info,
+  const connectedPlatform:IPlatformService={...platform,
+    openExternal:url=>{void localValue("gloom",{service:"platform",method:"openExternal",args:[url]}).catch(()=>{});},
+    openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),
+    openExternalFile:path=>localValue("gloom",{service:"platform",method:"openExternalFile",args:[path]}),
+    setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})};
+  return { ...runtime, platform:connectedPlatform, services: connected, models, catalog, preferences, info,
     async refreshModels() {
       const [next,status] = await Promise.all([localValue<{models: Model[]}>("models", {}),getWorkspaceInfo()]);
       Object.assign(info,status);
@@ -109,7 +115,8 @@ function NatsumApp() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountEnabled, setAccountEnabled] = useState(false);
   const [runtime, setRuntime] = useState<Runtime>();
-  const [page,setPage] = useState<"records"|"file"|null>(null);
+  useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime ? [runtime.getView().executor,runtime.models.getSelection()?.id,runtime.models.getSelection()?.effort].join("/") : undefined);
+  const [page,setPage] = useState<"records"|null>(null);
   const [tool,setTool] = useState<InlineTool>(null);
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
   useEffect(()=>{setPage(null);setTool(null);},[sessionId]);
@@ -145,21 +152,9 @@ function NatsumApp() {
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",
   );
   const fileRevision = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, () => runtime?.getView().fileRevision ?? 0);
-  const [preview, setPreview] = useState<Preview>({status: "disconnected"});
-  const [truncated, setTruncated] = useState(false);
-  const readGeneration = useRef(0);
-  useEffect(() => {
-    if (fileRevision) {
-      readGeneration.current++;
-      setPreview({status: "idle"});
-      setTruncated(false);
-    }
-  }, [fileRevision]);
   useEffect(() => subscribeFileServiceDisconnect(() => {
-    readGeneration.current++;
     setRoot(undefined);
     setRuntime(undefined);
-    setPreview({status: "disconnected"});
     setConnection("disconnected");
   }), []);
   useEffect(() => {
@@ -168,23 +163,23 @@ function NatsumApp() {
     void getWorkspaceInfo(controller.signal).then(async info => {
       let live: Runtime | undefined;
       if (info.omlxEnabled) {
-        const [catalog, settings] = await Promise.allSettled([
+        const [catalog, settings, features] = await Promise.allSettled([
           requestLocal("models", {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(async response => {
             if (!response.ok) return [];
             return (await response.json()).value.models as Model[];
           }),
           localValue<Preferences>("settings", {}),
+          localValue<Record<string,string[]>>("gloom",{service:"runtime",method:"describe"}),
         ]);
         if (controller.signal.aborted) return;
-        if (settings.status === "fulfilled") {
-          live = connectRuntime(info, catalog.status === "fulfilled" ? catalog.value : [], settings.value);
+        if (settings.status === "fulfilled" && features.status === "fulfilled") {
+          live = connectRuntime(info, catalog.status === "fulfilled" ? catalog.value : [], settings.value,features.value);
         }
       }
       if (controller.signal.aborted) { live?.dispose(); return; }
       setAccountEnabled(info.deeksuckEnabled === true);
       setRuntime(live);
       setRoot(info.root);
-      setPreview({status: "idle"});
       setConnection("ready");
     }, () => {
       if (!controller.signal.aborted) setConnection("disconnected");
@@ -194,42 +189,33 @@ function NatsumApp() {
 
   const openFile = (entry: {path: string; type: "file" | "directory"}) => {
     if (entry.type !== "file" || connection !== "ready") return;
-    setPage("file");
-    const generation = ++readGeneration.current;
-    setPreview({status: "loading"});
-    setTruncated(false);
-    void fileService.readTextFile({path: entry.path}).then(result => {
-      if (generation !== readGeneration.current) return;
-      if (result.isBinary) { setPreview({status: "error", message: "该文件是二进制文件，无法显示为文本"}); return; }
-      const lines = result.content.length === 0 ? 0 : result.content.split("\n").length;
-      setPreview({status: "ready", path: result.path, text: result.content,
-        pages: [{offset: 1, text: result.content, lines}], eof: !result.truncated});
-      setTruncated(result.truncated);
-    }, reason => {
-      if (generation === readGeneration.current) setPreview({status: "error", message: reason instanceof Error ? reason.message : String(reason)});
-    });
+    window.dispatchEvent(new CustomEvent("natsum:open-file",{detail:{workspacePath:root,revealPath:entry.path}}));
   };
   if (connection === "connecting") return <div className="natsum-wait" role="status">正在连接本机工作区…</div>;
   const rootProps = {
+    isDesktop: !!runtime,
     isMacDesktop: window.__NATSUM_MAC_DESKTOP__ === true,
-    services: runtime?.services ?? (connection === "ready" ? servicesWithFiles : services), platform, natsumOffline: true,
+    services: runtime?.services ?? (connection === "ready" ? servicesWithFiles : services), platform:runtime?.platform ?? platform, natsumOffline: true,
     initialWorkspaceAbsPath: root ?? offlineWorkspaceKey, restoreSession: false, allowOpenWorkspace: false,
     allowRemoteWorkspace: false, webRemoteControlFeatureEnabled: false,
   } as Parameters<typeof Root>[0];
   const projectTree = root && <DumpsWorkspaceTree key={fileRevision} root={root} service={fileService} onOpen={openFile}/>;
-  const conversationPage = page && runtime && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={page==="records"?"运行记录":"文件预览"}>
+  const conversationPage = page && runtime && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label="运行记录">
     <header className="flex items-center gap-3 border-b border-border p-2">
       <Button variant="ghost" size="sm" onClick={()=>setPage(null)}>返回会话</Button>
-      <h2 className="text-ui-base font-medium">{page==="records"?"运行记录":preview.status==="ready"?preview.path:"文件预览"}</h2>
-      {page==="file" && preview.status==="ready" && !truncated && <AttachText runtime={runtime} path={preview.path}/>}
+      <h2 className="text-ui-base font-medium">运行记录</h2>
     </header>
-    <div className="min-h-0 flex-1 overflow-auto">{page==="records"?<Tabs defaultValue="trajectory" className="h-full">
+    <div className="min-h-0 flex-1 overflow-auto"><Tabs defaultValue="trajectory" className="h-full">
       <TabsList aria-label="运行记录视图"><TabsTrigger value="trajectory">运行轨迹</TabsTrigger><TabsTrigger value="timeline">工具时间线</TabsTrigger><TabsTrigger value="stats">统计</TabsTrigger></TabsList>
       {(["trajectory","timeline","stats"] as const).map(kind=><TabsContent key={kind} value={kind} className="min-h-0 flex-1 overflow-auto"><DumpsNativeSlot kind={kind} className="h-full"/></TabsContent>)}
-    </Tabs>:<><TextPreview state={preview}/>{truncated && <p>文件较大，仅显示已读取的开头部分。</p>}</>}</div>
+    </Tabs></div>
   </main>;
   const shell=<NatsumIntegration.Provider value={{
       username: user?.username,
+      nativeGloomPlugins:false,
+      workflowSupported:runtime ? kernelCapability(runtime,"workflow") : false,
+      savedWorkflows:runtime && kernelCapability(runtime,"workflow") ? <NatsumWorkflowPanel chat={runtime.chat} workspace={runtime.info.root} selection={runtime.models.getSelection()} executor={runtime.getView().executor}/> : undefined,
+      settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),browser:kernelCapability(runtime,"browserControl"),computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,shares:false,worktrees:kernelCapability(runtime,"worktrees")} : undefined,
       taskList: runtime?.windowControllerService,
       localProject:root ? {root,tree:projectTree} : undefined,
       conversationPage,

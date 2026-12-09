@@ -32,6 +32,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
         let editItem=NSMenuItem(); editItem.submenu=edit; menu.addItem(editItem)
         NSApp.mainMenu=menu
+        NSApp.applicationIconImage=NSImage(contentsOf:Bundle.main.resourceURL!.appendingPathComponent("Natsum.icns"))
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(WKUserScript(
             source:"window.__NATSUM_MAC_DESKTOP__=true;",

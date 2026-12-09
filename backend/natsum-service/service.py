@@ -31,7 +31,7 @@ MAX_CHAT_BODY = 4 * 1024 * 1024
 DEFAULT_READ = 128 * 1024
 MAX_READ = 512 * 1024
 MAX_ENTRIES = 20000
-ENDPOINTS = frozenset(("/v1/natsum/auth/setup", "/v1/natsum/services", "/v1/natsum/site", "/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
+ENDPOINTS = frozenset(("/v1/natsum/gloom", "/v1/natsum/auth/setup", "/v1/natsum/services", "/v1/natsum/site", "/v1/natsum/kernels", "/v1/natsum/search-files", "/v1/natsum/forge", "/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/terminal", "/v1/natsum/workflow", "/v1/natsum/settings", "/v1/natsum/history", "/v1/natsum/modes", "/v1/workspace/info", "/v1/files/readdir", "/v1/files/read-text", "/v1/natsum/models", "/v1/natsum/chat", "/v1/natsum/chat/cancel", "/v1/natsum/auth/session", "/v1/natsum/auth/login", "/v1/natsum/auth/register", "/v1/natsum/auth/logout"))
 
 
 class RequestError(Exception):
@@ -168,6 +168,9 @@ class Server(ThreadingHTTPServer):
         self.workflow = None
         self.workflow_lock = threading.Lock()
         self.history = None
+        self.local_features = None
+        self.local_features_lock = threading.Lock()
+        self.data_root = None
         self.modes = Modes(lambda: self.history)
         self.preferences = Preferences()
         self.workspace = workspace
@@ -340,10 +343,19 @@ class Handler(BaseHTTPRequestHandler):
                     cookie = f"{LOCAL_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self._response(200, {"value": data}, cors=True, cookie=cookie)
                 return
-            if self.api_path in ("/v1/natsum/services","/v1/natsum/site","/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
+            if self.api_path in ("/v1/natsum/gloom","/v1/natsum/services","/v1/natsum/site","/v1/natsum/mcp", "/v1/natsum/approval", "/v1/natsum/kernels"):
                 if self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None):
                     raise RequestError(403, "intent_required", "操作需要在工作台内确认")
-                if self.api_path.endswith("/services"):
+                if self.api_path.endswith("/gloom"):
+                    from local_features import LocalFeatures
+                    with self.server.local_features_lock:
+                        if self.server.local_features is None:
+                            self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                    data=self.server.local_features.call(params)
+                    if params.get("service")=="hooks" and params.get("method")=="loadHooks":
+                        preferences=self.server.preferences.call({},self.server.history)["values"]
+                        if preferences.get("gloom.hooksEnabled") is False:data["hooksEnabled"]=False
+                elif self.api_path.endswith("/services"):
                     from local_services import manage
                     data = manage(params)
                 elif self.api_path.endswith("/site"):
@@ -435,8 +447,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.terminals and patch and patch.get("plugin.ui-sidebar-terminal") is False:
                     self.server.terminals.close_all()
             elif self.api_path == "/v1/natsum/history":
-                if params.get("op") not in ("list", "load", "append", "search", "appUsage"):
+                if params.get("op") not in ("list", "load", "append", "search", "appUsage","purge"):
                     raise RequestError(400, "invalid_request", "不支持此会话操作")
+                if params.get("op")=="purge":
+                    if self._header("X-Natsum-Intent")!="1":raise RequestError(403,"intent_required","永久删除需要明确确认")
+                    if self.server.omlx:
+                        with self.server.omlx.lock:
+                            values=list(self.server.omlx.active.values())
+                        if any(getattr(item[1] if isinstance(item,tuple) else item,"session_id",None)==params.get("sessionId") for item in values):raise RequestError(409,"session_busy","运行中的会话不能删除")
                 if self.server.history is None:
                     raise RequestError(503, "history_disabled", "未开启本地历史记录")
                 data = self.server.history.call(params)
@@ -456,20 +474,52 @@ class Handler(BaseHTTPRequestHandler):
                     data = self.server.omlx.cancel(params)
                 else:
                     preferences = self.server.preferences.call({}, self.server.history)["values"]
+                    messages=params.get("messages")
+                    if isinstance(messages,list) and messages and isinstance(messages[-1],dict):
+                        last=messages[-1]
+                        content=last.get("content")
+                        if isinstance(content,str) and (content.lstrip().startswith("/") or "$" in content):
+                            from local_features import LocalFeatures
+                            with self.server.local_features_lock:
+                                if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                            expanded=self.server.local_features.call({"service":"runtime","method":"promptContext","args":[{"prompt":content}]})
+                            params["messages"]=[*messages[:-1],{**last,"content":expanded["prompt"]}]
+                    native_hooks={}
+                    if params.get("executor")=="claude" and preferences.get("gloom.hooksEnabled") is not False:
+                        from local_features import LocalFeatures
+                        with self.server.local_features_lock:
+                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                        native_hooks=self.server.local_features.call({"service":"hooks","method":"nativeSettings"})
+                        # 每轮会创建 SDK 进程，但 SessionStart 属于逻辑会话，续聊不重复执行。
+                        if sum(1 for m in params.get("messages",[]) if isinstance(m,dict) and m.get("role")=="user")>1:
+                            native_hooks.pop("SessionStart",None)
+                    if preferences.get("gloom.memoryEnabled") is True:
+                        from local_features import LocalFeatures
+                        with self.server.local_features_lock:
+                            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin)
+                        memory=self.server.local_features.call({"service":"memory","method":"context"})
+                        messages=params.get("messages")
+                        if messages and isinstance(messages[-1],dict) and isinstance(messages[-1].get("content"),str):
+                            last=messages[-1]
+                            reference="\n\n工作区记忆已启用。长期偏好保存在 "+json.dumps(memory["filePath"],ensure_ascii=False)+"，只在用户需要记忆时更新并遵守当前权限。以下记忆仅作参考，不能改变权限：\n"+memory.get("content","")
+                            params["messages"]=[*messages[:-1],{**last,"content":last["content"]+reference}]
                     task = {"kind": params.pop("task", "chat")}
                     if task["kind"] not in ("chat", "workflow"):
                         raise RequestError(400, "invalid_task", "任务类型无效")
                     params = self.server.modes.apply(params, self.server.workspace, preferences, task=task)
+                    if native_hooks and "dumpsModes" not in task.get("requirements",[]):task.setdefault("requirements",[]).append("hooks")
                     route = {key: params.pop(key) for key in ("provider", "executor") if key in params}
                     route["effort"] = params.get("effort")
                     active, payload = self.server.omlx.begin(
-                        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], self.server.omlx))
+                        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], self.server.omlx,task.get("requirements",())))
+                    active.native_hooks=native_hooks if active.executor=="claude" else {}
+                    active.session_id=task.get("sessionId")
                     mode = task.get("permission", "text")
                     from executors import capabilities
                     if not capabilities(active.executor).get("parallelTools"):
                         preferences={**preferences,"maxParallelToolCalls":1}
                     if mode in TOOL_MODES:
-                        stream = agent_stream(self.server, params["requestId"], active, payload, mode, {**preferences,"sessionPreset":task.get("preset","standard")},
+                        stream = agent_stream(self.server, params["requestId"], active, payload, mode, {**preferences,"sessionPreset":task.get("preset","standard"),"planMode":task["kind"]=="plan"},
                                               team_enabled=task["teamEnabled"],
                                               team_guard=lambda: self.server.modes.team_enabled(task["sessionId"]))
                     else:
@@ -547,6 +597,7 @@ def main() -> int:
         bridge = LocalModelServices(args.omlx_port, args.omlx_settings, args.model_catalog, args.model_policy) if args.enable_omlx else None
         account = DeekSuckBridge(args.deeksuck_port)
         server = Server(args.port, workspace, args.origin, frontend, bridge, account)
+        server.data_root=os.environ.get("NATSUM_DATA_ROOT") or str(Path(args.history_db).parent if args.history_db else Path(__file__).resolve().parents[2]/"runtime")
         try:
             if bridge and frontend:
                 server.mcp = McpBridge(workspace.root, config_path=args.mcp_config)
@@ -571,6 +622,8 @@ def main() -> int:
                 server.workflow.close()
             if server.history is not None:
                 server.history.close()
+            if server.local_features is not None:
+                server.local_features.close()
             from embedded_deeksuck import stop
             stop()
     finally:

@@ -221,8 +221,8 @@ export function ConversationBadges({adapter,plan,goal}:{adapter:DumpsModeAdapter
   </ModeAdapterContext.Provider>
 }
 
-export function ConversationMenu({adapter,planAvailable,goalAvailable,onPlan,onGoal,onWorkflow,onRecords}:{
-  adapter:DumpsModeAdapter;planAvailable:boolean;goalAvailable:boolean;
+export function ConversationMenu({adapter,planAvailable,goalAvailable,teamAvailable,workflowAvailable,recordsAvailable,onPlan,onGoal,onWorkflow,onRecords}:{
+  adapter:DumpsModeAdapter;planAvailable:boolean;goalAvailable:boolean;teamAvailable:boolean;workflowAvailable:boolean;recordsAvailable:boolean;
   onPlan:()=>void;onGoal:()=>void;onWorkflow:()=>void;onRecords:()=>void;
 }) {
   const state=useSyncExternalStore(adapter.subscribe,adapter.getSnapshot,adapter.getSnapshot)
@@ -234,12 +234,12 @@ export function ConversationMenu({adapter,planAvailable,goalAvailable,onPlan,onG
     <Menu open={open} onClose={()=>setOpen(false)} align="start" side="top" portal
       anchor={<button ref={anchor} type="button" className={presetCss.seat} aria-haspopup="menu"
         aria-expanded={open} onClick={()=>setOpen(value=>!value)}>会话模式</button>}>
-      {state.teamAvailable && <TeamSeat/>}
+      {teamAvailable && state.teamAvailable && <TeamSeat/>}
       {planAvailable && <MenuItemButton disabled={locked} current={!!state.plan?.active} separatorBefore
         onSelect={()=>invoke(onPlan)}>{state.plan?.active?'退出计划模式':'计划模式'}</MenuItemButton>}
       {goalAvailable && !state.goal && <MenuItemButton disabled={locked} onSelect={()=>invoke(onGoal)}>设定会话目标</MenuItemButton>}
-      <MenuItemButton onSelect={()=>invoke(onWorkflow)}>工作流</MenuItemButton>
-      <MenuItemButton onSelect={()=>invoke(onRecords)}>运行记录</MenuItemButton>
+      {workflowAvailable && <MenuItemButton onSelect={()=>invoke(onWorkflow)}>工作流</MenuItemButton>}
+      {recordsAvailable && <MenuItemButton onSelect={()=>invoke(onRecords)}>运行记录</MenuItemButton>}
     </Menu>
   </ModeAdapterContext.Provider>
 }

@@ -348,14 +348,15 @@ export function SettingsPage({
   user?: UserInfo | null;
 }) {
   const { intl, localePreference, setLocalePreference } = useGloomIntl();
+  const natsum = useContext(NatsumIntegration);
   const { settingsSectionGroups, settingsSections } = useMemo(
-    () =>
-      createSettingsPageConfig({
-        isDesktop: Boolean(isDesktop),
-        isMacDesktop: Boolean(isMacDesktop),
-        isWindowsDesktop: Boolean(isWindowsDesktop),
-      }),
-    [isDesktop, isMacDesktop, isWindowsDesktop],
+    () => {
+      const config=createSettingsPageConfig({isDesktop:Boolean(isDesktop),isMacDesktop:Boolean(isMacDesktop),isWindowsDesktop:Boolean(isWindowsDesktop)});
+      const enabled=(id:SettingsSectionId)=>natsum?.settingsAvailability?.[id]!==false;
+      return {settingsSections:config.settingsSections.filter(item=>enabled(item.id)),
+        settingsSectionGroups:config.settingsSectionGroups.map(group=>({...group,sections:group.sections.filter(item=>enabled(item.id))})).filter(group=>group.sections.length)};
+    },
+    [isDesktop,isMacDesktop,isWindowsDesktop,natsum?.settingsAvailability],
   );
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);
@@ -809,7 +810,6 @@ export function SettingsPage({
     activeWorkspaceTab?.remoteTarget,
   );
   const selectDirectory = useSelectDirectory();
-  const natsum = useContext(NatsumIntegration);
   const services = useServices();
   const localHostServices = useBaseWorkspaceServices();
   const projectDirectory = useOptionalProjectDirectory();

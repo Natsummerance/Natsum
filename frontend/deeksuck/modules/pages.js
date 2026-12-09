@@ -45,7 +45,7 @@ export function overviewPage(ctx) {
 }
 
 function sameOriginBase(value) {
-  try { const url = new URL(value || '/v1', location.origin); if (url.origin === location.origin || ['127.0.0.1','localhost','[::1]'].includes(url.hostname)) return url.href.replace(/\/$/, ''); } catch { /* use the current authenticated platform */ }
+  try { const url = new URL(value || '/v1', location.origin); if (!url.username && !url.password && (url.protocol === 'https:' || url.origin === location.origin || ['127.0.0.1','localhost','[::1]'].includes(url.hostname))) return url.href.replace(/\/$/, ''); } catch { /* use the current authenticated platform */ }
   return `${location.origin}/v1`;
 }
 

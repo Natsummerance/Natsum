@@ -47,11 +47,11 @@ export function AccountDialog({ open, onOpenChange, user, onUser }: {
   return <Dialog open={open} onOpenChange={next => {setNotice(""); onOpenChange(next);}}>
     <DialogContent className="natsum-account">
       <DialogTitle>DeekSuck 账号</DialogTitle>
-      <DialogDescription>{user ? user.username + " · 退出也会结束关联的 DeekSuck 网站会话。" : "本地工作区可直接使用。账号用于本机 Deeksuck 的余额、套餐和用量查询。"}</DialogDescription>
+      <DialogDescription>{user ? user.username + " · 退出也会结束关联的 DeekSuck 网站会话。" : "本地工作区可直接使用。账号用于你的 Deeksuck 的余额、套餐和用量查询。"}</DialogDescription>
       {!user && <LoginForm onUser={onUser} initialize={initialize} onInitialize={setInitialize}/>}
       {notice && <p role="status">{notice}</p>}
       <Button variant="outline" disabled={busy} onClick={() => void run(user ? "logout" : "session")}>
-        {user ? "退出 DeekSuck" : "关联本机已登录的账号"}
+        {user ? "退出 DeekSuck" : "关联 Deeksuck 已登录的账号"}
       </Button>
     </DialogContent>
   </Dialog>;

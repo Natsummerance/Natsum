@@ -22,7 +22,8 @@ import {
   TID_SETTINGS_TOTAL_TOKENS_REMINDER_SWITCH,
   TID_SETTINGS_AGENT_ALWAYS_BACKGROUND_SWITCH,
 } from "@gloom/shared/test-ids";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useContext } from "react";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 import type { IPlatformService } from "@gloom/shared";
 import {
   TID_SETTINGS_LOCALE_SELECT_ITEM,
@@ -245,6 +246,7 @@ export function GeneralSectionContent({
 }) {
   const { intl } = useGloomIntl();
   const hasServices = Boolean(useOptionalServices());
+  const natsum=useContext(NatsumIntegration);
   // 部分 SSR 单测会用精简 props 直接渲染本组件，新增终端设置项后旧 helper 未必同步传值。
   // 这里把运行时缺省值兜到“继承系统 profile”，避免 undefined.trim() 把无关测试打断。
   const [localTerminalFontFamily, setLocalTerminalFontFamily] = useState(terminalFontFamily);
@@ -696,7 +698,7 @@ export function GeneralSectionContent({
             />
           }
         />
-        {isDesktop ? (
+        {isDesktop && !natsum ? (
           <SettingsRow
             searchId="settings.mobilePush"
             label={intl.formatMessage({ id: "settings.mobilePush" })}
@@ -739,7 +741,7 @@ export function GeneralSectionContent({
             }
           />
         ) : null}
-        {isDesktop ? (
+        {isDesktop && !natsum ? (
           <SettingsRow
             searchId="settings.keepAwakeWhileRunning"
             label={intl.formatMessage({ id: "settings.keepAwakeWhileRunning" })}
@@ -761,7 +763,7 @@ export function GeneralSectionContent({
         ) : null}
       </SettingsGroupCard>
 
-      <SettingsGroupCard>
+      {!natsum && <SettingsGroupCard>
         <SettingsRow
           searchId="settings.dataBaseDir"
           label={intl.formatMessage({ id: "settings.dataBaseDir" })}
@@ -777,7 +779,7 @@ export function GeneralSectionContent({
             />
           }
         />
-      </SettingsGroupCard>
+      </SettingsGroupCard>}
 
       <SettingsGroupCard>
         <SettingsRow
@@ -910,10 +912,11 @@ export function AgentBehaviorSectionContent({
 }) {
   const { intl } = useGloomIntl();
   const hasServices = Boolean(useOptionalServices());
+  const natsum=useContext(NatsumIntegration);
 
   return (
     <div className="space-y-4">
-      <SettingsGroupCard>
+      {!natsum && <SettingsGroupCard>
         <SettingsRow
           searchId="settings.toolSearch"
           label={intl.formatMessage({ id: "settings.toolSearch" })}
@@ -1002,10 +1005,11 @@ export function AgentBehaviorSectionContent({
             />
           }
         />
-      </SettingsGroupCard>
+      </SettingsGroupCard>}
 
       <SettingsGroupCard>
         <ReplyLanguageSetting value={replyLanguage} />
+        {!natsum && <>
         <SettingsRow
           searchId="settings.gloomInteractionBehavior"
           label={intl.formatMessage({ id: "settings.gloomInteractionBehavior" })}
@@ -1074,6 +1078,7 @@ export function AgentBehaviorSectionContent({
             />
           }
         />
+        </>}
         <SettingsRow
           searchId="settings.messageStreamShowReasoning"
           label={intl.formatMessage({ id: "settings.messageStreamShowReasoning" })}

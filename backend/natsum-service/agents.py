@@ -389,6 +389,9 @@ def agent_stream(server, request_id, active, payload, mode, prefs, *, team_enabl
                     events.put({"kind": "usage", "usage": agent.budget.snapshot()})
                 events.put(event)
         except Exception as exc:
+            # 记录实际异常类别与堆栈；不能让适配错误只剩一个无法排查的“未完成”。
+            import logging
+            logging.getLogger("natsum.tools").exception("Kernel dispatch failed")
             events.put({"kind": "error", "message": exc.message if isinstance(exc, ModelError) else "工具任务未完成"})
         finally:
             events.put(None)

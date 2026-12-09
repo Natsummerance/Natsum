@@ -13,12 +13,12 @@ from omlx import ModelError
 
 
 class LocalWorker:
-    def __init__(self, name, worker, *args):
+    def __init__(self, name, worker, *args, env=None):
         self.name = name
         self.lock = threading.Lock()
         self.process = subprocess.Popen(
             ["node", str(worker), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, encoding="utf-8", bufsize=1)
+            stderr=subprocess.DEVNULL, encoding="utf-8", bufsize=1, env=env)
 
     def close(self):
         with self.lock:
@@ -51,6 +51,8 @@ class LocalWorker:
                 raise ModelError(503, "worker_unavailable", "本地" + self.name + "进程不可用") from exc
         if not result.get("ok"):
             code = result.get("error", {}).get("code", "history_error")
+            if self.name == "本地功能":
+                raise ModelError(400, code, str(result.get("error", {}).get("message", "本地功能未完成"))[:300])
             if self.name == "工作流":
                 raise ModelError(409 if "CONFLICT" in code else 400, code, "工作流请求失败 · " + code)
             op = request["op"]
@@ -81,7 +83,7 @@ class History(LocalWorker):
             raise
 
     def call(self, params: dict):
-        allowed = {"appUsage":{"range","timeZone"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
+        allowed = {"purge":{"sessionId","expectedTurnCount","expectedUpdatedAt"},"appUsage":{"range","timeZone"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision"}, "list": {"limit", "offset"}, "load": {"sessionId"},
                    "append": {"sessionId", "turn", "expectedTurnCount"}, "sessionPreset":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:

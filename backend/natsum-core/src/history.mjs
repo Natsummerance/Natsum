@@ -103,6 +103,16 @@ export class ConversationHistory {
     return enabled
   }
   close() { this.store.close() }
+  purge({workspace,sessionId,expectedTurnCount,expectedUpdatedAt}) {
+    text(workspace,'workspace');text(sessionId,'sessionId',256)
+    return this.store.transaction(()=>{
+      const db=this.store.db,row=db.prepare('SELECT turn_count,updated_at FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+      if(!row)return {deleted:true}
+      if(row.turn_count!==expectedTurnCount || row.updated_at!==expectedUpdatedAt)fail('REVISION_CONFLICT','conversation changed since deletion preview')
+      for(const table of ['history_turns','session_presets','disabled_session_teams','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
+      return {deleted:true}
+    })
+  }
   append({ workspace, sessionId, turn, expectedTurnCount }) {
     text(workspace, 'workspace'); text(sessionId, 'sessionId', 256)
     if (!Number.isSafeInteger(expectedTurnCount) || expectedTurnCount < 0) fail('INVALID_INPUT', 'expectedTurnCount is required')

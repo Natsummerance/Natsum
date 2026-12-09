@@ -17,7 +17,7 @@ export function LocalServiceSettings({runtime}:{runtime:Runtime}) {
   },[]);
   return <section className="mb-6">
     <SettingsGroupCard>{[
-      ["omlxBaseUrl","oMLX 地址"],["splashBaseUrl","独立 Splash 地址"],["deeksuckBaseUrl","本机 Deeksuck 地址"],
+      ["omlxBaseUrl","oMLX 地址"],["splashBaseUrl","独立 Splash 地址"],["deeksuckBaseUrl","Deeksuck 服务地址"],
       ["omlxSettings","oMLX 设置文件"],["modelCatalog","模型清单文件"],["modelPolicy","模型参数策略文件"]
     ].map(([key,label])=><SettingsRow key={key} label={label!} control={<Input aria-label={label}
       value={values?.[key!]??""} disabled={!values || busy} placeholder="使用本机默认配置"

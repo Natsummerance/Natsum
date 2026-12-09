@@ -1,8 +1,7 @@
 import { lastContext, projectPerformance } from "@natsum/dumps-performance";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button } from "../../ui/src/components/ui/button.js";
-import { Input } from "../../ui/src/components/ui/input.js";
 import { localValue } from "./natsum-chat.js";
+import {kernelCapability} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
@@ -89,6 +88,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       return error ? fail(error) : ok(undefined);
     }
     case "agentPresets/select": {
+      if(!kernelCapability(runtime,"dumpsModes"))return fail("此会话内核不提供 Dumps 模式，请先选择 DSH");
       const id=string(args[1]);
       if (args[0]!==sessionId) return fail("会话已切换");
       const error = await runtime.modes.change("preset",{value:id},sessionId);

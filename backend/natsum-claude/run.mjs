@@ -13,11 +13,12 @@ try {
   const mcp = kernelUrl()?.href;
   const options = {
     pathToClaudeCodeExecutable: fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`, import.meta.url)),
-    cwd: process.cwd(), settingSources: [], persistSession: false, strictMcpConfig: true,
+    cwd: process.cwd(), settingSources: [],
+    settings:input.nativeHooks && Object.keys(input.nativeHooks).length ? {hooks:input.nativeHooks} : undefined, persistSession: false, strictMcpConfig: true,
     mcpServers: mcp ? {natsum:{type:"http", url:mcp, timeout:600000}} : {},
     // The only tools available to Claude come from this turn's Natsum MCP server.
     // Its execution layer owns the real filesystem/MCP approval and cancellation.
-    tools: [], allowedTools: mcp ? ["mcp__natsum__*"] : [], permissionMode:"dontAsk", maxTurns:mcp ? 20 : 1, includePartialMessages:true, model:input.model,
+    tools: [], allowedTools: mcp ? ["mcp__natsum__*"] : [], permissionMode:input.planMode?"plan":"dontAsk", maxTurns:mcp ? 20 : 1, includePartialMessages:true, model:input.model,
     env: {...process.env, ANTHROPIC_BASE_URL:base.slice(0,-3), ANTHROPIC_API_KEY:key,
       ENABLE_TOOL_SEARCH:"false", CLAUDE_CONFIG_DIR:process.env.HOME, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:"1",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY:"1", DISABLE_AUTOUPDATER:"1", DISABLE_TELEMETRY:"1",

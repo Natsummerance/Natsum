@@ -272,7 +272,7 @@ def native_stream(bridge, request_id, active, payload):
             timer.daemon = True
             timer.start()
             try:
-                proc.stdin.write(json.dumps({**payload, "limits": active.model_limits, "messages": payload["messages"][-1:]}, ensure_ascii=False).encode() + b"\n")
+                proc.stdin.write(json.dumps({**payload, **({"planMode":bool(active.agent.prefs.get("planMode")),"nativeHooks":getattr(active,"native_hooks",{})} if executor=="claude" and getattr(active,"agent",None) else {}), "limits": active.model_limits, "messages": payload["messages"][-1:]}, ensure_ascii=False).encode() + b"\n")
                 proc.stdin.close()
                 for raw in proc.stdout:
                     event = json.loads(raw)

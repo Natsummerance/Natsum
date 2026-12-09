@@ -47,7 +47,7 @@ const makeSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
 const endpoint = "/natsum-files/v1/natsum/";
 export function requestLocal(action: string, params: object, signal?: AbortSignal) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["services", "site", "kernels", "workflow", "terminal", "mcp", "approval"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
   return fetch(endpoint + action, {
     method: "POST", credentials: action==="site" ? "same-origin" : "omit", redirect: "error", cache: "no-store",
@@ -117,10 +117,11 @@ export async function localValue<T>(action: string, params: object): Promise<T> 
   return body.value;
 }
 
-export type Summary = {id: string; title: string; createdAt: number; updatedAt: number; turnCount: number};
+export type Summary = {id: string; title: string; createdAt: number; updatedAt: number; turnCount: number; archived?:boolean;pinned?:boolean;deleted?:boolean;unreadAt?:number};
 export function createChat(info: WorkspaceInfo, models: ReturnType<typeof createNatsumModelService>) {
   const root = info.root;
   const saved = new Map<string, Summary>();
+  const removed = new Set<string>();
   let executor = "auto";
   let opening = false;
   let generation = 0;
@@ -175,11 +176,17 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   async function restoreList() {
     if (!info.historyEnabled) return;
     try {
+      saved.clear();
       for (let offset = 0; ; offset += 200) {
         const { sessions: page } = await localValue<{sessions: Summary[]}>("history", {op: "list", limit: 200, offset});
         for (const summary of page) saved.set(summary.id, summary);
         if (page.length < 200) break;
       }
+      const metadata=await localValue<{taskId:string;title:string;archived?:boolean;pinned?:boolean;deleted?:boolean;unreadAt?:number}[]>("gloom",{service:"tasks",method:"listTaskMetas"});
+      removed.clear();
+      for(const {taskId,...meta} of metadata){const prior=saved.get(taskId);if(prior)saved.set(taskId,{...prior,...meta});}
+      for(const meta of metadata)if(meta.deleted){removed.add(meta.taskId);sessions.delete(meta.taskId);}
+      if(removed.has(current.id) && !active){current=makeSession();if(info.modesEnabled)await modes.bind(current.id);}
       refreshProjects();
       publish();
     } catch { notice = "无法读取本机历史记录"; publish(); }
@@ -368,15 +375,16 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     readProjects: async () => [project],
     readTree: async () => {
       await listing;
-      const archived = [...saved.values()].filter(s => !sessions.has(s.id)).map(s => ({
+      const archived = [...saved.values()].filter(s => !s.deleted && !sessions.has(s.id)).map(s => ({
         taskId: s.id, traceId: s.id, title: s.title, workspacePath: root, createdAt: s.createdAt, updatedAt: s.updatedAt,
-        mode: "default", projectId: project.id, hostId: "local", archived: false, pinned: false,
+        mode: "default", projectId: project.id, hostId: "local", archived: !!s.archived, pinned: !!s.pinned, unreadAt:s.unreadAt,
       }));
-      const live = [...sessions.values()].map(s => {
+      const live = [...sessions.values()].filter(s=>!saved.get(s.id)?.deleted).map(s => {
       const first = s.turns[0]!, last = s.turns.at(-1)!;
-      return { taskId: s.id, traceId: s.id, title: first.text.slice(0, 80), workspacePath: root,
+      const meta=saved.get(s.id);
+      return { taskId: s.id, traceId: s.id, title: meta?.title ?? first.text.slice(0, 80), workspacePath: root,
         createdAt: first.started, updatedAt: last.ended ?? last.started, mode: "default", model: last.model,
-        thoughtLevel: last.effort, projectId: project.id, hostId: "local", archived: false, pinned: false };
+        thoughtLevel: last.effort, projectId: project.id, hostId: "local", archived: !!meta?.archived, pinned: !!meta?.pinned, unreadAt:meta?.unreadAt };
       });
       return {projects: [project], tasks: [...live, ...archived].sort((a,b) => b.updatedAt - a.updatedAt)};
     },
@@ -386,7 +394,9 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   const liveSearch = (session: Session, query: string): SearchSummary | undefined => {
     const first = session.turns[0], last = session.turns.at(-1);
     if (!first || !last) return undefined;
-    const title = first.text.slice(0, 80), needle = query.trim().toLocaleLowerCase();
+    const meta=saved.get(session.id);
+    if(meta?.deleted || removed.has(session.id))return undefined;
+    const title = meta?.title ?? first.text.slice(0, 80), needle = query.trim().toLocaleLowerCase();
     let matched = !needle || title.toLocaleLowerCase().includes(needle);
     const searchSnippets: string[] = [];
     if (needle) for (const turn of session.turns) for (const body of [turn.text, turn.answer]) {
@@ -400,7 +410,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
     }
     if (!matched) return undefined;
-    return {id: session.id, title, createdAt: first.started, updatedAt: last.ended ?? last.started,
+    return {...meta,id: session.id, title, createdAt: first.started, updatedAt: last.ended ?? last.started,
       turnCount: session.turns.length, ...(searchSnippets.length ? {searchSnippet: searchSnippets[0], searchSnippets} : {})};
   };
   function sharedSessions(): Summary[] {
@@ -409,14 +419,14 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       const summary = liveSearch(session, "");
       if (summary) summaries.set(session.id, summary);
     }
-    return [...summaries.values()].sort((a,b)=>b.updatedAt-a.updatedAt || a.id.localeCompare(b.id));
+    return [...summaries.values()].filter(row=>!row.deleted).sort((a,b)=>b.updatedAt-a.updatedAt || a.id.localeCompare(b.id));
   }
   async function searchSharedSessions(search: string): Promise<SearchSummary[]> {
       const matched = new Map<string, SearchSummary>();
       if (info.historyEnabled) {
         for (let offset = 0; ; offset += 200) {
           const page = await localValue<{sessions: SearchSummary[]; hasMore: boolean}>("history", {op: "search", query: search, limit: 200, offset});
-          for (const summary of page.sessions) matched.set(summary.id, summary);
+          for (const summary of page.sessions) {const meta=saved.get(summary.id);if(!meta?.deleted && !removed.has(summary.id))matched.set(summary.id,{...summary,...meta});}
           if (!page.hasMore) break;
         }
       }
@@ -435,12 +445,12 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     async listTaskList(query: GloomTaskListQuery): Promise<WindowHostControllerTaskListResult> {
       if (query.workspaceScopes !== "host" && !query.workspaceScopes.some(scope => scope.workspacePath === root && !scope.workspaceIdentity))
         return {items: [], total: 0, hasMore: false};
-      if (query.kind === "archived" || query.kind === "pinned" || query.taskIds?.length === 0)
+      if (query.taskIds?.length === 0)
         return {items: [], total: 0, hasMore: false};
       const search = query.search?.trim() ?? "";
       const matches = await searchSharedSessions(search);
       const allowedIds = query.taskIds ? new Set(query.taskIds) : undefined;
-      const records = matches.filter(item => !allowedIds || allowedIds.has(item.id))
+      const records = matches.filter(item => !item.deleted && (!allowedIds || allowedIds.has(item.id)) && (query.kind==="archived"?item.archived:query.kind==="pinned"?item.pinned:!item.archived))
         .sort((a, b) => (query.sortBy === "created" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id));
       const limit = query.limit ?? records.length;
       const items = records.slice(0, limit).map(item => {
@@ -448,7 +458,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         return {taskId: item.id, traceId: item.id, title: item.title, workspacePath: root,
           createdAt: item.createdAt, updatedAt: item.updatedAt, mode: "default" as const,
           ...(live ? {model: live.model, thoughtLevel: live.effort} : {}),
-          projectId: project.id, hostId: "local", archived: false, pinned: false,
+          projectId: project.id, hostId: "local", archived: !!item.archived, pinned: !!item.pinned, unreadAt:item.unreadAt,
           sourceAvailability: "online" as const,
           liveStatus: (live?.state === "running" ? "running" : live?.state === "failed" ? "error" : "idle") as "running" | "error" | "idle",
           ...(item.searchSnippet ? {searchSnippet: item.searchSnippet, searchSnippets: item.searchSnippets} : {})};
@@ -456,7 +466,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       return {items, total: records.length, hasMore: records.length > limit};
     },
   };
-  return { chat, projectService, windowControllerService, modes, publish,
+  return { refreshSessions:restoreList, chat, projectService, windowControllerService, modes, publish,
     sharedSessions, sharedSession, searchSharedSessions, openSharedSession:openSession,
     selectExecutor(value: string) {
       if (!active && (value === "auto" || value === "model" || info.executors?.some(e => e.ready && e.id === value))) {
