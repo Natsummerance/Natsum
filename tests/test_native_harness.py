@@ -63,24 +63,35 @@ class MockModel(http.server.BaseHTTPRequestHandler):
             if question_kernel=='dsh':q['multi_select']=True
             if question_kernel=='opencode':q['multiple']=True
             arguments={'questions':[q]}
+        namespace=None;call_id='call_fixture';item_id='fc_fixture'
+        if selector:=getattr(self.server,'tool_selector',None):
+            try:choice=selector(body)
+            except AssertionError as error:
+                self.send_json({'error':{'type':'invalid_request_error','message':str(error)}},400);return
+            dispatch=choice is not None
+            if dispatch:
+                wanted,arguments,namespace=choice
+                sequence=getattr(self.server,'tool_sequence',0)+1;self.server.tool_sequence=sequence
+                call_id+='_'+str(sequence);item_id+='_'+str(sequence)
         if dispatch and self.path.split('?')[0].endswith('/responses'):
-            call={'id':'fc_fixture','type':'function_call','call_id':'call_fixture','name':wanted,'arguments':json.dumps(arguments),'status':'completed'}
+            call={'id':item_id,'type':'function_call','call_id':call_id,'name':wanted,'arguments':json.dumps(arguments),'status':'completed'}
+            if namespace:call['namespace']=namespace
             frames=[{'type':'response.created','response':{'id':'resp_tool','object':'response','status':'in_progress','output':[]}},
              {'type':'response.output_item.added','output_index':0,'item':{**call,'arguments':'','status':'in_progress'}},
-             {'type':'response.function_call_arguments.delta','item_id':'fc_fixture','output_index':0,'delta':json.dumps(arguments)},
-             {'type':'response.function_call_arguments.done','item_id':'fc_fixture','output_index':0,'arguments':json.dumps(arguments)},
+             {'type':'response.function_call_arguments.delta','item_id':item_id,'output_index':0,'delta':json.dumps(arguments)},
+             {'type':'response.function_call_arguments.done','item_id':item_id,'output_index':0,'arguments':json.dumps(arguments)},
              {'type':'response.output_item.done','output_index':0,'item':call},
              {'type':'response.completed','response':{'id':'resp_tool','object':'response','status':'completed','output':[call],'usage':{'input_tokens':30,'output_tokens':12,'total_tokens':42,'input_tokens_details':{'cached_tokens':0},'output_tokens_details':{'reasoning_tokens':0}}}}]
             raw=''.join('event: '+f['type']+'\ndata: '+json.dumps(f)+'\n\n' for f in frames).encode()
         elif dispatch and self.path.split('?')[0].endswith('/messages'):
             frames=[{'type':'message_start','message':{'id':'msg_tool','type':'message','role':'assistant','model':'fixture-model','content':[],'stop_reason':None,'stop_sequence':None,'usage':{'input_tokens':30,'output_tokens':0}}},
-             {'type':'content_block_start','index':0,'content_block':{'type':'tool_use','id':'call_fixture','name':wanted,'input':{}}},
+             {'type':'content_block_start','index':0,'content_block':{'type':'tool_use','id':call_id,'name':wanted,'input':{}}},
              {'type':'content_block_delta','index':0,'delta':{'type':'input_json_delta','partial_json':json.dumps(arguments)}},
              {'type':'content_block_stop','index':0},{'type':'message_delta','delta':{'stop_reason':'tool_use','stop_sequence':None},'usage':{'output_tokens':12}},{'type':'message_stop'}]
             raw=''.join('event: '+f['type']+'\ndata: '+json.dumps(f)+'\n\n' for f in frames).encode()
         elif dispatch:
             base={'id':'fixture','object':'chat.completion.chunk','created':1,'model':'fixture-model'}
-            frames=[{**base,'choices':[{'index':0,'delta':{'role':'assistant','tool_calls':[{'index':0,'id':'call_fixture','type':'function','function':{'name':wanted,'arguments':json.dumps(arguments)}}]},'finish_reason':None}]},
+            frames=[{**base,'choices':[{'index':0,'delta':{'role':'assistant','tool_calls':[{'index':0,'id':call_id,'type':'function','function':{'name':wanted,'arguments':json.dumps(arguments)}}]},'finish_reason':None}]},
              {**base,'choices':[{'index':0,'delta':{},'finish_reason':'tool_calls'}],'usage':{'prompt_tokens':30,'completion_tokens':12,'total_tokens':42}}]
             raw=(''.join('data: '+json.dumps(f)+'\n\n' for f in frames)+'data: [DONE]\n\n').encode()
         elif self.path.split('?')[0].endswith('/responses'):

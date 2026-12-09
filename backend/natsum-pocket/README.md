@@ -7,7 +7,7 @@ node backend/natsum-pocket/build.mjs
 node backend/natsum-pocket/dist/main.mjs
 ```
 
-默认只监听 `127.0.0.1:7320`，自动探测已有的 `5197`、`5279` 工作区；不会启动或重启模型、桌面应用。可设置 `NATSUM_POCKET_UPSTREAM`（回环 HTTP origin）、`NATSUM_POCKET_PORT`、`NATSUM_POCKET_BIND`、`NATSUM_POCKET_HOME`。独立局域网 Pocket 网关使用下述设备配对。网站 `/natsum/` 使用同账号设备授权：管理员直连本机源码服务（部署实例为 `5198`），会员通过已绑定电脑的 Chisel 通道连接原 Natsum 服务，无须额外配对。
+默认只监听 `127.0.0.1:7320`，自动探测已有的 `5197`、`5279` 工作区；不会启动或重启模型、桌面应用。可设置 `NATSUM_POCKET_UPSTREAM`（回环 HTTP origin）、`NATSUM_POCKET_PORT`、`NATSUM_POCKET_BIND`、`NATSUM_POCKET_HOME`。独立局域网 Pocket 网关使用下述设备配对。网站 `/natsum/` 使用同账号设备授权：管理员直连本机源码服务（桌面部署实例为 `5279`），会员通过已绑定电脑的 Chisel 通道连接原 Natsum 服务，无须额外配对。
 
 配对码在 `NATSUM_POCKET_HOME/pocket/status.json`（默认 `~/.natsum/pocket/status.json`，0600），每十分钟和成功配对后更新。设备记录与签名密钥位于同一个私有目录。`/pocket/*` 管理接口不向手机公开。设备 Cookie 沿用 `dsh-pocket-session`，值由本适配的独立密钥签名，与原 DSH Pocket 不通用。
 

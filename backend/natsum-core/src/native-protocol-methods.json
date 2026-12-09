@@ -1,0 +1,242 @@
+{
+  "source": "frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.ts",
+  "sha256": "038873a38e873d00c73fafdacc16ff8929f9aea20d34b89781c27826f2d23475",
+  "methods": [
+    {
+      "name": "listSessionSubagents",
+      "line": 5011
+    },
+    {
+      "name": "readSessionDebug",
+      "line": 5197
+    },
+    {
+      "name": "grantWorkspaceHookTrust",
+      "line": 5289
+    },
+    {
+      "name": "listPlugins",
+      "line": 5381
+    },
+    {
+      "name": "getSkillReferenceCatalog",
+      "line": 5424
+    },
+    {
+      "name": "openMcpUiInstance",
+      "line": 5438
+    },
+    {
+      "name": "validateMcpUiInstance",
+      "line": 5455
+    },
+    {
+      "name": "recycleMcpUiInstance",
+      "line": 5469
+    },
+    {
+      "name": "closeMcpUiInstance",
+      "line": 5485
+    },
+    {
+      "name": "readMcpResource",
+      "line": 5499
+    },
+    {
+      "name": "callMcpToolForUi",
+      "line": 5549
+    },
+    {
+      "name": "cancelMcpToolCallForUi",
+      "line": 5567
+    },
+    {
+      "name": "readMcpResourceForUi",
+      "line": 5583
+    },
+    {
+      "name": "listMcpResourcesForUi",
+      "line": 5600
+    },
+    {
+      "name": "listMcpResourceTemplatesForUi",
+      "line": 5616
+    },
+    {
+      "name": "subscribeMcpResourceForUi",
+      "line": 5632
+    },
+    {
+      "name": "unsubscribeMcpResourceForUi",
+      "line": 5651
+    },
+    {
+      "name": "registerAppToolsForUi",
+      "line": 5669
+    },
+    {
+      "name": "unregisterAppToolsForUi",
+      "line": 5687
+    },
+    {
+      "name": "claimAppToolCallForUi",
+      "line": 5704
+    },
+    {
+      "name": "resolveAppToolCallForUi",
+      "line": 5722
+    },
+    {
+      "name": "listPluginUiSurfaces",
+      "line": 5742
+    },
+    {
+      "name": "listSavedWorkflows",
+      "line": 5757
+    },
+    {
+      "name": "getSavedWorkflow",
+      "line": 5766
+    },
+    {
+      "name": "updateSavedWorkflowMeta",
+      "line": 5775
+    },
+    {
+      "name": "deleteSavedWorkflow",
+      "line": 5784
+    },
+    {
+      "name": "listSavedWorkflowRuns",
+      "line": 5793
+    },
+    {
+      "name": "moveSavedWorkflow",
+      "line": 5810
+    },
+    {
+      "name": "saveSavedWorkflowFromRun",
+      "line": 5822
+    },
+    {
+      "name": "findSavedWorkflowForRun",
+      "line": 5838
+    },
+    {
+      "name": "resolveSuggestedPluginReference",
+      "line": 5851
+    },
+    {
+      "name": "addPluginMarketplace",
+      "line": 5919
+    },
+    {
+      "name": "removePluginMarketplace",
+      "line": 5934
+    },
+    {
+      "name": "updatePluginMarketplace",
+      "line": 5947
+    },
+    {
+      "name": "installPlugin",
+      "line": 5961
+    },
+    {
+      "name": "cancelPluginOperation",
+      "line": 5978
+    },
+    {
+      "name": "uninstallPlugin",
+      "line": 5988
+    },
+    {
+      "name": "updatePlugin",
+      "line": 6004
+    },
+    {
+      "name": "restoreBuiltinPlugin",
+      "line": 6018
+    },
+    {
+      "name": "configurePlugin",
+      "line": 6031
+    },
+    {
+      "name": "resetPluginConfig",
+      "line": 6048
+    },
+    {
+      "name": "validatePlugin",
+      "line": 6062
+    },
+    {
+      "name": "describePlugin",
+      "line": 6077
+    },
+    {
+      "name": "setPluginEnabled",
+      "line": 6091
+    },
+    {
+      "name": "setWorkspacePluginTrust",
+      "line": 6107
+    },
+    {
+      "name": "attachmentReadV4",
+      "line": 7403
+    },
+    {
+      "name": "conversationAttachmentReadV4",
+      "line": 7422
+    },
+    {
+      "name": "conversationAttachmentStatV4",
+      "line": 7445
+    },
+    {
+      "name": "conversationRowsRangeV4",
+      "line": 7499
+    },
+    {
+      "name": "conversationPlansV4",
+      "line": 7521
+    },
+    {
+      "name": "conversationWorkflowRunEventsV4",
+      "line": 7556
+    },
+    {
+      "name": "conversationWorkflowRunsV4",
+      "line": 7572
+    },
+    {
+      "name": "conversationWorkflowRunArtifactsV4",
+      "line": 7588
+    },
+    {
+      "name": "conversationWorkflowRunArtifactDataV4",
+      "line": 7601
+    },
+    {
+      "name": "conversationWorkflowRunArtifactReadV4",
+      "line": 7621
+    },
+    {
+      "name": "conversationWorkflowRunWorkspaceV4",
+      "line": 7642
+    },
+    {
+      "name": "conversationWorkflowRunNodeResultV4",
+      "line": 7653
+    },
+    {
+      "name": "conversationFileChangesV4",
+      "line": 7699
+    },
+    {
+      "name": "conversationFileRewindPreviewV4",
+      "line": 7714
+    }
+  ]
+}

@@ -1,8 +1,13 @@
 {
+  "nativePluginManagement": true,
+  "browserControl": true,
   "streaming": true,
   "toolCalls": true,
   "fileWrites": true,
   "mcp": true,
+  "webSearch": true,
+  "webFetch": true,
+  "webIntegration": "native-mcp-pi-keyless",
   "teams": true,
   "workflow": true,
   "reasoning": true,
@@ -25,5 +30,12 @@
   "memory": true,
   "automations": true,
   "integrationVerification": "native-cli-mock-text-resume-tools-mcp-resident-cancel",
-  "nativeResidentSession": true
+  "nativeResidentSession": true,
+  "nativeModelApis": [
+    "openai-chat-completions",
+    "openai-responses",
+    "anthropic-messages"
+  ],
+  "modelApiIntegrationScope": "pinned-0.18.3-personal-registry; Google protocols rejected before inference",
+  "worktrees": true
 }

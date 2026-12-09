@@ -1,17 +1,28 @@
 // Adapt the original Gloom scheduler's dispatch requests to Natsum's seven-kernel API.
 import {randomUUID} from "node:crypto";
+import {AsyncLocalStorage} from "node:async_hooks";
 const origin=process.env.NATSUM_LOCAL_ORIGIN;
-export const runtimeState={pending:new Map(),activeJobs:0,historyRevision:0,account:null};
-export async function localCall(name,body,account=runtimeState.account){
+const accounts=new AsyncLocalStorage();
+let currentAccount=null;
+export const runtimeState={pending:new Map(),activeJobs:0,historyRevision:0};
+Object.defineProperty(runtimeState,'account',{get(){const scope=accounts.getStore();return scope?scope.account:currentAccount;},set(value){currentAccount=value;}});
+Object.defineProperty(runtimeState,'clientMode',{get(){return accounts.getStore()?.clientMode??'desktop-continuous';}});
+Object.defineProperty(runtimeState,'executor',{get(){return accounts.getStore()?.executor??'auto';}});
+Object.defineProperty(runtimeState,'nativeAttachmentId',{get(){return accounts.getStore()?.nativeAttachmentId;}});
+Object.defineProperty(runtimeState,'nativeHostRequestId',{get(){return accounts.getStore()?.nativeHostRequestId;}});
+Object.defineProperty(runtimeState,'nativeClientId',{get(){return accounts.getStore()?.nativeClientId;}});
+export const withLocalAccount=(account,callback,context={})=>accounts.run({...context,account},callback);
+export async function localCall(name,body,account=runtimeState.account,workspace=process.env.NATSUM_WORKSPACE_ROOT,signal){
  if(!origin)throw Error("Natsum execution service is unavailable");
- const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1",...(account?{Cookie:account.cookie}:{})},body:JSON.stringify(body)});
- if(!response.ok){const data=await response.json();throw Error(data.error?.message || "Local request failed");}
+ const capability=['nativeStorage','worktreeCommand','sourceService','sourceApiControl','nativeClient'].includes(name)?process.env.NATSUM_LOCAL_CAPABILITY:undefined;
+ const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1","X-Natsum-Client-Mode":runtimeState.clientMode,...(capability?{'X-Natsum-Local-Capability':capability}:{}),...(workspace?{"X-Natsum-Workspace":encodeURIComponent(workspace)}:{}),...(account?{Cookie:account.cookie}:{})},body:JSON.stringify(body),...(signal?{signal}:{})});
+ if(!response.ok){const data=await response.json();throw Object.assign(Error(data.error?.message || "Local request failed"),{code:data.error?.code,status:response.status,details:data.error?.details});}
  return response;
 }
 export async function dispatchScheduled(request){
  const account=runtimeState.account;
  runtimeState.authorizeAutomation?.(request,account);
- const call=(name,body)=>localCall(name,body,account);
+ const call=(name,body)=>localCall(name,body,account,request.workspacePath||process.env.NATSUM_WORKSPACE_ROOT);
  const value=async(name,body)=>(await(await call(name,body)).json()).value;
  const sessionId=request.targetTaskId || randomUUID(),id=randomUUID(),started=Date.now();
  const tools=new Map();

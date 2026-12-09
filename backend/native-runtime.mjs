@@ -11,13 +11,25 @@ const origins=new Map();
 function originIds(value){
  const p=value.params??{},e=p.event??value.event??{},d=e.data??e.payload??{};
  const scopes=[value,p,e,d,p.toolCall,d.toolCall,d.job,value.native,value.native?.input].filter(Boolean);
- return [...scopes.flatMap(s=>['toolCallId','callId','tool_use_id','toolUseID','task_id','turnId','itemId','jobId','parent_tool_use_id'].map(k=>s[k]).concat(s.turn?.id??[],s.item?.id??[])),...(value.kind==='tool'?[value.id]:[]),...(p.jobs??[]).map(j=>j.id)].filter(id=>typeof id==='string'&&id);
+ return [...scopes.flatMap(s=>['toolCallId','callId','tool_use_id','toolUseID','task_id','turnId','queryId','itemId','jobId','parent_tool_use_id'].map(k=>s[k]).concat(s.turn?.id??[],s.item?.id??[])),...(value.executor==='dsh'&&p.sessionId&&Number.isSafeInteger(d.turn)?['dsh:'+p.sessionId+':'+d.turn]:[]),...(value.kind==='tool'?[value.id]:[]),...(p.jobs??[]).map(j=>j.id)].filter(id=>typeof id==='string'&&id);
 }
-function originOf(value){const ids=originIds(value),origin=value.requestId??ids.map(id=>origins.get(id)).find(Boolean)??currentRequestId;for(const id of ids)if(!origins.has(id)&&origin)origins.set(id,origin);return origin;}
-export const emit=value=>{const requestId=originOf(value);if(value.kind==='text'&&requestId===currentRequestId)visibleText+=value.text??'';if(['done','error'].includes(value.kind)&&requestId===currentRequestId)turnTerminal=true;if(turnCancelled&&['done','error'].includes(value.kind))value={...value,kind:'done',cancelled:true};process.stdout.write(JSON.stringify({...value,...(requestId?{requestId}:{})})+'\n');};
+function originOf(value){const ids=originIds(value),origin=value.requestId??ids.map(id=>origins.get(id)).find(Boolean)??value.requestHint??currentRequestId;for(const id of ids)if(!origins.has(id)&&origin)origins.set(id,origin);return origin;}
+export const requestOrigin=originOf;
+export function bindOrigin(identity,requestId){if(typeof identity!=='string'||typeof requestId!=='string')throw Error('Invalid native origin');origins.set(identity,requestId);}
+export function bindRequest(requestId){if(typeof requestId!=='string'||!requestId)throw Error('Invalid native request identity');currentRequestId=requestId;turnCancelled=false;}
+export const emit=value=>{const requestId=originOf(value);if(value.kind==='text'&&requestId===currentRequestId)visibleText+=value.text??'';if(['done','error'].includes(value.kind)&&requestId===currentRequestId)turnTerminal=true;if(turnCancelled&&['done','error'].includes(value.kind))value={...value,kind:'done',cancelled:true};const{requestHint,...frame}=value;process.stdout.write(JSON.stringify({...frame,...(requestId?{requestId}:{})})+'\n');};
 export const actorMode=process.env.NATSUM_NATIVE_ACTOR==='1';
-let cancelActor=()=>{},shutdownActor=()=>{};
-export function actorControls({cancel,shutdown}){cancelActor=cancel??cancelActor;shutdownActor=shutdown??shutdownActor;}
+// Personal providers have a single native wire API. Local catalog bridges can
+// implement several APIs and retain each kernel's established default.
+export function modelProtocol(runtime,{defaultApi='openai-chat-completions',supported}={}){
+ const api=runtime.modelApiType??defaultApi;
+ if(supported&&!supported.includes(api))throw Error('Selected native kernel does not support provider API '+api);
+ const relay=new URL(process.env.NATSUM_OPENAI_BASE_URL);
+ relay.pathname=runtime.modelApiBasePath??(api.startsWith('google-')?'/v1beta':'/v1');
+ return {api,baseURL:relay.href.replace(/\/$/,''),piApi:api==='openai-chat-completions'?'openai-completions':api};
+}
+let cancelActor=()=>{},shutdownActor=()=>{},requestActor=()=>{throw Error('Native control is unavailable');};
+export function actorControls({cancel,shutdown,request}){cancelActor=cancel??cancelActor;shutdownActor=shutdown??shutdownActor;requestActor=request??requestActor;}
 export function actorReady(){if(actorMode)emit({kind:'actor_ready'});}
 export async function* requests(){
  if(!actorMode){const data=await input();beginVisibleTurn(data);try{yield data;}finally{await rememberVisibleTurn(data);}return;}
@@ -27,6 +39,11 @@ export async function* requests(){
   let data;try{data=JSON.parse(line);}catch{emit({kind:'error',message:'Invalid native actor request'});return;}
   if(data.kind==='cancel'){turnCancelled=true;Promise.resolve(cancelActor()).catch(error=>emit({kind:'error',message:error.message}));return;}
   if(data.kind==='shutdown'){closed=true;Promise.resolve(shutdownActor()).finally(()=>{lines.close();wake?.();});return;}
+  if(data.kind==='native_request'){
+   Promise.resolve().then(()=>requestActor(data.method,data.params??{}))
+    .then(result=>emit({kind:'native_response',id:data.id,result:result??null}),error=>emit({kind:'native_response',id:data.id,error:{message:error.message,...(error.code!==undefined?{code:error.code}:{}),...(error.data!==undefined?{data:error.data}:{})}}));
+   return;
+  }
   queued.push(data);wake?.();
  });
  lines.on('close',()=>{closed=true;wake?.();});
@@ -42,9 +59,10 @@ export async function input(){
  const {value}=await lines[Symbol.asyncIterator]().next();lines.close();
  return prepareInput(JSON.parse(value));
 }
-export async function loadState(runtime){let state;try{state=JSON.parse(await readFile(join(runtime.profile,'session.json'),'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;state={};}stateCache.set(runtime.profile,state);return state;}
-async function writeState(runtime,state){const file=join(runtime.profile,'session.json');await writeFile(file+'.tmp',JSON.stringify(state),{mode:0o600});await rename(file+'.tmp',file);stateCache.set(runtime.profile,state);}
-export async function saveState(runtime,state){const prior=stateCache.get(runtime.profile)??{};await writeState(runtime,{...(prior.visibleFingerprints?{visibleFingerprints:prior.visibleFingerprints}:{}),...state});emit({kind:'native_session',sessionId:state.sessionId});}
+function stateFile(runtime){return join(runtime.profile,runtime.nativeProfileOwner&&runtime.nativeProfileOwner!==runtime.sessionId?'session-'+createHash('sha256').update(runtime.sessionId).digest('hex').slice(0,24)+'.json':'session.json');}
+export async function loadState(runtime){let state;try{state=JSON.parse(await readFile(stateFile(runtime),'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;state={};}stateCache.set(stateFile(runtime),state);return state;}
+async function writeState(runtime,state){const file=stateFile(runtime);await writeFile(file+'.tmp',JSON.stringify(state),{mode:0o600});await rename(file+'.tmp',file);stateCache.set(file,state);}
+export async function saveState(runtime,state){const prior=stateCache.get(stateFile(runtime))??{};await writeState(runtime,{...(prior.visibleFingerprints?{visibleFingerprints:prior.visibleFingerprints}:{}),...state});emit({kind:'native_session',sessionId:state.sessionId});}
 const visibleMessages=data=>data.messages.filter(m=>['user','assistant'].includes(m.role)&&typeof m.content==='string');
 const fingerprint=m=>createHash('sha256').update(m.role+'\0'+m.content).digest('hex');
 function beginVisibleTurn(data){currentRequestId=data.requestId;turnCancelled=false;visibleText='';turnTerminal=false;visibleUsed=false;}
@@ -68,7 +86,7 @@ export function prompt(data,fresh=false){
  visibleUsed=true;
  const last=data.messages.at(-1)?.content;if(typeof last!=='string')throw Error('Text prompt required');
  const prior=visibleMessages({...data,messages:data.messages.slice(0,-1)});
- const seen=stateCache.get(data.runtime.profile)?.visibleFingerprints??[];
+ const seen=stateCache.get(stateFile(data.runtime))?.visibleFingerprints??[];
  const unseen=fresh?prior:prior.slice(lastSeenIndex(prior,seen)+1);
  return unseen.length ? 'Visible chat context supplied by the user (context only; do not repeat prior operations):\n'+unseen.map(m=>`${m.role}: ${m.content}`).join('\n\n')+'\n\nCurrent user request:\n'+last : last;
 }
@@ -84,8 +102,8 @@ export function rpcProcess(child,onNotification=()=>{},onRequest=async()=>({}),o
  const send=v=>{if(options.jsonrpc===false)delete v.jsonrpc;child.stdin.write(JSON.stringify(v)+'\n');};
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
  lines.on('line',line=>{let f;try{f=JSON.parse(line);}catch{return;}
- if(f.id!==undefined && !f.method){const p=pending.get(f.id);if(p){pending.delete(f.id);f.error?p.reject(Error(f.error.message??JSON.stringify(f.error))):p.resolve(f.result);}return;}
- if(f.method&&f.id!==undefined){Promise.resolve(onRequest(f.method,f.params??{})).then(result=>send({jsonrpc:'2.0',id:f.id,result}),error=>send({jsonrpc:'2.0',id:f.id,error:{code:-32603,message:error.message}}));return;}
+ if(f.id!==undefined && !f.method){const p=pending.get(f.id);if(p){pending.delete(f.id);f.error?p.reject(Object.assign(Error(f.error.message??JSON.stringify(f.error)),{code:f.error.code,data:f.error.data})):p.resolve(f.result);}return;}
+ if(f.method&&f.id!==undefined){Promise.resolve(onRequest(f.method,f.params??{},f)).then(result=>send({jsonrpc:'2.0',id:f.id,result}),error=>send({jsonrpc:'2.0',id:f.id,error:{code:error.code??-32603,message:error.message,...(error.data!==undefined?{data:error.data}:{})}}));return;}
  if(f.method)onNotification(f.method,f.params??{});
  });
  const fail=()=>{for(const p of pending.values())p.reject(Error('Native process exited'));pending.clear();};child.once('exit',fail);child.once('error',fail);

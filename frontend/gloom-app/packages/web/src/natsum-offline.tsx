@@ -1,4 +1,5 @@
 import {localAccountServices} from "./natsum-local-services.js";
+import {withNatsumShareImportPlatform,completeNatsumShareImport} from "./natsum-share-import.js";
 import {localFeatureServices} from "./natsum-local-features.js";
 import {kernelCapability} from "./natsum-capabilities.js";
 import {updateSettingsAndRefreshSnapshot} from "../../ui/src/hooks/useSettingService.js";
@@ -29,6 +30,11 @@ import { createNatsumOfflineServices, NatsumDisconnectedError } from "./natsum-o
 import { fileService, getWorkspaceInfo, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
 import { createNatsumModelService, type NatsumModel } from "./natsum-model-service.js";
 import { createChat, localValue, requestLocal } from "./natsum-chat.js";
+import {workspaceNavigationUrl} from "./natsum-workspace.js";
+import {toast} from "../../ui/src/components/ui/toast.js";
+import {createNatsumServiceBridge} from "./natsum-service-channel.js";
+import {createNatsumFullServiceProxy} from "./natsum-full-service-proxy.js";
+import {createNatsumNativePlatform} from "./natsum-native-platform.js";
 import { NatsumConversation } from "../../ui/src/v4/NatsumConversation.js";
 import "./styles.css";
 import "./natsum-offline.css";
@@ -77,54 +83,96 @@ interface PocketWorkspaceSwitcher {
   listWorkspaces():Promise<WebRemoteControlWorkspaceListResult>;
   switchWorkspace(key:string,options?:WebRemoteControlWorkspaceSwitchOptions):Promise<void>;
   startDraft(key:string):Promise<void>;
+  openProjectDraft: NonNullable<NonNullable<Parameters<typeof Root>[0]["webRemoteControlWorkspaceSwitcher"]>["openProjectDraft"]>;
 }
 function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferences, featureMethods:Record<string,string[]>) {
   const models = createNatsumModelService(catalog);
   const preferences = createPreferences(initial);
+  const previous=initial.values["gloom.nativeModelSelection"];
+  if(previous&&typeof previous==="object"&&"providerId" in previous&&"modelId" in previous&&typeof previous.providerId==="string"&&typeof previous.modelId==="string")
+    models.modelSelectionService.applyNatsumSelection(previous as Parameters<typeof models.modelSelectionService.applyNatsumSelection>[0]);
   const runtime = createChat(info, models);
+  let selectionWrite=Promise.resolve();
+  const saveSelection=()=>{
+    selectionWrite=selectionWrite.catch(()=>{}).then(async()=>{
+      const selection=models.getSelection();
+      const value=selection?{providerId:selection.provider,modelId:selection.id,...(selection.effort?{options:{reasoningLevel:selection.effort}}:{})}:null;
+      if(JSON.stringify(preferences.adapter.getSnapshot().values["gloom.nativeModelSelection"]??null)===JSON.stringify(value))return;
+      if(!await preferences.adapter.save({"gloom.nativeModelSelection":value}))
+        if(!await preferences.adapter.save({"gloom.nativeModelSelection":value}))throw new Error("模型选择已在其它窗口更新，请重新选择");
+    }).catch(error=>{toast(error instanceof Error?error.message:String(error));});
+  };
+  const stopPersistSelection=models.subscribeSelection(saveSelection);
+  if(models.getSelection())saveSelection();
+  const serviceBridge=createNatsumServiceBridge({executor:()=>runtime.getView().executor,workspacePath:()=>info.root,onError:error=>toast(error.message),afterCall:async(service,method,args)=>{
+    if(service==="tasks"&&!["listTaskMetas","getTaskMeta","previewArchivedTaskDeletion","previewArchivedTaskDeletions"].includes(method))await runtime.refreshSessions();
+    if(service==="providerSettings"&&!["getView","resolveModelConfig","testModelConnectivity"].includes(method))await refreshModels();
+    if(service==="conversationShare"&&method==="importShare")completeNatsumShareImport((args[0] as {shareCode?:unknown}|undefined)?.shareCode);
+  }});
+  const providerSettingsNative=featureMethods.providerSettings?.includes("getView")===true;
+  const providerSettings=providerSettingsNative?serviceBridge.service<Parameters<typeof Root>[0]["services"]["providerSettingsService"]>("providerSettings"):models.providerSettingsService;
+  const providerChanges=providerSettingsNative?providerSettings.onDidChange(()=>{void refreshModels().catch(error=>toast(String(error)));}):undefined;
+  const featureServices=localFeatureServices(services,featureMethods,runtime.refreshSessions,serviceBridge,runtime.projectService);
+  const broadcast=featureServices.broadcastService??services.broadcastService;
   const local = {
-    ...localFeatureServices(services,featureMethods,runtime.refreshSessions),
+    ...featureServices,
     ...localAccountServices(preferences),
     settingService: preferences.settingService,
     modelSelectionService: models.modelSelectionService,
-    providerSettingsService: models.providerSettingsService,
+    providerSettingsService: providerSettings,
     projectService: runtime.projectService,
-    broadcastService: new Proxy(services.broadcastService, {
-      get: (target, key) => key === "onMessage" ? runtime.onMessage : Reflect.get(target, key),
+    broadcastService: new Proxy(broadcast, {
+      get: (target, key) => key === "onMessage" ? (listener:Parameters<typeof broadcast.onMessage>[0])=>{
+        const project=runtime.onMessage(({channel})=>listener({channel,payload:undefined}));
+        const native=featureMethods.broadcast?.includes("onMessage")?target.onMessage(listener):undefined;
+        return {dispose(){project.dispose();native?.dispose();}};
+      } : Reflect.get(target, key),
     }),
   };
-  const connected = new Proxy(servicesWithFiles, {
-    get: (target, key) => Object.hasOwn(local, key) ? Reflect.get(local, key) : Reflect.get(target, key),
-  });
-  const connectedPlatform:IPlatformService={...platform,
+  const connected = createNatsumFullServiceProxy(serviceBridge,local);
+  const connectedPlatform:IPlatformService=withNatsumShareImportPlatform(createNatsumNativePlatform({...platform,
     openExternal:url=>{void localValue("gloom",{service:"platform",method:"openExternal",args:[url]}).catch(()=>{});},
     openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),
     openExternalFile:path=>localValue("gloom",{service:"platform",method:"openExternalFile",args:[path]}),
-    setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})};
+    setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})}));
   // 复用 Gloom 现有手机 Home/Chat/抽屉布局；导航仍操作同一个 Natsum controller，不另建会话。
   const mobileWorkspaceSwitcher:PocketWorkspaceSwitcher={
-    listWorkspaces:async()=>({workspaces:[{workspacePath:info.root,label:info.root.split("/").pop()||info.root,kind:"local",connectionState:"connected"}],
+    listWorkspaces:async()=>({workspaces:(await runtime.projectService.readProjects()).flatMap(project=>project.roots.map(root=>({workspacePath:root.rootPath,label:project.name,kind:"local" as const,connectionState:"connected" as const}))),
       activeWorkspaceKey:info.root,...(runtime.getView().turns.length ? {activeTaskId:runtime.getView().sessionId} : {})}),
     async switchWorkspace(key,options){
-      if(key!==info.root)throw Error("Pocket 仅连接当前 Natsum 工作区");
-      if(options?.taskId && !await runtime.openSharedSession(options.taskId))throw Error(runtime.getView().notice||"无法打开会话");
+      await navigateNatsumWorkspace({...runtime,info},key,options?.taskId);
     },
     async startDraft(key){
-      if(key!==info.root)throw Error("Pocket 仅连接当前 Natsum 工作区");
-      if(!await runtime.openSharedSession())throw Error(runtime.getView().notice||"无法新建会话");
+      await navigateNatsumWorkspace({...runtime,info},key);
+    },
+    async openProjectDraft(request){
+      const target=await runtime.projectService.prepareSession(request.projectId ? {projectId:request.projectId,hostId:request.hostId} : undefined);
+      await navigateNatsumWorkspace({...runtime,info},target.workspacePath);
     },
   };
-  return { ...runtime, mobileWorkspaceSwitcher, platform:connectedPlatform, services: connected, models, catalog, preferences, info,
-    async refreshModels() {
+  async function refreshModels() {
       const [next,status] = await Promise.all([localValue<{models: Model[]}>("models", {}),getWorkspaceInfo()]);
       Object.assign(info,status);
       models.updateModels(next.models);
       catalog.splice(0, catalog.length, ...next.models);
       runtime.publish();
-    },
+  }
+  return { ...runtime, mobileWorkspaceSwitcher, platform:connectedPlatform, services: connected, models, catalog, preferences, info, featureMethods, providerSettingsNative,
+    dispose(){stopPersistSelection();providerChanges?.dispose();serviceBridge.dispose();runtime.dispose();},
+    refreshModels,
   };
 }
 export type Runtime = ReturnType<typeof connectRuntime>;
+async function navigateNatsumWorkspace(runtime:Pick<Runtime,"info"|"getView"|"openSharedSession">, workspace:string, taskId?:string) {
+  if (workspace === runtime.info.root) {
+    if (!await runtime.openSharedSession(taskId)) throw new Error(runtime.getView().notice || "无法打开会话");
+    return;
+  }
+  // 目录必须先经 Host 验证；旧页面离开只 detach，后台运行仍归服务端所有。
+  const info = await getWorkspaceInfo(AbortSignal.timeout(10000), workspace);
+  if (info.root !== workspace) throw new Error("服务端未切换到所选项目目录");
+  window.location.assign(workspaceNavigationUrl(workspace, taskId));
+}
 const remoteChanges=new WeakMap<Runtime,Promise<void>>();
 function syncRemoteSelection(runtime:Runtime):Promise<void> {
   if(window.__NATSUM_POCKET__===true)return Promise.resolve();
@@ -187,6 +235,14 @@ function NatsumApp() {
     window.addEventListener("natsum:open-account",open);
     return ()=>window.removeEventListener("natsum:open-account",open);
   },[]);
+  useEffect(()=>{
+    const failed=(event:Event)=>{
+      const message=(event as CustomEvent<{message?:string}>).detail?.message;
+      if(message)toast(message);
+    };
+    window.addEventListener("natsum:platform-error",failed);
+    return ()=>window.removeEventListener("natsum:platform-error",failed);
+  },[]);
   const [root, setRoot] = useState<string>();
   const [connection, setConnection] = useState<"disconnected" | "connecting" | "ready">(
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",
@@ -214,6 +270,8 @@ function NatsumApp() {
         if (controller.signal.aborted) return;
         if (settings.status === "fulfilled" && features.status === "fulfilled") {
           live = connectRuntime(info, catalog.status === "fulfilled" ? catalog.value : [], settings.value,features.value);
+          const sessionId = new URL(window.location.href).searchParams.get("session");
+          if (sessionId) await live.openSharedSession(sessionId);
         }
       }
       if (controller.signal.aborted) { live?.dispose(); return; }
@@ -226,6 +284,19 @@ function NatsumApp() {
     });
     return () => { controller.abort(); };
   }, []);
+
+  const openWorkspace = useCallback(async (workspace:string, taskId?:string) => {
+    if (!runtime) throw new Error("本机工作区尚未连接");
+    await navigateNatsumWorkspace(runtime,workspace,taskId);
+  }, [runtime]);
+  useEffect(()=>{
+    const removed=(event:Event)=>{
+      const root=(event as CustomEvent<{root:string}>).detail?.root;
+      if(root)void openWorkspace(root).catch(error=>toast(String(error)));
+    };
+    window.addEventListener("natsum:workspace-removed",removed);
+    return ()=>window.removeEventListener("natsum:workspace-removed",removed);
+  },[openWorkspace]);
 
   const openFile = (entry: {path: string; type: "file" | "directory"}) => {
     if (entry.type !== "file" || connection !== "ready") return;
@@ -254,16 +325,20 @@ function NatsumApp() {
   </main>;
   const shell=<NatsumIntegration.Provider value={{
       username: user?.username,
-      nativeGloomPlugins:false,
+      nativeGloomPlugins:runtime ? kernelCapability(runtime,"nativePluginManagement") : false,
       workflowSupported:runtime ? kernelCapability(runtime,"workflow") : false,
       savedWorkflows:runtime && kernelCapability(runtime,"workflow") ? <NatsumWorkflowPanel chat={runtime.chat} workspace={runtime.info.root} selection={runtime.models.getSelection()} executor={runtime.getView().executor}/> : undefined,
-      settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl"),computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,shares:false,worktrees:kernelCapability(runtime,"worktrees")} : undefined,
+      settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl")&&typeof runtime.platform.browserViewAttachGuest==="function"&&typeof runtime.platform.onBrowserViewReady==="function",computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,
+        shares:["listManagedShares","revokeManagedShare","restoreManagedShare","deleteManagedShare"].every(method=>runtime.featureMethods.conversationShare?.includes(method)),
+        worktrees:["listWorktrees","measureWorktree","removeWorktree","pruneWorktrees","onDidChangeWorktrees"].every(method=>runtime.featureMethods.managedWorktreeInventory?.includes(method))} : undefined,
       taskList: runtime?.windowControllerService,
       localProject:root ? {root,tree:projectTree} : undefined,
+      openWorkspace:runtime ? openWorkspace : undefined,
+      providerSettingsNative:runtime?.providerSettingsNative,
       conversationPage,
       conversationInline:runtime ? <SessionInline key={sessionId} runtime={runtime} tool={tool} close={()=>setTool(null)}/> : undefined,
-      terminal:runtime?.info.terminalEnabled ? <WorkspaceTerminal runtime={runtime}/> : undefined,
-      changes:runtime ? <DumpsNativeSlot kind="changes" onOpenFile={path=>openFile({path,type:"file"})}/> : undefined,
+      terminal:runtime?.info.terminalEnabled && !runtime.featureMethods.terminal?.includes("create") ? <WorkspaceTerminal runtime={runtime}/> : undefined,
+      changes:runtime && !runtime.featureMethods.git?.includes("getChanges") ? <DumpsNativeSlot kind="changes" onOpenFile={path=>openFile({path,type:"file"})}/> : undefined,
       composerPermission: runtime ? <AgentPermission runtime={runtime}/> : undefined,
       composerTools: runtime ? <SessionControls runtime={runtime} inline={tool} toggle={setTool} records={()=>setPage("records")}/> : undefined,
       composerStats: runtime ? <DumpsComposerStats chat={runtime.chat} mode={chatPrefs.performanceUsage} catalog={runtime.catalog}/> : undefined,

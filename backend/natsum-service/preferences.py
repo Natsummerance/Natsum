@@ -40,7 +40,8 @@ def valid_rules(rules):
     for rule in rules:
         if not isinstance(rule, dict) or set(rule) != {"provider", "model", "task", "executor"}:
             return False
-        if (rule["provider"] not in ("oMLX", "DeekSuck") or not isinstance(rule["model"], str) or not 1 <= len(rule["model"]) <= 512
+        if (not isinstance(rule["provider"], str) or not 1 <= len(rule['provider']) <= 512 or '\x00' in rule['provider']
+                or not isinstance(rule["model"], str) or not 1 <= len(rule["model"]) <= 512
                 or rule["task"] not in TASKS or rule["executor"] not in ("model", "natsum", "pi", "zcode", "codex", "claude", "dsh", "opencode", "loop")):
             return False
         key = (rule["provider"], rule["model"], rule["task"])
@@ -84,13 +85,20 @@ class Preferences:
         self.lock = threading.Lock()
         self.snapshot = {"revision": 0, "values": {}}
 
-    def call(self, params, history):
+    def call(self, params, history, *, validated_gloom_fields=None):
         if params:
             patch = params.get("patch")
+            clear_fields = params.get('clearFields', [])
             revision = params.get("expectedRevision")
-            if (set(params) != {"patch", "expectedRevision"} or not isinstance(patch, dict)
+            if (set(params) - {"patch", "expectedRevision", "clearFields"} or not {'patch','expectedRevision'} <= set(params) or not isinstance(patch, dict)
                     or type(revision) is not int or revision < 0 or len(patch) > 64):
                 raise ModelError(400, "invalid_settings", "需要设置内容和当前版本")
+            if (not isinstance(clear_fields, list) or len(clear_fields) > 64
+                    or any(not isinstance(key, str) or not key.startswith('gloom.')
+                        or key == 'gloom.nativeModelSelection' or key in patch
+                        or validated_gloom_fields is None or key[6:] not in validated_gloom_fields
+                        for key in clear_fields) or len(set(clear_fields)) != len(clear_fields)):
+                raise ModelError(400, 'invalid_settings', '设置重置未通过原始字段验证')
             for key, value in patch.items():
                 if key == "routingObjective":
                     valid = value in ("quality","speed","tokens")
@@ -113,14 +121,27 @@ class Preferences:
                 elif key in ("subagentAllowedModels", "subagentDefaultModel"):
                     models = value if key == "subagentAllowedModels" else [value]
                     valid = value is None or (isinstance(models, list) and len(models) <= 128 and all(
-                        isinstance(m, dict) and set(m) == {"provider", "model"} and m["provider"] in ("oMLX", "DeekSuck")
+                        isinstance(m, dict) and set(m) == {"provider", "model"} and isinstance(m['provider'], str)
+                        and 1 <= len(m['provider']) <= 512 and '\x00' not in m['provider']
                         and isinstance(m["model"], str) and 1 <= len(m["model"]) <= 512 for m in models))
                 elif key == "userInstructions":
                     valid = isinstance(value, str) and len(value.encode("utf-8")) <= 102400
                 elif key.startswith("plugin."):
                     valid = key in {"plugin.ui-sidebar-files", "plugin.ui-goal", "plugin.ui-plan",
                                     "plugin.ui-trajectory", "plugin.ui-sidebar-terminal", "plugin.ui-permission-presets"} and type(value) is bool
+                elif key == 'gloom.nativeModelSelection':
+                    valid = value is None or (
+                        isinstance(value, dict) and not set(value) - {'providerId', 'modelId', 'options'}
+                        and all(isinstance(value.get(name), str) and 1 <= len(value[name]) <= 512
+                                for name in ('providerId', 'modelId'))
+                        and isinstance(value.get('options', {}), dict)
+                        and len(json.dumps(value.get('options', {}), ensure_ascii=False).encode()) <= 65536)
                 elif key.startswith("gloom."):
+                    if validated_gloom_fields is not None:
+                        valid = key[6:] in validated_gloom_fields
+                        if not valid:
+                            raise ModelError(400, 'invalid_settings', '设置未通过原始字段验证')
+                        continue
                     # Only presentation preferences may flow through the UI's original settingService.
                     valid = key[6:] in {
                         "locale", "theme", "interfaceMode", "terminalFontFamily", "terminalInheritSystemProfile",
@@ -130,6 +151,7 @@ class Preferences:
                         "fontSize", "fontFamily", "codeFontFamily", "codeFontSize", "fontSmoothing",
                         "taskAutoArchiveEnabled", "taskAutoArchiveOlderThanDays", "modelIoFullRetentionEnabled",
                         "receivePreviewUpdates", "autoDownloadAndInstallUpdates",
+                        "settingsSyncFirstRunPromptHandled",
                     } and (type(value) in (int, bool) or isinstance(value, str) and len(value) < 1024)
                 else:
                     valid = False
@@ -165,6 +187,8 @@ class Preferences:
                 if params:
                     if revision != self.snapshot["revision"]:
                         raise ModelError(409, "REVISION_CONFLICT", "设置已在其它窗口更新，请刷新")
-                    self.snapshot = {"revision": revision + 1, "values": {**self.snapshot["values"], **patch}}
+                    values = {**self.snapshot['values'], **patch}
+                    for key in clear_fields: values.pop(key, None)
+                    self.snapshot = {"revision": revision + 1, "values": values}
                 snapshot = self.snapshot
         return {"revision": snapshot["revision"], "values": shared_values(snapshot["values"])}

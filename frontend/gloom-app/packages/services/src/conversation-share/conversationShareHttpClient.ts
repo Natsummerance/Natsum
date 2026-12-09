@@ -225,6 +225,10 @@ export interface ConversationShareHttpClientOptions {
   apiClient: ApiClient;
   baseUrl: string;
   tokenProvider: () => Promise<string | null>;
+  /** First-party account transport; does not manufacture an OAuth/JWT token. */
+  resolveRequestAuth?: () => Promise<{ headers: Record<string, string> } | null>;
+  /** Resolve configured first-party origin only when a request is made. */
+  resolveBaseUrl?: () => Promise<string>;
   timeoutMs?: number;
   /** confirm 单次请求超时；缺省 2min。 */
   confirmTimeoutMs?: number;
@@ -242,6 +246,8 @@ export class ConversationShareHttpClient {
   private readonly apiClient: ApiClient;
   private readonly baseUrl: string;
   private readonly tokenProvider: () => Promise<string | null>;
+  private readonly resolveRequestAuth?: ConversationShareHttpClientOptions["resolveRequestAuth"];
+  private readonly resolveBaseUrl?: ConversationShareHttpClientOptions["resolveBaseUrl"];
   private readonly timeoutMs: number;
   private readonly confirmTimeoutMs: number;
 
@@ -249,6 +255,8 @@ export class ConversationShareHttpClient {
     this.apiClient = options.apiClient;
     this.baseUrl = options.baseUrl;
     this.tokenProvider = options.tokenProvider;
+    this.resolveRequestAuth = options.resolveRequestAuth;
+    this.resolveBaseUrl = options.resolveBaseUrl;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.confirmTimeoutMs = options.confirmTimeoutMs ?? CONFIRM_TIMEOUT_MS;
   }
@@ -463,8 +471,9 @@ export class ConversationShareHttpClient {
     auth: "required" | "optional",
     timeoutMsOverride?: number,
   ): Promise<T> {
-    const token = (await this.tokenProvider())?.trim() || null;
-    if (auth === "required" && !token) {
+    const requestAuth = this.resolveRequestAuth ? await this.resolveRequestAuth() : null;
+    const token = this.resolveRequestAuth ? null : (await this.tokenProvider())?.trim() || null;
+    if (auth === "required" && !token && !requestAuth) {
       throw new ConversationShareClientError({
         kind: "authentication_required",
         message: "Conversation share authentication required",
@@ -475,8 +484,11 @@ export class ConversationShareHttpClient {
     // ApiClient 会兜底注入 request id；在这里先生成并保留同一个值，确保非标准 ApiClient
     //（例如远端 Host facade 或测试替身）也能把请求 ID 和服务端响应关联起来。
     const headers = withRequestIdHeader(init.headers);
+    if (requestAuth) {
+      for (const [name, value] of Object.entries(requestAuth.headers)) headers.set(name, value);
+    }
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const url = joinUrl(this.baseUrl, path);
+    const url = joinUrl(this.resolveBaseUrl ? await this.resolveBaseUrl() : this.baseUrl, path);
     const clientRequestId = normalizeRequestId(headers.get(REQUEST_ID_HEADER_NAME));
     let response: Response;
     try {

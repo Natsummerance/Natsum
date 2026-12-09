@@ -1,5 +1,7 @@
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { NatsumConversation } from "@/v4/NatsumConversation.js";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
+import {toast} from "@/components/ui/toast.js";
 import { SidebarTooltipProvider } from "@/ControlHintTooltip.js";
 export { NatsumDumpsTextPreview } from "@/project-sidebar/natsum-dumps-preview/index.js";
 export type { NatsumDumpsTextPreviewState } from "@/project-sidebar/natsum-dumps-preview/index.js";
@@ -115,14 +117,21 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   const remoteSync = useProjectRemoteSync(directory);
   const diagnostics = useProjectConnectionDiagnostics(directory, props, hostReadErrors);
   const localChat = useContext(NatsumConversation);
+  const openLocalWorkspace = useContext(NatsumIntegration)?.openWorkspace;
   const navigateToTask = useProjectTaskNavigation(props, tree, remoteService);
   useAppControlNavigation(props, tree, navigateToTask);
   const onSelectTask = useCallback<ProjectSidebarProps["onSelectTask"]>(
     (...args) => {
-      if (localChat) return localChat.select(args[1]);
+      if (localChat) {
+        if (openLocalWorkspace) {
+          void openLocalWorkspace(args[0], args[1]).catch(error => toast(String(error)));
+          return;
+        }
+        return localChat.select(args[1]);
+      }
       void navigateToTask(...args);
     },
-    [localChat, navigateToTask],
+    [localChat, openLocalWorkspace, navigateToTask],
   );
   const { intl, localePreference, setLocalePreference } = useGloomIntl();
   const tabStore = useTabStoreApi();
@@ -246,7 +255,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
       openTaskFiles,
     ],
   );
-  const msg = (id: string) => intl.formatMessage({ id: `project.${id}` });
   const start = async (projectId?: string, hostId?: string, taskGroupId?: string | null) => {
     const activeTaskId = useGloomSessionStore
       .getState()
@@ -475,7 +483,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
               />
             </div>
           </div>
-          {creating && service && remoteService ? (
+          {creating && service ? remoteService ? (
             <ProjectCreation
               workspacePath={props.workspacePath}
               workspaceIdentity={props.workspaceIdentity}
@@ -494,6 +502,9 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
               onClose={() => setCreating(false)}
               onSaved={refresh}
             />
+          ) : (
+            // 本机目录创建不依赖远程设备服务；独立 Host 同样复用现有项目编辑器。
+            <ProjectEditor project={null} service={service} projects={tree.projects} onClose={()=>setCreating(false)} onSaved={refresh}/>
           ) : null}
           {remotePicker && service && remoteService ? (
             <RemoteProjectPicker

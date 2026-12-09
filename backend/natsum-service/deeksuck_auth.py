@@ -8,6 +8,7 @@ import re
 import secrets
 import threading
 import time
+from pathlib import Path
 from urllib.parse import urlsplit,parse_qsl
 from http.cookies import SimpleCookie
 
@@ -15,6 +16,14 @@ SITE_COOKIE = "deeksuck_session"
 LOCAL_COOKIE = "natsum_deeksuck_session"
 MAX_RESPONSE = 1024 * 1024
 TTL_SECONDS = 7 * 24 * 60 * 60
+
+
+def feedback_route(method,path):
+    base='/api/harness/feedback'
+    ident=r'[A-Za-z0-9_-]{1,128}'
+    if method=='GET':return path in (base+'/capabilities',base+'/ticket') or re.fullmatch(base+'/ticket/'+ident,path) is not None
+    if method=='POST':return path in (base+'/ticket',base+'/uploads') or re.fullmatch(base+r'/(?:ticket/'+ident+r'/message|uploads/'+ident+r'/(?:complete|abort))',path) is not None
+    return False
 
 
 class AuthError(Exception):
@@ -101,7 +110,96 @@ class DeekSuckBridge:
         if parsed.path=="/api/overview":result["api_base_url"]=self.origin()+"/v1"
         return result
 
-    def _request(self, method: str, path: str, payload: dict | None = None, *, site_cookie: str | None = None, csrf: str | None = None) -> tuple[dict, str | None]:
+    def client_content(self,token,params):
+        if not isinstance(params,dict) or set(params)-{'op','path','method','headers','body'}:
+            raise AuthError(400,'invalid_request','客户端发布请求无效')
+        if params=={'op':'info'}:
+            version=json.loads((Path(__file__).resolve().parents[1]/'natsum-version.json').read_text())
+            info,_=self._request('GET','/api/harness/client/info')
+            origin=info.get('origin')
+            parsed=urlsplit(origin) if isinstance(origin,str) else None
+            if (parsed is None or parsed.scheme not in ('http','https') or not parsed.netloc
+                    or parsed.username or parsed.password or parsed.path not in ('','/') or parsed.query or parsed.fragment):
+                raise AuthError(502,'invalid_response','网站发布来源无效')
+            return {'origin':origin.rstrip('/'),'appVersion':version['version']}
+        path=params.get('path','');method=params.get('method','GET')
+        if not isinstance(path,str) or len(path)>8192 or any(ord(c)<32 for c in path):
+            raise AuthError(400,'invalid_request','客户端发布地址无效')
+        parsed=urlsplit(path)
+        allowed=(method=='GET' and parsed.path in ('/api/harness/client/configs','/api/harness/client/scenes','/api/harness/client/marketing/touch')) or (method=='POST' and parsed.path=='/api/harness/client/marketing/touch/action')
+        if not allowed or parsed.scheme or parsed.netloc or parsed.fragment or params.get('op') is not None:
+            raise AuthError(400,'unsupported','客户端发布操作不可用')
+        extra=params.get('headers',{})
+        if (not isinstance(extra,dict) or set(extra)-{'x-client-language','x-device-mid','x-gloom-app-version'}
+                or any(not isinstance(value,str) or len(value)>512 or any(ord(c)<32 or ord(c)>126 for c in value) for value in extra.values())):
+            raise AuthError(400,'invalid_request','客户端发布请求头无效')
+        row=self._get(token)
+        if method=='POST' and not row:raise AuthError(401,'login_required','请先登录 DeekSuck 账号')
+        value,_=self._request(method,path,params.get('body'),
+            site_cookie=row['site_cookie'] if row else None,csrf=row['csrf'] if row else None,extra_headers=extra)
+        return value
+
+    def feedback(self,token,params):
+        if not isinstance(params,dict) or set(params)-{'path','method','body','headers'}:
+            raise AuthError(400,'invalid_request','反馈请求无效')
+        path=params.get('path','');method=params.get('method','GET')
+        if not isinstance(path,str) or len(path)>8192 or any(ord(c)<32 for c in path):
+            raise AuthError(400,'invalid_request','反馈地址无效')
+        parsed=urlsplit(path)
+        allowed=feedback_route(method,parsed.path)
+        if not allowed or parsed.scheme or parsed.netloc or parsed.fragment:
+            raise AuthError(400,'unsupported','反馈操作不可用')
+        extra=params.get('headers',{})
+        if (not isinstance(extra,dict) or set(extra)-{'content-type','accept-language','x-request-id','accept'}
+                or any(not isinstance(value,str) or len(value)>512 or any(ord(c)<32 or ord(c)>126 for c in value) for value in extra.values())):
+            raise AuthError(400,'invalid_request','反馈请求头无效')
+        row=self._get(token)
+        if not row and parsed.path!='/api/harness/feedback/capabilities':
+            raise AuthError(401,'login_required','请先登录 DeekSuck 账号')
+        value,_=self._request(method,path,params.get('body'),site_cookie=row['site_cookie'] if row else None,csrf=row['csrf'] if row else None,
+                              extra_headers={key:value for key,value in extra.items() if key!='content-type'})
+        return value
+
+    def conversation_share(self,token,params):
+        from share_routes import json_route,MAX_JSON
+        if not isinstance(params,dict) or set(params)-{'path','method','body','headers'}:
+            raise AuthError(400,'invalid_request','分享请求无效')
+        path=params.get('path','');method=params.get('method','GET')
+        if not isinstance(path,str) or len(path)>8192 or any(ord(c)<32 for c in path):
+            raise AuthError(400,'invalid_request','分享地址无效')
+        parsed=urlsplit(path)
+        if not json_route(method,parsed.path) or parsed.scheme or parsed.netloc or parsed.fragment:
+            raise AuthError(400,'unsupported','分享操作不可用')
+        extra=params.get('headers',{})
+        if (not isinstance(extra,dict) or set(extra)-{'content-type','accept-language','x-client-language','x-request-id','accept'}
+                or any(not isinstance(value,str) or len(value)>512 or any(ord(c)<32 or ord(c)>126 for c in value) for value in extra.values())):
+            raise AuthError(400,'invalid_request','分享请求头无效')
+        from local_services import connection
+        target=self.target();client=connection(target,timeout=90)
+        row=self._get(token)
+        headers={'Origin':target['scheme']+'://'+urlsplit(target['url']).netloc,'Accept':'application/json',
+                 **{key:value for key,value in extra.items() if key!='content-type'}}
+        if row:headers.update(Cookie=SITE_COOKIE+'='+row['site_cookie'],**{'X-CSRF-Token':row['csrf']})
+        body=None
+        if 'body' in params:
+            body=json.dumps(params['body'],ensure_ascii=False).encode()
+            if len(body)>MAX_JSON:raise AuthError(413,'share_request_too_large','分享请求超过容量')
+            headers['Content-Type']='application/json'
+        try:
+            client.request(method,target['prefix']+path,body=body,headers=headers)
+            response=client.getresponse();raw=response.read(MAX_JSON+1)
+            if len(raw)>MAX_JSON:raise AuthError(502,'invalid_response','分享响应超过声明容量')
+            try:value=json.loads(raw)
+            except (ValueError,UnicodeError):raise AuthError(502,'invalid_response','分享响应格式无效') from None
+            if not isinstance(value,dict):raise AuthError(502,'invalid_response','分享响应格式无效')
+            # The original HttpClient needs its numeric 320x classification,
+            # original status and rejection details, including failed replies.
+            return {'status':response.status,'value':value}
+        except (OSError,http.client.HTTPException) as error:
+            raise AuthError(503,'share_unavailable','无法连接 DeekSuck 分享服务；没有自动重发') from error
+        finally:client.close()
+
+    def _request(self, method: str, path: str, payload: dict | None = None, *, site_cookie: str | None = None, csrf: str | None = None,extra_headers: dict | None = None) -> tuple[dict, str | None]:
         parsed=urlsplit(path)
         site_path=parsed.path
         allowed_site=(method=="GET" and site_path in ("/api/overview","/api/usage","/api/keys","/api/recharge","/api/harness/models"))
@@ -109,12 +207,15 @@ class DeekSuckBridge:
         allowed_site=allowed_site or (method=='GET' and site_path=='/api/harness/devices')
         allowed_site=allowed_site or (method=='POST' and site_path=='/api/harness/auxiliary/title')
         allowed_site=allowed_site or (method=='POST' and (site_path=='/api/harness/devices/register' or re.fullmatch(r'/api/harness/devices/[A-Za-z0-9_-]+/disable',site_path)))
+        allowed_site=allowed_site or (method=='GET' and site_path in ('/api/harness/client/info','/api/harness/client/configs','/api/harness/client/scenes','/api/harness/client/marketing/touch')) or (method=='POST' and site_path=='/api/harness/client/marketing/touch/action')
+        allowed_site=allowed_site or feedback_route(method,site_path)
         if not allowed_site and (method, path) not in {("GET", "/api/session"), ("POST", "/api/login"), ("POST", "/api/register"), ("POST", "/api/logout")}:
             raise AuthError(400, "unsupported", "账号操作不可用")
         from local_services import endpoint,connection
         target=self.target()
         host=urlsplit(target["url"]).netloc
         headers = {"Origin": f'{target["scheme"]}://{host}', "Accept": "application/json"}
+        if extra_headers:headers.update(extra_headers)
         if site_cookie:
             headers["Cookie"] = f"{SITE_COOKIE}={site_cookie}"
         if csrf:

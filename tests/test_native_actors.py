@@ -111,19 +111,25 @@ class ActorTests(unittest.TestCase):
         self.assertFalse(any(rid == "second" for rid, frame in self.background))
         self.assertEqual(self.finished, ["first", "second"])
 
-    def test_config_branches_are_stable_and_leave_prior_actor_alive(self):
-        self.run_turn("a", "start")
-        self.run_turn("b", model="other-model")
-        self.run_turn("c", "next")
-        self.assertEqual(len(self.launched), 2)
-        self.assertNotEqual(self.launched[0].profile, self.launched[1].profile)
-        self.assertTrue(all(r.process.poll() is None for r in self.launched))
-        left = identity(self.bridge, self.active("one"), self.payload())
-        right = identity(self.bridge, self.active("two"), self.payload())
-        self.assertNotEqual(left, right)
-        self.assertNotIn("Bearer", self.launched[0].profile)
-        with_instruction = {**self.payload(), "messages": [{"role": "system", "content": "新的会话语言配置"}, *self.payload()["messages"]]}
-        self.assertNotEqual(identity(self.bridge, self.active(), with_instruction), left)
+    def test_mutable_config_reuses_native_storage_and_freezes_running_authority(self):
+        self.run_turn("a", "start-actor")
+        rejected=list(self.pool.stream(self.bridge,'busy-change',self.active(),self.payload(model='other-model')))
+        self.assertEqual(rejected[-1]['kind'],'error')
+        self.assertEqual(len(self.launched),1)
+        self.assertIsNone(self.launched[0].process.poll())
+        deadline=time.monotonic()+3
+        actor=next(iter(self.pool.actors.values()))
+        while (actor.actor_background or {}).get('active') and time.monotonic()<deadline:time.sleep(.02)
+        self.run_turn('b',model='other-model')
+        self.assertEqual(len(self.launched),2)
+        self.assertEqual(self.launched[0].profile,self.launched[1].profile)
+        self.assertIsNotNone(self.launched[0].process.poll())
+        self.run_turn('c',active=self.active('two'))
+        self.assertEqual(len(self.launched),3)
+        self.assertNotEqual(self.launched[1].profile,self.launched[2].profile)
+        self.assertIsNone(self.launched[1].process.poll())
+        self.assertNotIn('Bearer',self.launched[0].profile)
+        self.assertNotEqual(identity(self.bridge,self.active('one'),self.payload()),identity(self.bridge,self.active('two'),self.payload()))
 
     def test_actor_background_zero_clears_every_related_turn(self):
         self.run_turn("first", "start-actor"); self.run_turn("second")

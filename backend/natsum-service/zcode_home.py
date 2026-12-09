@@ -1,0 +1,152 @@
+"""Natsum-owned ZCode user configuration, separate from session ledgers.
+
+Only this application's state is migrated. Standalone ZCode's HOME is never read.
+The one shared storage link has an exact path and target so deletion owners can
+unlink it without following or charging another session for the shared bytes.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import threading
+from uuid import uuid4
+from omlx import ModelError
+
+_lock = threading.RLock()
+
+
+def _directory(root, path):
+    root, path = Path(root).absolute(), Path(path).absolute()
+    if not path.is_relative_to(root):
+        raise ModelError(409, 'zcode_home_path', 'ZCode 用户配置目录不属于本应用')
+    current = root
+    for part in ('', *path.relative_to(root).parts):
+        if part:
+            current /= part
+        if current.is_symlink():
+            raise ModelError(409, 'storage_symlink', 'ZCode 配置目录包含未知链接')
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return path
+
+
+def _write(path, value):
+    temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
+    try:
+        with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w') as stream:
+            json.dump(value, stream, ensure_ascii=False, separators=(',', ':'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def shared_plugin_link(data_root, path):
+    """Return a link's CAS identity only for the exact app-owned plugin link."""
+    base, path = Path(data_root).absolute(), Path(path).absolute()
+    if not path.is_relative_to(base):
+        return None
+    parts = path.relative_to(base).parts
+    # Native profile is native-sessions/<workspace>/<sid>/zcode/native-state/<authority>.
+    session = (len(parts) == 9 and parts[0] == 'native-sessions' and
+               parts[3:5] == ('zcode', 'native-state') and parts[6:] == ('storage', 'cli', 'plugins'))
+    control = parts == ('native-controls', 'zcode', 'storage', 'cli', 'plugins')
+    target = base / 'kernel-homes' / 'zcode' / 'plugins'
+    if not (session or control) or not path.is_symlink():
+        return None
+    current = base
+    for part in (*path.parent.relative_to(base).parts,):
+        if current.is_symlink():
+            return None
+        current /= part
+    if current.is_symlink() or target.is_symlink() or not target.is_dir():
+        return None
+    if os.readlink(path) != str(target):
+        return None
+    current = base
+    for part in target.relative_to(base).parts:
+        if current.is_symlink():
+            return None
+        current /= part
+    info = path.lstat()
+    return {'target': str(target), 'device': info.st_dev, 'inode': info.st_ino,
+            'mtimeNs': info.st_mtime_ns}
+
+
+def prepare_zcode_home(data_root, profile):
+    """Initialize shared user config and a per-profile owned plugin link."""
+    with _lock:
+        base, profile = Path(data_root).absolute(), Path(profile).absolute()
+        _directory(base, profile)
+        home = _directory(base, base / 'kernel-homes' / 'zcode')
+        config_dir = _directory(base, home / '.zcode' / 'cli')
+        config = config_dir / 'config.json'
+        legacy = profile / '.zcode' / 'cli' / 'config.json'
+        sources = home / 'migration-sources.json'
+        if config.is_symlink() or legacy.is_symlink() or sources.is_symlink() or any(
+                directory.is_symlink() for directory in (profile / '.zcode', profile / '.zcode' / 'cli')):
+            raise ModelError(409, 'storage_symlink', 'ZCode 用户配置不能是链接')
+        provenance = json.loads(sources.read_text()) if sources.is_file() else {'version': 1, 'sources': {}}
+        if legacy.is_file():
+            raw = legacy.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            key = str(legacy)
+            if provenance['sources'].get(key, {}).get('sha256') != digest:
+                if not config.exists():
+                    value = json.loads(raw)
+                    # Old adapters incorrectly wrote ephemeral MCP URLs here.
+                    # Native create/resume now owns those exact per-actor URLs.
+                    servers = value.get('mcp', {}).get('servers', {})
+                    for name in ('natsum_web', 'natsum_host'):
+                        entry = servers.get(name)
+                        if isinstance(entry, dict) and str(entry.get('url', '')).startswith('http://127.0.0.1:'):
+                            servers.pop(name)
+                    _write(config, value)
+                    status = 'copied'
+                else:
+                    status = 'preserved-existing'
+                provenance['sources'][key] = {'sha256': digest, 'status': status}
+                _write(sources, provenance)
+        if not config.exists():
+            _write(config, {'features': {'mcp': True}})
+        plugins = _directory(base, home / 'plugins')
+        instructions = home / '.zcode' / 'AGENTS.md'
+        instructions_target = _directory(base, base / 'features' / '.gloom') / 'AGENTS.md'
+        if instructions_target.is_symlink():
+            raise ModelError(409, 'storage_symlink', '用户指令目标不能是链接')
+        if instructions.is_symlink():
+            if os.readlink(instructions) != str(instructions_target):
+                raise ModelError(409, 'storage_symlink', '用户指令包含未知链接')
+        else:
+            if instructions.exists():
+                if not instructions_target.exists():
+                    shutil.copy2(instructions, instructions_target)
+                backup = instructions.with_name('AGENTS-before-share-' + uuid4().hex + '.md')
+                os.replace(instructions, backup)
+                provenance['sources'][str(backup)] = {'status': 'preserved-user-instructions'}
+                _write(sources, provenance)
+            os.symlink(str(instructions_target), instructions)
+        parent = _directory(base, profile / 'storage' / 'cli')
+        link = parent / 'plugins'
+        if link.is_symlink():
+            if shared_plugin_link(base, link) is None:
+                raise ModelError(409, 'storage_symlink', 'ZCode 插件目录包含未知链接')
+        else:
+            if link.exists():
+                # Preserve all legacy data; never overwrite a shared install.
+                for directory, subdirs, files in os.walk(link, followlinks=False):
+                    if any((Path(directory) / item).is_symlink() for item in (*subdirs, *files)):
+                        raise ModelError(409, 'storage_symlink', '旧 ZCode 插件目录包含未知链接')
+                    destination = _directory(base, plugins / Path(directory).relative_to(link))
+                    for name in files:
+                        source, target = Path(directory) / name, destination / name
+                        if not target.exists():
+                            # Preserve mode/mtime; secrets never leave owned state.
+                            shutil.copy2(source, target)
+                backup = link.with_name('plugins-before-share-' + uuid4().hex)
+                os.replace(link, backup)
+                provenance['sources'][str(backup)] = {'status': 'preserved-plugin-source'}
+                _write(sources, provenance)
+            os.symlink(str(plugins), link, target_is_directory=True)
+        return str(home)

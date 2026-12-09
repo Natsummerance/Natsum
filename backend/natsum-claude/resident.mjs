@@ -1,9 +1,10 @@
 import {nativePermission} from './permissions.mjs';
 // One official streaming Query per Natsum actor; open input retains native tasks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
+import * as sdk from '@anthropic-ai/claude-agent-sdk';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import {requests,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,question,choosePermission,mcpServers,tool,auxiliaryPhase} from '../native-runtime.mjs';
+import {modelProtocol,requests,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,question,choosePermission,mcpServers,tool,auxiliaryPhase} from '../native-runtime.mjs';
 let session,pending,closed=false,wake,lastFailure,profile,previous;
 const inbox=[],background=new Map();
 async function* messages(){while(!closed){if(!inbox.length){await new Promise(resolve=>{wake=resolve;});wake=undefined;continue;}yield inbox.shift();}}
@@ -14,9 +15,9 @@ try{
    const {runtime}=data;
    if(!session){
     profile=runtime.profile;previous=await loadState(runtime);
-    const base=process.env.NATSUM_OPENAI_BASE_URL,key=process.env.NATSUM_OPENAI_API_KEY;
+    const base=modelProtocol(runtime,{defaultApi:'anthropic-messages',supported:['anthropic-messages']}).baseURL,key=process.env.NATSUM_OPENAI_API_KEY;
     const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
-     cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{}),
+     cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{sessionId:previous.sessionId=randomUUID()}),
      settings:data.nativeHooks&&Object.keys(data.nativeHooks).length?{hooks:data.nativeHooks}:undefined,
      permissionMode:runtime.planMode||runtime.permission==='read-only'?'plan':runtime.permission==='danger-full-access'?'bypassPermissions':'default',allowDangerouslySkipPermissions:runtime.permission==='danger-full-access',
      canUseTool:async(name,args,context)=>{
@@ -31,7 +32,16 @@ try{
      env:{...process.env,ANTHROPIC_BASE_URL:base.slice(0,-3),ANTHROPIC_API_KEY:key,CLAUDE_CONFIG_DIR:profile,CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',ANTHROPIC_MODEL:data.model,ANTHROPIC_SMALL_FAST_MODEL:data.model,CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536),CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144)},
     };
     session=query({prompt:messages(),options});
-    actorControls({cancel:()=>session.interrupt(),shutdown:close});
+    actorControls({cancel:()=>session.interrupt(),shutdown:close,request:async(method,params)=>{
+     const queryMethods=['initializationResult','supportedCommands','supportedModels','supportedAgents','mcpServerStatus','accountInfo','reinitialize'];
+     if(queryMethods.includes(method))return session[method](...(params.arguments??[]));
+     const files={getSessionInfo:sdk.getSessionInfo,getSessionMessages:sdk.getSessionMessages,listSessions:sdk.listSessions,renameSession:sdk.renameSession,forkSession:sdk.forkSession,archiveSession:sdk.archiveSession,unarchiveSession:sdk.unarchiveSession};
+     if(!files[method])throw Error('Unsupported Claude SDK control '+method);
+     const options={...params.options,dir:runtime.workspace};
+     if(method==='listSessions')return files[method](options);
+     if(method==='renameSession')return files[method](params.sessionId??previous.sessionId,params.title,options);
+     return files[method](params.sessionId??previous.sessionId,options);
+    }});
     void(async()=>{
      try{for await(const m of session){
       if(m.session_id&&m.session_id!==previous.sessionId){previous.sessionId=m.session_id;await saveState(runtime,{sessionId:m.session_id});}
@@ -44,13 +54,16 @@ try{
       if(m.type==='system'&&['task_started','task_notification','background_tasks_changed'].includes(m.subtype))emit({kind:'background',scope:'actor',active:background.size>0,count:background.size});
       emit({kind:'native',executor:'claude',event:m});
       if(m.type==='result'){
-       const u=m.usage;if(u)emit({kind:'usage',usage:{prompt_tokens:u.input_tokens+(u.cache_read_input_tokens??0)+(u.cache_creation_input_tokens??0),completion_tokens:u.output_tokens,cached_tokens:u.cache_read_input_tokens}});
+       const u=m.usage;if(u)emit({kind:'usage',scope:'turn',callId:m.uuid??m.session_id,usage:{prompt_tokens:u.input_tokens+(u.cache_read_input_tokens??0)+(u.cache_creation_input_tokens??0),completion_tokens:u.output_tokens,cached_tokens:u.cache_read_input_tokens}});
        if(pending){const turn=pending;pending=undefined;if(m.subtype==='success'&&!m.is_error)turn.resolve();else turn.reject(Error(m.errors?.join('; ')??m.subtype));}
       }
      }}catch(error){lastFailure=error;pending?.reject(error);pending=undefined;emit({kind:'error',message:'Claude resident SDK: '+error.message});}
     })();
+    await session.initializationResult();
+    await saveState(runtime,{sessionId:previous.sessionId});
    }
    if(lastFailure)throw lastFailure;
+   if(runtime.operation==='initialize'){emit({kind:'done'});actorReady();continue;}
    const ended=new Promise((resolve,reject)=>{pending={resolve,reject};});
    const last=data.messages.at(-1).content;
    inbox.push({type:'user',uuid:randomUUID(),session_id:previous.sessionId??'',parent_tool_use_id:null,message:{role:'user',content:last.trim().startsWith('/')?last:prompt(data,!previous.sessionId)}});wake?.();

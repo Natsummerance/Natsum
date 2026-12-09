@@ -1,20 +1,21 @@
 // Native ACP client. OpenCode retains tools, permission prompts and persisted sessions.
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,rpcProcess,question,choosePermission,elicit,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
+import {modelProtocol,requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,rpcProcess,question,choosePermission,elicit,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 let child,rpc,sessionId,backgroundTimer,settled,compactionFailure,isCompact=false;
 try{
  for await(const data of requests()){
  try{
  const {runtime}=data,state=await loadState(runtime);isCompact=/^\/compact(?:\s|$)/.test(data.messages.at(-1).content.trim());compactionFailure=undefined;
  if(!child){
- const base=process.env.NATSUM_OPENAI_BASE_URL,key=process.env.NATSUM_OPENAI_API_KEY;
- if(!/^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(base)||!key)throw Error('Invalid relay');
+ const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai','google-interactions']}),base=protocol.baseURL,key=process.env.NATSUM_OPENAI_API_KEY;
+ const providerPackage={'openai-chat-completions':'openai-compatible','openai-responses':'openai-compatible/responses','anthropic-messages':'anthropic','google-generative-ai':'google','google-interactions':'google/interactions'}[protocol.api];
+ if(!/^http:\/\/127\.0\.0\.1:\d+\/v1(?:beta)?$/.test(base)||!key)throw Error('Invalid relay');
  const model={name:data.model,capabilities:{tools:true},body:{...(data.reasoning_effort?{reasoning_effort:data.reasoning_effort}:{}),...(data.max_tokens?{max_tokens:data.max_tokens}:{})},limit:{context:data.limits?.contextWindow??262144,output:data.max_tokens??data.limits?.maxOutputTokens??65536}};
- const config={update:'disable',share:'disabled',providers:{natsum:{name:'Natsum',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/openai-compatible',settings:{baseURL:base},models:{[data.model]:model}}},permissions:[{action:'*',resource:'*',effect:runtime.permission==='danger-full-access'?'allow':'ask'}]};
+ const config={update:'disable',share:'disabled',providers:{natsum:{name:'Natsum',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/'+providerPackage,settings:{baseURL:base,apiKey:key},models:{[data.model]:model}}},permissions:[{action:'*',resource:'*',effect:runtime.permission==='danger-full-access'?'allow':'ask'}]};
  if(process.env.NATSUM_AUX_MODEL){
   const id=process.env.NATSUM_AUX_MODEL,providerID='natsum_auxiliary';
-  config.providers[providerID]={name:'Natsum auxiliary',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/openai-compatible',settings:{baseURL:base},models:{[id]:{name:'Natsum 9B summary',capabilities:{tools:true},body:{max_tokens:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768),chat_template_kwargs:{enable_thinking:false}},limit:{context:Number(process.env.NATSUM_AUX_CONTEXT_TOKENS??2097152),output:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768)}}}};
+  config.providers[providerID]={name:'Natsum auxiliary',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/openai-compatible',settings:{baseURL:process.env.NATSUM_OPENAI_BASE_URL},models:{[id]:{name:'Natsum 9B summary',capabilities:{tools:true},body:{max_tokens:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768),chat_template_kwargs:{enable_thinking:false}},limit:{context:Number(process.env.NATSUM_AUX_CONTEXT_TOKENS??2097152),output:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768)}}}};
   // V2's small_model migrates to title only. Pin the native compaction agent
   // explicitly, or it would keep using the main conversation model.
   const titleId=process.env.NATSUM_AUX_TITLE_MODEL??id+'-title';
@@ -58,9 +59,13 @@ try{
  if(runtime.planMode||runtime.permission==='read-only')await rpc.call('session/set_config_option',{sessionId,configId:'mode',value:'plan'});
  else await rpc.call('session/set_config_option',{sessionId,configId:'mode',value:'build'});
  replaying=false;
- actorControls({cancel:()=>rpc.notify('session/cancel',{sessionId}),shutdown:()=>child.kill('SIGTERM')});
+ actorControls({cancel:()=>rpc.notify('session/cancel',{sessionId}),shutdown:()=>child.kill('SIGTERM'),request:(method,params)=>{
+  if(['initialize','session/new','session/load','session/prompt'].includes(method))throw Error('Use the owned native turn API for this operation');
+  return rpc.call(method,params);
+ }});
  for(const sig of ['SIGINT','SIGTERM'])process.once(sig,()=>{rpc.notify('session/cancel',{sessionId});setTimeout(()=>child.kill('SIGTERM'),1500).unref();});
  }
+ if(runtime.operation==='initialize'){emit({kind:'done'});actorReady();continue;}
  const last=data.messages.at(-1).content;const text=last.trim().startsWith('/')?last:[instructions(data),prompt(data,!state.sessionId)].filter(Boolean).join('\n\n');
  const result=await rpc.call('session/prompt',{sessionId,prompt:[{type:'text',text}]});
  if(last.trim().startsWith('/compact'))emit({kind:'native',executor:'opencode',method:'session/prompt/result',params:result});

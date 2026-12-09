@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {sdk} from '../sdk.mjs'
 import {createPiWebService} from './server.mjs'
+import {searchWeb} from './local-web-core.mjs'
 import {webProviderDirectory} from '../../../frontend/gloom-app/packages/web/src/natsum-web-providers.ts'
 
 test('only explicitly enabled MCP capabilities appear in the provider picker',()=>{
@@ -32,4 +33,14 @@ test('real MCP handshake and tool discovery over loopback, with no internet call
   assert.equal((await client.callTool({name:'web_fetch',arguments:{url:'http://127.0.0.1/'}})).isError,true)
   assert.equal((await client.callTool({name:'web_search',arguments:{query:''}})).isError,true)
   assert.equal((await fetch(url,{method:'POST',headers:{origin:'https://example.invalid'}})).status,403)
+})
+
+test('all-engine failures retain their reason and fail instead of claiming no results',async t=>{
+  const original=globalThis.fetch
+  const destinations=[]
+  globalThis.fetch=async value=>{destinations.push(String(value));return new Response('fixture unavailable',{status:503})}
+  t.after(()=>{globalThis.fetch=original})
+  await assert.rejects(searchWeb({query:'unique fixture network failure',limit:1}),/搜索服务未能完成查询：.*HTTP 503/)
+  assert.ok(destinations.length>0)
+  assert.ok(destinations.every(value=>['www.bing.com','cn.bing.com','html.duckduckgo.com','lite.duckduckgo.com','www.so.com'].includes(new URL(value).hostname)),destinations)
 })

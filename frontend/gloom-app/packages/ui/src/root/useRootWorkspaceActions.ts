@@ -1,7 +1,8 @@
 import { stageV4ComposerDraftAttachments } from "@/v4/composer/composerDraftWorkspaceTransfer.js";
 import { readProjectSidebarView } from "@/project-sidebar/index.js";
 /* eslint-disable max-lines -- Root workspace action hook 集中编排项目、远程和 conversation 入口；合并期保持动作边界完整，后续按领域拆分。 */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 import {
   DesktopCommandIds,
   remoteHostIdFromWorkspaceIdentity,
@@ -41,7 +42,6 @@ import { type TabStore, type TabStoreState } from "@/store/tabStore.js";
 import type { RootProps } from "@/root/types.js";
 import {
   hadPersistedPaneLayoutAtModuleLoad,
-  INITIAL_PANE_LAYOUT,
   usePaneLayoutStore,
 } from "@/v4/paneLayoutStore.js";
 import { resolveWorkbenchNewTaskTarget } from "@/conversation-workspace-target/workbenchTarget.js";
@@ -142,6 +142,7 @@ export function useRootWorkspaceActions({
   openMobileProjectDraft?: (request: CreateTaskOptions) => Promise<void>;
   workbenchGroupClientMode?: GloomTaskClientMode;
 }) {
+  const natsumOpenWorkspace = useContext(NatsumIntegration)?.openWorkspace;
   const navigationSequence = useRef(0);
   const [workspaceActionError, setWorkspaceActionError] = useState<string | null>(null);
   const requestConfirmation = useConfirmDialog();
@@ -391,6 +392,12 @@ export function useRootWorkspaceActions({
             : {}),
         });
         if (!isCurrent()) return;
+        if ((!hostId || hostId === "local") && natsumOpenWorkspace) {
+          await natsumOpenWorkspace(target.workspacePath);
+          if (typeof request === "object") request.onComplete?.();
+          setWorkspaceActionError(null);
+          return;
+        }
         if (hostId && hostId !== "local") {
           if (!target.workspaceIdentity || !openRemoteProjectWorkspace)
             throw new Error("project.remote-navigation-unavailable");
@@ -446,6 +453,7 @@ export function useRootWorkspaceActions({
     },
     [
       services.projectService,
+      services.taskGroupService,
       intl,
       composerClientNamespace,
       activeWorkspacePath,
@@ -453,6 +461,7 @@ export function useRootWorkspaceActions({
       tabStoreApi,
       addTab,
       openMobileProjectDraft,
+      natsumOpenWorkspace,
       workbenchGroupClientMode,
       startDraftInWorkspace,
     ],
@@ -554,7 +563,6 @@ export function useRootWorkspaceActions({
     onProviderFamilyDomainClearedAfterLogout,
     platform,
     services.oauthService,
-    services.modelSelectionService,
     services.settingService,
     setLogoutRelaunchPending,
     setOAuthError,
@@ -625,6 +633,11 @@ export function useRootWorkspaceActions({
           ).id;
         }
         if (!isCurrent()) return;
+        if (natsumOpenWorkspace) {
+          await natsumOpenWorkspace(path);
+          setWorkspaceActionError(null);
+          return;
+        }
         // 桌面端：检查是否已有其他窗口打开了该目录，如果是则激活该窗口对应 tab
         const result = activateOtherWindow
           ? await platform.activateOrSetWorkspace(path)
@@ -655,6 +668,7 @@ export function useRootWorkspaceActions({
       platform,
       requestConfirmation,
       services.projectService,
+      natsumOpenWorkspace,
       isDesktop,
       startDraftInWorkspace,
       tabStoreApi,

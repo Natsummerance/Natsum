@@ -6,6 +6,8 @@ only adapts their wire format around the retained OpenAI summary endpoint.
 import http.client
 import json
 import os
+import re
+from urllib.parse import unquote,urlsplit
 from pathlib import Path
 import subprocess
 import sys
@@ -53,9 +55,12 @@ def ensure_broker(config=None):
 
 
 def is_compaction(path,body,headers,active,server):
-    if path=='/v1/messages/count_tokens':return False
+    if path=='/v1/messages/count_tokens' or ':countTokens' in path:return False
+    if native_title(headers,active):return True
+    if active.executor=='zcode' and headers.get('x-zcode-query-source')=='compact':return True
     cfg=auxiliary_config()
-    if body.get('model') in (cfg['model_id'],cfg['model_id']+'-title') or path=='/v1/responses/compact':return True
+    requested_model=body.get('model') or google_path_model(path)
+    if requested_model in (cfg['model_id'],cfg['model_id']+'-title') or path=='/v1/responses/compact':return True
     metadata=body.get('client_metadata',{})
     if not isinstance(metadata,dict):metadata={}
     frames=[metadata,body.get('metadata',{})]
@@ -66,7 +71,7 @@ def is_compaction(path,body,headers,active,server):
     if active.executor=='loop' and not body.get('tools'):
         return any(m.get('role')=='system' and m.get('content')==LOOP_SUMMARY_SYSTEM for m in body.get('messages',[]) if isinstance(m,dict))
     if active.executor in ('zcode','claude'):
-        messages=body.get('messages',[])
+        messages=summary_messages(path,body)
         last=messages[-1] if messages else {}
         text=last.get('content')
         if isinstance(text,list) and all(isinstance(part,dict) and part.get('type') in ('text','input_text') and isinstance(part.get('text'),str) for part in text):
@@ -78,6 +83,12 @@ def is_compaction(path,body,headers,active,server):
         if native_prompt and active.executor=='zcode':server.auxiliary_phase=True
         return native_prompt and (active.executor=='zcode' or bool(getattr(server,'auxiliary_phase',False)))
     return False
+
+
+def native_title(headers,active):
+    # This value comes from the original kernel's private model request, not
+    # from words that happen to occur in a user message or tool output.
+    return active.executor=='zcode' and headers.get('x-zcode-query-source')=='session_title'
 
 
 IMAGE_EVIDENCE='[图像保留在原始会话；文字压缩不重新解读图像]'
@@ -108,7 +119,38 @@ def evidence_content(content):
     return '\n'.join(parts)
 
 
+def google_path_model(path):
+    match=re.search(r'/models/([^/:?]+):',path)
+    return unquote(match.group(1)) if match else None
+
+
+def google_parts(parts):
+    if isinstance(parts,str):return parts
+    if not isinstance(parts,list):return evidence_content(parts)
+    result=[]
+    for part in parts:
+        if isinstance(part,dict) and isinstance(part.get('text'),str):result.append(part['text'])
+        elif isinstance(part,dict) and any(key in part for key in ('inlineData','inline_data','fileData','file_data')):result.append(IMAGE_EVIDENCE)
+        else:result.append('[历史原生内容块]\n'+json.dumps(evidence_value(part),ensure_ascii=False))
+    return '\n'.join(result)
+
+
 def summary_messages(path,body):
+    if re.match(r'^/v1(?:beta)?/models/',path):
+        result=[]
+        system=body.get('systemInstruction') or body.get('system_instruction')
+        if system:result.append({'role':'system','content':google_parts(system.get('parts',[]))})
+        for item in body.get('contents',[]):
+            result.append({'role':'assistant' if item.get('role')=='model' else 'user','content':google_parts(item.get('parts',[]))})
+        return result
+    if re.match(r'^/v1(?:beta)?/interactions(?:[/?]|$)',path):
+        values=body.get('input',[])
+        if isinstance(values,str):values=[{'role':'user','content':values}]
+        result=[]
+        if body.get('system_instruction'):result.append({'role':'system','content':evidence_content(body['system_instruction'])})
+        for item in values:
+            if isinstance(item,dict):result.append({'role':'assistant' if item.get('role') in ('assistant','model') else 'user','content':google_parts(item.get('content',item.get('parts',item)))})
+        return result
     if path.startswith('/v1/responses'):
         values=body.get('input',[])
         if isinstance(values,str):values=[{'role':'user','content':values}]
@@ -128,6 +170,14 @@ def summary_messages(path,body):
 
 
 def native_result(path,text,usage,model,identifier):
+    if re.match(r'^/v1(?:beta)?/models/',path):
+        result={'candidates':[{'index':0,'content':{'role':'model','parts':[{'text':text}]},'finishReason':'STOP'}],'modelVersion':model}
+        if usage:result['usageMetadata']={'promptTokenCount':usage['prompt_tokens'],'candidatesTokenCount':usage['completion_tokens'],'totalTokenCount':usage['total_tokens']}
+        return result
+    if re.match(r'^/v1(?:beta)?/interactions(?:[/?]|$)',path):
+        result={'id':'int_'+identifier,'object':'interaction','status':'completed','model':model,'steps':[{'type':'model_output','content':[{'type':'text','text':text}]}]}
+        if usage:result['usage']={'total_input_tokens':usage['prompt_tokens'],'total_output_tokens':usage['completion_tokens'],'total_tokens':usage['total_tokens']}
+        return result
     if path.startswith('/v1/responses'):
         output={'id':'msg_'+identifier,'type':'message','status':'completed','role':'assistant','content':[{'type':'output_text','text':text,'annotations':[]}]}
         return {'id':'resp_'+identifier,'object':'response','status':'completed','model':model,'output':[output],
@@ -140,6 +190,13 @@ def native_result(path,text,usage,model,identifier):
 
 
 def stream_frames(path,result):
+    if re.match(r'^/v1(?:beta)?/models/',path):return [(None,result)]
+    if re.match(r'^/v1(?:beta)?/interactions(?:[/?]|$)',path):
+        return [('interaction.created',{'event_type':'interaction.created','interaction':{**result,'status':'in_progress','outputs':[]}}),
+                ('step.start',{'event_type':'step.start','index':0,'step':{'type':'model_output'}}),
+                ('step.delta',{'event_type':'step.delta','index':0,'delta':result['steps'][0]['content'][0]}),
+                ('step.stop',{'event_type':'step.stop','index':0}),
+                ('interaction.completed',{'event_type':'interaction.completed','interaction':{key:value for key,value in result.items() if key!='steps'}})]
     if path.startswith('/v1/responses'):
         item=result['output'][0];identifier=item['id'];text=item['content'][0]['text']
         return [('response.created',{'type':'response.created','response':{**result,'status':'in_progress','output':[]}}),
@@ -164,7 +221,7 @@ def stream_frames(path,result):
 
 def forward_summary(handler,path,body,active):
     cfg=auxiliary_config();bridge=getattr(active,'model_bridge',handler.server.bridge)
-    title=body.get('model')==cfg['model_id']+'-title'
+    title=native_title(handler.headers,active) or (body.get('model') or google_path_model(path))==cfg['model_id']+'-title'
     if hasattr(bridge,'account'):
         target=dict(bridge.account.target());target['prefix']+='/api/harness/auxiliary'
         headers=bridge._headers(active)
@@ -184,7 +241,7 @@ def forward_summary(handler,path,body,active):
                 raise ModelError(503,'auxiliary_title_failed','9B 标题服务未完成；没有改用聊天模型')
             result=native_result(path,value['title'],None,cfg['model_id'],uuid4().hex)
             handler.send_response(200)
-            if body.get('stream'):
+            if body.get('stream') or ':streamGenerateContent' in path:
                 handler.send_header('Content-Type','text/event-stream');handler.end_headers()
                 for event,frame in stream_frames(path,result):
                     handler.wfile.write(((('event: '+event+'\n') if event else '')+'data: '+json.dumps(frame,ensure_ascii=False)+'\n\n').encode())
@@ -200,7 +257,7 @@ def forward_summary(handler,path,body,active):
         conn.request('POST',target['prefix']+'/v1/chat/completions',body=json.dumps(payload,ensure_ascii=False).encode(),headers=headers)
         reply=conn.getresponse()
         if reply.status!=200:raise ModelError(reply.status,'auxiliary_failed','9B 压缩服务拒绝请求；没有改用聊天模型')
-        streaming=body.get('stream') is True
+        streaming=body.get('stream') is True or ':streamGenerateContent' in path
         if streaming:
             handler.send_response(200);handler.send_header('Content-Type','text/event-stream');handler.send_header('Cache-Control','no-store');handler.end_headers();sent=True
         text='';usage=None;done=False

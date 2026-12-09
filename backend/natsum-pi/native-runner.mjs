@@ -3,9 +3,9 @@ import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,question,mcpServers} from '../native-runtime.mjs';
+import {modelProtocol,requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,question,mcpServers} from '../native-runtime.mjs';
 const candidates=[process.env.NATSUM_PI_CLI,fileURLToPath(new URL('./node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js',import.meta.url)),fileURLToPath(new URL('./node_modules/@earendil-works/pi-coding-agent/dist/cli.js',import.meta.url)),fileURLToPath(new URL('../../../../toolchains/node-tools/pi/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',import.meta.url))].filter(Boolean);
-let child,command,resolveEnd,rejectEnd,failure;
+let child,command,resolveEnd,rejectEnd,failure,usageSequence=0;
 try{
  for await(const data of requests()){
  try{
@@ -13,9 +13,9 @@ try{
  const ended=new Promise((resolve,reject)=>{resolveEnd=resolve;rejectEnd=reject;});ended.catch(()=>{});
  if(!child){
  if(!cli)throw Error('Pi coding-agent CLI is unavailable; set NATSUM_PI_CLI');
- const base=process.env.NATSUM_OPENAI_BASE_URL;
- const model={id:data.model,name:data.model,reasoning:!!data.reasoning_effort,thinkingLevelMap:{xhigh:'xhigh',max:'max'},input:['text'],contextWindow:data.limits?.contextWindow??262144,maxTokens:data.max_tokens??data.limits?.maxOutputTokens??65536,compat:{supportsReasoningEffort:true,supportsUsageInStreaming:true,maxTokensField:'max_tokens'}};
- await writeFile(runtime.profile+'/models.json',JSON.stringify({providers:{natsum:{baseUrl:base,api:'openai-completions',apiKey:'$NATSUM_OPENAI_API_KEY',models:[model]}}}),{mode:0o600});
+ const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai']}),base=protocol.baseURL;
+ const model={id:data.model,name:data.model,reasoning:!!data.reasoning_effort,thinkingLevelMap:{xhigh:'xhigh',max:'max'},input:runtime.modelConfig?.properties?.inputFormat?.supportsImage?['text','image']:['text'],contextWindow:data.limits?.contextWindow??262144,maxTokens:data.max_tokens??data.limits?.maxOutputTokens??65536,compat:{supportsReasoningEffort:true,supportsUsageInStreaming:true,maxTokensField:'max_tokens'}};
+ await writeFile(runtime.profile+'/models.json',JSON.stringify({providers:{natsum:{baseUrl:base,api:protocol.piApi,apiKey:'$NATSUM_OPENAI_API_KEY',models:[model]}}}),{mode:0o600});
  const platform=process.platform==='darwin'?'darwin-arm64':'linux-x64';
  const tools=fileURLToPath(new URL('../../runtime/deps/file-tools/'+platform,import.meta.url));
  await writeFile(runtime.profile+'/mcp.json',JSON.stringify({mcpServers:Object.fromEntries(Object.entries(mcpServers()).map(([name,s])=>[name,{url:s.url,exposure:'direct'}]))}),{mode:0o600});
@@ -24,7 +24,7 @@ try{
  if(data.reasoning_effort)args.push('--thinking',data.reasoning_effort);
  if(state.sessionFile)args.push('--session',state.sessionFile);
  if(instructions(data))args.push('--append-system-prompt',instructions(data));
- if(runtime.permission==='read-only'||runtime.planMode)args.push('--tools','read,grep,find,ls');
+ if(runtime.permission==='read-only'||runtime.planMode)args.push('--tools','read,grep,find,ls,mcp__natsum_web__web_search,mcp__natsum_web__web_fetch');
  child=spawn(process.execPath,args,{cwd:runtime.workspace,env:{...process.env,PATH:tools+':'+process.env.PATH,HOME:runtime.profile,PI_CODING_AGENT_DIR:runtime.profile,NATSUM_PERMISSION:runtime.planMode?'read-only':runtime.permission,NATSUM_MAIN_REQUEST_CONTEXT_TOKENS:String(data.limits?.backendContextWindow??data.limits?.contextWindow??262144),PI_SKIP_VERSION_CHECK:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
  let sequence=0,buffer='';
  const pending=new Map();
@@ -37,7 +37,7 @@ try{
   if(f.type==='message_update'){const u=f.assistantMessageEvent??{};if(u.type==='text_delta')emit({kind:'text',text:u.delta});if(u.type==='thinking_delta')emit({kind:'reasoning',text:u.delta});}
   if(f.type==='tool_execution_start')tool(f.toolCallId,f.toolName,'running','',{input:f.args});
   if(f.type==='tool_execution_end')tool(f.toolCallId,f.toolName,f.isError?'failed':'succeeded',JSON.stringify(f.result));
-  if(f.type==='message_end'&&f.message?.role==='assistant'){const m=f.message,u=m.usage;if(u)emit({kind:'usage',usage:{prompt_tokens:u.input+u.cacheRead+u.cacheWrite,completion_tokens:u.output,cached_tokens:u.cacheRead,total_tokens:u.totalTokens}});if(m.stopReason==='error'||m.stopReason==='aborted')failure=m.errorMessage??m.stopReason;}
+  if(f.type==='message_end'&&f.message?.role==='assistant'){const m=f.message,u=m.usage;if(u)emit({kind:'usage',scope:'model-call',callId:m.id??'pi-call:'+String(++usageSequence),usage:{prompt_tokens:u.input+u.cacheRead+u.cacheWrite,completion_tokens:u.output,cached_tokens:u.cacheRead,total_tokens:u.totalTokens}});if(m.stopReason==='error'||m.stopReason==='aborted')failure=m.errorMessage??m.stopReason;}
   if(f.type===(actorMode?'agent_end':'agent_settled')){if(f.aborted||failure)rejectEnd(Error(failure??'Pi aborted'));else resolveEnd();}
   if(f.type==='extension_ui_request'){
    if(f.method==='confirm')void approve({id:f.id,name:f.title,summary:f.title,preview:f.message}).then(confirmed=>send({type:'extension_ui_response',id:f.id,confirmed}));
@@ -45,10 +45,14 @@ try{
   }
  }});
  child.once('error',rejectEnd);child.once('exit',code=>{for(const p of pending.values())p.reject(Error('Pi exited '+code));pending.clear();rejectEnd(Error('Pi exited '+code));});
- actorControls({cancel:()=>command('abort'),shutdown:()=>child.stdin.end()});
+ actorControls({cancel:()=>command('abort'),shutdown:()=>child.stdin.end(),request:(method,params)=>{
+  if(['prompt','steer','follow_up','compact'].includes(method))throw Error('Use the owned native turn API for this operation');
+  return command(method,params);
+ }});
  for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{void command('abort').finally(()=>child.stdin.end());});
  }
  const native=await command('get_state');await saveState(runtime,{sessionId:native.sessionId,sessionFile:native.sessionFile});
+ if(runtime.operation==='initialize'){emit({kind:'done'});actorReady();continue;}
  const compact=/^\/compact(?:\s+([\s\S]*))?$/.exec(data.messages.at(-1).content.trim());
  if(compact){const result=await command('compact',{customInstructions:compact[1]});emit({kind:'native',executor:'pi',operation:'compact',result});emit({kind:'text',text:'Pi 原生上下文压缩已完成。'});}
  else {

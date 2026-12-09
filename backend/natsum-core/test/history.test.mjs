@@ -14,6 +14,13 @@ async function temporary(t) {
 const turn = (id, overrides = {}) => ({ id, text: `request ${id}`, answer: `response ${id}`, reasoning: '', model: 'model-id', effort: 'high', started: 100, ended: 200, state: 'completedSuccess', ...overrides })
 const code = expected => error => error?.code === expected
 
+test('public history cannot forge an empty native terminal confirmation',async t=>{
+  const path=await temporary(t)
+  const [response]=await callBridge(path,[{id:'empty-native',op:'append',workspace:'/fixture',sessionId:'fixture',expectedTurnCount:0,nativeCompleted:true,turn:turn('empty-native',{answer:''})}])
+  assert.equal(response.ok,false)
+  assert.equal(response.error.code,'INVALID_INPUT')
+})
+
 function callBridge(path, requests) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [new URL('../src/history-jsonl.mjs', import.meta.url).pathname, path], { stdio: ['pipe', 'pipe', 'pipe'] })

@@ -25,5 +25,5 @@
     "untrusted.js",
     "variants.js"
   ],
-  "adjustments": "Local import paths; public-only connection address validation for webpage fetches."
+  "adjustments": "Local import paths; public-only connection address validation for webpage fetches; preserve upstream string failure reasons and report all-engine failures as tool errors. Natsum selects only direct public search-page engines (DuckDuckGo/Bing/360), excludes AnySearch/Exa/Firecrawl hosted API/MCP dependencies."
 }

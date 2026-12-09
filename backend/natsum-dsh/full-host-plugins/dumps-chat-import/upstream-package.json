@@ -1,0 +1,136 @@
+{
+  "name": "@dumps/dumps-dumps-chat-import",
+  "description": "Import Dumps chat exports as stored Sessions in a chosen Workspace",
+  "version": "0.2.3-alpha.4",
+  "icon": "./icon.svg",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/experimental/dumps-chat-import"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "icon.svg",
+    "locale/*.json",
+    "docs",
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "src"
+  ],
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/schemastery": "workspace:~",
+    "fflate": "^0.8.2",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-session-title": "workspace:*",
+    "@dumps/dumps-tool-web": "workspace:*"
+  },
+  "devDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/cordis-plugin-include": "workspace:~",
+    "@dumps/cordis-plugin-loader": "workspace:~",
+    "@dumps/dumps-agent": "workspace:*",
+    "@dumps/dumps-agent-loop-testkit": "workspace:*",
+    "@dumps/dumps-api-remote-access": "workspace:*",
+    "@dumps/dumps-api-session-controller": "workspace:*",
+    "@dumps/dumps-api-workspace-controller": "workspace:*",
+    "@dumps/dumps-attachment": "workspace:*",
+    "@dumps/dumps-client-connection": "workspace:*",
+    "@dumps/dumps-client-locale": "workspace:*",
+    "@dumps/dumps-client-test-runtime": "workspace:*",
+    "@dumps/dumps-client-ui-conversation": "workspace:*",
+    "@dumps/dumps-client-ui-primitives": "workspace:*",
+    "@dumps/dumps-client-ui-renderer": "workspace:*",
+    "@dumps/dumps-client-ui-sidebar": "workspace:*",
+    "@dumps/dumps-client-ui-slots": "workspace:*",
+    "@dumps/dumps-client-ui-workspace": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-data": "workspace:*",
+    "@dumps/dumps-session-data-persisted": "workspace:*",
+    "@dumps/dumps-session-persistence": "workspace:*",
+    "@dumps/dumps-session-persistence-jsonl": "workspace:*",
+    "@dumps/dumps-session-projection": "workspace:*",
+    "@dumps/dumps-session-projection-cache": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-session-title": "workspace:*",
+    "@dumps/dumps-storage": "workspace:*",
+    "@dumps/dumps-storage-domain": "workspace:*",
+    "@dumps/dumps-storage-json": "workspace:*",
+    "@dumps/dumps-tool-web": "workspace:*",
+    "@dumps/dumps-typert-registry": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@dumps/dumps-web": "workspace:*",
+    "@dumps/dumps-workspace": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "clsx": "^2.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "dumps": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@dumps/dumps-api-remote-access",
+        "@dumps/dumps-api-session-controller",
+        "@dumps/dumps-client-locale",
+        "@dumps/dumps-client-ui-renderer",
+        "@dumps/dumps-client-ui-sidebar",
+        "@dumps/dumps-client-ui-workspace"
+      ],
+      "platform": "web"
+    }
+  }
+}

@@ -238,7 +238,8 @@ class OmlxBridge:
         if model is None:
             raise ModelError(404, "model_unavailable", "所选模型未在本机清单中可用")
         from pi_config import apply_client_policy
-        model=apply_client_policy([model])[0]
+        if getattr(self, 'apply_pi_policy', True):
+            model=apply_client_policy([model])[0]
         if not model["loaded"] or model["loading"]:
             raise ModelError(409, "model_not_loaded", "所选模型尚未驻留；请先使用模型管理器手动加载")
         if model["efforts"] and effort not in model["efforts"]:

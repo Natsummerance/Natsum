@@ -32,6 +32,8 @@ export const NatsumIntegration = createContext<{
   workflowSupported?: boolean;
   conversationPage?: ReactNode;
   localProject?: {root:string;tree:ReactNode};
+  openWorkspace?: (root:string, sessionId?:string) => Promise<void>;
+  providerSettingsNative?:boolean;
   terminal?: ReactNode;
   changes?: ReactNode;
   composerPermission?: ReactNode;
@@ -54,6 +56,6 @@ export function NatsumSettingsSlot({section, children}: {section: SettingsSectio
   if (!panel) return children;
   // The Natsum model, plugin and agent sections own the configured local services.
   // Gloom's other settings can share a page with additional workspace preferences.
-  if (["usage", "mcp", "plugin", "modelProvider", "subagents"].includes(section)) return panel;
+  if (["usage", "mcp", "plugin", "subagents"].includes(section) || (section==="modelProvider"&&!host?.providerSettingsNative)) return panel;
   return <>{panel}{children}</>;
 }

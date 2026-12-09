@@ -1,11 +1,13 @@
 {
-  "version": "0.1.8",
+  "version": "0.1.10",
   "purpose": "Explicit source delivery allowlist; never stage the entire working tree.",
   "files": [
     ".gitignore",
     "LICENSE",
     "NOTICE.md",
-    "README.md"
+    "README.md",
+    "reports/electron-original-owner-validation.json",
+    "reports/native-worktree-fork-validation.json"
   ],
   "removed_files": [
     "frontend/gloom-app/packages/ui/src/app-shell/NatsumDockContents.tsx"
@@ -74,7 +76,19 @@
     "packaging/README-public.md",
     "packaging/audit-release.py",
     "docs/app-icon-source.json",
-    "frontend/gloom-app/packages/ui/src/assets/natsum-app-icon.png"
+    "frontend/gloom-app/packages/ui/src/assets/natsum-app-icon.png",
+    "backend/natsum-electron/packaged-entry.mjs",
+    "backend/natsum-electron/source-policy.mjs",
+    "backend/natsum-electron/build-bootstrap.mjs",
+    "backend/natsum-core/src/native-agent-facade.mjs",
+    "backend/natsum-service/native_browser.py",
+    "backend/natsum-service/native_fork.py",
+    "backend/natsum-service/native_history.py",
+    "backend/natsum-deeksuck/website-integration/backend/harness_share.py",
+    "packaging/electron-mac.mjs",
+    "reports/electron-original-owner-validation.json",
+    "docs/electron-cua-resource-boundary.json",
+    "tests/electron-host-cancellation.mjs"
   ],
   "separate_assets": [
     "Platform kernel archives contain fixed upstream released runtimes, not personal runtime state.",

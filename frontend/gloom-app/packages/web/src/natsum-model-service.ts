@@ -56,6 +56,8 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     return { provider: model.provider, id: model.id, ...(effort ? { effort } : {}) };
   }
   function preferred(): ModelSelection | undefined {
+    if(selection && find(selection.provider,selection.id)?.loaded)return {providerId:selection.provider,modelId:selection.id,
+      ...(selection.effort?{options:{reasoningLevel:selection.effort}}:{})};
     const model = models.find((candidate) => candidate.loaded &&
       (candidate.efforts.length === 0 || candidate.defaultEffort != null));
     if (!model) return undefined;

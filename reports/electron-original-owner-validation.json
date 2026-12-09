@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "clientDate": "2026-12-09",
+  "status": "connected-original-main-and-native-browser-runtime-verified",
+  "runtime": {
+    "version": "44.7.0",
+    "node": "24.21.0",
+    "sourceLock": "docs/electron-runtime-lock.json"
+  },
+  "checks": [
+    {
+      "command": "node --test backend/natsum-electron/hidden-owner.test.mjs",
+      "passed": 1,
+      "seconds": 0.807,
+      "evidence": [
+        "actual original preload/contextBridge",
+        "actual original sandbox registry/protocol/relay/alias and webview rendering",
+        "owner mismatch rejected",
+        "actual dispose"
+      ],
+      "externalBrowserRequests": 0,
+      "preloadErrors": 0
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/natsum-service:tests python3 -m unittest test_electron_original_owners.ElectronOriginalOwnerTests.test_original_supervisor_pairs_reloads_and_disposes_real_host_processes -q",
+      "passed": 1,
+      "seconds": 3.603,
+      "evidence": [
+        "isolated native backend with actual ZCode CLI management/catalog",
+        "original WindowHostController task-row producer",
+        "original WindowHostExtensions factories",
+        "actual Electron utilityProcess and original Main ExtensionHostSupervisor",
+        "original ExtensionHost MessageChannel contributions",
+        "generation 1 -> original reload -> generation 2",
+        "original logs response and graceful dispose"
+      ],
+      "modelInferenceRequests": 0
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/natsum-service:tests python3 -m unittest test_electron_original_owners.ElectronOriginalOwnerTests.test_original_native_browser_roundtrip_to_main -q",
+      "passed": 1,
+      "seconds": 7.041,
+      "evidence": [
+        "actual connected original Main/Window Host/preload and original onboarding completion",
+        "native model/settings/runtime metadata all 200 from root natsum-files prefix",
+        "original real GenUI sandbox and Supervisor logs",
+        "actual ZCode LocalToolSearch -> DeferredToolCall -> official mcp__node_repl__js",
+        "original BrowserList/BrowserExecute id/result roundtrip to unique physical Host",
+        "actual original BrowserGuestManager/CDP guest tab, own loopback navigation and pinned original Playwright DOM snapshot",
+        "native tool succeeded with own marker; canonical run completedSuccess",
+        "original Host unregister and application quit leave the test-owned canonical backend unchanged"
+      ],
+      "unexpectedHttpHandlerErrors": 0,
+      "http404Responses": 0,
+      "realModelInferenceRequests": 0,
+      "mockHttpModelUsed": true,
+      "externalBrowserRequestsDelivered": 0,
+      "blockedFirstPartyPublication": "Deek client/configs metadata denied by fixture; no real website contacted"
+    },
+    {
+      "command": "node --test tests/electron-host-cancellation.mjs",
+      "passed": 2,
+      "seconds": 0.127,
+      "evidence": [
+        "Original hostBridge.ts compiled unchanged into the isolated test",
+        "Pending navigation remains cancellable while original Host poll continues",
+        "host.cancel reaches original app-navigation-cancel and late opened is rejected",
+        "Existing canonical service-wire preserves nested Uint8Array without text conversion"
+      ],
+      "realModelInferenceRequests": 0,
+      "realDevicesOperated": false
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/natsum-service:tests python3 -m unittest test_electron_original_owners.ElectronOriginalOwnerTests.test_original_main_app_control_navigation -q",
+      "passed": 1,
+      "seconds": 6.9,
+      "evidence": [
+        "Real original Agent createSession and official native ACK",
+        "Same canonical broadcast state:projects after ACK",
+        "Original sidebar task DOM hydration observed before a single navigation",
+        "Original physical Main/Window Host navigation returned opened",
+        "Original connected renderer and native metadata all200; no404 or unexpected handler errors"
+      ],
+      "realModelInferenceRequests": 0,
+      "syntheticPhysicalHost": false,
+      "finalRendererBuildSeconds": 7.44
+    }
+  ],
+  "scope": {
+    "syntheticWorkspace": true,
+    "isolatedProfilesRemoved": true,
+    "existingApplicationUnchanged": true,
+    "privateConversationsRead": false,
+    "realRemoteMachineConnected": false,
+    "osServicesRegistered": false,
+    "fullMainHostBootstrapConnected": true,
+    "installerBuilt": false,
+    "runtimeConnected": true,
+    "nativeBrowserRoundtripConnected": true,
+    "originalAppControlNavigationConnected": true,
+    "physicalOsCuaOrPipVerified": false
+  },
+  "sourceEntries": [
+    "backend/natsum-electron/bootstrap.mjs",
+    "backend/natsum-electron/build-bootstrap.mjs",
+    "backend/natsum-electron/build-renderer.mjs",
+    "backend/natsum-electron/source-policy.mjs",
+    "backend/natsum-electron/original-runtime-ports.mjs",
+    "docs/electron-product-entry.json"
+  ],
+  "remaining": [
+    "packaged-entry implements existing desktop.py fixed5279/process-lock and owned-idle release; final installer is the parent release task",
+    "complete canonical data_root migration remains explicitly rejected",
+    "additional preinstalled/remote release mirrors and Chrome extension resource assets",
+    "other native kernels and cloud business contracts remain independently tracked; this proves ZCode Browser via actual Electron, not every desktop/OS CUA method"
+  ],
+  "supersededProductProbe": {
+    "reason": "Earlier DOM/preload/Host assertions did not prove connected UI. Actual Browser fixture found the original Vite HTML CSP closure still disabled fetch; build-renderer now enables NATSUM_FILES_EMBEDDED before config load. Final receipt requires actual Composer/runtime plus 200 metadata and real browser guest."
+  },
+  "physicalCuaResourceBoundary": "docs/electron-cua-resource-boundary.json",
+  "externalNpmRoots": {
+    "count": 24,
+    "source": "docs/electron-product-entry.json",
+    "localResolution": "all 24 resolved using the retained frontend/gloom-app/package.json package parent; no new downloads"
+  }
+}

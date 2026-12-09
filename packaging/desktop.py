@@ -35,6 +35,14 @@ def install_code():
         staging = Path(temp) / "code"
         with zipfile.ZipFile(archive) as z:
             z.extractall(staging)
+            # ZipFile does not restore Unix executable bits. The native PTY
+            # spawn-helper and packaged CLI launchers require them on macOS.
+            for member in z.infolist():
+                if not member.is_dir() and (member.external_attr >> 16) & 0o111:
+                    executable = (staging / member.filename).resolve()
+                    if not executable.is_relative_to(staging.resolve()):
+                        raise ValueError('Invalid application archive entry')
+                    executable.chmod(0o755)
         (staging / "node_modules/@zcode").mkdir(exist_ok=True)
         (staging / "node_modules/@zcode/dynamic-workflow").symlink_to("../../backend/natsum-workflow/vendor/dynamic-workflow", target_is_directory=True)
         kernel_archive = HERE/"kernels.tgz"

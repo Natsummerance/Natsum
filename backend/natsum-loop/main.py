@@ -54,6 +54,8 @@ def run(data):
     actor=os.environ.get('NATSUM_NATIVE_ACTOR')=='1'
     _request_id=data.get('requestId')
     runtime = data.get('runtime') or {}
+    if runtime.get('modelApiType') not in (None,'openai-chat-completions'):
+        raise ValueError('Loop custom-provider protocol adapter is incomplete for '+str(runtime['modelApiType'])+'; no protocol fallback was used')
     profile = Path(runtime.get('profile') or os.environ.get('NATSUM_NATIVE_PROFILE') or tempfile.mkdtemp(prefix='natsum-loop-'))
     workspace = Path(runtime.get('workspace') or os.getcwd()).resolve(strict=True)
     profile.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -159,6 +161,16 @@ def run(data):
                     _turn_cancelled=True
                     if session:send({'method':'session/cancel','params':{'session':session}})
                 elif item.get('kind')=='shutdown':break
+                elif item.get('kind')=='native_request':
+                    def control(item=item):
+                        try:
+                            if item.get('method') in ('initialize','session/new','session/load','session/prompt','session/compact'):
+                                raise ValueError('Use the owned native turn API for this operation')
+                            result=rpc(item['method'],item.get('params') or {})
+                            emit('native_response',id=item.get('id'),result=result)
+                        except (OSError,ValueError,KeyError,TypeError) as error:
+                            emit('native_response',id=item.get('id'),error={'message':str(error)})
+                    threading.Thread(target=control,daemon=True).start()
                 else:input_queue.put(item)
         finally:
             input_queue.put(None)
@@ -204,7 +216,9 @@ def run(data):
             _request_id=data.get('requestId');_turn_cancelled=False;_visible_text='';used_prompt=False
             try:
                 prompt=data['messages'][-1]['content']
-                if prompt.strip()=='/compact' or prompt.strip().startswith('/compact '):
+                if data.get('runtime',{}).get('operation')=='initialize':
+                    pass
+                elif prompt.strip()=='/compact' or prompt.strip().startswith('/compact '):
                     report=rpc('session/compact',{'session':session,'instructions':prompt.strip()[8:].strip() or None})
                     emit('native',executor='loop',operation='compact',result=report)
                     emit('text',text='Loop 原生上下文压缩已完成。')

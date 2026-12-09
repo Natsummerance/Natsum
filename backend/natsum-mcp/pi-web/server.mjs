@@ -13,12 +13,16 @@ localWeb({
   on(){},
 })
 
-function mcpServer(){
-  const mcp=new Server({name:'pi-web',version:'1.0.0'},{capabilities:{tools:{}}})
-  mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:[...tools.values()].map(tool=>({
+export function describePiWebTools(){
+  return [...tools.values()].map(tool=>({
     name:tool.name,description:tool.description,inputSchema:tool.parameters,
     annotations:{title:tool.label,readOnlyHint:true,destructiveHint:false,openWorldHint:true}
-  }))}))
+  }))
+}
+
+function mcpServer(){
+  const mcp=new Server({name:'pi-web',version:'1.0.0'},{capabilities:{tools:{}}})
+  mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:describePiWebTools()}))
   mcp.setRequestHandler(CallToolRequestSchema,async({params},context)=>{
     const tool=tools.get(params.name)
     if(!tool||!tool.validate(params.arguments))return {isError:true,content:[{type:'text',text:'网页工具参数无效'}]}

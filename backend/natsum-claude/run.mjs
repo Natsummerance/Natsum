@@ -64,7 +64,7 @@ try{
   if(m.type==='result'){
    if(m.subtype!=='success'||m.is_error)throw Error(m.errors?.join('; ')??m.subtype);
    if(!answered&&m.result)emit({kind:'text',text:m.result});
-   const u=m.usage;if(u)emit({kind:'usage',usage:{prompt_tokens:u.input_tokens+(u.cache_read_input_tokens??0)+(u.cache_creation_input_tokens??0),completion_tokens:u.output_tokens,cached_tokens:u.cache_read_input_tokens}});
+   const u=m.usage;if(u)emit({kind:'usage',scope:'turn',callId:m.uuid??m.session_id,usage:{prompt_tokens:u.input_tokens+(u.cache_read_input_tokens??0)+(u.cache_creation_input_tokens??0),completion_tokens:u.output_tokens,cached_tokens:u.cache_read_input_tokens}});
    completed=true;
   }
   emit({kind:'native',executor:'claude',event:m});

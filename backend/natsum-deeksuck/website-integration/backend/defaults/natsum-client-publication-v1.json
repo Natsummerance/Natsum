@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "natsum-client-policy-v1",
+  "description": "Natsum publishes no forced model migration, remote Source URL, plugin recommendation or Gloom booster entitlement by default. Administrators may publish reviewed replacements; no marketing campaign or scene is seeded.",
+  "configs": {
+    "code": 0,
+    "data": {
+      "configs": {
+        "clientConfigRefreshIntervalSeconds": 3600,
+        "pluginStoreOrder": {"code": {}, "work": {}},
+        "uiPluginRecommendations": [],
+        "codingPlanBoosterPack": {"gloom": false, "gloomcn": false, "gloom_cn": false}
+      }
+    }
+  }
+}

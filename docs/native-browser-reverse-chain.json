@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "scope": "Browser reverse Host RPC verified; CUA lifecycle is a separate physical Helper dependency",
+  "status": "actual-native-to-original-main-runtime-verified",
+  "originalChain": [
+    {
+      "owner": "native ZCode Protocol",
+      "methods": [
+        "interaction/browserList",
+        "interaction/browserExecute"
+      ]
+    },
+    {
+      "source": "frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.ts",
+      "owner": "original request handler",
+      "port": "CreateGloomAgentServiceOptions.browserControlExecutor.list/execute",
+      "validation": "gloomBrowserListParamsSchema/gloomBrowserExecuteParamsSchema"
+    },
+    {
+      "source": "frontend/gloom-app/packages/desktop/src/host/browserControlMainBridge.ts",
+      "owner": "original Window Host correlation/timeout/generation bridge"
+    },
+    {
+      "source": "frontend/gloom-app/packages/desktop/src/main/index.ts",
+      "owner": "runBrowserCommandOnView / original BrowserGuestManager + CDP"
+    }
+  ],
+  "requiredCorePorts": {
+    "nativeRequest": "Preserve exact original {id,method,params} and bind pending reply to actual actor/native session plus the chosen canonical client/account/attachment; no observer fanout execution.",
+    "nativeResponse": "Accept the original {id,result|error} from that same owner and return it through the same rpcProcess/native stdin correlation; reject duplicate/stale/foreign responses; expire/disconnect with typed failure.",
+    "hostExecutor": "Capability-only physical Host registration of the existing BrowserControlMainBridge.list/execute. Inject it into the same original Agent factory; reuse Main backend id/generation, session/workspace/clientMode and original permission/CSP rules.",
+    "cuaEvents": "Original notifications must feed CuaOperationTurnTracker; physical reporter/PiP remain explicitly separate until original Helper callbacks/transport are available."
+  },
+  "pluginUiAppToolsBoundary": {
+    "source": "frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts",
+    "methods": [
+      "registerAppTools",
+      "unregisterAppTools",
+      "claimAppToolCall",
+      "resolveAppToolCall"
+    ],
+    "finding": "Plugin MCP App tool registration/claim/result is a separate original contract; it cannot substitute for Browser reverse RPC."
+  },
+  "verification": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/natsum-service:tests python3 -m unittest test_electron_original_owners.ElectronOriginalOwnerTests.test_original_native_browser_roundtrip_to_main -q",
+    "passed": 1,
+    "seconds": 7.041,
+    "actualNativeCli": true,
+    "originalNodeRepl": true,
+    "actualOriginalBrowserGuest": true,
+    "syntheticPhysicalHost": false,
+    "manuallyConstructedBrowserWebview": false,
+    "nativeMethodsObserved": [
+      "interaction/browserList",
+      "interaction/browserExecute"
+    ],
+    "operations": [
+      "openScope",
+      "newTab",
+      "navigate owned loopback page",
+      "native tab.goto",
+      "native Playwright domSnapshot contains owned marker",
+      "close/releaseScope"
+    ],
+    "runtimeConnected": true,
+    "nativeMetadataStatuses": [
+      200,
+      200,
+      200
+    ],
+    "unexpectedHttpHandlerErrors": 0,
+    "http404Responses": 0,
+    "realModelRequests": 0,
+    "mockHttpModelUsed": true,
+    "externalBrowserRequestsDelivered": 0,
+    "blockedFirstPartyPublicationRequest": "https://ai.iphone5.cn/api/v1/client/configs (explicit fixture denial; production alias remains the website owner)",
+    "realDevicesOperated": false,
+    "existingApplicationChanged": false
+  },
+  "resolvedBreaks": [
+    {
+      "source": "backend/natsum-zcode/runner.mjs",
+      "finding": "Unhandled reverse requests are emitted as notifications then immediately rejected as Unsupported native host request; Browser methods are not forwarded."
+    },
+    {
+      "source": "backend/native-runtime.mjs",
+      "finding": "rpcProcess passes method/params but not the original reverse request id to its callback; current callback cannot preserve that wire identity."
+    },
+    {
+      "source": "backend/natsum-service/native_protocol_owner.py",
+      "finding": "observe preserves only method/params; client call has no correlated original reverse response operation; a reverse request must have exactly one execution owner, not every observer."
+    },
+    {
+      "source": "backend/natsum-core/src/native-agent-facade.mjs",
+      "finding": "memory transport.send explicitly rejects no-method response frames; original createGloomAgentService is constructed without browserControlExecutor."
+    },
+    {
+      "source": "backend/natsum-electron/original-runtime-ports.mjs",
+      "finding": "createNatsumOriginalLocalServices ignores options.browserControlExecutor/cuaOperationStateReporter passed by the original Host; canonical Agent lives in the existing Node owner."
+    }
+  ],
+  "resolution": {
+    "nativeCore": [
+      "backend/natsum-service/native_browser.py",
+      "backend/natsum-service/native_protocol_owner.py",
+      "backend/natsum-core/src/native-agent-facade.mjs"
+    ],
+    "physicalHost": [
+      "backend/natsum-electron/host-browser-executor.mjs",
+      "backend/natsum-electron/host-registry.mjs",
+      "backend/natsum-electron/original-runtime-ports.mjs"
+    ],
+    "originalEngine": "Unmodified original BrowserControlMainBridge, Main BrowserGuestManager/CDP and pinned Playwright 1.59.1 injected source",
+    "sourceDependencySeam": "Exact original Playwright createRequire composition uses source package fallback; no generated DOM mapper/browser engine replacement"
+  },
+  "remainingPhysicalPorts": {
+    "cuaState.report": "Source-wired only when original Windows Host onStateChanged reporter exists; not claimed tested on macOS",
+    "cuaPip.lifecycle": "Not advertised on Mac: original @gloom/gloom-cua 0.6.6 is an explicit disabled placeholder. Original factory retained; real Helper/client dependency documented in docs/electron-cua-resource-boundary.json."
+  },
+  "physicalHostNavigation": {
+    "verification": "tests/test_electron_original_owners.py::test_original_main_app_control_navigation",
+    "passed": 1,
+    "seconds": 6.9,
+    "originalTaskHydratedBeforeNavigation": true,
+    "result": "opened",
+    "cancellationVerification": "tests/electron-host-cancellation.mjs",
+    "cancellationAndBinaryChecksPassed": 2,
+    "sameBroker": true,
+    "newEngineOrQueue": false
+  }
+}

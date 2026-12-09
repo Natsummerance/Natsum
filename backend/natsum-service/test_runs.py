@@ -29,6 +29,52 @@ class RunOwnershipTest(unittest.TestCase):
         self.owner.start(name,session,active,{'model':'fixture','messages':[{'role':'user','content':'synthetic task'}]},stream,'oMLX','chat')
         return active
 
+    def test_native_tool_and_command_terminals_persist_without_invented_answer(self):
+        for name, frames in (('tools-only', [
+            {'kind':'tool','id':'native-proof','name':'native_fixture_tool','state':'succeeded','result':'fixture completion'},
+            {'kind':'done'}]), ('native-command', [{'kind':'done'}])):
+            with self.subTest(name=name):
+                self.start(name, iter(frames), session=name)
+                completed=list(self.owner.events(name))
+                self.assertEqual(self.owner.rows[name]['turn']['state'],'completedSuccess',completed)
+                self.assertTrue(any(frame['kind']=='done' for frame in completed),completed)
+                self.owner.publish_background(name, {'kind':'background','active':False,'count':0,'scope':'actor'})
+                history=History(str(self.path),str(self.workspace.root),None)
+                try:
+                    stored=history.call({'op':'load','sessionId':name})['turns']
+                    self.assertEqual(len(stored),1)
+                    self.assertEqual(stored[0]['answer'],'')
+                    self.assertEqual(stored[0]['state'],'completedSuccess')
+                finally:history.close()
+
+    def test_usage_updates_sum_calls_without_double_counting_sdk_aggregate(self):
+        frames = [
+            {'kind':'usage','scope':'model-call','source':'model-relay','callId':'first','usage':{'prompt_tokens':10}},
+            {'kind':'usage','scope':'model-call','source':'model-relay','callId':'first','callState':'completed',
+             'usage':{'prompt_tokens':15,'completion_tokens':3,'total_tokens':18}},
+            {'kind':'usage','scope':'model-call','callId':'sdk-copy','usage':{'prompt_tokens':15,'completion_tokens':3,'total_tokens':18}},
+            {'kind':'usage','scope':'model-call','source':'model-relay','callId':'second','callState':'completed',
+             'usage':{'prompt_tokens':20,'completion_tokens':4,'total_tokens':24}},
+            {'kind':'usage','scope':'turn','usage':{'prompt_tokens':35,'completion_tokens':7,'total_tokens':42}},
+            {'kind':'text','text':'two native calls'}, {'kind':'done'}]
+        self.start('usage', iter(frames)); list(self.owner.events('usage'))
+        def check():
+            turn=self.owner.snapshot()['runs'][0]
+            self.assertEqual(turn['usage'], {'prompt_tokens':35,'completion_tokens':7,'total_tokens':42,
+                'modelRequestCount':2,'modelErrorCount':0})
+            self.assertEqual(turn['usageDiagnostics']['source'],'model-relay')
+            self.assertIn('reasoning_tokens',turn['usageDiagnostics']['incompleteCounters'])
+        check()
+        self.owner.close();self.owner=Runs(self.server,self.path)
+        try:check()
+        finally:self.owner.close()
+
+    def test_original_native_cancel_terminal_marks_interrupted(self):
+        active=self.start('native-cancel',iter([{'kind':'done','cancelled':True}]))
+        list(self.owner.events('native-cancel'))
+        self.assertFalse(active.cancelled.is_set())
+        self.assertEqual(self.owner.snapshot()['runs'][0]['state'],'completedInterrupted')
+
     def test_detach_does_not_cancel_and_replay_is_exclusive(self):
         release=threading.Event();self.addCleanup(release.set)
         def native():

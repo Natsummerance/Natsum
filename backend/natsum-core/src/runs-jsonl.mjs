@@ -50,7 +50,7 @@ function dispatch(r){
   if(r.turn){
    let loaded;try{loaded=history.load({workspace:job.request.workspace,sessionId:job.request.guiSessionId});}
    catch(error){if(error.code!=='NOT_FOUND')throw error;loaded={turns:[]};}
-   history.append({workspace:job.request.workspace,sessionId:job.request.guiSessionId,expectedTurnCount:loaded.turns.length,turn:r.turn});
+   history.append({workspace:job.request.workspace,sessionId:job.request.guiSessionId,expectedTurnCount:loaded.turns.length,turn:r.turn,nativeCompleted:r.terminalFrame?.kind==='done'&&r.state==='completed'});
   }
   return [{kind:'run_end',turn:r.turn},r.terminalFrame||{kind:'done'}].map(frame=>{
    const sequence=dispatch({op:'frame',jobId:r.jobId,eventId:uuid(),frame});return {...frame,sequence,seq:sequence};

@@ -29,7 +29,7 @@ class NativeMcp:
                       "capabilities": {"tools": {"listChanged": False}},
                       "serverInfo": {"name": "natsum-host", "version": "1.0"}}
         elif method == "tools/list":
-            result = {"tools": [{"name": f["name"], "description": f.get("description", ""),
+            result = {"tools": self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
                                   "inputSchema": f["parameters"]}
                                  for item in self.bridge.tools() for f in [item["function"]]]}
         elif method == "tools/call":
@@ -39,7 +39,7 @@ class NativeMcp:
             name, arguments = params.get("name"), params.get("arguments", {})
             try:
                 _, binding = self.bridge.binding(name)
-                result = self.bridge.call(name, arguments, cancelled=cancelled, approved_worker=binding)
+                result = self.bridge.call(name, arguments, cancelled=cancelled, approved_worker=binding, native=True)
             except ModelError as error:
                 result = {"content":[{"type":"text","text":error.message}],"isError":True}
         elif method == "ping":

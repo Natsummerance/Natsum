@@ -50,7 +50,8 @@ async function tools(deadline, signal) {
       if (map.has(name)) invalid('duplicate')
       if (map.size >= 256) invalid('size')
       const descriptor = {name, originalName:d.toolName, description:(d.description || d.toolName).slice(0, 4096),
-        inputSchema:d.inputSchema, annotations:d.annotations}
+        inputSchema:d.inputSchema, annotations:d.annotations,
+        nativeDescriptor:{...tool,name}}
       map.set(name, {descriptor, validate:validator(d.inputSchema),
         timeoutMs:Math.min(d.timeoutMs ?? config.timeoutMs, config.timeoutMs)})
     }
@@ -85,6 +86,9 @@ async function perform(req, signal) {
   const result = await client.callTool(
     {name:tool.descriptor.originalName, arguments:req.arguments}, undefined,
     {signal, timeout:tool.timeoutMs, maxTotalTimeout:tool.timeoutMs})
+  // Native kernels understand MCP content blocks and output schemas themselves.
+  // Keep their images, audio, resources and structured results intact.
+  if(req.native === true) return result
   const content = result.content.map(block => {
     if (block.type === 'text') return {type:'text', text:block.text}
     if (block.type === 'resource' && typeof block.resource?.text === 'string')

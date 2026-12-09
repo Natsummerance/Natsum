@@ -14,10 +14,11 @@ import sys
 import tempfile
 import threading
 import hashlib
+import re
 from uuid import uuid4
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from omlx import ModelError
-from tool_wire import Round
+from native_usage import UsageObserver
 from kernel_mcp import KernelTools, NativeMcp, serve_rpc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,8 +53,14 @@ def apply_session(path, incoming, request, kernel=False):
     # The native harness receives only the last prompt. Insert the history once,
     # without replaying the model's private reasoning or past reference files.
     message = dict(incoming)
-    message["model"] = request["model"]
+    google = bool(re.match(r'^/v1(?:beta)?/(?:models/|interactions(?:/|$))', path))
+    if not google or '/models/' not in path:
+        message["model"] = request["model"]
     if request.get("nativeRuntime"):
+        if google:
+            # The selected native SDK already applies its Google ModelConfig.
+            # OpenAI's max_tokens/reasoning fields are invalid in these bodies.
+            return message
         # Native sessions own their tools, instructions, history and compaction.
         if request.get("reasoning_effort") is not None:
             if path == "/v1/responses":
@@ -138,13 +145,27 @@ class InferenceHandler(BaseHTTPRequestHandler):
         pass
 
     def authorize(self):
-        supplied = self.headers.get("Authorization", "").removeprefix("Bearer ") or self.headers.get("x-api-key", "")
+        supplied = (self.headers.get("Authorization", "").removeprefix("Bearer ")
+                    or self.headers.get("x-api-key", "") or self.headers.get('x-goog-api-key', ''))
+        if not supplied and self.google_route(urlsplit(self.path).path):
+            supplied = parse_qs(urlsplit(self.path).query).get('key', [''])[0]
         return (self.headers.get("Host") == self.server.host and not self.headers.get("Origin")
                 and hmac.compare_digest(supplied.encode(), self.server.token.encode()))
+
+    def google_route(self, path):
+        try:
+            active, _ = self.request_context(self.headers.get('X-Natsum-Request-Id'))
+        except ModelError:
+            return False
+        return (str(getattr(active, 'model_api_type', '')).startswith('google-') and
+                bool(re.fullmatch(r'/v1(?:beta)?/(?:interactions(?:/[A-Za-z0-9_.:-]+)*|models/[A-Za-z0-9_./%:-]+:(?:streamGenerateContent|generateContent|countTokens))', path)))
 
     def request_context(self, request_id=None):
         actor = getattr(self.server, "actor", None)
         if actor is not None:
+            if getattr(self.server.active,'executor',None)=='zcode' and self.headers.get('x-zcode-query-source'):
+                owner=vars(actor.owner).get('native_services')
+                if owner is not None:return owner.zcode_request_context(actor,self.headers,request_id)
             return actor.lookup(request_id)
         return self.server.active, self.server.payload
 
@@ -159,6 +180,9 @@ class InferenceHandler(BaseHTTPRequestHandler):
             return
         if serve_rpc(self, urlsplit(self.path).path):
             return
+        if self.google_route(urlsplit(self.path).path) and self.authorize():
+            self.forward_google_resource('GET')
+            return
         if not self.authorize() or self.path != "/v1/models":
             self.send_error(403)
             return
@@ -169,8 +193,55 @@ class InferenceHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def forward_google_resource(self, method):
+        active, _ = self.request_context(self.headers.get('X-Natsum-Request-Id'))
+        bridge = getattr(active, 'model_bridge', self.server.bridge)
+        client = bridge.connection(timeout=30, active=active)
+        try:
+            client.request(method, bridge.request_path(self.path, active), headers=bridge._headers(active))
+            response = client.getresponse()
+            self.send_response(response.status)
+            self.send_header('Content-Type', response.getheader('Content-Type', 'application/json'))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            while chunk := response.read1(65536):
+                self.wfile.write(chunk)
+        finally:
+            client.close()
+
+    def do_DELETE(self):
+        if not self.google_route(urlsplit(self.path).path) or not self.authorize():
+            self.send_error(403)
+            return
+        self.forward_google_resource('DELETE')
+
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == '/native/remote-admit':
+            if not self.authorize():
+                self.send_error(403)
+                return
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=16*1024*1024:raise ValueError('Invalid native admission')
+                params=json.loads(self.rfile.read(size))
+                actor=getattr(self.server,'actor',None)
+                if actor is None or not isinstance(params,dict):raise ValueError('Native owner missing')
+                owner=actor.owner
+                from native_services import NativeServices
+                with owner.native_services_lock:
+                    if owner.native_services is None:owner.native_services=NativeServices(owner)
+                    services=owner.native_services
+                result=services.remote_admit(actor,params)
+                status=200
+            except ModelError as error:
+                status,result=error.status,{'error':{'code':error.code,'message':error.message}}
+            except (ValueError,TypeError,KeyError):
+                status,result=400,{'error':{'code':'invalid_native_admission','message':'原生任务归属信息无效'}}
+            raw=json.dumps(result,ensure_ascii=False).encode()
+            self.send_response(status);self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+            return
         if path=='/native/auxiliary-phase':
             if not self.authorize():self.send_error(403);return
             try:
@@ -232,16 +303,18 @@ class InferenceHandler(BaseHTTPRequestHandler):
             return
         if serve_rpc(self, path):
             return
-        if not self.authorize() or path not in ROUTES:
+        if not self.authorize() or (path not in ROUTES and not self.google_route(path)):
             self.server.issue = "拒绝未授权的本机中继请求"
             self.send_error(403)
             return
         connection = None
         counted = False
+        usage_observer = None
+        usage_success = False
         try:
             active, request_payload = self.request_context(self.headers.get("X-Natsum-Request-Id"))
             size = int(self.headers.get("Content-Length", "-1"))
-            if size < 1 or size > 16 * 1024 * 1024 or self.headers.get("Transfer-Encoding"):
+            if size < 1 or size > 64 * 1024 * 1024 or self.headers.get("Transfer-Encoding"):
                 raise ValueError("invalid size")
             incoming = json.loads(self.rfile.read(size))
             if not isinstance(incoming, dict):
@@ -251,7 +324,8 @@ class InferenceHandler(BaseHTTPRequestHandler):
             from auxiliary import is_compaction,forward_summary
             auxiliary=is_compaction(path,incoming,self.headers,active,self.server)
             payload = incoming if auxiliary else apply_session(path, incoming, request_payload, kernel=self.server.kernel is not None)
-            if path != "/v1/messages/count_tokens":
+            is_count = path == '/v1/messages/count_tokens' or path.endswith(':countTokens')
+            if not is_count:
                 with self.server.lock:
                     if active.cancelled.is_set():
                         self.send_error(409)
@@ -266,7 +340,7 @@ class InferenceHandler(BaseHTTPRequestHandler):
             if auxiliary:
                 forward_summary(self,path,payload,active)
                 return
-            if self.server.kernel and not self.server.native_mcp and path != "/v1/messages/count_tokens":
+            if self.server.kernel and not self.server.native_mcp and not is_count:
                 turn = self.server.kernel.forward(bridge, path, payload, active)
                 self.server.usage = turn.usage
                 self.send_response(200)
@@ -276,44 +350,44 @@ class InferenceHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(turn.raw)
                 return
+            if not is_count and hasattr(bridge, 'map_payload') and not (active.executor == 'zcode' and getattr(active, 'native_model_config', None)):
+                payload = bridge.map_payload(payload, active)
+            if not is_count:
+                def emit_usage(frame):
+                    agent = getattr(active, 'agent', None)
+                    if agent is not None: agent.emit(frame)
+                usage_observer = UsageObserver(path, '', emit_usage)
             connection = bridge.connection(timeout=180,active=active)
             connection.connect()
             active.bind(connection)
-            connection.request("POST", bridge.request_path(path,active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(active))
+            connection.request("POST", bridge.request_path(self.path,active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(active))
             response = connection.getresponse()
-            if response.status != 200:
-                self.server.issue = f"oMLX 的 {path} 返回 HTTP {response.status}"
-                self.send_error(502)
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+            # Official kernels retain their own provider error parsing/retry
+            # behavior. Pass the actual status and body through the private relay.
+            self.send_response(response.status)
+            for key, value in response.getheaders():
+                if key.lower() not in {'connection','transfer-encoding','content-length',
+                        'keep-alive','trailer','upgrade','proxy-authenticate','proxy-authorization'}:
+                    self.send_header(key, value)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            snapshot = Round(path)
-            pending = b""
+            if usage_observer:
+                usage_observer.sse = 'text/event-stream' in response.getheader('Content-Type', '').lower()
             while not active.cancelled.is_set():
                 data = response.read1(65536)
                 if not data:
+                    usage_success = 200 <= response.status < 300
                     break
+                if usage_observer: usage_observer.data(data)
                 self.wfile.write(data)
                 self.wfile.flush()
-                if path != "/v1/messages/count_tokens":
-                    pending += data
-                    lines = pending.split(b"\n")
-                    pending = lines.pop()[:4 * 1024 * 1024]
-                    for line in lines:
-                        if line.startswith(b"data:") and b'"usage"' in line:
-                            try:
-                                list(snapshot.capture(json.loads(line[5:])))
-                                self.server.usage = snapshot.usage
-                            except (ValueError, TypeError, KeyError, ModelError):
-                                pass
         except ModelError as exc:
             self.server.issue = exc.message
             self.send_error(502)
         except (ValueError, TypeError, KeyError, OSError, http.client.HTTPException):
             self.server.issue = "执行器与本机模型的连接中断"
         finally:
+            if usage_observer: usage_observer.finish(usage_success, cancelled=active.cancelled.is_set())
             if counted:
                 with self.server.lock:
                     self.server.model_active -= 1
@@ -336,15 +410,26 @@ def sandbox(command):
     return ["/usr/bin/sandbox-exec", "-p", "\n".join(profile), *command]
 
 
-def runtime_context(server, session_id, permission, *, preset="standard", plan=False):
+def runtime_context(server, session_id, permission, *, preset="standard", plan=False, executor=None):
     """Persistent Natsum-owned profiles; never read standalone CLI histories."""
     workspace = str(server.workspace.root)
     identity = hashlib.sha256(workspace.encode()).hexdigest()[:24]
     safe_id = session_id if session_id and all(c.isalnum() or c in "_-" for c in session_id) else uuid4().hex
-    profile = Path(server.data_root or ROOT / "runtime") / "native-sessions" / identity / safe_id
+    service = vars(server).get('native_services')
+    metadata = service.sessions.get(safe_id, {}) if service is not None else {}
+    same_kernel=executor is None or metadata.get('executor')==executor
+    profile_owner = metadata.get('nativeProfileOwner') if same_kernel and metadata.get('executor') in ('dsh','zcode') else None
+    if not isinstance(profile_owner, str) or re.fullmatch(r'[A-Za-z0-9_-]{1,256}', profile_owner) is None:
+        profile_owner = safe_id
+    profile = Path(server.data_root or ROOT / "runtime") / "native-sessions" / identity / profile_owner
     profile.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return {"sessionId": safe_id, "workspace": workspace, "profile": str(profile),
-            "permission": permission, "preset": preset, "planMode": plan}
+    return {"sessionId": safe_id, "workspace": workspace, "profile": str(profile), "dataRoot": str(server.data_root or ROOT / "runtime"),
+            "permission": permission, "preset": preset, "planMode": plan,
+            **({'nativeProfileOwner':profile_owner} if profile_owner != safe_id else {}),
+            **({'nativeSessionId':metadata['nativeSessionId'],'nativeExecutor':metadata.get('executor')}
+               if same_kernel and metadata.get('nativeSessionId') else {}),
+            **({key:metadata[key] for key in ('nativeWorkspacePath','nativeWorktree') if key in metadata}
+               if same_kernel else {})}
 
 
 def start_native(bridge, request_id, active, payload, *, actor=False, profile=None):
@@ -370,6 +455,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     web_process = None
+    native_temporary = None
     try:
         if context:
             web_script = ROOT / "backend/natsum-mcp/pi-web/native-server.mjs"
@@ -391,7 +477,11 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
         with nullcontext(str(scratch)) as temp:
             work = Path(context["workspace"]) if context else Path(temp) / "work"
             work.mkdir(parents=True, exist_ok=True)
-            env = {"HOME": temp, "TMPDIR": temp, "PATH": os.pathsep.join([str(Path(shutil.which("node") or "/usr/bin/node").parent),
+            # Original kernels create Unix sockets below TMPDIR. macOS limits
+            # their complete path to 104 bytes; persistent profiles can be much
+            # deeper. Keep only transient IPC in a short owned directory.
+            native_temporary = tempfile.mkdtemp(prefix="natsum-native-", dir="/tmp")
+            env = {"HOME": temp, "TMPDIR": native_temporary, "PATH": os.pathsep.join([str(Path(shutil.which("node") or "/usr/bin/node").parent),
                     str(ROOT / "runtime/deps/file-tools" / PLATFORM), str(ROOT / "runtime/deps/file-tools"),
                     str(ROOT / "backend/natsum-codex/node_modules" / ("@openai/codex-" + PLATFORM) / "vendor" / CODEX_TRIPLE / "codex-path"),
                     "/usr/bin", "/bin", "/usr/sbin", "/sbin", os.environ.get("PATH", "")]), "LANG": "en_US.UTF-8", "TERM": "dumb", "NO_COLOR": "1",
@@ -402,8 +492,17 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                 if os.environ.get(key):
                     env[key] = os.environ[key]
             env["NATSUM_NATIVE_PROFILE"] = temp
+            # Native shells keep the user's Git identity/helper and SSH agent.
+            # Only configuration paths/socket are inherited, never file contents.
+            env['GIT_CONFIG_GLOBAL'] = os.environ.get('GIT_CONFIG_GLOBAL') or str(Path.home() / '.gitconfig')
+            if os.environ.get('SSH_AUTH_SOCK'):
+                env['SSH_AUTH_SOCK'] = os.environ['SSH_AUTH_SOCK']
+            if active.executor == 'zcode':
+                from zcode_home import prepare_zcode_home
+                env['NATSUM_ZCODE_HOME'] = prepare_zcode_home((context or {}).get('dataRoot') or temp, temp)
             if actor:
                 env["NATSUM_NATIVE_ACTOR"] = "1"
+                env['NATSUM_NATIVE_ADOPTION_ENABLED'] = '1'
             from auxiliary import auxiliary_config
             auxiliary=auxiliary_config()
             env.update(NATSUM_AUX_MODEL=auxiliary['model_id'],NATSUM_AUX_MAX_TOKENS=str(auxiliary['max_output_tokens']),
@@ -416,8 +515,10 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                 env["NATSUM_PARENT_SANDBOX"] = "1"
             proc = subprocess.Popen(command if context else sandbox(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     cwd=work, env=env, start_new_session=True)
-            return NativeResources(proc, server, web_process, temp, context)
+            return NativeResources(proc, server, web_process, temp, context, native_temporary)
     except BaseException:
+        if native_temporary:
+            shutil.rmtree(native_temporary, ignore_errors=True)
         if web_process:
             web_process.terminate()
             try: web_process.wait(timeout=3)
@@ -429,16 +530,33 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
 
 
 class NativeResources:
-    def __init__(self, process, server, web_process, profile, context):
+    def __init__(self, process, server, web_process, profile, context, temporary=None):
         self.process, self.server, self.web_process = process, server, web_process
         self.profile, self.context = profile, context
+        self.temporary = temporary
         self.close_lock = threading.Lock()
         self.closed = False
 
     def message(self, request_id, active, payload):
+        current=getattr(active,'runtime_context',None)
+        # A shared native store can switch between parent/worktree aliases.
+        # Absent per-session fields mean absent, not "inherit the last child".
+        base={key:value for key,value in (self.context or {}).items() if not current or key not in {
+            'sessionId','workspace','ownerWorkspace','nativeProfileOwner','nativeSessionId','nativeExecutor',
+            'nativeWorkspacePath','nativeWorktree','importedHistory','persistence'}}
+        runtime = {**base, "operation": "turn", **(current or {}), "profile": self.profile} if self.context else None
+        if runtime is not None:
+            if runtime.get('nativeExecutor') and runtime['nativeExecutor']!=active.executor:
+                runtime.pop('nativeSessionId',None)
+            api_type = getattr(active, "model_api_type", None)
+            runtime.update({"modelApiType": api_type,
+                            "modelConfig": getattr(active, "native_model_config", None),
+                            "modelOptionValues": getattr(active, "model_option_values", None),
+                            "runtimeOptionMapsApplied": active.executor == "zcode" and bool(getattr(active, "native_model_config", None)),
+                            "modelApiBasePath": "/v1beta" if api_type in ("google-generative-ai", "google-interactions") else "/v1"})
         return {**payload, "requestId": request_id, "limits": active.model_limits,
                 "nativeHooks": getattr(active, "native_hooks", {}),
-                "runtime": {**self.context, "profile": self.profile} if self.context else None}
+                "runtime": runtime}
 
     def close(self):
         with self.close_lock:
@@ -470,6 +588,8 @@ class NativeResources:
             self.web_process.stdout.close()
         self.server.shutdown()
         self.server.server_close()
+        if self.temporary:
+            shutil.rmtree(self.temporary, ignore_errors=True)
 
 
 _ACTORS_LOCK = threading.Lock()
@@ -511,8 +631,6 @@ def native_stream(bridge, request_id, active, payload):
                 continue
             if not isinstance(event, dict) or event.get("kind") not in ("usage", "text", "reasoning", "done", "error", "tool", "native", "native_session", "background"):
                 raise ValueError("unexpected worker event")
-            if event["kind"] == "usage" and server.usage:
-                event["usage"] = {**event.get("usage", {}), **server.usage}
             if event["kind"] == "error":
                 yield {**event, "message": server.issue or str(event.get("message") or name + " 未能完成请求")[:240]}
                 return

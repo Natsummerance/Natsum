@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "access_modes": ["private", "public_readonly", "public_importable"],
+  "ttl_ms": 604800000,
+  "min_ttl_ms": 3600000,
+  "max_ttl_ms": 2592000000,
+  "max_rows": 10000,
+  "max_payload_bytes": 10485760,
+  "max_artifact_count": 20,
+  "max_artifact_bytes": 52428800,
+  "max_total_artifact_bytes": 209715200,
+  "content_block_versions": {"workflow": 2, "tool-presentation": 1},
+  "allowed_artifacts": [
+    {"type":"pdf","extensions":["pdf"],"mime_types":["application/pdf"]},
+    {"type":"pptx","extensions":["pptx"],"mime_types":["application/vnd.openxmlformats-officedocument.presentationml.presentation"]},
+    {"type":"docx","extensions":["docx"],"mime_types":["application/vnd.openxmlformats-officedocument.wordprocessingml.document"]},
+    {"type":"xlsx","extensions":["xlsx"],"mime_types":["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]},
+    {"type":"image","extensions":["png","jpg","jpeg","webp"],"mime_types":["image/png","image/jpeg","image/webp"]},
+    {"type":"html","extensions":["html","htm"],"mime_types":["text/html"]},
+    {"type":"md","extensions":["md","markdown"],"mime_types":["text/markdown","text/x-markdown"]},
+    {"type":"text","extensions":["txt"],"mime_types":["text/plain"]}
+  ]
+}

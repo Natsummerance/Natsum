@@ -1,0 +1,58 @@
+{
+  "source": "DeekSuck website source owned by this workspace",
+  "scope": "Harness integration modules; host website account Core/Gateway stay owned by DeekSuck. This is not a standalone replacement website.",
+  "files": [
+    {
+      "path": "backend/harness_source.py",
+      "sha256": "619b079c8ce5f2a1d0e4d34e937d448415bf50b60a45536c902ddc0fac7ec5c2"
+    },
+    {
+      "path": "backend/harness_models.py",
+      "sha256": "11b7e419db4bee19ca3b49328ae247dff3e9de000b475c79aab8ee3a2d03a085"
+    },
+    {
+      "path": "backend/harness_activity.py",
+      "sha256": "33086e42518c959a7f85681a97f70762ae0817fb42161758caece1149943a5d7"
+    },
+    {
+      "path": "backend/harness_auxiliary.py",
+      "sha256": "511c69c20bc68285e65c7d98ae86f2addb4defca511f9d4b88de9964199b3781"
+    },
+    {
+      "path": "backend/harness_client_publication.py",
+      "sha256": "f821c39f099ff435fae1f67bb94ee0c2f4c4b7b7ac47290396bba2b852645be1"
+    },
+    {
+      "path": "backend/harness_feedback.py",
+      "sha256": "570f88e6f92810422822a5d683fd01268d3c332865bbb0e5a15be80d0dfee8af"
+    },
+    {
+      "path": "backend/harness_share.py",
+      "sha256": "a200c9f221b30b9b36d7bdfad23739e39c1c17e29c4fa2d506543b84f0bcd03a"
+    },
+    {
+      "path": "backend/natsum_devices.py",
+      "sha256": "0406e57e45e71b0619b3100bba15490a968001a723181f87114222c265d88432"
+    },
+    {
+      "path": "backend/natsum_downloads.py",
+      "sha256": "7cf032dd06237f80c787724d61f277f7ce70cfa1fbd61b67f30003365bda523f"
+    },
+    {
+      "path": "backend/dsh_pocket.py",
+      "sha256": "3f4d45f17f6b97db0a511b8cee2b0a243d17c7d39e4e517c6915db364cf5d397"
+    },
+    {
+      "path": "backend/body_limit.py",
+      "sha256": "3781bac1adc199fcb6a809a643b0014f3ec4c01479caf1d4b8d85e741ca04ee2"
+    },
+    {
+      "path": "backend/defaults/natsum-client-publication-v1.json",
+      "sha256": "4cdfbf258a72e7ba00e66f17ac20b4f35303300b3be59f56fe3fce1b978d9f08"
+    },
+    {
+      "path": "backend/defaults/natsum-share-policy-v1.json",
+      "sha256": "5c86f65ea4007dc8197e8b7d796d56552a1c746f511a9bb44f1b27de3fb23d7c"
+    }
+  ]
+}

@@ -1,0 +1,343 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "component": "original Source Server CLI, Supervisor and OS serviceManager",
+  "sourceRepository": "Gloom source snapshot",
+  "sourceCommit": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+  "sourcePackage": "packages/gloom-server-cli",
+  "license": "Apache-2.0",
+  "licensePath": "backend/natsum-source-server/vendor/gloom-server-cli/LICENSE",
+  "licenseSha256": "00208bb1ad078891cc87b90f744f91a7e00523d1ac933a7e6331cc95d9d8c7b2",
+  "sourceFiles": [
+    {
+      "upstream": "packages/gloom-server-cli/package.json",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/package.json",
+      "sha256": "6180c0b69ba0d65490d05c24aaa4a2ca16a6f49950a221cb11bf9d6e4c4f9c89",
+      "bytes": 1015
+    },
+    {
+      "upstream": "packages/gloom-server-cli/tsup.config.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/tsup.config.ts",
+      "sha256": "c1ccf2b16abe6e1d42b57eee4b5c7711bbd7082065edec73ab7299ac73bb16ab",
+      "bytes": 2896
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/cli.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/cli.ts",
+      "sha256": "a29cdc2a2e499484e78cbe7d6f7c5597e49128d680d999a277bbd8895744ae93",
+      "bytes": 44918
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/contracts.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/contracts.ts",
+      "sha256": "fc6200581f4a2615680e9ceca87834d4d8b249bd0fdcbdb6ce51ef6765331356",
+      "bytes": 9739
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/index.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/index.ts",
+      "sha256": "7aa13b6fd97aae1ea106cd113fc3988b322392c4cc9430cb4bd3588a4b6d46a3",
+      "bytes": 400
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/ipc/controlClient.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/ipc/controlClient.ts",
+      "sha256": "c3ae93c630d96fafd1255cd91feb4dcc8982b63f05717254cbe184e0d9f7b2f8",
+      "bytes": 2969
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/ipc/controlError.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/ipc/controlError.ts",
+      "sha256": "f7c2997a4f15e9ab4a9e162ab3840b0991ad16f8befaa6c3e1c4eeda341b6e5c",
+      "bytes": 238
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/ipc/controlServer.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/ipc/controlServer.ts",
+      "sha256": "279787027b5e4639c38c8cdeb2124b0a73c62a455f5fc24caa1f535da164ac15",
+      "bytes": 5001
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/ipc/framing.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/ipc/framing.ts",
+      "sha256": "79ad7410dbe5ac2052cef98420d5a598a54f18618c0be5e6fce9dddfc2bda7ab",
+      "bytes": 1484
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/main.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/main.ts",
+      "sha256": "4ea65bd6b85e160868401ebaf137a22386b0bf97b42651697c67119436707367",
+      "bytes": 1064
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/nodeDistMirror.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/nodeDistMirror.ts",
+      "sha256": "67c2e18e47ead9cd63bdbf048b639bc83b3033e0ef3fc0e432c3a445e3b83536",
+      "bytes": 1180
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/remoteAssetRelease.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/remoteAssetRelease.ts",
+      "sha256": "6ad66625a97cdd24cc948164619e5e07d22f6a79bf24507c42356e4668426063",
+      "bytes": 4041
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/stage.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/stage.ts",
+      "sha256": "9848e3511c7011364e59a1cfa4d311edd36d9279768c394063e05c3ea0851471",
+      "bytes": 17255
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/stageArchives.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/stageArchives.ts",
+      "sha256": "469ec5a5f27b829dff4381f6ab685f48841e5298b0cf8b28c43fe5b5d27c9202",
+      "bytes": 5159
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/stageCli.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/stageCli.ts",
+      "sha256": "da6b85183fc7e7ba7e0c111124d147ef7f6b38b58e7244261548e543af84bc19",
+      "bytes": 11254
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/stageDependencies.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/stageDependencies.ts",
+      "sha256": "ed7cf75d20418081291661439e333c9ba943623fc20bc23ebb9a665dfbd2195e",
+      "bytes": 9896
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/stageRemoteAssetsCli.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/stageRemoteAssetsCli.ts",
+      "sha256": "a0be09b3d2437d53c569bd8ee61098e0349577948d9e2c7057d92279a0fb3bde",
+      "bytes": 3429
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/packaging/tarCommand.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/packaging/tarCommand.ts",
+      "sha256": "8c0397489efca1f44d2aaae22d515f5ca181e8c518502cc039f850a6beab9d94",
+      "bytes": 1030
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/platform/serviceManager.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/platform/serviceManager.ts",
+      "sha256": "81fc3e429476cd8bdc24168e034207b79a4fac250bed7a836f6fb058452b0241",
+      "bytes": 14721
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/agentWiring.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/agentWiring.ts",
+      "sha256": "94ff77e79b857f414cb5b1cef32ceea308d782f00b12b154a8d8e41f349c3ace",
+      "bytes": 1554
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/componentCache.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/componentCache.ts",
+      "sha256": "0cf255a482053b86c17d1668df114834e2cea397073f6039ac6b450bd77dfe6a",
+      "bytes": 14461
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/immutableRelease.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/immutableRelease.ts",
+      "sha256": "ccc61410ca5ecadf0d85a14434079016a01ecd7adac850037c2600f3749159bc",
+      "bytes": 8473
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/installationOwnership.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/installationOwnership.ts",
+      "sha256": "3091ae87504209ed0fd17e225d7b278b00441f44ac0bd1f591b23cf186706a85",
+      "bytes": 3262
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/lock.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/lock.ts",
+      "sha256": "7e8075f4163179bff6a7c020e3e4159bebddcbd9de10210b0c04bac2827ee8f4",
+      "bytes": 13328
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/manifest.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/manifest.ts",
+      "sha256": "5ff04e0b231edcb99f131f401c50bdc7b48bb08d7b75903bda0125a2d8ff992a",
+      "bytes": 2561
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/paths.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/paths.ts",
+      "sha256": "ce136243143924775911b71ec35764fc648a4809326aadde44811799c0955b0c",
+      "bytes": 6152
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/releaseDownload.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/releaseDownload.ts",
+      "sha256": "6ec1dc9ab58e82b3a5189ddf4548db0dee2246c8857a4ad65ab339e606fc0dca",
+      "bytes": 6431
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/releaseInstaller.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/releaseInstaller.ts",
+      "sha256": "94e36d5de0e88a33014ad64132845db7b64590a895a317e81738b9e3480693ca",
+      "bytes": 5507
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/releaseManager.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/releaseManager.ts",
+      "sha256": "3654cd3e371f52fa34957be3a7574f4062fe34a1b88f3cfb84c14fe8de012d70",
+      "bytes": 13327
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/serviceInstallation.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/serviceInstallation.ts",
+      "sha256": "6b361991df9b4f4e0387a26087a7a566da6dab7cb1489df790a4393892de931c",
+      "bytes": 6819
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/shutdownWait.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/shutdownWait.ts",
+      "sha256": "716631efad3e5a240ad96bffe10239e30a772f780edf59d9e704dc19b22ec47a",
+      "bytes": 6213
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/stableLauncher.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/stableLauncher.ts",
+      "sha256": "0bf259d3d7b1be91fecd4bc317bd6afa26c3e334154b4de9fe5c8e5bf4616682",
+      "bytes": 3703
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/startupRecovery.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/startupRecovery.ts",
+      "sha256": "02af38bcbda09966249dc5e141bca2946889e701b434e730d06596e8a7ddd4da",
+      "bytes": 739
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/statusSnapshot.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/statusSnapshot.ts",
+      "sha256": "02172ad3d2f45df5670a13e8d46f9a2188ab13f865ecc2eb4c72d1df2667e75a",
+      "bytes": 2392
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/uninstallGuard.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/uninstallGuard.ts",
+      "sha256": "e76d5964bfbec6b379f9e1e56e56598b2d40d9683025d2518adf6aa4b3127002",
+      "bytes": 1442
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/updateCommand.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/updateCommand.ts",
+      "sha256": "6a7d012c304c784dd190b8565fe9ccdc2440a533e76bc033bbde7fe324f2b65e",
+      "bytes": 9720
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/updateErrors.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/updateErrors.ts",
+      "sha256": "733ce2dd455e92dcac83a46717c851b45e71fac9c5e1b5eaaa252e7de5dcf762",
+      "bytes": 472
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/updateHandoff.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/updateHandoff.ts",
+      "sha256": "e542c0a32d47c396cd97525b5d386761eb6a31e5c8b0468929ad4556a57a46ef",
+      "bytes": 6761
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/updatePreparation.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/updatePreparation.ts",
+      "sha256": "c594413da876aa156d2c781e681420d8e4b8b3d4ce85eab456830daa471e297b",
+      "bytes": 10780
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/runtime/updateReadiness.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/runtime/updateReadiness.ts",
+      "sha256": "f2acb38b08a75ccfc564a97cd8a5c5a79b572d9da241366646aa415ffe6541a9",
+      "bytes": 870
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/core.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/core.ts",
+      "sha256": "fb26b6a10f6cf2de9ae66d458a9fe48730326aaa5d8fbe6a9ad737bf8afcfcc7",
+      "bytes": 9721
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/entry.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/entry.ts",
+      "sha256": "356450a7478c8a2032665ffec4a9810d3f61ac657fb005fa9eb0b8718b38c9b1",
+      "bytes": 968
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/hostCapability.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/hostCapability.ts",
+      "sha256": "011a65d4c862b973c962a7fe805151dd6cbb8e82a74625f11919608ee9b8ab90",
+      "bytes": 2152
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/http.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/http.ts",
+      "sha256": "e89ef710fca14282812cb7c0f707d2e088815bea13cfc72c2a569aef300ff41a",
+      "bytes": 12647
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/ingressToken.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/ingressToken.ts",
+      "sha256": "0725afb6eb50e239d12433421382db4194550b269d247ab4348cf104b57fe9c9",
+      "bytes": 791
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/parentDisconnect.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/parentDisconnect.ts",
+      "sha256": "b66244176fd3523eb556a33859e79b44322a6e97f56a0be0405b32b1390f8ff8",
+      "bytes": 725
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/proxyStdio.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/proxyStdio.ts",
+      "sha256": "67cb8d2d1effcf8a64273576eb618dd8116d9e5b847d190c0b58b4c944951760",
+      "bytes": 2488
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/serverIdentity.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/serverIdentity.ts",
+      "sha256": "e25e0623c145879d7e6bbfeaa362a5a8272769a2e77e60bc45add76f95fac399",
+      "bytes": 648
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/server-core/taskActivityTracker.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/server-core/taskActivityTracker.ts",
+      "sha256": "bfcbe9a90e8b8df8da3d4209e3cf02ad55fe99f36cf04922248228ce5fcc4111",
+      "bytes": 3567
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/supervisor/crashBudget.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/supervisor/crashBudget.ts",
+      "sha256": "0491bbfce02a23c2464bed12320a8985ae83052a5f91877ec8792aaea9346262",
+      "bytes": 1533
+    },
+    {
+      "upstream": "packages/gloom-server-cli/src/supervisor/supervisor.ts",
+      "path": "backend/natsum-source-server/vendor/gloom-server-cli/src/supervisor/supervisor.ts",
+      "sha256": "c942523cd4553e881526252e60435732d9d7f3094b8f37441769210de676e3af",
+      "bytes": 29711
+    }
+  ],
+  "adaptation": "Original CLI/Supervisor lifecycle retained; only the Core service factory/HTTP owner binds the existing Natsum registry. No Gloom cloud model provider is started.",
+  "privateDataIncluded": false,
+  "precompiledBusinessModuleIncluded": false,
+  "adaptations": {
+    "build": "backend/natsum-source-server/build.mjs",
+    "runtimeEntrypoints": [
+      "backend/natsum-source-server/dist/server-cli.js",
+      "backend/natsum-source-server/dist/server-core.js"
+    ],
+    "owner": "existing Natsum registry, private capability and existing run_local.py launcher",
+    "namespace": ".natsum/server",
+    "retained": [
+      "original Supervisor/IPC/crash budget",
+      "original immutable-release/OS serviceManager",
+      "original SourceServer HTTP/WS and workspace identity mapper"
+    ],
+    "buildTransforms": [
+      "replace original cloud/credential service graph with existing Natsum owner ports",
+      "separate stderr fd2 from real Core IPC fd3",
+      "use version 4.2.0 original protocol compatibility",
+      "retain original upstream source bytes and license"
+    ],
+    "remoteReleaseBoundary": "platform immutable archives/descriptors not yet produced; no remote machine or OS service registration tested"
+  }
+}

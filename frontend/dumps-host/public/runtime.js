@@ -38,8 +38,8 @@ function tabFor(kind,sessionId,root,signal,onOpenFile){
   return ()=>info
 }
 
-export function createDumpsRuntime(port) {
-  const env=createEnvironment(port), globals=env.globals
+export function createDumpsRuntime(port,options={}) {
+  const env=createEnvironment(port,options), globals=env.globals
   const mounted=new Set()
   let ctx,modules,reference,releaseStyles,stopUploads,disposed=false,ready=false,sessionVersion=0,timer
   registerGraph(globals);registerPlugins(globals)

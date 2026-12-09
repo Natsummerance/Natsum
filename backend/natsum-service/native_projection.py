@@ -1,0 +1,601 @@
+"""Read-only adapters from the existing Natsum owners to Gloom contracts.
+
+No session is created/resumed, no prompt is sent, and no history is written.
+Legacy event cursors are canonical SQLite events.rowid across native executors;
+event IDs/times come from that committed envelope, not the reading clock.
+"""
+import copy
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+from pathlib import Path
+import sqlite3
+from urllib.parse import quote
+from uuid import uuid4
+
+from omlx import ModelError
+
+PHASES = {'running':'running','completedSuccess':'completedSuccess','completedInterrupted':'completedInterrupted','failed':'error'}
+MODES = {'plan','build','edit','yolo','guarded','auto'}
+
+
+def integer(value, default=0):
+    return max(0,int(value)) if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) else default
+
+
+def timestamp(value):
+    if isinstance(value,str):
+        try:return integer(datetime.fromisoformat(value.replace('Z','+00:00')).timestamp()*1000)
+        except ValueError:return 0
+    return integer(value)
+
+
+class NativeProjection:
+    def __init__(self,server):
+        self.server=server
+        self.workspace=str(server.workspace.root)
+
+    @contextmanager
+    def _reader(self):
+        history=getattr(self.server,'history',None)
+        filename=getattr(history,'filename',None)
+        if not filename or not Path(filename).is_file():
+            yield None
+            return
+        connection=sqlite3.connect('file:'+quote(str(Path(filename).resolve()))+'?mode=ro',uri=True,timeout=5)
+        connection.row_factory=sqlite3.Row
+        connection.execute('PRAGMA query_only=ON')
+        try:
+            connection.execute('BEGIN')
+            yield connection
+        finally:connection.close()
+
+    @staticmethod
+    def _table(connection,name):
+        return connection is not None and connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone() is not None
+
+    def _descriptors(self):
+        service=getattr(self.server,'native_services',None)
+        if service is None:return {}
+        with getattr(service,'lock',nullcontext()):
+            return {sid:{key:copy.deepcopy(value) for key,value in row.items() if key in {'executor','selection','model','createdAt','closed','parentSessionId','sessionKind','title','titleSource','mode','limits','models','thoughtLevels','traceId','phase','revision','pendingPermissions','cwd','workspacePath','nativeSessionId','nativeDeleted','nativeImported','nativeWorktree','importedHistorySource','nativeUpdatedAt','nativeMessageCount'}} for sid,row in getattr(service,'sessions',{}).items() if isinstance(row,dict)}
+
+    def _run_rows(self,sid=None,*,metadata_only=False):
+        runs=getattr(self.server,'runs',None)
+        if runs is None:return []
+        with runs.lock:
+            result=[]
+            for row in runs.rows.values():
+                if sid is not None and row['sessionId']!=sid:continue
+                if metadata_only:
+                    turn={key:copy.deepcopy(value) for key,value in row['turn'].items() if key in {'id','model','provider','executor','effort','started','ended','state','backgroundActive','backgroundTasks','usage','usageDiagnostics'}}
+                    if row['turn'].get('answer'):turn['answer']=row['turn']['answer'][:120]
+                    if row['turn'].get('text'):turn['text']=row['turn']['text'][:80]
+                    frames=[{key:value for key,value in frame.items() if key in {'kind','id','name'}} for frame in row.get('frames',[]) if frame.get('kind') in ('approval','question','approval_end','question_end')]
+                else:turn=copy.deepcopy(row['turn']);frames=copy.deepcopy(row.get('frames',[]))
+                result.append({'sessionId':row['sessionId'],'turn':turn,'done':row.get('done',True),
+                    'background':bool(row.get('background_active')),'sequence':integer(row.get('sequence')),'frames':frames})
+            return result
+
+    def _thin_facts(self,sid):
+        config=self._descriptors().get(sid,{})
+        if config.get('nativeDeleted'):raise ModelError(404,'session_not_found','会话已永久删除')
+        metadata=None;last=None
+        with self._reader() as db:
+            if self._table(db,'purged_gui_sessions') and db.execute('SELECT 1 FROM purged_gui_sessions WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone():
+                raise ModelError(404,'session_not_found','会话已删除')
+            if self._table(db,'history_sessions'):
+                row=db.execute('SELECT session_id,title,created_at,updated_at,turn_count FROM history_sessions WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone()
+                if row:metadata=dict(row)
+                row=db.execute("SELECT json_extract(turn_json,'$.id') AS id,json_extract(turn_json,'$.model') AS model,json_extract(turn_json,'$.provider') AS provider,json_extract(turn_json,'$.executor') AS executor,json_extract(turn_json,'$.effort') AS effort,json_extract(turn_json,'$.state') AS state,json_extract(turn_json,'$.started') AS started,json_extract(turn_json,'$.ended') AS ended,substr(json_extract(turn_json,'$.answer'),1,120) AS answer FROM history_turns WHERE workspace=? AND session_id=? ORDER BY ordinal DESC LIMIT 1",(self.workspace,sid)).fetchone()
+                if row:last={key:value for key,value in dict(row).items() if value is not None}
+                if metadata and self._table(db,'session_titles'):
+                    title=db.execute('SELECT title,source FROM session_titles WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone()
+                    if title:metadata.update(title=title['title'],titleSource=title['source'])
+        rows=self._run_rows(sid,metadata_only=True)
+        for row in rows:
+            if last is None or row['turn'].get('started',0)>=last.get('started',0):last=row['turn']
+        turns=[last] if last else []
+        if metadata is None:
+            created=config.get('createdAt') or (last.get('started') if last else None)
+            if created is None:raise ModelError(404,'session_not_found','会话不存在')
+            metadata={'session_id':sid,'title':config.get('title') or (last.get('text','')[:80] if last else ''),'created_at':created,'updated_at':created,'turn_count':0}
+        if config.get('nativeUpdatedAt') is not None:metadata['updated_at']=max(metadata['updated_at'],timestamp(config['nativeUpdatedAt']))
+        if last:metadata['updated_at']=max(metadata['updated_at'],last.get('ended') or last.get('started',0))
+        return config,metadata,turns,rows
+
+    def _facts(self,sid,configuration=None):
+        if not isinstance(sid,str) or not sid or len(sid)>256:raise ModelError(400,'invalid_session','会话标识无效')
+        config={**self._descriptors().get(sid,{}),**(configuration or {})}
+        if config.get('nativeDeleted'):raise ModelError(404,'session_not_found','会话已永久删除')
+        metadata=None;turns=[];deleted=False
+        with self._reader() as db:
+            if self._table(db,'purged_gui_sessions'):
+                deleted=db.execute('SELECT 1 FROM purged_gui_sessions WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone() is not None
+            if not deleted and self._table(db,'history_sessions'):
+                row=db.execute('SELECT session_id,title,created_at,updated_at,turn_count FROM history_sessions WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone()
+                if row:metadata=dict(row)
+                turns=[json.loads(row['turn_json']) for row in db.execute('SELECT turn_json FROM history_turns WHERE workspace=? AND session_id=? ORDER BY ordinal',(self.workspace,sid))]
+                if metadata and self._table(db,'session_titles'):
+                    title=db.execute('SELECT title,source FROM session_titles WHERE workspace=? AND session_id=?',(self.workspace,sid)).fetchone()
+                    if title:metadata.update(title=title['title'],titleSource=title['source'])
+        if deleted:raise ModelError(404,'session_not_found','会话已删除')
+        rows=self._run_rows(sid)
+        by_id={turn['id']:turn for turn in turns}
+        for row in rows:by_id[row['turn']['id']]=row['turn']
+        turns=sorted(by_id.values(),key=lambda turn:(turn.get('started',0),turn['id']))
+        if not metadata and not turns and not config:raise ModelError(404,'session_not_found','会话不存在')
+        if metadata is None:
+            created=config.get('createdAt') or (turns[0].get('started') if turns else None)
+            if created is None:raise ModelError(503,'session_metadata_unavailable','会话缺少已确认的创建时间')
+            metadata={'session_id':sid,'title':config.get('title') or (turns[0].get('text','')[:80] if turns else ''),'created_at':created,
+                      'updated_at':created,'turn_count':len(turns)}
+        if config.get('nativeUpdatedAt') is not None:metadata['updated_at']=max(metadata['updated_at'],timestamp(config['nativeUpdatedAt']))
+        if turns:metadata['updated_at']=max(metadata['updated_at'],*(turn.get('ended') or turn.get('started',0) for turn in turns))
+        metadata['turn_count']=len(turns)
+        return config,metadata,turns,rows
+
+    def _native_id(self,sid,executor=None):
+        # DSH parent/child aliases can share one actor. Its active native ID is
+        # not the persistent per-GUI-session identity after a sibling resumes.
+        descriptor=self._descriptors().get(sid,{})
+        value=descriptor.get('nativeSessionId')
+        if isinstance(value,str) and value:return value
+        manager=getattr(self.server,'native_actors',None)
+        if manager is None:return None
+        with manager.lock:
+            candidates=[actor for key,actor in manager.actors.items() if key[0]==self.workspace and key[1]==sid and (not executor or key[2]==executor)]
+        for actor in reversed(candidates):
+            with actor.lock:
+                value=getattr(actor,'native_session_id',None)
+                if isinstance(value,str) and value:return value
+        return None
+
+    def _mode(self,sid,config):
+        modes=getattr(self.server,'modes',None)
+        state={}
+        if modes is not None:
+            with modes.lock:state=copy.deepcopy(modes.sessions.get(sid,{}))
+        permission=state.get('permissions',{}).get('currentValue')
+        mode=config.get('mode')
+        if mode not in MODES:
+            mode='plan' if state.get('plan',{}).get('active') or permission=='read-only' else 'yolo' if permission=='danger-full-access' else 'guarded'
+        return mode,state
+
+    @staticmethod
+    def _selection(config,turns):
+        selected=config.get('selection') or config.get('model')
+        if isinstance(selected,dict) and isinstance(selected.get('providerId'),str) and isinstance(selected.get('modelId'),str):return copy.deepcopy(selected)
+        if turns:
+            last=turns[-1]
+            if last.get('provider') and last.get('model'):
+                value={'providerId':last['provider'],'modelId':last['model']}
+                if last.get('effort'):value['options']={'reasoningLevel':last['effort']}
+                return value
+        return None
+
+    @staticmethod
+    def _pending(rows):
+        pending={}
+        for row in rows:
+            if row['done'] and not row['background']:continue
+            for frame in row['frames']:
+                kind=frame.get('kind')
+                if kind in ('approval','question'):pending[(kind,frame['id'])]=frame
+                elif kind in ('approval_end','question_end'):pending.pop((kind.removesuffix('_end'),frame['id']),None)
+        return list(pending.values())
+
+    def _summary(self,sid,config,meta,turns,rows):
+        pending=self._pending(rows)
+        latest=turns[-1] if turns else {}
+        phase=config.get('phase') if config.get('phase') in {'draft','prewarming','running','completedSuccess','completedInterrupted','error'} else PHASES.get(latest.get('state'),'draft')
+        if any(not row['done'] for row in rows):phase='running'
+        result={'sessionId':sid,'workspaceId':self.workspace,'title':meta['title'],'phase':phase,
+                'sessionEnded':bool(config.get('closed',False)),'hasBackgroundWork':any(row['background'] for row in rows) or any(turn.get('backgroundActive') for turn in turns),
+                'lastActivityAt':timestamp(meta['updated_at']),'createdAt':timestamp(meta['created_at'])}
+        source=meta.get('titleSource') or config.get('titleSource')
+        if source in ('default','generated','custom'):result['titleSource']=source
+        if config.get('parentSessionId'):result['parentSessionId']=config['parentSessionId']
+        outcomes={'completedSuccess':'completed','completedInterrupted':'interrupted','failed':'error'}
+        if latest.get('state') in outcomes:result['lastOutcome']=outcomes[latest['state']]
+        if latest.get('answer'):result['lastAssistantPreview']=latest['answer'][:120]
+        if pending:
+            first=pending[0];kind='permission' if first['kind']=='approval' else 'userInput'
+            result['pendingInteraction']={'interactionId':first['id'],'kind':kind}
+            if first.get('name'):result['pendingInteraction']['toolName']=first['name']
+            result['pendingInteractionSummary']={'permissionCount':sum(frame['kind']=='approval' for frame in pending),'userInputCount':sum(frame['kind']=='question' for frame in pending)}
+        return result
+
+    def session_ids(self):
+        descriptors=self._descriptors()
+        deleted={sid for sid,value in descriptors.items() if value.get('nativeDeleted')}
+        ids=(set(descriptors)|{row['sessionId'] for row in self._run_rows(metadata_only=True)})-deleted
+        with self._reader() as db:
+            if self._table(db,'history_sessions'):
+                ids.update(row['session_id'] for row in db.execute('SELECT session_id FROM history_sessions WHERE workspace=?',(self.workspace,)))
+            if self._table(db,'purged_gui_sessions'):
+                ids.difference_update(row['session_id'] for row in db.execute('SELECT session_id FROM purged_gui_sessions WHERE workspace=?',(self.workspace,)))
+        return sorted(ids-deleted)
+
+    def session_summaries(self):
+        result=[]
+        for sid in self.session_ids():
+            try:result.append(self._summary(sid,*self._thin_facts(sid)))
+            except ModelError as error:
+                if error.status!=404:raise
+        return result
+
+    def sessions_index_snapshot(self,epoch,seq=None):
+        if not isinstance(epoch,str) or not epoch:raise ModelError(400,'invalid_epoch','列表日志代际无效')
+        return {'protocolVersion':1,'workspaceId':self.workspace,'logEpoch':epoch,'sessions':self.session_summaries()}
+
+    def workspace_config_snapshot(self,epoch,*,configuration=None):
+        if not isinstance(epoch,str) or not epoch:raise ModelError(400,'invalid_epoch','配置日志代际无效')
+        # Catalog hints are metadata already read by the native owner. A
+        # session's current choice is not silently promoted to workspace default.
+        config=copy.deepcopy(configuration or {})
+        if configuration is None:
+            models={}
+            for descriptor in self._descriptors().values():
+                for model in descriptor.get('models',[]):
+                    ref=model.get('ref',{})
+                    if ref.get('providerId') and ref.get('modelId'):models[(ref['providerId'],ref['modelId'])]=copy.deepcopy(model)
+            config['models']=list(models.values())
+        selected=self._selection(config,[])
+        thought=(selected or {}).get('options',{}).get('reasoningLevel')
+        levels=copy.deepcopy(config.get('thoughtLevels',[]))
+        if not levels and selected:
+            chosen=next((model for model in config.get('models',[]) if model.get('ref')=={key:selected[key] for key in ('providerId','modelId')}),{})
+            levels=copy.deepcopy(chosen.get('reasoning',{}).get('levels',[]))
+        settings={'model':{'available':copy.deepcopy(config.get('models',[])),**({'current':selected} if selected else {})},
+                  'thoughtLevel':{'enabled':bool(levels or thought),'available':levels,**({'current':thought} if thought else {})},
+                  'mode':{'current':config.get('mode','guarded')}}
+        features=getattr(self.server,'local_features',None)
+        if features is None:raise ModelError(503,'workspace_config_projection_unavailable','原工作区配置投影服务尚未连接')
+        return features.call({'service':'nativeProjection','method':'projectWorkspaceConfig','args':[{'workspaceId':self.workspace,'epoch':epoch,'settings':settings,'slashCommands':copy.deepcopy(config.get('slashCommands',[]))}]})
+
+    def session_infos(self):
+        return [self.session_snapshot(sid)['session'] for sid in self.session_ids()]
+
+    @staticmethod
+    def _tokens(turn):
+        usage=turn.get('usage') or {}
+        # Required legacy numeric fields mean "reported count". Missing vendor
+        # counters remain visibly unreported in part metadata, never billing data.
+        return {'input':integer(usage.get('prompt_tokens')),'output':integer(usage.get('completion_tokens')),
+                'reasoning':integer(usage.get('reasoning_tokens')),'cache':{'read':integer(usage.get('cached_tokens')),'write':integer(usage.get('cache_creation_input_tokens'))},
+                **({'total':integer(usage['total_tokens'])} if isinstance(usage.get('total_tokens'),(int,float)) else {})}
+
+    @staticmethod
+    def _usage_markers(turn):
+        raw=copy.deepcopy(turn.get('usage'))
+        usage=raw if isinstance(raw,dict) else {}
+        diagnostics=copy.deepcopy(turn.get('usageDiagnostics'))
+        incomplete=diagnostics.get('incompleteCounters',[]) if isinstance(diagnostics,dict) else []
+        fields={'input':'prompt_tokens','output':'completion_tokens','total':'total_tokens','reasoning':'reasoning_tokens','cacheRead':'cached_tokens','cacheWrite':'cache_creation_input_tokens','cost':'cost'}
+        unknown=[name for name,key in fields.items() if not isinstance(usage.get(key),(int,float)) or isinstance(usage.get(key),bool) or name in incomplete or key in incomplete]
+        return {'natsumUsageUnreported':any(name!='cost' for name in unknown),'natsumCostUnreported':'cost' in unknown,
+                'natsumUnreportedCounters':unknown,'natsumNativeUsage':raw,**({'natsumUsageDiagnostics':diagnostics} if diagnostics is not None else {})}
+
+    def _messages(self,sid,config,turns):
+        result=[]
+        for turn in turns:
+            tid=turn['id'];user=tid+':user';assistant=tid+':assistant';started=timestamp(turn.get('started'));ended=timestamp(turn.get('ended')) if turn.get('ended') is not None else None
+            selected=self._selection({},[turn]);agent=turn.get('executor') or config.get('executor') or 'natsum'
+            common={'sessionId':sid,'agent':agent,'time':{'created':started},**({'model':selected} if selected else {})}
+            user_parts=[{'partId':user+':text','sessionId':sid,'messageId':user,'type':'text','text':turn.get('text','')}]
+            for index,attachment in enumerate(turn.get('textAttachments') or []):
+                if isinstance(attachment,dict) and isinstance(attachment.get('text'),str):
+                    user_parts.append({'partId':user+':attachment:'+str(index),'sessionId':sid,'messageId':user,'type':'text','text':attachment['text'],'metadata':{'filename':attachment.get('fileName','attachment.txt'),'natsumTextAttachment':True}})
+            result.append({'info':{**common,'messageId':user,'role':'user'},'parts':user_parts})
+            parts=[]
+            for field,kind in [('reasoning','reasoning'),('answer','text')]:
+                if turn.get(field):parts.append({'partId':assistant+':'+field,'sessionId':sid,'messageId':assistant,'type':kind,'text':turn[field],
+                    'metadata':self._usage_markers(turn)})
+            for index,tool in enumerate(turn.get('tools') or []):
+                if not isinstance(tool,dict) or not tool.get('id'):continue
+                state=tool.get('state');begin=timestamp(tool.get('started',started));finish=timestamp(tool.get('ended',ended or begin))
+                raw={'summary':tool.get('summary','')}
+                if state=='running':mapped={'status':'running','input':raw,'title':tool.get('name','tool'),'startedAt':begin}
+                elif state=='succeeded':mapped={'status':'completed','input':raw,'output':str(tool.get('result','')),'title':tool.get('name','tool'),'metadata':{},'startedAt':begin,'completedAt':finish}
+                elif state in ('failed','denied','cancelled'):mapped={'status':'error','input':raw,'error':str(tool.get('result') or state),'startedAt':begin,'completedAt':finish,'metadata':{'natsumState':state}}
+                else:mapped={'status':'pending','input':raw,'raw':str(tool.get('summary',''))}
+                parts.append({'partId':assistant+':tool:'+str(index),'sessionId':sid,'messageId':assistant,'type':'tool','callId':tool['id'],'tool':tool.get('name','tool'),'state':mapped,'metadata':self._usage_markers(turn)})
+            if not parts:parts.append({'partId':assistant+':metadata','sessionId':sid,'messageId':assistant,'type':'text','text':'','metadata':self._usage_markers(turn)})
+            info={**common,'messageId':assistant,'role':'assistant','parentMessageId':user,'path':{'cwd':self.workspace,'root':self.workspace},
+                  'cost':max(0,(turn.get('usage') or {}).get('cost',0)),'tokens':self._tokens(turn)}
+            if ended is not None:info['time']={**info['time'],'completed':ended}
+            if turn.get('state') in ('completedSuccess','completedInterrupted','failed'):info['finish']={'completedSuccess':'stop','completedInterrupted':'cancelled','failed':'error'}[turn['state']]
+            if turn.get('error'):info['error']={'message':turn['error'],'source':'natsum'}
+            result.append({'info':info,'parts':parts})
+        return result
+
+    def session_messages(self,sid):
+        config,_,turns,_=self._facts(sid)
+        return self._messages(sid,config,turns)
+
+    def session_snapshot(self,sid,*,configuration=None):
+        config,meta,turns,rows=self._facts(sid,configuration)
+        if config.get('nativeImported') or config.get('nativeWorktree'):
+            return self._ledger_snapshot(sid,config,meta)
+        summary=self._summary(sid,config,meta,turns,rows);mode,mode_state=self._mode(sid,config)
+        pending=self._pending(rows);selected=self._selection(config,turns);latest=turns[-1] if turns else {}
+        status='waiting' if pending else {'draft':'idle','prewarming':'running','running':'running','completedSuccess':'completed','completedInterrupted':'completed','error':'error'}[summary['phase']]
+        info={'sessionId':sid,'workspace':{'workspacePath':self.workspace,'workspaceKey':self.workspace},'sessionKind':config.get('sessionKind','interactive'),
+              'title':meta['title'],'mode':mode,'status':status,'createdAt':timestamp(meta['created_at']),'updatedAt':timestamp(meta['updated_at'])}
+        for name in ('parentSessionId','traceId'):
+            if config.get(name):info[name]=config[name]
+        if summary.get('titleSource'):info['titleSource']=summary['titleSource']
+        native_id=self._native_id(sid,config.get('executor') or latest.get('executor'))
+        if native_id:info['directorySessionId']=native_id
+        if selected:info['model']=selected
+        thought=(selected or {}).get('options',{}).get('reasoningLevel')
+        settings={'model':{'available':copy.deepcopy(config.get('models',[])),**({'current':selected} if selected else {})},
+                  'thoughtLevel':{'enabled':bool(thought),'available':copy.deepcopy(config.get('thoughtLevels',[])),**({'current':thought} if thought else {})},'mode':{'current':mode}}
+        reported=sum(integer((turn.get('usage') or {}).get('total_tokens')) for turn in turns)
+        context=integer((latest.get('usage') or {}).get('prompt_tokens'))
+        limits=config.get('limits') or {}
+        projection={'sessionId':sid,'status':status,'mode':mode,'turnCount':len(turns),'totalTokenCount':reported,'contextUsed':context,
+                    'contextWindow':integer(limits.get('contextWindow')),'pendingPermissions':[],'activeToolCalls':[],'backgroundJobs':[]}
+        runtime={'eventSeq':self._event_seq(sid),'stateRevision':integer(config.get('revision'),self._event_seq(sid)),'pendingRequestIds':[frame['id'] for frame in pending]}
+        if isinstance(config.get('pendingPermissions'),list):projection['pendingPermissions']=copy.deepcopy(config['pendingPermissions'])
+        if rows and any(not row['done'] for row in rows):
+            active=next(row for row in reversed(rows) if not row['done']);projection['currentTurnId']=active['turn']['id'];runtime.update(activeTurnId=active['turn']['id'],activeTurnKind='regular')
+        for tool in latest.get('tools') or []:
+            if tool.get('state')=='running':projection['activeToolCalls'].append({'toolCallId':tool['id'],'toolName':tool.get('name','tool'),'status':'running',**({'startedAt':timestamp(tool['started'])} if tool.get('started') is not None else {})})
+        for row in rows:
+            if row['background']:projection['backgroundJobs'].append({'requestId':row['turn']['id'],'sessionId':sid,'active':True,**({'count':row['turn']['backgroundTasks']} if row['turn'].get('backgroundTasks') is not None else {})})
+        if latest.get('error'):projection['lastError']={'type':'natsum','message':latest['error']}
+        # Pending interaction payload remains in real NativeServices producer.
+        # No invented native permission options or risk classifications.
+        return {'protocol':{'name':'Gloom Protocol','version':1},'session':info,'settings':settings,'projection':projection,'runtime':runtime,'messages':self._messages(sid,config,turns)}
+
+    def _ledger_snapshot(self,sid,config,meta):
+        service=getattr(self.server,'native_services',None)
+        read=getattr(service,'native_snapshot',None)
+        source=read(sid) if callable(read) else None
+        if not isinstance(source,dict):raise ModelError(503,'native_ledger_snapshot_unavailable','原生会话的完整视图尚未就绪')
+        snapshot=copy.deepcopy(source)
+        native_sid=snapshot.get('session',{}).get('sessionId')
+        expected=config.get('nativeSessionId')
+        if not isinstance(native_sid,str) or expected and native_sid!=expected:
+            raise ModelError(409,'native_ledger_snapshot_mismatch','账本视图不属于当前原生会话')
+        protocol=copy.deepcopy(snapshot.get('protocol'))
+        snapshot['protocol']={'name':'Gloom Protocol','version':1}
+        snapshot['session'].update(sessionId=sid,directorySessionId=native_sid,
+            workspace={'workspacePath':self.workspace,'workspaceKey':self.workspace})
+        parent=snapshot['session'].get('parentSessionId')
+        if parent:
+            matches=[key for key,value in self._descriptors().items() if value.get('nativeSessionId')==parent]
+            if len(matches)==1:snapshot['session']['parentSessionId']=matches[0]
+        if meta.get('titleSource')=='custom':snapshot['session'].update(title=meta['title'],titleSource='custom')
+        snapshot['projection']['sessionId']=sid
+        # These are actual live owner settings, not a historical message's model.
+        settings=snapshot.get('settings',{})
+        if config.get('models') is not None:settings.setdefault('model',{})['available']=copy.deepcopy(config['models'])
+        selected=self._selection(config,[])
+        if selected:settings.setdefault('model',{})['current']=selected
+        for message in snapshot.get('messages',[]):
+            info=message.get('info',{});info['sessionId']=sid
+            imported=any(part.get('metadata',{}).get('migrationSource') for part in message.get('parts',[])) or info.get('semantics',{}).get('origin')=='import'
+            placeholder_model=info.pop('model',None) if imported else None
+            for part in message.get('parts',[]):
+                part['sessionId']=sid
+                if not imported or part.get('type') not in ('text','reasoning','file','tool','compaction'):continue
+                metadata=part.setdefault('metadata',{})
+                metadata.update(natsumProjectionSource='native-imported-snapshot',natsumNativeProtocol=protocol,
+                    natsumImportedHistorySource=config.get('importedHistorySource','native-import'),natsumModelUnreported=True,
+                    natsumUnreportedCounters=['input','output','reasoning','cacheRead','cacheWrite','cost'],
+                    natsumUsageDiagnostics={'source':'native-import-placeholder-counters','scope':'imported-history','incompleteCounters':['prompt_tokens','completion_tokens','reasoning_tokens','cached_tokens','cache_creation_input_tokens','cost']})
+                if placeholder_model is not None:metadata['natsumNativePlaceholderModel']=copy.deepcopy(placeholder_model)
+                if info.get('tokens') is not None:metadata['natsumNativePlaceholderUsage']=copy.deepcopy(info['tokens'])
+        return snapshot
+
+    def native_ledger_metadata(self,sid):
+        config=self._descriptors().get(sid,{})
+        imported=bool(config.get('nativeImported'))
+        if not imported and not config.get('nativeWorktree'):return None
+        read=getattr(getattr(self.server,'native_services',None),'native_snapshot',None)
+        record=read(sid,with_metadata=True) if callable(read) else None
+        if not isinstance(record,dict):raise ModelError(503,'native_ledger_snapshot_unavailable','原生会话的完整视图尚未就绪')
+        return {key:copy.deepcopy(record[key]) for key in ('version','source','nativeSessionId','observedAt','provenance','coveredRequestIds','observedHistoryRevision') if key in record} | {
+            'kind':'import' if imported else 'worktreeFork',
+            **({'usageDiagnostics':{'source':'native-import','scope':'imported-history','modelUnreported':True,'usageUnreported':True}} if imported else {})}
+
+    def native_import_metadata(self,sid):
+        if not self._descriptors().get(sid,{}).get('nativeImported'):return None
+        return self.native_ledger_metadata(sid)
+
+    def native_conversation_view(self,sid):
+        metadata=self.native_ledger_metadata(sid)
+        if metadata is None:return None
+        read=getattr(getattr(self.server,'native_services',None),'native_conversation_rows',None)
+        result=read(sid) if callable(read) else None
+        if not isinstance(result,dict) or not isinstance(result.get('rows'),list):
+            raise ModelError(503,'native_ledger_rows_unavailable','原生会话的原始行投影尚未就绪')
+        # Original identities and rich fields remain in their strict row schema.
+        return {**metadata,**{key:copy.deepcopy(result[key]) for key in ('rows','atSeq','atRevision','atLogEpoch','hasMore','coveredRequestIds','observedHistoryRevision') if key in result}}
+
+    def _event_rows(self,sid,after_seq=0,limit=None):
+        with self._reader() as db:
+            if not self._table(db,'events'):return []
+            sql="""SELECT e.rowid AS cursor,e.event_json,j.request_json,
+                (SELECT count(*) FROM jobs prior JOIN sessions ps ON ps.session_id=prior.session_id
+                 WHERE ps.workspace=s.workspace AND json_extract(prior.request_json,'$.guiSessionId')=json_extract(j.request_json,'$.guiSessionId') AND prior.rowid<=j.rowid) AS turn_number,
+                (SELECT terminal.event_json FROM events terminal WHERE terminal.job_id=j.job_id AND json_extract(terminal.event_json,'$.data.frame.kind')='run_end' ORDER BY terminal.rowid DESC LIMIT 1) AS terminal_json
+                FROM events e JOIN jobs j ON j.job_id=e.job_id JOIN sessions s ON s.session_id=e.session_id WHERE s.workspace=? AND json_extract(j.request_json,'$.guiSessionId')=? AND e.rowid>? ORDER BY e.rowid"""
+            values=[self.workspace,sid,integer(after_seq)]
+            if limit is not None:sql+=' LIMIT ?';values.append(max(0,integer(limit)))
+            return [dict(row) for row in db.execute(sql,values)]
+
+    def _event_seq(self,sid):
+        rows=self._event_rows(sid)
+        return rows[-1]['cursor'] if rows else 0
+
+    def session_events(self,sid,after_seq=0,limit=None):
+        self._facts(sid)
+        result=[]
+        for row in self._event_rows(sid,after_seq,limit):
+            event=json.loads(row['event_json']);request=json.loads(row['request_json']);frame=event.get('data',{}).get('frame')
+            projected={'eventId':event['eventId'],'sessionId':sid,'seq':row['cursor'],'timestamp':timestamp(event['occurredAt'])}
+            if request.get('initialTurn',{}).get('id'):projected['turnId']=request['initialTurn']['id']
+            kind=frame.get('kind') if isinstance(frame,dict) else None
+            state=event.get('data',{}).get('state') if event.get('kind')=='state' else None
+            initial=request.get('initialTurn') or {}
+            terminal=(json.loads(row['terminal_json']).get('data',{}).get('frame',{}).get('turn') or {}) if row.get('terminal_json') else {}
+            if state=='running':
+                projected.update(type='turn.started',payload={'turnNumber':integer(row['turn_number']),'input':initial.get('text',''),'inputId':request['requestId'],
+                    'originMeta':{'projectionSource':'natsum-adapter','natsumCanonicalEventId':event['eventId']}})
+            elif state in ('completed','cancelled') and terminal:
+                usage=copy.deepcopy(terminal.get('usage') or {})
+                usage.update(self._usage_markers(terminal),projectionSource='natsum-adapter')
+                projected.update(type='turn.completed',payload={'response':terminal.get('answer',''),'tokenCount':integer((terminal.get('usage') or {}).get('total_tokens')),
+                    'usage':usage,'toolCallCount':len(terminal.get('tools') or []),'duration':max(0,timestamp(terminal.get('ended',event['occurredAt']))-timestamp(terminal.get('started',initial.get('started')))),
+                    'inputId':request['requestId'],'resultType':'cancelled' if state=='cancelled' else 'success'})
+            elif state=='failed' and terminal:
+                projected.update(type='turn.failed',payload={'error':{'type':'natsum-native','message':terminal.get('error') or 'Native run failed',
+                    'data':{'projectionSource':'natsum-adapter','natsumCanonicalEventId':event['eventId']}},'turnPhase':'agent','inputId':request['requestId']})
+            elif kind in ('text','reasoning'):
+                projected.update(type='model.streaming',payload={'kind':'text_delta' if kind=='text' else 'reasoning_delta','delta':frame.get('text','')})
+            elif kind=='tool':
+                projected.update(type='tool.updated',payload={'kind':'raw','toolCallId':frame.get('id') or request['requestId'],'payload':copy.deepcopy(frame)})
+            else:
+                projected.update(type='session.updated',payload={'natsumCanonicalEvent':copy.deepcopy(event),'projectionSource':'natsum-adapter'})
+            result.append(projected)
+        return result
+
+    def _organization(self):
+        features=getattr(self.server,'local_features',None)
+        if features is None:return {}
+        tree=features.call({'service':'project','method':'readTree','args':[{'includeDeleted':True,'includeDeletedTasks':True}]})
+        rows=[*tree.get('tasks',[]),*({**row,'deleted':True} for row in tree.get('deletedTasks',[]))]
+        return {(row['workspacePath'],row['taskId']):row for row in rows if row.get('workspacePath')}
+
+    def _task_metas_here(self,organization):
+        result=[]
+        for sid in self.session_ids():
+            config,meta,turns,rows=self._thin_facts(sid)
+            prior=organization.get((self.workspace,sid),{})
+            if prior.get('deleted'):continue
+            summary=self._summary(sid,config,meta,turns,rows);mode,_=self._mode(sid,config);last=turns[-1] if turns else {}
+            value={**prior,'taskId':sid,'traceId':config.get('traceId',sid),'title':meta['title'],'workspacePath':self.workspace,
+                   'createdAt':int(timestamp(meta['created_at'])),'updatedAt':int(timestamp(meta['updated_at'])),'mode':mode}
+            value.pop('status',None)
+            phase=summary['phase']
+            if phase in ('running','prewarming'):value['status']='running'
+            elif phase in ('completedSuccess','completedInterrupted'):value['status']='completed'
+            elif phase=='error':value['status']='error'
+            if last.get('model'):value['model']=last['model']
+            if last.get('effort'):value['thoughtLevel']=last['effort']
+            if meta.get('titleSource')=='custom':value['titleOverridden']=True
+            if summary.get('pendingInteraction'):value['pendingInteraction']=summary['pendingInteraction']
+            result.append(value)
+        return result
+
+    def task_metas(self,*,host=False):
+        organization=self._organization();result=self._task_metas_here(organization)
+        if not host:return result
+        from types import SimpleNamespace
+        owner=getattr(self.server,'owner',self.server)
+        registry=getattr(owner,'workspace_contexts',None)
+        contexts={}
+        if registry is not None:
+            with registry.lock:contexts=dict(registry.contexts)
+        workspaces=set(contexts)
+        with self._reader() as db:
+            if self._table(db,'history_sessions'):workspaces.update(row['workspace'] for row in db.execute('SELECT DISTINCT workspace FROM history_sessions'))
+        for workspace in workspaces-{self.workspace}:
+            context=contexts.get(workspace)
+            if context is None:
+                context=SimpleNamespace(workspace=SimpleNamespace(root=workspace),history=getattr(owner,'history',None),native_services=None,runs=None,modes=None,local_features=None)
+            result.extend(NativeProjection(context)._task_metas_here(organization))
+        return result
+
+    def task_snapshot(self,sid):
+        snapshot=self.session_snapshot(sid)
+        meta=next((row for row in self.task_metas() if row['taskId']==sid),None)
+        if meta is None:return None
+        features=getattr(self.server,'local_features',None)
+        if features is None:raise ModelError(503,'task_projection_unavailable','原任务消息投影服务尚未连接')
+        return features.call({'service':'nativeProjection','method':'projectTaskSnapshot','args':[{'snapshot':snapshot,'meta':meta}]})
+
+    def _usage_rows(self,sid):
+        self._thin_facts(sid)
+        usage={}
+        with self._reader() as db:
+            if self._table(db,'history_turns'):
+                for row in db.execute("SELECT turn_id,json_extract(turn_json,'$.usage') AS usage,json_extract(turn_json,'$.usageDiagnostics') AS diagnostics FROM history_turns WHERE workspace=? AND session_id=? ORDER BY ordinal",(self.workspace,sid)):
+                    usage[row['turn_id']]={'usage':json.loads(row['usage']) if row['usage'] else None,'usageDiagnostics':json.loads(row['diagnostics']) if row['diagnostics'] else None}
+        for row in self._run_rows(sid,metadata_only=True):usage[row['turn']['id']]={key:copy.deepcopy(row['turn'].get(key)) for key in ('usage','usageDiagnostics')}
+        return usage
+
+    def task_token_usage(self,sid):
+        fields={'totalTokens':('total_tokens',),'inputTokens':('prompt_tokens',),'outputTokens':('completion_tokens',),
+                'reasoningTokens':('reasoning_tokens',),'cacheCreationTokens':('cache_creation_input_tokens',),
+                'cacheReadTokens':('cached_tokens','cache_read_input_tokens'),'modelRequestCount':('modelRequestCount','model_request_count'),
+                'modelErrorCount':('modelErrorCount','model_error_count')}
+        result={'sessionId':sid,**{name:0 for name in fields},'inputBaselineBySource':{}}
+        for turn in self._usage_rows(sid).values():
+            raw=turn.get('usage')
+            if not isinstance(raw,dict):continue
+            for name,keys in fields.items():
+                reported=next((raw[key] for key in keys if isinstance(raw.get(key),(int,float)) and not isinstance(raw[key],bool)),None)
+                if reported is not None:result[name]+=integer(reported)
+            for source,value in (raw.get('inputBaselineBySource') or {}).items():
+                if isinstance(source,str) and isinstance(value,(int,float)):result['inputBaselineBySource'][source]=result['inputBaselineBySource'].get(source,0)+integer(value)
+        return result
+
+    def task_usage_diagnostics(self,sid):
+        rows=self._usage_rows(sid)
+        def unreported(turn,keys):
+            raw=turn.get('usage');diagnostics=turn.get('usageDiagnostics') or {}
+            return not isinstance(raw,dict) or not any(key in raw for key in keys) or any(key in diagnostics.get('incompleteCounters',[]) for key in keys)
+        imported=bool(self._descriptors().get(sid,{}).get('nativeImported'))
+        return {'source':'natsum-reported-native-counters','turns':[{'turnId':tid,**self._usage_markers(turn)} for tid,turn in rows.items()],
+                **({'importedHistoryUsageUnreported':True,'importedHistoryModelUnreported':True} if imported else {}),
+                'unreportedModelRequestCount':imported or any(unreported(turn,('modelRequestCount','model_request_count')) for turn in rows.values()),
+                'unreportedModelErrorCount':imported or any(unreported(turn,('modelErrorCount','model_error_count')) for turn in rows.values())}
+
+    def list_task_list(self,query):
+        if not isinstance(query,dict) or query.get('kind') not in ('all','active','timeline','pinned','archived'):raise ModelError(400,'invalid_task_query','任务查询无效')
+        scopes=query.get('workspaceScopes','host')
+        if scopes!='host' and not any(row.get('workspacePath')==self.workspace and not row.get('workspaceIdentity') for row in scopes):return {'items':[],'total':0,'hasMore':False}
+        values=self.task_metas(host=scopes=='host');kind=query['kind']
+        if kind=='pinned':values=[row for row in values if row.get('pinned') and not row.get('archived')]
+        elif kind=='archived':values=[row for row in values if row.get('archived')]
+        elif kind in ('active','timeline'):values=[row for row in values if not row.get('archived')]
+        if query.get('taskIds') is not None:values=[row for row in values if row['taskId'] in query['taskIds']]
+        search=(query.get('search') or '').strip().casefold()
+        if search:
+            matches={}
+            history=getattr(self.server,'history',None)
+            if history is not None:
+                for workspace in {row['workspacePath'] for row in values}:
+                    offset=0
+                    while True:
+                        # Explicit host search reuses the existing owned History
+                        # reader for its own DB's known workspace rows. It never
+                        # accepts a database/path from the public request.
+                        request={'op':'search','query':query['search'],'limit':1000,'offset':offset}
+                        page=history.call(request) if workspace==history.root else history.exchange({**request,'id':str(uuid4()),'workspace':workspace})
+                        for row in page['sessions']:matches[(workspace,row['id'])]=row
+                        if not page.get('hasMore',False):break
+                        offset+=1000
+            owner=getattr(self.server,'owner',self.server);contexts=[owner]
+            registry=getattr(owner,'workspace_contexts',None)
+            if registry is not None:
+                with registry.lock:contexts.extend(registry.contexts.values())
+            for context in contexts:
+                for live in NativeProjection(context)._run_rows():
+                    turn=live['turn'];parts=[]
+                    for text in (turn.get('text',''),turn.get('answer','')):
+                        index=text.casefold().find(search)
+                        if index>=0:parts.append(text[max(0,index-45):index+len(search)+75])
+                    if parts:matches[(str(context.workspace.root),live['sessionId'])]={'searchSnippet':parts[0],'searchSnippets':parts}
+            values=[{**row,**{key:matches[(row['workspacePath'],row['taskId'])][key] for key in ('searchSnippet','searchSnippets') if key in matches.get((row['workspacePath'],row['taskId']),{})}} for row in values if (row['workspacePath'],row['taskId']) in matches or search in row['title'].casefold()]
+        sort='createdAt' if query.get('sortBy')=='created' else 'updatedAt';values.sort(key=lambda row:(-row[sort],row['taskId']))
+        total=len(values);limit=query.get('limit')
+        if limit is not None:values=values[:integer(limit)]
+        return {'items':values,'total':total,'hasMore':len(values)<total}

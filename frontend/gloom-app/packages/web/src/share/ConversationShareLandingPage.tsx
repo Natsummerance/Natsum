@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { ArrowUpRightIcon, MoonIcon, SunIcon } from "lucide-react";
 import type { ConversationSharePreview } from "@gloom/shared";
@@ -100,6 +101,23 @@ interface Copy {
 
 // 站点首页本身就是下载入口，没有 /download 这个 path（单独的下载链接会 404）。
 const GLOOM_DOWNLOAD_URL = "https://gloom.ai";
+
+/** Host product/auth URLs only; the original readonly timeline and layout stay shared. */
+export interface ConversationShareLandingProduct {
+  name: string;
+  brandMark?: ReactNode;
+  importHref: string | null;
+  downloadHref: string;
+  loginActions?: ReactNode;
+  continueHelp?: string;
+}
+
+function productCopy(copy: Copy, product?: ConversationShareLandingProduct): Copy {
+  if (!product) return copy;
+  return Object.fromEntries(Object.entries(copy).map(([key, value]) => [
+    key, key === "continueHelp" && product.continueHelp ? product.continueHelp : value.replaceAll("Gloom", product.name),
+  ])) as unknown as Copy;
+}
 
 const COPY: Record<ConversationShareLandingLocale, Copy> = {
   "zh-CN": {
@@ -335,6 +353,7 @@ export function ConversationShareLandingPage({
   theme,
   onThemeChange,
   manageHref,
+  product,
 }: {
   shareCode: string;
   preview: ConversationSharePreview;
@@ -343,9 +362,10 @@ export function ConversationShareLandingPage({
   onThemeChange?: (theme: Theme) => void;
   /** 已登录时显示「管理我的分享」入口；放在元信息行，不改变顶部栏的连续几何轨道。 */
   manageHref?: string;
+  product?: ConversationShareLandingProduct;
 }) {
   const resolvedLocale = localeOf(locale);
-  const copy = COPY[resolvedLocale];
+  const copy = productCopy(COPY[resolvedLocale], product);
   const activeTheme = theme ?? "gloom-light";
   // preview 到手后把会话标题写进浏览器标签；main.tsx 只能先给一个语言正确的兜底标题。
   const shareTitle = preview.share.title;
@@ -355,7 +375,7 @@ export function ConversationShareLandingPage({
   const [showContinueHelp, setShowContinueHelp] = useState(false);
   const importLink =
     preview.share.access_mode === "public_importable" || preview.share.access_mode === "private"
-      ? buildShareImportDeepLink(shareCode)
+      ? product ? product.importHref : buildShareImportDeepLink(shareCode)
       : null;
   // 结果物数量只统计时间线实际展示的 artifact Row；preview.artifacts 还包含 userInput
   // 附件的下载 manifest，不能直接拿 manifest 数量当作结果物数量。
@@ -482,9 +502,9 @@ export function ConversationShareLandingPage({
                   ref={brandRef}
                   data-share-brand="true"
                   className="flex shrink-0 items-center gap-2 text-foreground"
-                  aria-label="Gloom"
+                  aria-label={product?.name ?? "Gloom"}
                 >
-                  <ShareBrandMark />
+                  {product?.brandMark ?? <ShareBrandMark />}
                 </div>
                 <h1
                   ref={titleRef}
@@ -625,7 +645,7 @@ export function ConversationShareLandingPage({
               >
                 {copy.retryOpen}
               </a>
-              <a className="text-brand underline underline-offset-2" href={GLOOM_DOWNLOAD_URL}>
+              <a className="text-brand underline underline-offset-2" href={product?.downloadHref ?? GLOOM_DOWNLOAD_URL}>
                 {copy.downloadGloom}
               </a>
             </div>
@@ -669,6 +689,7 @@ export function ConversationShareLandingStatus({
   onLogin,
   onRetry,
   loginCopy,
+  product,
 }: {
   state: Exclude<ConversationShareLandingState, { kind: "ready" }>;
   locale?: ConversationShareLandingLocale;
@@ -676,8 +697,9 @@ export function ConversationShareLandingStatus({
   onRetry?: () => void;
   /** 管理页复用同一登录卡片，只替换标题与说明。 */
   loginCopy?: { title: string; description: string };
+  product?: ConversationShareLandingProduct;
 }) {
-  const copy = COPY[localeOf(locale)];
+  const copy = productCopy(COPY[localeOf(locale)], product);
   const content =
     state.kind === "loading"
       ? { title: copy.loading, description: copy.loadingDescription }
@@ -757,9 +779,9 @@ export function ConversationShareLandingStatus({
             {copy.notFoundAccountHint}
           </p>
         ) : null}
-        {showLogin && onLogin ? (
+        {showLogin && (onLogin || product?.loginActions) ? (
           <div className="mt-5">
-            <WebRegionalLoginActions onLogin={onLogin} locale={locale} />
+            {product?.loginActions ?? (onLogin ? <WebRegionalLoginActions onLogin={onLogin} locale={locale} /> : null)}
           </div>
         ) : null}
         {canRetry || isNotFound ? (
@@ -776,7 +798,7 @@ export function ConversationShareLandingStatus({
             {isNotFound ? (
               <a
                 className="rounded-md bg-primary px-4 py-2 text-ui-base text-primary-foreground"
-                href={GLOOM_DOWNLOAD_URL}
+                href={product?.downloadHref ?? GLOOM_DOWNLOAD_URL}
               >
                 {copy.backToHome}
               </a>
@@ -797,6 +819,8 @@ export function ConversationShareLandingLoader({
   locale,
   theme,
   manageHref,
+  product,
+  isAuthenticated,
 }: {
   shareCode: string;
   client: {
@@ -808,6 +832,9 @@ export function ConversationShareLandingLoader({
   locale?: ConversationShareLandingLocale;
   theme?: Theme;
   manageHref?: string;
+  product?: ConversationShareLandingProduct;
+  /** Genuine first-party HttpOnly session state, independent of bearer auth. */
+  isAuthenticated?: () => boolean;
 }) {
   const [state, setState] = useState<ConversationShareLandingState>({ kind: "loading" });
   const [activeTheme, setActiveTheme] = useState<Theme>(theme ?? "gloom-light");
@@ -829,6 +856,7 @@ export function ConversationShareLandingLoader({
     // 先发一次注定失败的匿名请求只是白跑一个往返。没有登录态时仍然匿名试——公开分享
     // 不需要登录，不能因为没 token 就先弹登录。
     const initialToken = getAccessToken?.() ?? null;
+    const authenticated = Boolean(initialToken) || Boolean(isAuthenticated?.());
     try {
       const preview = await client.getPreview(shareCode, initialToken ?? undefined);
       setState({ kind: "ready", preview });
@@ -843,11 +871,11 @@ export function ConversationShareLandingLoader({
         code: failure?.code,
         requestId: failure?.requestId,
       };
-      logPreviewLoadFailure(initialToken ? "authenticated" : "anonymous", error, kind);
+      logPreviewLoadFailure(authenticated ? "authenticated" : "anonymous", error, kind);
       if (kind === "authentication_required" || kind === "not_found") {
         // 带过 token 还失败就没有第二次机会了：要么本地登录态已失效（让宿主清理并重新登录），
         // 要么服务端确实不认这个访问者。
-        if (initialToken) {
+        if (authenticated) {
           setState({ kind: "error", error: kind, ...diagnostics });
           if (kind === "authentication_required") onLogout?.();
           return;
@@ -857,7 +885,7 @@ export function ConversationShareLandingLoader({
       }
       setState({ kind: "error", error: kind, ...diagnostics });
     }
-  }, [client, getAccessToken, onLogout, shareCode]);
+  }, [client, getAccessToken, isAuthenticated, onLogout, shareCode]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -869,7 +897,8 @@ export function ConversationShareLandingLoader({
         locale={locale}
         theme={activeTheme}
         onThemeChange={handleThemeChange}
-        manageHref={getAccessToken?.() ? manageHref : undefined}
+        manageHref={getAccessToken?.() || isAuthenticated?.() ? manageHref : undefined}
+        product={product}
       />
     );
   return (
@@ -878,6 +907,7 @@ export function ConversationShareLandingLoader({
       locale={locale}
       onLogin={onLogin}
       onRetry={() => void load()}
+      product={product}
     />
   );
 }

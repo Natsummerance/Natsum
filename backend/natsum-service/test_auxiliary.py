@@ -174,6 +174,16 @@ class AuxiliaryNativeHttpTests(unittest.TestCase):
                         self.assertEqual(target,'/website/api/harness/auxiliary/title' if remote else '/v1/auxiliary/title')
                         self.assertEqual(body,{'text':'synthetic history'})
 
+    def test_official_zcode_title_purpose_uses_same_9b_with_primary_model_name(self):
+        self.active.executor='zcode'
+        for remote in (False,True):
+            if remote:self.remote()
+            body={'model':'primary-model','stream':True,'messages':[{'role':'user','content':'synthetic history'}]}
+            status,raw=self.post('/v1/chat/completions',body,{'x-zcode-query-source':'session_title'})
+            self.assertEqual(status,200,raw);self.assertIn('合成会话标题',raw.decode())
+            self.assertEqual(self.target.requests[-1][0],'/website/api/harness/auxiliary/title' if remote else '/v1/auxiliary/title')
+            self.assertFalse(any(path.startswith('/primary/') for path,_,_ in self.target.requests))
+
     def test_failure_and_missing_terminal_or_usage_do_not_commit_or_retry_primary(self):
         for mode in ('status_error','missing_usage','incomplete','error_frame'):
             with self.subTest(mode=mode):
@@ -272,3 +282,37 @@ class AuxiliaryProjectionTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+class AuxiliaryGoogleTests(AuxiliaryNativeHttpTests):
+    def setUp(self):
+        super().setUp()
+        self.active.model_api_type='google-generative-ai'
+    def test_google_generation_summary_and_count_tokens_exclusion(self):
+        path='/v1beta/models/'+MODEL+':streamGenerateContent?alt=sse'
+        body={'contents':[{'role':'user','parts':[{'text':'Neutral summary source'},{'inlineData':{'mimeType':'image/png','data':'PRIVATE-FIXTURE-IMAGE'}}]}]}
+        status,raw=self.post(path,body,{'x-goog-api-key':self.relay.token})
+        self.assertEqual(status,200,raw)
+        frames=wire_frames(raw)
+        self.assertEqual(frames[0]['candidates'][0]['content']['parts'][0]['text'],'synthetic auxiliary summary')
+        request=self.target.requests[-1]
+        self.assertEqual(request[0],'/v1/chat/completions');self.assertEqual(request[1]['model'],MODEL)
+        self.assertNotIn('PRIVATE-FIXTURE-IMAGE',json.dumps(request[1]))
+        self.assertFalse(auxiliary.is_compaction('/v1beta/models/'+MODEL+':countTokens',{}, {},self.active,self.relay))
+        self.assertFalse([p for p,_,_ in self.target.requests if p.startswith('/primary')])
+    def test_google_interactions_summary_current_stream_and_failure(self):
+        path='/v1beta/interactions'
+        status,raw=self.post(path,{'model':MODEL,'input':'Neutral summary source','stream':True},{'x-goog-api-key':self.relay.token})
+        self.assertEqual(status,200,raw)
+        frames=wire_frames(raw)
+        self.assertIn('step.delta',[f['event_type'] for f in frames]);self.assertEqual(frames[-1]['event_type'],'interaction.completed')
+        self.assertEqual(frames[-1]['interaction']['usage']['total_tokens'],22)
+        self.target.mode='status_error'
+        status,raw=self.post(path,{'model':MODEL,'input':'Neutral summary source','stream':True},{'x-goog-api-key':self.relay.token})
+        self.assertIn(status,(502,503),raw)
+        self.assertFalse([p for p,_,_ in self.target.requests if p.startswith('/primary')])
+    def test_google_generation_title_uses_same_auxiliary_title_service(self):
+        path='/v1beta/models/'+MODEL+'-title:streamGenerateContent?alt=sse'
+        status,raw=self.post(path,{'contents':[{'role':'user','parts':[{'text':'Neutral fixture title'}]}]},{'x-goog-api-key':self.relay.token})
+        self.assertEqual(status,200,raw)
+        self.assertIn('合成会话标题',raw.decode())
+        self.assertEqual(self.target.requests[-1][0],'/v1/auxiliary/title')

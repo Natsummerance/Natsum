@@ -2155,6 +2155,9 @@ importers:
       '@gloom/client':
         specifier: workspace:*
         version: link:../client
+      '@gloom/rpc':
+        specifier: workspace:*
+        version: link:../rpc
       '@gloom/shared':
         specifier: workspace:*
         version: link:../shared

@@ -31,6 +31,12 @@ def build():
     shutil.copytree(ROOT / "frontend/dumps-host/public", DIST / "assets/dumps", dirs_exist_ok=True)
     (DIST / "assets/dumps/index.html").unlink(missing_ok=True)
 
+    # The product uses the original Main/preload/Host. Keep its renderer beside
+    # the web/Pocket entry instead of deleting it on every source rebuild.
+    subprocess.run(['node','backend/natsum-electron/build-bootstrap.mjs'],cwd=ROOT,check=True)
+    subprocess.run(['node','backend/natsum-electron/build-renderer.mjs'],cwd=ROOT,check=True)
+    shutil.copytree(ROOT/'backend/natsum-electron/dist/renderer',DIST/'assets/electron',dirs_exist_ok=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description="运行 Natsum 本机工作台")

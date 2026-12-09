@@ -10,6 +10,7 @@ import time
 from uuid import uuid4
 from history import LocalWorker
 from omlx import ModelError
+from native_usage import project_usage
 
 TERMINAL={'completedSuccess','completedInterrupted','failed'}
 
@@ -55,7 +56,7 @@ class Runs:
             prior=next((t for t in tools if t['id']==frame.get('id')),None)
             if prior:prior.update(frame)
             else:tools.append(dict(frame))
-        elif kind=='usage':turn['usage']=frame.get('usage',{})
+        elif kind=='usage':project_usage(row,frame)
         elif kind=='background':
             row['background_active']=bool(frame.get('active'))
             turn['backgroundActive']=bool(frame.get('active'))
@@ -99,7 +100,7 @@ class Runs:
         finally:
             try:stream.close()
             except Exception:pass
-            active=row['active'];cancelled=active.cancelled.is_set() and (terminal['kind']!='done' or terminal.get('cancelled') is True)
+            active=row['active'];cancelled=terminal.get('cancelled') is True or active.cancelled.is_set() and terminal['kind']!='done'
             try:
                 with self.lock:
                     turn=row['turn']
@@ -191,13 +192,15 @@ class Runs:
         with self.lock:
             row=self.rows.get(request_id)
             if row is None:return
-            projection={**row,'turn':copy.deepcopy(row['turn'])}
+            projection={**row,'turn':copy.deepcopy(row['turn']),
+                        **({'_usage_state':copy.deepcopy(row['_usage_state'])} if '_usage_state' in row else {})}
             self._project(projection,frame)
             if frame.get('kind') in ('approval','question'):projection['background_active']=True
             sequence=self._call('background',jobId=row['jobId'],eventId=uuid4().hex,frame=frame,
                                 turn=projection['turn'] if row['done'] else None)
             committed={**frame,'sequence':sequence,'seq':sequence}
             row['turn']=projection['turn']
+            if '_usage_state' in projection:row['_usage_state']=projection['_usage_state']
             row['background_active']=projection.get('background_active',False)
             row['sequence']=sequence;row['frames'].append(committed)
             self.history_revision+=1

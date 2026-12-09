@@ -2,7 +2,7 @@
 ;(() => {
   const scope = 'natsum.dumps.v1'
   const post = data => window.NatsumPort.postMessage({scope,...data})
-  const waiting = new Map(), subscriptions = new Set(), unsupported = new Set()
+  const waiting = new Map(), nativeWaiting = new Map(), nativeFrames = new Set(), subscriptions = new Set(), unsupported = new Set()
   const ready = Promise.withResolvers()
   let view,disposed=false
   const opened = Date.now()
@@ -28,6 +28,8 @@
   const bridge = window.NatsumDumps = {ready:ready.promise,post,getView:()=>view,request,refreshTimeline(){view={...view,projectionRevision:(view.projectionRevision||0)+1,timelineVersion:(view.timelineVersion||0)+1};for(const notify of Array.from(subscriptions)) notify()},unavailable:()=>[...unsupported].sort(),dispose(){
     disposed=true;ready.resolve()
     window.NatsumLocalMedia?.dispose?.()
+    nativeTransport.dispose()
+    for (const finish of nativeWaiting.values()) finish({ok:false,error:{message:'工作台已关闭'}})
     for (const finish of waiting.values()) finish(fail('工作台已关闭'))
     subscriptions.clear()
   }}
@@ -53,6 +55,8 @@
       if(!visible){gesture=0;permissionChoice=undefined}
     }
     if (data.type === 'result') waiting.get(data.id)?.(data.result)
+    if (data.type === 'nativeResult') nativeWaiting.get(data.id)?.(data.result)
+    if (data.type === 'nativeFrame') for(const listener of [...nativeFrames])listener(data.frame)
     if (data.type === 'control' && bridge.manager) {
       const op=data.reset ? bridge.manager.restore() : bridge.manager.setEnabled(data.id,data.enabled)
       void op.then(result=>post({type:'controlResult',message:result.ok?'':result.error.message}))
@@ -78,6 +82,23 @@
     }
   })
   window.NatsumPort.start()
+  function nativeRequest(method,params,signal,sessionId=view.sessionId){
+    if(disposed||signal?.aborted)return Promise.reject(signal?.reason||new Error('DSH 远程连接已关闭'))
+    const id=crypto.randomUUID()
+    return new Promise((resolve,reject)=>{
+      const abort=()=>finish({ok:false,error:{message:'操作已取消',code:'gateway/cancelled'}})
+      const finish=result=>{
+        nativeWaiting.delete(id);signal?.removeEventListener('abort',abort)
+        if(result?.ok)resolve(result.value)
+        else reject(Object.assign(new Error(result?.error?.message||'DSH 原生远程操作失败'),{code:result?.error?.code}))
+      }
+      nativeWaiting.set(id,finish);signal?.addEventListener('abort',abort,{once:true})
+      post({type:'nativeRequest',id,method,params,sessionId})
+    })
+  }
+  const nativeTransport=window.NatsumNativeRemoteFactory(nativeRequest,listener=>{
+    nativeFrames.add(listener);return()=>nativeFrames.delete(listener)
+  },{sessionId:()=>view.sessionId,fetch:window.NatsumNativeFetch?((input,init)=>window.NatsumNativeFetch(String(input),init)):undefined})
   function request(action,args,signal) {
     if (disposed || signal?.aborted) return Promise.resolve(fail('已取消'))
     const id = crypto.randomUUID()
@@ -353,11 +374,30 @@
   const adapters = new Set(['web/listProviders','session/search','commands/execute','commands/list','skills/list','credentials/describe','session/prompt','session/cancel','session/create','session/selectModel',
     'goals/edit','goals/pause','goals/resume','goals/clear','session/setPermission','session/setPlan',
     'workspaceFiles/list','workspaceFiles/read','workspaceFiles/stat','workspaceFiles/search','agentPresets/select','agentTeams/setEnabled'])
-  window.__DUMPS_TRANSPORT__={rpc:{
+  // 唯一 owner 仍掌管 Natsum 的运行/账号/目录；其余原生接口不经过静态业务允许表。
+  const parentCalls=new Set(['session/create','session/selectModel',
+    'agentPresets/list','agentPresets/select','agentTeams/setEnabled','skills/list',
+    'models/catalog','models/initializeDefaultModel','llm/listProviders','llm/listConfigurableProviders','llm/discoverModels',
+    'settings/describe','settings/update','settings/patch','settings/mutate','fileUploads/upload','web/listProviders','credentials/describe'])
+  const nativeCall=endpoint=>view?.nativeRemote&&!parentCalls.has(endpoint)&&!endpoint.startsWith('account/')
+  window.__DUMPS_TRANSPORT__={async fetch(input,init={}){
+    const target=new URL(input,document.baseURI),base=new URL('api/',document.baseURI)
+    if(!view?.nativeRemote||target.origin!==base.origin||!target.pathname.startsWith(base.pathname)||target.hash)
+      throw Error('此原生上传通路仅连接当前 DSH 工作区的 Connection API')
+    if(!window.NatsumNativeFetch)throw Error('DSH 原生字节流通道尚未就绪')
+    return window.NatsumNativeFetch('api/'+target.pathname.slice(base.pathname.length)+target.search,init)
+  },rpc:{
     async call(channel,endpoint,payload,signal){
       if (window.NatsumLocalMedia && (channel==='/timeline'||endpoint.startsWith('readAloud/')))
         return window.NatsumLocalMedia.call(channel,endpoint,argsOf(payload),signal,payload)
       if(channel!=='/api') return unavailable(channel+'/'+endpoint)
+      if(nativeCall(endpoint)){
+        if(endpoint==='commands/execute'&&argsOf(payload).some(value=>typeof value==='string'&&/^\/permission\s+danger-full-access\s*$/.test(value))){
+          if(permissionChoice?.sessionId!==view.sessionId||Date.now()-permissionChoice.at>2000)return fail('请在输入栏的权限菜单中选择完全访问并确认风险。')
+          permissionChoice=undefined
+        }
+        return nativeTransport.rpc.call(channel,endpoint,payload,signal)
+      }
       const args=argsOf(payload)
       if (window.NatsumModels?.endpoints.has(endpoint)) return window.NatsumModels.call(endpoint,args,view)
       if (endpoint.startsWith('forgePanel/') && window.NatsumForge) return window.NatsumForge.call(endpoint,args,signal,request)
@@ -427,6 +467,10 @@
         return
       }
       if (channel!=='/api') {unavailable(channel+'/'+endpoint);return}
+      if(view?.nativeRemote&&!endpoint.startsWith('account/')){
+        yield *nativeTransport.rpc.open(channel,endpoint,payload,signal,uplink)
+        return
+      }
       if (endpoint==='workspaceFiles/changes') { yield *watchFiles(argsOf(payload),signal);return }
       if (endpoint.startsWith('forgePanel/') && window.NatsumForge) {
         yield *window.NatsumForge.open(endpoint,argsOf(payload),signal,request)

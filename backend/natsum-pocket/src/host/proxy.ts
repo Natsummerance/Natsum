@@ -68,6 +68,7 @@ function rewrite(proxyReq: ClientRequest, upstreamOrigin: string): void {
     for (const header of STRIPPED_REQUEST_HEADERS) proxyReq.removeHeader(header)
     // 浏览器的真实来源已由设备配对网关核验，本机 Natsum 仍要求明确的同源 Origin。
     proxyReq.setHeader('origin', upstream.origin)
+    proxyReq.setHeader('x-natsum-client-mode', 'web-remote-replayable')
     proxyReq.setHeader('accept-encoding', 'identity')
   } catch {
     /* the proxy request is already gone */
@@ -80,6 +81,12 @@ function acceptsHtml(req: IncomingMessage): boolean {
 
 function isHtmlResponse(headers: Record<string, unknown>): boolean {
   return String(headers['content-type'] ?? '').includes('text/html')
+}
+
+function isApplicationDocument(req:IncomingMessage):boolean {
+  if(req.method!=='GET')return false
+  try{return ['/', '/index.html', '/natsum.html'].includes(new URL(req.url??'/', 'http://gateway.invalid').pathname)}
+  catch{return false}
 }
 
 /**
@@ -123,7 +130,9 @@ export function createUpstreamProxy(options: UpstreamProxyOptions): UpstreamProx
     if (headers['x-content-type-options'] === undefined) headers['x-content-type-options'] = 'nosniff'
     if (isHtmlResponse(headers) && headers['x-frame-options'] === undefined) headers['x-frame-options'] = 'SAMEORIGIN'
     relaxSameSite(headers)
-    if (isHtmlResponse(headers)) {
+    // 原因：nativeFetch 也可能返回原生 HTML 数据；对所有 HTML 注入 PWA 会改写字节并套上 2MiB 页面上限。
+    // 只有应用入口文档需要 PWA；API 和文件响应继续使用原 http-proxy 的双向流与背压。
+    if (isHtmlResponse(headers)&&isApplicationDocument(req)) {
       const chunks:Buffer[]=[]
       let size=0
       proxyRes.on('data',(chunk:Buffer)=>{

@@ -7,6 +7,8 @@ import type { WorkspaceInfo } from "./natsum-files.js";
 import type { LocalConversation, LocalSnapshot } from "../../ui/src/v4/NatsumConversation.js";
 import type { ConversationRow } from "@gloom/shared/gloom-protocol-v4";
 import type { createNatsumModelService } from "./natsum-model-service.js";
+import {createNatsumProjects, type NatsumProjectService} from "./natsum-projects.js";
+import {workspaceHeaders} from "./natsum-workspace.js";
 
 export type ToolEvent = {
   id: string; name: string; summary: string; started: number; ended?: number; result?: string;
@@ -40,7 +42,8 @@ export interface LocalTurn {
   backgroundActive?:boolean;
   backgroundTasks?:number;
 }
-type Session = { id: string; turns: LocalTurn[] };
+type NativeLedger = {coveredRequestIds?:string[];observedHistoryRevision?:number;[key:string]:unknown};
+type Session = { id: string; turns: LocalTurn[]; nativeRows?:ConversationRow[];nativeImport?:NativeLedger;nativeLedger?:NativeLedger };
 type ServerRun=LocalTurn & {requestId:string;sessionId:string;sequence:number};
 type RunSnapshot={runs:ServerRun[];pendingApprovals:Approval[];pendingQuestions:Question[];historyRevision:number};
 type WorkflowRequest = {
@@ -62,11 +65,11 @@ export function natsumCredentials():RequestCredentials {
 }
 export function requestLocal(action: string, params: object, signal?: AbortSignal) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
   return fetch(natsumPath(endpoint + action), {
     method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
-    headers: { "Content-Type": "application/json", ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
+    headers: { "Content-Type": "application/json", ...workspaceHeaders(), ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
   });
 }
 
@@ -100,6 +103,17 @@ export function toGloomRows(turns: LocalTurn[]): ConversationRow[] {
       assistantResponseId: t.id, state: complete ? "complete" : t.state === "running" ? "streaming" : t.state === "failed" ? "failed" : "interrupted" });
   }
   return rows;
+}
+
+export function sessionRows(session:Session):ConversationRow[]{
+  if(!Array.isArray(session.nativeRows))return toGloomRows(session.turns);
+  const covered=new Set((session.nativeLedger??session.nativeImport)?.coveredRequestIds??[]);
+  const extra=toGloomRows(session.turns.filter(turn=>!covered.has(turn.id)));
+  // Native row/turn IDs are ledger identities, never guessed request IDs.
+  // Allocate only the host projection after the original native numeric namespace.
+  const idOffset=session.nativeRows.reduce((max,row)=>Math.max(max,row.rowId),0);
+  const seqOffset=session.nativeRows.reduce((max,row)=>Math.max(max,row.createdAtSeq),0);
+  return [...session.nativeRows,...extra.map(row=>({...row,rowId:row.rowId+idOffset,createdAtSeq:row.createdAtSeq+seqOffset}))];
 }
 
 async function* readEvents(response: Response) {
@@ -183,7 +197,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const state = last?.state;
     const mode = modes.adapter.getSnapshot();
     const phase: LocalSnapshot["phase"] = state === "failed" ? "error" : state ?? "draft";
-    return { sessionId: current.id, mode, executor, selectedFile, approval, question, fileRevision, turns: [...current.turns], rows: toGloomRows(current.turns),
+    return { sessionId: current.id, mode, executor, selectedFile, approval, question, fileRevision, turns: [...current.turns], rows: sessionRows(current),
       ready: models.canSend() && !active && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)), phase,
       notice: notice || mode.error || last?.error || (selectedFile ? "已附加 " + selectedFile.split("/").pop() : undefined) };
   }
@@ -192,20 +206,38 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     view = snapshot();
     for (const fn of listeners) fn();
   }
+  function cacheSession(loaded:Session):Session{
+    const previous=sessions.get(loaded.id)??(current.id===loaded.id?current:undefined);
+    if(previous){
+      const live=previous.turns.filter(turn=>turn===active?.turn||(turn.state==='running'&&!loaded.turns.some(item=>item.id===turn.id)));
+      const turns=loaded.turns.map(turn=>live.find(item=>item.id===turn.id)??turn);
+      for(const turn of live)if(!turns.some(item=>item.id===turn.id))turns.push(turn);
+      Object.assign(previous,loaded,{turns});sessions.set(previous.id,previous);return previous;
+    }
+    sessions.set(loaded.id,loaded);return loaded;
+  }
+  async function refreshCurrentHistory(){
+    const id=current.id;
+    if(!info.historyEnabled||!saved.has(id))return;
+    const loaded=await localValue<Session>('history',{op:'load',sessionId:id});
+    if(disposed||current.id!==id||loaded.id!==id)return;
+    current=cacheSession(loaded);publish();
+  }
   const stopSelection = models.subscribeSelection(publish);
   if (info.modesEnabled) void modes.bind(current.id);
   async function restoreList() {
     if (!info.historyEnabled) return;
     try {
-      saved.clear();
+      const nextSaved=new Map<string,Summary>();
       for (let offset = 0; ; offset += 200) {
         const { sessions: page } = await localValue<{sessions: Summary[]}>("history", {op: "list", limit: 200, offset});
-        for (const summary of page) saved.set(summary.id, summary);
+        for (const summary of page) nextSaved.set(summary.id, summary);
         if (page.length < 200) break;
       }
-      const metadata=await localValue<{taskId:string;title:string;archived?:boolean;pinned?:boolean;deleted?:boolean;unreadAt?:number}[]>("gloom",{service:"tasks",method:"listTaskMetas"});
+      const metadata=await localValue<{taskId:string;title:string;archived?:boolean;pinned?:boolean;deleted?:boolean;unreadAt?:number}[]>("gloom",{service:"tasks",method:"listTaskMetas",executor});
       removed.clear();
-      for(const {taskId,...meta} of metadata){const prior=saved.get(taskId);if(prior)saved.set(taskId,{...prior,...meta});}
+      for(const {taskId,...meta} of metadata){const prior=nextSaved.get(taskId);if(prior)nextSaved.set(taskId,{...prior,...meta});}
+      saved.clear();for(const [id,summary] of nextSaved)saved.set(id,summary);
       for(const meta of metadata)if(meta.deleted){removed.add(meta.taskId);sessions.delete(meta.taskId);}
       if(removed.has(current.id) && !active){current=makeSession();if(info.modesEnabled)await modes.bind(current.id);}
       refreshProjects();
@@ -224,7 +256,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       const state=await localValue<RunSnapshot>("runs",{op:"snapshot"});
       await listing;
       if(disposed||version!==generation)return;
-      if(state.historyRevision!==historyRevision){historyRevision=state.historyRevision;await restoreList();if(disposed||version!==generation)return;}
+      if(state.historyRevision!==historyRevision){historyRevision=state.historyRevision;await restoreList();if(disposed||version!==generation)return;await refreshCurrentHistory();if(disposed||version!==generation)return;}
       // 原生后台工作可以在主轮次完成后继续更新。只合并非当前订阅轮次，避免把未来文本重复追加。
       for(const remote of state.runs){
         if(remote.sessionId!==current.id||remote.requestId===active?.turn.id)continue;
@@ -237,7 +269,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       serverRuns=new Map(running.map(item=>[item.sessionId,item]));
       for(const item of running)if(!saved.has(item.sessionId))saved.set(item.sessionId,{id:item.sessionId,title:item.text.slice(0,80),createdAt:item.started,updatedAt:item.started,turnCount:1});
       refreshProjects();
-      const run=running.find(item=>!current.turns.length||item.sessionId===current.id);
+      const run=running.find(item=>(!current.turns.length&&!current.nativeRows?.length)||item.sessionId===current.id);
       if(!run)return;
       if(run.state!=="running"&&current.id===run.sessionId&&current.turns.some(turn=>turn.id===run.requestId)){
         approval=state.pendingApprovals?.find(item=>item.requestId===run.requestId);
@@ -251,7 +283,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       runSequences.set(turn.id,run.sequence);
       const index=session.turns.findIndex(item=>item.id===turn.id);
       if(index<0)session.turns.push(turn);else session.turns[index]=turn;
-      sessions.set(session.id,session);current=session;
+      current=cacheSession(session);session=current;
       executor=turn.requestedExecutor??turn.executor??"auto";
       models.modelSelectionService.applyNatsumSelection({providerId:turn.provider||"oMLX",modelId:turn.model,...(turn.effort?{options:{reasoningLevel:turn.effort}}:{})});
       if(info.modesEnabled)await modes.bind(session.id);
@@ -269,17 +301,16 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   async function sharedSession(id: string): Promise<Session | undefined> {
     if (id === current.id) return current;
     const memory = sessions.get(id);
-    if (memory || !info.historyEnabled) return memory;
+    if (!info.historyEnabled) return memory;
     await listing;
-    if (!saved.has(id)) return undefined;
+    if (!saved.has(id)&&!memory&&!serverRuns.has(id)) return undefined;
     let loaded:Session;
     try{loaded = await localValue<Session>("history", {op:"load", sessionId:id});}
     catch(error){const run=serverRuns.get(id);if(!run)throw error;loaded={id,turns:[]};}
     const running=serverRuns.get(id);
     if(running&&!loaded.turns.some(turn=>turn.id===running.requestId))loaded.turns.push({...running,id:running.requestId});
     if (loaded.id !== id || !Array.isArray(loaded.turns)) throw new Error("历史会话无效");
-    if (!sessions.has(id)) sessions.set(id, loaded);
-    return sessions.get(id);
+    return cacheSession(loaded);
   }
   async function openSession(id?: string): Promise<boolean> {
     if (id === current.id && !opening) return true;
@@ -507,28 +538,40 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       controller.abort();
     },
   };
-  const opened = Date.now();
-  const project = { id: "local:" + root, name: root.split("/").pop() || root, hostId: "local", position: 0,
-    nameOverridden: false, pinned: false, deleted: false, createdAt: opened, updatedAt: opened,
-    primaryRootStatus: "available", roots: [{ rootPath: root, position: 0, isPrimary: true }] };
-  const projectService = {
-    readProjects: async () => [project],
-    readTree: async () => {
+  const projects = createNatsumProjects(localValue, refreshProjects);
+  const projectService: NatsumProjectService = {
+    ...projects,
+    deleteProject: async (id:string, hostId?:string) => {
+      const project=(await projects.readProjects({includeDeleted:true})).find(item=>item.id===id && item.hostId===(hostId||"local"));
+      await projects.deleteProject(id,hostId);
+      if (project?.roots.some(item=>item.rootPath===root) && info.defaultRoot && info.defaultRoot!==root)
+        window.dispatchEvent(new CustomEvent("natsum:workspace-removed",{detail:{root:info.defaultRoot}}));
+    },
+    prepareSession: async (params?: Parameters<typeof projects.prepareSession>[0]) => {
+      if (params?.projectId) return projects.prepareSession(params);
+      // Natsum 的普通新建沿用当前已授权目录，不分配一个尚未登记的 Gloom CLI 草稿目录。
+      const project = (await projects.readProjects()).find(item => item.roots.some(item => item.rootPath === root));
+      return project ? projects.prepareSession({projectId:project.id}) : {workspacePath:root,projectId:null,additionalDirectories:[]};
+    },
+    readTree: async (params?: Parameters<typeof projects.readTree>[0]) => {
       await listing;
+      const tree = await projects.readTree(params);
+      const project = (await projects.readProjects({includeDeleted:true})).find(item => item.hostId === "local" && item.roots.some(item => item.rootPath === root));
+      const projectId = (id:string) => tree.tasks.find(item => item.taskId === id && item.workspacePath === root)?.projectId ?? project?.id ?? null;
       const archived = [...saved.values()].filter(s => !s.deleted && !sessions.has(s.id)).map(s => ({
         taskId: s.id, traceId: s.id, title: s.title, workspacePath: root, createdAt: s.createdAt, updatedAt: s.updatedAt,
-        mode: "default", projectId: project.id, hostId: "local", archived: !!s.archived, pinned: !!s.pinned, unreadAt:s.unreadAt,
+        mode: "default" as const, projectId: projectId(s.id), hostId: "local", archived: !!s.archived, pinned: !!s.pinned, unreadAt:s.unreadAt,
       }));
-      const live = [...sessions.values()].filter(s=>!saved.get(s.id)?.deleted).map(s => {
-      const first = s.turns[0]!, last = s.turns.at(-1)!;
+      const live = [...sessions.values()].filter(s=>!saved.get(s.id)?.deleted&&(s.turns.length||saved.has(s.id))).map(s => {
+      const first = s.turns[0], last = s.turns.at(-1);
       const meta=saved.get(s.id);
-      return { taskId: s.id, traceId: s.id, title: meta?.title ?? first.text.slice(0, 80), workspacePath: root,
-        createdAt: first.started, updatedAt: last.ended ?? last.started, mode: "default", model: last.model,
-        thoughtLevel: last.effort, projectId: project.id, hostId: "local", archived: !!meta?.archived, pinned: !!meta?.pinned, unreadAt:meta?.unreadAt };
+      return { taskId: s.id, traceId: s.id, title: meta?.title ?? first?.text.slice(0, 80) ?? s.id, workspacePath: root,
+        createdAt: meta?.createdAt ?? first!.started, updatedAt: last?.ended ?? last?.started ?? meta!.updatedAt, mode: "default" as const, model: last?.model,
+        thoughtLevel: last?.effort, projectId: projectId(s.id), hostId: "local", archived: !!meta?.archived, pinned: !!meta?.pinned, unreadAt:meta?.unreadAt };
       });
-      return {projects: [project], tasks: [...live, ...archived].sort((a,b) => b.updatedAt - a.updatedAt)};
+      const overlay = [...live, ...archived];
+      return {...tree, tasks: [...tree.tasks.filter(item => !overlay.some(local => local.taskId === item.taskId && local.workspacePath === item.workspacePath)), ...overlay].sort((a,b) => b.updatedAt - a.updatedAt)};
     },
-    prepareSession: async () => ({workspacePath: root, projectId: project.id, additionalDirectories: []}),
   };
   type SearchSummary = Summary & {searchSnippet?: string; searchSnippets?: string[]};
   const liveSearch = (session: Session, query: string): SearchSummary | undefined => {
@@ -572,7 +615,9 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
       // A loaded session can contain new or unsaved turns. Its current state overrides its persisted search record.
       for (const session of sessions.values()) {
-        matched.delete(session.id);
+        // Native import-only hits belong to the native search owner. Empty
+        // host Runs must not erase them or fabricate searchable user turns.
+        if(!session.nativeRows)matched.delete(session.id);
         const summary = liveSearch(session, search);
         if (summary) matched.set(summary.id, summary);
       }
@@ -593,12 +638,14 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       const records = matches.filter(item => !item.deleted && (!allowedIds || allowedIds.has(item.id)) && (query.kind==="archived"?item.archived:query.kind==="pinned"?item.pinned:!item.archived))
         .sort((a, b) => (query.sortBy === "created" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id));
       const limit = query.limit ?? records.length;
+      const tree = await projects.readTree({includeDeleted:true});
+      const project = tree.projects.find(item=>item.roots.some(item=>item.rootPath===root));
       const items = records.slice(0, limit).map(item => {
         const live = sessions.get(item.id)?.turns.at(-1);
         return {taskId: item.id, traceId: item.id, title: item.title, workspacePath: root,
           createdAt: item.createdAt, updatedAt: item.updatedAt, mode: "default" as const,
           ...(live ? {model: live.model, thoughtLevel: live.effort} : {}),
-          projectId: project.id, hostId: "local", archived: !!item.archived, pinned: !!item.pinned, unreadAt:item.unreadAt,
+          projectId: tree.tasks.find(task=>task.taskId===item.id&&task.workspacePath===root)?.projectId ?? project?.id ?? null, hostId: "local", archived: !!item.archived, pinned: !!item.pinned, unreadAt:item.unreadAt,
           sourceAvailability: "online" as const,
           liveStatus: (live?.state === "running" ? "running" : live?.state === "failed" ? "error" : "idle") as "running" | "error" | "idle",
           ...(item.searchSnippet ? {searchSnippet: item.searchSnippet, searchSnippets: item.searchSnippets} : {})};
@@ -606,7 +653,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       return {items, total: records.length, hasMore: records.length > limit};
     },
   };
-  return { refreshSessions:restoreList, chat, projectService, windowControllerService, modes, publish,
+  return { refreshSessions:async()=>{await restoreList();await refreshCurrentHistory();}, chat, projectService, windowControllerService, modes, publish,
     sharedSessions, sharedSession, searchSharedSessions, openSharedSession:openSession,
     selectExecutor(value: string) {
       if (!active && (value === "auto" || value === "model" || info.executors?.some(e => e.ready && e.id === value))) {

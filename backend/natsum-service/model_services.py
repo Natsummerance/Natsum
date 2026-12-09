@@ -16,6 +16,8 @@ class LocalModelServices:
         self.issues={}
         self.account_bridge=None
         self.account_enabled=False
+        self.owner=None
+        self.personal=None
     def for_account(self,account,token):
         scoped=copy.copy(self)
         scoped.account_enabled=account is not None
@@ -28,6 +30,10 @@ class LocalModelServices:
         issues={}
         sources=[("omlx",self.primary),("splash",self.splash)]
         if self.account_bridge is not None:sources.append(("deeksuck",self.account_bridge))
+        if self.owner is not None:
+            from provider_models import ProviderModels
+            if self.personal is None:self.personal=ProviderModels(self.owner)
+            sources.append(('personal',self.personal))
         for name,bridge in sources:
             if name=="splash" and endpoint("splash") is None:continue
             try:
@@ -37,7 +43,8 @@ class LocalModelServices:
         if not result and issues and (not self.account_enabled or 'deeksuck' in issues):
             raise ModelError(503,"local_models_unavailable","；".join(issues.values()))
         from pi_config import apply_client_policy
-        return apply_client_policy(list(result.values()))
+        native=[m for m in result.values() if m.get('service')!='personal']
+        return apply_client_policy(native)+[m for m in result.values() if m.get('service')=='personal']
     def begin(self,params,*,route=None,provider=None):
         request_id=params.get("requestId")
         if not isinstance(request_id,str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}",request_id):
@@ -53,7 +60,10 @@ class LocalModelServices:
             if len(matches)>1:raise ModelError(400,'ambiguous_model','请同时指定模型供应商')
             model=next(iter(matches),None)
             if model is None:raise ModelError(404,"model_unavailable","所选模型已从本地服务移除")
-            bridge=self.account_bridge if model['service']=='deeksuck' else self.splash if model["service"]=="splash" else self.primary
+            bridge=(self.personal.select(model['provider'],model['id'],params.get('effort'))
+                    if model['service']=='personal' else self.account_bridge
+                    if model['service']=='deeksuck' else self.splash
+                    if model['service']=='splash' else self.primary)
             active,payload=bridge.begin(params,route=route)
             active.provider=model['provider']
             active.model_bridge=bridge

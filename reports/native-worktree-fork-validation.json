@@ -1,0 +1,42 @@
+{
+  "status": "targeted-runtime-verified",
+  "test": "python -m unittest discover -s tests -p test_native_worktree_fork.py -v",
+  "result": {"tests": 1, "failures": 0, "seconds": 8.695},
+  "frontendTypecheck": {"command": "tsc --noEmit -p packages/web/tsconfig.json", "exitCode": 0},
+  "sources": [
+    "backend/natsum-service/native_fork.py",
+    "backend/natsum-service/native_deletion.py",
+    "backend/natsum-service/native_task_storage.py",
+    "tests/test_native_worktree_fork.py",
+    "docs/native-worktree-fork.md"
+  ],
+  "verified": [
+    "Original ManagedWorktree factory creates an actual isolated Git worktree",
+    "Official ZCode V4 fork preserves actual native ledger content and parent lineage",
+    "Fork and initial native history read submit zero model requests",
+    "Native ledger rows and IDs remain original, with worktreeFork metadata rather than a false import",
+    "Canonical history coverage converges from the confirmed native capture request ID",
+    "Original ToolSearch/DeferredToolCall/Bash records its actual cwd in the new worktree",
+    "Child cold resume and independent parent close/resume retain their original ledgers",
+    "Original Tasks rejects permanent deletion before archive, then performs single and batched native previews",
+    "Official per-session V4 deletion confirms the parent and the same operation receipt can be retried",
+    "Deleting the parent preserves child task metadata, task list, history list, native rows and worktree files",
+    "NativeTaskStorage delegates the child deletion to the same official storage owner",
+    "Host cleanup follows only confirmed deleted IDs and never purges the shared native profile",
+    "The source checkout remains intact"
+  ],
+  "boundaries": {
+    "realModelInference": false,
+    "externalModelNetwork": false,
+    "userConversationsRead": false,
+    "userTasksChanged": false,
+    "modelsDownloaded": false,
+    "applicationInstalled": false,
+    "wholeHarnessAcceptance": false
+  },
+  "limitations": [
+    "The current parent native ID and GUI ID have the same actual value; this fixture does not claim a runtime proof of differing parent aliases",
+    "No positive shared-artifact retention fixture is included; retention remains owned by the unchanged official V4 implementation",
+    "The deletion receipt retry in this fixture uses the current service process, rather than a new process after restart"
+  ]
+}

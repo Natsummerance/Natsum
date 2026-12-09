@@ -3,6 +3,9 @@
   "toolCalls": true,
   "fileWrites": true,
   "mcp": true,
+  "webSearch": true,
+  "webFetch": true,
+  "webIntegration": "native-mcp-pi-keyless",
   "teams": true,
   "workflow": true,
   "reasoning": true,
@@ -62,5 +65,11 @@
       "workflow": true,
       "skills": true
     }
-  }
+  },
+  "nativeModelApis": [
+    "openai-chat-completions",
+    "openai-responses",
+    "anthropic-messages",
+    "google-generative-ai"
+  ]
 }

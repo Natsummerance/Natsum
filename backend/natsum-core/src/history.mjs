@@ -22,7 +22,7 @@ function canonical(value, ancestors = new Set()) {
     return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key], ancestors)}`).join(',')}}`
   } finally { ancestors.delete(value) }
 }
-function validateTurn(turn) {
+function validateTurn(turn, nativeCompleted = false) {
   if (!turn || typeof turn !== 'object' || Array.isArray(turn)) fail('INVALID_INPUT', 'turn is required')
   text(turn.id, 'turn.id', 256)
   if (typeof turn.text !== 'string' || !turn.text.trim() || typeof turn.answer !== 'string' || typeof turn.reasoning !== 'string') fail('INVALID_INPUT', 'turn text, answer and reasoning must be strings')
@@ -31,7 +31,10 @@ function validateTurn(turn) {
   if (!Number.isFinite(turn.started) || !Number.isFinite(turn.ended) || turn.ended < turn.started) fail('INVALID_INPUT', 'turn needs valid start and end timestamps')
   if (turn.firstToken !== undefined && (!Number.isFinite(turn.firstToken) || turn.firstToken < turn.started || turn.firstToken > turn.ended)) fail('INVALID_INPUT', 'invalid first token timestamp')
   if (!finalStates.has(turn.state)) fail('INVALID_INPUT', 'only finished turns may be stored')
-  if (turn.state === 'completedSuccess' && !turn.answer.trim()) fail('INVALID_INPUT', 'successful turn must have an answer')
+  const completedTool=Array.isArray(turn.tools)&&turn.tools.some(tool=>tool&&typeof tool.id==='string'&&typeof tool.name==='string'&&['succeeded','failed','cancelled'].includes(tool.state))
+  // 原生命令/工具轮次可以没有助手正文。只有真实工具结果，或持久运行
+  // owner已经收到终止确认时才接受，不能为满足旧校验补一段虚构回答。
+  if (turn.state === 'completedSuccess' && !turn.answer.trim() && !completedTool && !nativeCompleted) fail('INVALID_INPUT', 'successful turn must have an answer or a confirmed native outcome')
   return canonical(turn)
 }
 function page(limit = 100, offset = 0) {
@@ -70,7 +73,7 @@ export class ConversationHistory {
       );`)
     } catch (error) { this.store.close(); throw error }
   }
-  preferences({ workspace, patch, expectedRevision }) {
+  preferences({ workspace, patch, expectedRevision, clearFields = [] }) {
     text(workspace, 'workspace')
     return this.store.transaction(() => {
       const db = this.store.db
@@ -78,8 +81,10 @@ export class ConversationHistory {
       const prior = row ? { revision: row.revision, values: JSON.parse(row.body) } : { revision: 0, values: {} }
       if (patch === undefined) return prior
       if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail('INVALID_INPUT', 'expected preference object')
+      if (!Array.isArray(clearFields) || clearFields.length > 64 || clearFields.some(key => typeof key !== 'string' || !key.startsWith('gloom.') || Object.hasOwn(patch, key)) || new Set(clearFields).size !== clearFields.length) fail('INVALID_INPUT', 'invalid preference reset')
       if (expectedRevision !== prior.revision) fail('REVISION_CONFLICT', 'settings changed in another window')
       const values = { ...prior.values, ...patch }
+      for (const key of clearFields) delete values[key]
       const body = canonical(values)
       if (Buffer.byteLength(body) > 512 * 1024) fail('TOO_LARGE', 'preferences too large')
       db.prepare('INSERT OR REPLACE INTO workspace_preferences VALUES (?,?,?)').run(workspace, prior.revision + 1, body)
@@ -149,13 +154,17 @@ export class ConversationHistory {
   assertSessionActive(params) {
     if(this.isSessionPurged(params))fail('SESSION_PURGED','conversation was deleted; start a new conversation')
   }
-  purge({workspace,sessionId,expectedTurnCount,expectedUpdatedAt}) {
+  purge({workspace,sessionId,expectedTurnCount,expectedUpdatedAt,beforeDelete}) {
     text(workspace,'workspace');text(sessionId,'sessionId',256)
     return this.store.transaction(()=>{
       const db=this.store.db,row=db.prepare('SELECT turn_count,updated_at FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId)
       if(row && (row.turn_count!==expectedTurnCount || row.updated_at!==expectedUpdatedAt))fail('REVISION_CONFLICT','conversation changed since deletion preview')
       const jobs=db.prepare("SELECT job_id,session_id,request_json,state FROM jobs WHERE json_extract(request_json,'$.workspace')=? AND json_extract(request_json,'$.guiSessionId')=?").all(workspace,sessionId)
       if(jobs.some(job=>!['completed','failed','cancelled','uncertain'].includes(job.state)))fail('RUN_CONFLICT','conversation still owns an active run')
+      // The trusted storage owner can remove its files only after the same
+      // SQLite writer has checked revisions/runs, while a new run is excluded.
+      // Public JSON calls cannot supply a function or choose a storage path.
+      const ownedBytes=beforeDelete?.()
       // 只删历史表会让持久 run 在手机重连时重建已删除会话；同一事务清理其事件与幂等账本。
       db.prepare('INSERT OR IGNORE INTO purged_gui_sessions VALUES (?,?,?)').run(workspace,sessionId,Date.now())
       const nativeSessions=new Set(),removedRunIds=[]
@@ -172,24 +181,24 @@ export class ConversationHistory {
         db.prepare('DELETE FROM sessions WHERE session_id=?').run(nativeSession)
       }
       for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
-      return {deleted:true,removedRunIds}
+      return {deleted:true,removedRunIds,...(ownedBytes!==undefined?{ownedBytes}:{})}
     })
   }
   reviseRunProjection({workspace,sessionId,turn}) {
     this.assertSessionActive({workspace,sessionId})
-    const json=validateTurn(turn), digest=createHash('sha256').update(json).digest('hex')
     // 仅服务端已提交run的后台投影可更新；用户文本和模型身份保持原记录。
     const prior=this.store.db.prepare('SELECT turn_json FROM history_turns WHERE workspace=? AND session_id=? AND turn_id=?').get(workspace,sessionId,turn.id)
     if(!prior)return false
     const stored=JSON.parse(prior.turn_json)
+    const json=validateTurn(turn,stored.state==='completedSuccess'&&!stored.answer.trim()), digest=createHash('sha256').update(json).digest('hex')
     if(stored.text!==turn.text || stored.model!==turn.model || stored.started!==turn.started)fail('IDEMPOTENCY_CONFLICT','run identity changed')
     this.store.db.prepare('UPDATE history_turns SET digest=?,turn_json=? WHERE workspace=? AND session_id=? AND turn_id=?').run(digest,json,workspace,sessionId,turn.id)
     return true
   }
-  append({ workspace, sessionId, turn, expectedTurnCount }) {
+  append({ workspace, sessionId, turn, expectedTurnCount, nativeCompleted = false }) {
     text(workspace, 'workspace'); text(sessionId, 'sessionId', 256)
     if (!Number.isSafeInteger(expectedTurnCount) || expectedTurnCount < 0) fail('INVALID_INPUT', 'expectedTurnCount is required')
-    const json = validateTurn(turn), digest = createHash('sha256').update(json).digest('hex')
+    const json = validateTurn(turn, nativeCompleted), digest = createHash('sha256').update(json).digest('hex')
     if (Buffer.byteLength(json) > 24 * 1024 * 1024) fail('TOO_LARGE', 'turn exceeds 24 MiB')
     return this.store.transaction(() => {
       const db = this.store.db

@@ -24,6 +24,14 @@ class Titles:
 
     def queue(self, session_id, turn, model_bridge=None):
         if self.closed.is_set() or turn.get("state") != "completedSuccess" or not turn.get("text", "").strip(): return
+        native=getattr(self.server,'native_services',None)
+        if native is not None:
+            if native.has_native_title_owner(session_id):
+                # Its original session_title request already uses the same 9B
+                # endpoint. Mirror the committed kernel fact, without another
+                # model call competing to generate the same title.
+                native.mirror_native_title(session_id)
+                return
         with self.lock:
             if session_id in self.requested: return
             self.requested.add(session_id)

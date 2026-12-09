@@ -1,7 +1,7 @@
 // Codex app-server owns native tools, sandbox approvals, persistent threads and compaction.
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,rpcProcess,question,choosePermission,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
+import {modelProtocol,requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,rpcProcess,question,choosePermission,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 const binary=process.env.NATSUM_CODEX_BINARY??fileURLToPath(new URL(`./node_modules/@openai/codex-${process.platform}-${process.arch}/vendor/${process.platform==='darwin'?'aarch64-apple-darwin':'x86_64-unknown-linux-musl'}/bin/codex`,import.meta.url));
 let child,rpc,threadId,turnId,finish,fail,backgroundTimer,inTurn=false;
 try{
@@ -10,7 +10,7 @@ try{
  const {runtime}=data,previous=await loadState(runtime);inTurn=true;
  let ended=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});ended.catch(()=>{});
  if(!child){
- const base=process.env.NATSUM_OPENAI_BASE_URL,key=process.env.NATSUM_OPENAI_API_KEY;
+ const base=modelProtocol(runtime,{defaultApi:'openai-responses',supported:['openai-responses']}).baseURL,key=process.env.NATSUM_OPENAI_API_KEY;
  if(!/^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(base)||!key)throw Error('Invalid relay');
  const args=['app-server','--stdio'];
  const config={...(Number.isSafeInteger(data.limits?.contextWindow)?{model_context_window:data.limits.contextWindow}:{}),model_provider:'natsum','model_providers.natsum.name':'Natsum','model_providers.natsum.base_url':base,'model_providers.natsum.env_key':'NATSUM_OPENAI_API_KEY','model_providers.natsum.wire_api':'responses','model_providers.natsum.supports_websockets':false,'model_providers.natsum.request_max_retries':0,'model_providers.natsum.stream_max_retries':0,model:data.model,web_search:'disabled',...Object.fromEntries(Object.entries(mcpServers()).flatMap(([name,server])=>[['mcp_servers.'+name+'.url',server.url],['mcp_servers.'+name+'.required',true]])),'analytics.enabled':false,'feedback.enabled':false,check_for_update_on_startup:false};
@@ -35,7 +35,7 @@ try{
     const name=i.command??i.tool??i.type;itemNames.set(i.id,name);tool(i.id,name,method==='item/started'?'running':i.status==='failed'?'failed':'succeeded',i.aggregatedOutput??JSON.stringify(i));
    }
   }else if(method==='thread/tokenUsage/updated'){
-   const u=p.tokenUsage?.last??p.tokenUsage?.total;if(u)emit({kind:'usage',usage:{prompt_tokens:u.inputTokens,completion_tokens:u.outputTokens,cached_tokens:u.cachedInputTokens,total_tokens:u.totalTokens}});
+   const u=p.tokenUsage?.total??p.tokenUsage?.last;if(u)emit({kind:'usage',scope:p.tokenUsage?.total?'session':'model-call',callId:p.tokenUsage?.total?p.threadId:(p.turnId??turnId),usage:{prompt_tokens:u.inputTokens,completion_tokens:u.outputTokens,cached_tokens:u.cachedInputTokens,total_tokens:u.totalTokens}});
   }else if(method==='turn/completed'){
    activeThreads.delete(p.threadId);
    if(p.threadId===threadId){if(p.turn?.status==='completed')finish();else fail(Error(p.turn?.error?.message??'Native turn '+p.turn?.status));}
@@ -59,8 +59,12 @@ try{
  const params={model:data.model,modelProvider:'natsum',cwd:runtime.workspace,approvalPolicy:runtime.permission==='danger-full-access'?'never':'on-request',sandbox,...(instructions(data)?{developerInstructions:instructions(data)}:{})};
  const state=previous.sessionId?await rpc.call('thread/resume',{...params,threadId:previous.sessionId}):await rpc.call('thread/start',{...params,ephemeral:false});
  threadId=state.thread.id;await saveState(runtime,{sessionId:threadId});
- actorControls({cancel:()=>turnId?rpc.call('turn/interrupt',{threadId,turnId}):undefined,shutdown:()=>{rpc.close();child.kill('SIGTERM');}});
+ actorControls({cancel:()=>turnId?rpc.call('turn/interrupt',{threadId,turnId}):undefined,shutdown:()=>{rpc.close();child.kill('SIGTERM');},request:(method,params)=>{
+  if(['turn/start','thread/start','thread/resume','thread/compact/start'].includes(method))throw Error('Use the owned native turn API for this operation');
+  return rpc.call(method,params);
+ }});
  }
+ if(runtime.operation==='initialize'){emit({kind:'done'});actorReady();continue;}
  const settled=async()=>{if(!actorMode)await waitForNativeIdle(async()=>{const loaded=await rpc.call('thread/loaded/list',{});for(const id of loaded.data??[]){const result=await rpc.call('thread/backgroundTerminals/list',{threadId:id});if(result.data?.length)return false;}return true;});};
  const compact=/^\/compact(?:\s+([\s\S]*))?$/.exec(data.messages.at(-1).content.trim());
  if(compact){await rpc.call('thread/compact/start',{threadId});await ended;await settled();emit({kind:'text',text:'Codex 原生上下文压缩已完成。'});inTurn=false;emit({kind:'done'});}

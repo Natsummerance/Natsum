@@ -17,7 +17,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __reExport = (target2, mod, secondTarget) => (__copyProps(target2, mod, "default"), secondTarget && __copyProps(secondTarget, mod, "default"));
 
-// frontend/gloom-app/node_modules/zod/v4/classic/external.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -280,7 +280,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// frontend/gloom-app/node_modules/zod/v4/core/index.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -597,7 +597,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// frontend/gloom-app/node_modules/zod/v4/core/util.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -1440,7 +1440,7 @@ function constantCatch(value2) {
   return fn;
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/core.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -1562,7 +1562,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/errors.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -1754,7 +1754,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/parse.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -1914,7 +1914,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value2, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// frontend/gloom-app/node_modules/zod/v4/core/regexes.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -2086,7 +2086,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// frontend/gloom-app/node_modules/zod/v4/core/checks.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -2562,7 +2562,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// frontend/gloom-app/node_modules/zod/v4/core/doc.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -2603,14 +2603,14 @@ ${content.join("\n")}
   }
 };
 
-// frontend/gloom-app/node_modules/zod/v4/core/versions.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 5
 };
 
-// frontend/gloom-app/node_modules/zod/v4/core/schemas.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -5024,7 +5024,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/memoizer.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -5301,7 +5301,7 @@ function isBackEdge(ctx, value2) {
   return backEdges !== void 0 && isRef(value2) && backEdges.has(value2);
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/index.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -5369,7 +5369,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ar.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -5481,7 +5481,7 @@ function ar_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/az.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -5592,7 +5592,7 @@ function az_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/be.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count3, one, few, many) {
   const absCount = Math.abs(count3);
   const lastDigit = absCount % 10;
@@ -5761,7 +5761,7 @@ function be_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/bg.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -5887,7 +5887,7 @@ function bg_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/bn.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -6001,7 +6001,7 @@ function bn_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ca.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -6115,7 +6115,7 @@ function ca_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ckb.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -6248,7 +6248,7 @@ function ckb_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/cs.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -6365,7 +6365,7 @@ function cs_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/da.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -6486,7 +6486,7 @@ function da_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/de.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -6600,7 +6600,7 @@ function de_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/el.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -6713,7 +6713,7 @@ function el_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/en.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -6838,7 +6838,7 @@ function en_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/eo.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -6953,7 +6953,7 @@ function eo_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/es.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -7090,7 +7090,7 @@ function es_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/fa.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -7210,7 +7210,7 @@ function fa_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/fi.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -7328,7 +7328,7 @@ function fi_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/fr.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7458,7 +7458,7 @@ function fr_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/fr-CA.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7571,7 +7571,7 @@ function fr_CA_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/gu.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -7685,7 +7685,7 @@ function gu_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/he.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -7887,7 +7887,7 @@ function he_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/hi.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -7999,7 +7999,7 @@ function hi_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/hr.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -8126,7 +8126,7 @@ function hr_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/hu.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -8240,7 +8240,7 @@ function hu_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/hy.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count3, one, many) {
   return Math.abs(count3) === 1 ? one : many;
 }
@@ -8399,7 +8399,7 @@ function hy_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/id.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -8511,7 +8511,7 @@ function id_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/is.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -8626,7 +8626,7 @@ function is_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/it.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -8740,7 +8740,7 @@ function it_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ja.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -8853,7 +8853,7 @@ function ja_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ka.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -8971,7 +8971,7 @@ function ka_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/km.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -9087,12 +9087,12 @@ function km_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/kh.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/kn.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -9208,7 +9208,7 @@ function kn_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ko.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -9325,7 +9325,7 @@ function ko_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/lt.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text3) => {
   return text3.charAt(0).toUpperCase() + text3.slice(1);
 };
@@ -9533,7 +9533,7 @@ function lt_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/mk.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -9648,7 +9648,7 @@ function mk_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ms.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -9761,7 +9761,7 @@ function ms_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ne.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -9873,7 +9873,7 @@ function ne_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/nl.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -9989,7 +9989,7 @@ function nl_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/nn.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -10103,7 +10103,7 @@ function nn_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/no.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -10217,7 +10217,7 @@ function no_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ota.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -10332,7 +10332,7 @@ function ota_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ps.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -10452,7 +10452,7 @@ function ps_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/pl.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -10567,7 +10567,7 @@ function pl_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/pt.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10711,7 +10711,7 @@ function pt_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/pt-BR.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10856,7 +10856,7 @@ function pt_BR_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ro.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -10979,7 +10979,7 @@ function ro_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ru.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count3, one, few, many) {
   const absCount = Math.abs(count3);
   const lastDigit = absCount % 10;
@@ -11148,7 +11148,7 @@ function ru_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/sk.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -11265,7 +11265,7 @@ function sk_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/sl.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -11380,7 +11380,7 @@ function sl_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/sv.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -11496,7 +11496,7 @@ function sv_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ta.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -11612,7 +11612,7 @@ function ta_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/tg.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -11729,7 +11729,7 @@ function tg_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/th.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -11845,7 +11845,7 @@ function th_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/tk.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -11953,7 +11953,7 @@ function tk_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/tr.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -12064,7 +12064,7 @@ function tr_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/uk.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -12178,12 +12178,12 @@ function uk_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ua.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/ur.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -12299,7 +12299,7 @@ function ur_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/uz.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -12413,7 +12413,7 @@ function uz_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/vi.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -12527,7 +12527,7 @@ function vi_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/zh-CN.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -12642,7 +12642,7 @@ function zh_CN_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/zh-TW.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -12755,7 +12755,7 @@ function zh_TW_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/locales/yo.js
+// ../../frontend/gloom-app/node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -12868,7 +12868,7 @@ function yo_default() {
   };
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/registries.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -12918,7 +12918,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// frontend/gloom-app/node_modules/zod/v4/core/compile.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/compile.js
 var INVALID = Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -14520,7 +14520,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/api.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -15579,7 +15579,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/to-json-schema.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target2, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -16109,7 +16109,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// frontend/gloom-app/node_modules/zod/v4/core/json-schema-processors.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value2) => {
   if (agg[key] === void 0 || value2 > agg[key])
     agg[key] = value2;
@@ -16857,7 +16857,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/json-schema-generator.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -16935,10 +16935,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// frontend/gloom-app/node_modules/zod/v4/core/json-schema.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// frontend/gloom-app/node_modules/zod/v4/classic/schemas.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -17119,7 +17119,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// frontend/gloom-app/node_modules/zod/v4/classic/checks.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -17154,7 +17154,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// frontend/gloom-app/node_modules/zod/v4/classic/errors.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -17200,7 +17200,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// frontend/gloom-app/node_modules/zod/v4/classic/parse.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -17214,7 +17214,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// frontend/gloom-app/node_modules/zod/v4/classic/schemas.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -18679,7 +18679,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// frontend/gloom-app/node_modules/zod/v4/classic/compat.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -18705,7 +18705,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// frontend/gloom-app/node_modules/zod/v4/classic/iso.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -18730,7 +18730,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// frontend/gloom-app/node_modules/zod/v4/classic/from-json-schema.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -19463,7 +19463,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// frontend/gloom-app/node_modules/zod/v4/core/visit.js
+// ../../frontend/gloom-app/node_modules/zod/v4/core/visit.js
 var RESOLVING = Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -19618,7 +19618,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// frontend/gloom-app/node_modules/zod/v4/classic/deep-partial.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s2) => s2.partial(),
@@ -19630,7 +19630,7 @@ function deepPartial(schema) {
   });
 }
 
-// frontend/gloom-app/node_modules/zod/v4/classic/in-out.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -19660,7 +19660,7 @@ function output(schema) {
   });
 }
 
-// frontend/gloom-app/node_modules/zod/v4/classic/coerce.js
+// ../../frontend/gloom-app/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -19685,7 +19685,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// frontend/gloom-app/packages/services/src/task-groups/migration-v6.ts
+// ../../frontend/gloom-app/packages/services/src/task-groups/migration-v6.ts
 var TASK_GROUP_ADMISSIONS_SQL = `
 CREATE TABLE IF NOT EXISTS task_group_admissions (
   workspace_key TEXT NOT NULL,
@@ -19696,11 +19696,11 @@ CREATE TABLE IF NOT EXISTS task_group_admissions (
   PRIMARY KEY (workspace_key, task_id)
 );`;
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/migrations.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/migrations.ts
 import { basename, dirname, join as join4 } from "node:path";
 import { createHash as createHash3 } from "node:crypto";
 
-// frontend/gloom-app/packages/shared/src/cloudContent.ts
+// ../../frontend/gloom-app/packages/shared/src/cloudContent.ts
 var cloudButtonThemeSchema = external_exports.object({
   variant: external_exports.enum(["", "default", "outline", "secondary", "ghost", "destructive", "warning", "link"]).optional().transform((value2) => value2 || "default"),
   class: external_exports.string().max(512).optional(),
@@ -19799,7 +19799,7 @@ var cloudContentPayloadSchema = external_exports.object({
   }
 });
 
-// frontend/gloom-app/packages/shared/src/networkCapture.ts
+// ../../frontend/gloom-app/packages/shared/src/networkCapture.ts
 var networkCaptureControlSchema = external_exports.object({
   captureId: external_exports.string().min(1).max(100).nullable()
 }).strict();
@@ -19816,7 +19816,7 @@ var networkCaptureBatchSchema = external_exports.object({
   dropped: external_exports.number().int().nonnegative()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/protocol.ts
+// ../../frontend/gloom-app/packages/shared/src/protocol.ts
 var SUPPORTED_LOCALES = [
   "zh-CN",
   "en-US",
@@ -19830,7 +19830,7 @@ var SUPPORTED_LOCALES = [
   "tr-TR"
 ];
 
-// frontend/gloom-app/packages/shared/src/locale.ts
+// ../../frontend/gloom-app/packages/shared/src/locale.ts
 function isLocale(value2) {
   return typeof value2 === "string" && SUPPORTED_LOCALES.includes(value2);
 }
@@ -19858,10 +19858,10 @@ function resolvePersistedUiLocalePreference(raw) {
   return localePreference;
 }
 
-// frontend/gloom-app/packages/shared/src/version.ts
+// ../../frontend/gloom-app/packages/shared/src/version.ts
 var GLOOM_VERSION = typeof __GLOOM_VERSION__ !== "undefined" ? __GLOOM_VERSION__ : "0.0.0-dev";
 
-// frontend/gloom-app/packages/shared/src/shortcutCommands.ts
+// ../../frontend/gloom-app/packages/shared/src/shortcutCommands.ts
 var NAMED_KEYS = /* @__PURE__ */ new Set([
   ...Array.from({ length: 12 }, (_2, index) => `F${index + 1}`),
   "ArrowUp",
@@ -19877,7 +19877,7 @@ var NAMED_KEYS = /* @__PURE__ */ new Set([
   "Enter"
 ]);
 
-// frontend/gloom-app/packages/shared/src/env.ts
+// ../../frontend/gloom-app/packages/shared/src/env.ts
 function normalizeGloomEnv(value2) {
   return value2?.trim().toLowerCase() === "production" ? "production" : "test";
 }
@@ -19897,10 +19897,10 @@ var GLOOM_PRODUCT_FLAVOR = normalizeGloomProductFlavor(
 );
 var RUNTIME_GLOOM_DEBUG = typeof process !== "undefined" ? process.env.GLOOM_DEBUG : void 0;
 
-// frontend/gloom-app/packages/shared/src/userInstructions.ts
+// ../../frontend/gloom-app/packages/shared/src/userInstructions.ts
 var USER_INSTRUCTIONS_MAX_BYTES = 100 * 1024;
 
-// frontend/gloom-app/packages/shared/src/rendererActionTrace.ts
+// ../../frontend/gloom-app/packages/shared/src/rendererActionTrace.ts
 var RENDERER_ACTION_TRACE_SERVICE_NAME = "gloom-desktop-renderer";
 var RENDERER_ACTION_TRACE_MAX_SAMPLE_RATIO = 0.2;
 var RENDERER_ACTION_TRACE_MAX_BATCH_SPANS = 32;
@@ -19992,7 +19992,7 @@ var rendererActionTraceBatchSchema = external_exports.object({
   }
 });
 
-// frontend/gloom-app/packages/shared/src/model-provider-types.ts
+// ../../frontend/gloom-app/packages/shared/src/model-provider-types.ts
 var BUILTIN_PROVIDER_TEMPLATE_IDS = {
   gloom: "gloom-api",
   gloomcn: "gloomcn-api"
@@ -20012,7 +20012,7 @@ var BUILTIN_MODEL_PROVIDER_IDS = {
   gloomcnStartPlan: "account:gloomcn-start-plan"
 };
 
-// frontend/gloom-app/packages/shared/src/official-gloom-model-id.ts
+// ../../frontend/gloom-app/packages/shared/src/official-gloom-model-id.ts
 var canonicalIds = [
   "Gloom-5.4",
   "Gloom-5.3",
@@ -20041,14 +20041,14 @@ var canonicalIds = [
 var byLowercase = new Map(canonicalIds.map((id3) => [id3.toLowerCase(), id3]));
 var OFFICIAL_Gloom_MODEL_IDS = canonicalIds;
 
-// frontend/gloom-app/packages/shared/src/telemetryRedaction.ts
+// ../../frontend/gloom-app/packages/shared/src/telemetryRedaction.ts
 var TELEMETRY_LEGACY_BUILTIN_MODEL_IDS = ["chargloom-4", "codegeex-4", "emohaa"];
 var TELEMETRY_SAFE_BUILTIN_MODEL_IDS = /* @__PURE__ */ new Set([
   ...OFFICIAL_Gloom_MODEL_IDS.map((id3) => id3.toLowerCase()),
   ...TELEMETRY_LEGACY_BUILTIN_MODEL_IDS
 ]);
 
-// frontend/gloom-app/packages/shared/src/telemetry.ts
+// ../../frontend/gloom-app/packages/shared/src/telemetry.ts
 var mobilePluginDiscoveryTelemetrySchema = external_exports.object({
   elementName: external_exports.literal("plugin_discovery"),
   eventRegion: external_exports.literal("app"),
@@ -20069,7 +20069,7 @@ var mobilePluginDiscoveryTelemetrySchema = external_exports.object({
 }).strict();
 var telemetryUiModeSchema = external_exports.enum(["work", "code", "unknown"]);
 
-// frontend/gloom-app/packages/shared/src/conversation-telemetry/remoteTelemetryEvent.ts
+// ../../frontend/gloom-app/packages/shared/src/conversation-telemetry/remoteTelemetryEvent.ts
 var remoteConversationTelemetryEventSchema = external_exports.object({
   elementName: external_exports.enum(["message_completion", "agent_step"]),
   eventRegion: external_exports.literal("app"),
@@ -20082,7 +20082,7 @@ var remoteConversationTelemetryEventSchema = external_exports.object({
   { message: "agent_step requires step_id" }
 );
 
-// frontend/gloom-app/packages/shared/src/database-startup.ts
+// ../../frontend/gloom-app/packages/shared/src/database-startup.ts
 var databaseStartupErrorCodeSchema = external_exports.enum([
   "storage_full",
   "permission_denied",
@@ -20161,7 +20161,7 @@ var databaseStartupControlSchema = external_exports.discriminatedUnion("action",
   external_exports.object({ action: external_exports.literal("retry"), attemptId: external_exports.string().min(1).max(128) }).strict()
 ]);
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/instance.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/instance.ts
 var mcpAppInstanceSchema = external_exports.object({
   runtimeId: external_exports.string().min(1),
   generation: external_exports.number().int().positive(),
@@ -20169,7 +20169,7 @@ var mcpAppInstanceSchema = external_exports.object({
   token: external_exports.string().min(1)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/settings-errors.ts
+// ../../frontend/gloom-app/packages/shared/src/settings-errors.ts
 var dataBaseDirRecoveryRequestSchema = external_exports.object({
   requestId: external_exports.uuid(),
   dataBaseDir: external_exports.string().max(32767).optional()
@@ -20182,7 +20182,7 @@ var DATA_BASE_DIR_MIGRATION_UNVERIFIED_ERROR_CODE = "DATA_BASE_DIR_MIGRATION_UNV
 var DATA_BASE_DIR_MIGRATION_CORRUPT_ERROR_CODE = "DATA_BASE_DIR_MIGRATION_CORRUPT";
 var DATA_BASE_DIR_MIGRATION_SYMLINK_ERROR_CODE = "DATA_BASE_DIR_MIGRATION_SYMLINK";
 
-// frontend/gloom-app/packages/shared/src/sessionCreateTelemetry.ts
+// ../../frontend/gloom-app/packages/shared/src/sessionCreateTelemetry.ts
 var sessionCreateTelemetrySchema = external_exports.object({
   elementName: external_exports.literal("session_create"),
   eventRegion: external_exports.literal("app"),
@@ -20208,7 +20208,7 @@ var automationSessionCreateTelemetrySchema = sessionCreateTelemetrySchema.extend
   })
 });
 
-// frontend/gloom-app/packages/shared/src/browser-use/command-metadata.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/command-metadata.ts
 var BROWSER_VIEWPORT_LIMITS = {
   minWidth: 320,
   maxWidth: 3840,
@@ -20329,7 +20329,7 @@ var browserPageStateSchema = external_exports.object({
   viewportHeight: external_exports.number().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/browser-use/commands.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/commands.ts
 var browserMouseButtonSchema = external_exports.enum(["left", "right", "middle"]);
 var browserKeyModifierSchema = external_exports.enum([
   "Alt",
@@ -20755,7 +20755,7 @@ var browserCommandSchema = external_exports.discriminatedUnion("method", [
   external_exports.object({ method: external_exports.literal("list") }).strict()
 ]);
 
-// frontend/gloom-app/packages/shared/src/browser-use/backend.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/backend.ts
 var browserBackendTypeSchema = external_exports.enum(["iab", "extension", "cdp"]);
 var browserUseDefaultBrowserSchema = external_exports.enum(["iab", "chrome", "edge"]);
 var DEFAULT_BROWSER_USE_DEFAULT_BROWSER = "iab";
@@ -20795,7 +20795,7 @@ var browserSessionContextSchema = browserDiscoveryContextSchema.extend({
 }).strict();
 var browserBackendListResultSchema = external_exports.object({ browsers: external_exports.array(browserBackendDescriptorSchema) }).strict();
 
-// frontend/gloom-app/packages/shared/src/browser-use/snapshot.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/snapshot.ts
 var browserElementRectSchema = external_exports.object({
   x: external_exports.number(),
   y: external_exports.number(),
@@ -20849,7 +20849,7 @@ var browserSnapshotSchema = external_exports.object({
   truncated: external_exports.boolean()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/browser-use/result.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/result.ts
 var browserTabSummarySchema = external_exports.object({
   tabId: external_exports.string(),
   url: external_exports.string(),
@@ -20933,7 +20933,7 @@ var browserCommandResultSchema = external_exports.object({
   elapsedMs: external_exports.number().nonnegative()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/model-selection.ts
+// ../../frontend/gloom-app/packages/shared/src/model-selection.ts
 var modelSelectionSchema = external_exports.object({
   providerId: external_exports.string().trim().min(1),
   modelId: external_exports.string().trim().min(1),
@@ -20942,7 +20942,7 @@ var modelSelectionSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/app-runtime-preferences.ts
+// ../../frontend/gloom-app/packages/shared/src/app-runtime-preferences.ts
 var appToolSearchModeSchema = external_exports.enum(["auto", "local", "off"]);
 var DEFAULT_APP_TOOL_SEARCH_MODE = "off";
 var appRuntimePreferencesChangedBroadcastPayloadSchema = external_exports.object({
@@ -20951,10 +20951,10 @@ var appRuntimePreferencesChangedBroadcastPayloadSchema = external_exports.object
   pluginAutoRecommendationEnabled: external_exports.boolean().default(false)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/remoteAssetInstallMode.ts
+// ../../frontend/gloom-app/packages/shared/src/remoteAssetInstallMode.ts
 var REMOTE_ASSET_INSTALL_MODES = ["local-download-upload", "remote-download"];
 
-// frontend/gloom-app/packages/shared/src/remoteResourcePackages.ts
+// ../../frontend/gloom-app/packages/shared/src/remoteResourcePackages.ts
 var REMOTE_RESOURCE_PACKAGE_IDS = [
   "server-bundle",
   "node-runtime",
@@ -20995,7 +20995,7 @@ function isKnownRemoteResourcePackageId(packageId) {
   return REMOTE_RESOURCE_PACKAGE_ID_SET.has(packageId);
 }
 
-// frontend/gloom-app/packages/shared/src/wslUserValidation.ts
+// ../../frontend/gloom-app/packages/shared/src/wslUserValidation.ts
 var WSL_USER_MAX_LENGTH = 64;
 function isValidWslUser(value2) {
   const user = value2.trim();
@@ -21014,17 +21014,17 @@ var wslUserSchema = external_exports.string().trim().max(WSL_USER_MAX_LENGTH).re
   message: "Invalid WSL user"
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-agent-policy.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-agent-policy.ts
 var GLOOM_AGENT_PROVIDER = "gloom";
 var legacyGloomProviderSchema = external_exports.enum(["claude", "opencode", "gemini", "codex", "gloom"]).transform(() => GLOOM_AGENT_PROVIDER);
 var GLOOM_ENABLED_AGENT_PROVIDERS = [
   GLOOM_AGENT_PROVIDER
 ];
 
-// frontend/gloom-app/packages/shared/src/dynamic-workflow-feature.ts
+// ../../frontend/gloom-app/packages/shared/src/dynamic-workflow-feature.ts
 var DYNAMIC_WORKFLOW_MODES = ["disabled", "onDemand", "alwaysOn"];
 
-// frontend/gloom-app/packages/shared/src/gloomEndpoint.ts
+// ../../frontend/gloom-app/packages/shared/src/gloomEndpoint.ts
 var DEFAULT_GLOOM_CN_API_ORIGIN = "https://gloomcn.ai";
 var TEST_GLOOM_CN_API_ORIGIN = "https://gloomcn.ai";
 function readRuntimeEnvValue(env, key) {
@@ -21061,7 +21061,7 @@ function buildGloomCnCodingPlanTeamManageUrl(env = {}) {
   return buildGloomCnApiUrl(env, "/coding-plan/team/plans");
 }
 
-// frontend/gloom-app/packages/shared/src/provider-family-connection-selection.ts
+// ../../frontend/gloom-app/packages/shared/src/provider-family-connection-selection.ts
 var nonEmptyString = external_exports.string().trim().min(1);
 var providerFamilyConnectionSelectionSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("start-plan") }).strict(),
@@ -21078,7 +21078,7 @@ var providerFamilyConnectionSelectionSettingsSchema = external_exports.object({
   gloomcn: providerFamilyConnectionSelectionSchema.optional()
 }).partial();
 
-// frontend/gloom-app/packages/shared/src/source-server/errorCodes.ts
+// ../../frontend/gloom-app/packages/shared/src/source-server/errorCodes.ts
 var SOURCE_SERVER_INSTALL_REQUIRED_ERROR_CODE = "source-server-install-required";
 var SOURCE_SERVER_UPGRADE_REQUIRED_ERROR_CODE = "source-server-upgrade-required";
 var SOURCE_SERVER_UPDATE_RUNNING_TASKS_ERROR_CODE = "source-server-update-running-tasks";
@@ -21142,7 +21142,7 @@ var PUBLIC_GLOOM_ERROR_CODES = [
 var publicGloomErrorCodeSchema = external_exports.enum(PUBLIC_GLOOM_ERROR_CODES);
 var publicGloomErrorCodeSet = new Set(PUBLIC_GLOOM_ERROR_CODES);
 
-// frontend/gloom-app/packages/shared/src/source-server/compatibility.ts
+// ../../frontend/gloom-app/packages/shared/src/source-server/compatibility.ts
 var GLOOM_MIN_COMPATIBLE_VERSION = typeof __GLOOM_MIN_COMPATIBLE_VERSION__ !== "undefined" ? __GLOOM_MIN_COMPATIBLE_VERSION__ : GLOOM_VERSION;
 var compatibilityManifestSchema = external_exports.object({
   schemaVersion: external_exports.literal(1),
@@ -21158,7 +21158,7 @@ function createCompatibilityManifest(productVersion = GLOOM_VERSION, minCompatib
 }
 var GLOOM_COMPATIBILITY_MANIFEST = Object.freeze(createCompatibilityManifest());
 
-// frontend/gloom-app/packages/shared/src/server-remote.ts
+// ../../frontend/gloom-app/packages/shared/src/server-remote.ts
 var SERVER_REMOTE_PROTOCOL_VERSION = 1;
 var serverRemoteWorkspaceInfoShape = {
   path: external_exports.string().trim().min(1),
@@ -21224,7 +21224,7 @@ var serverRemoteHostCapabilitySchema = external_exports.object({
   expiresAt: external_exports.number().int().positive()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/source-server/contracts.ts
+// ../../frontend/gloom-app/packages/shared/src/source-server/contracts.ts
 var nonEmptyStringSchema = external_exports.string().trim().min(1);
 var credentialKeySchema = nonEmptyStringSchema;
 var timestampSchema = external_exports.number().int().nonnegative();
@@ -21480,7 +21480,7 @@ var sourceServerOperationLogSchema = external_exports.object({
   timestamp: timestampSchema
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/validationAppSettings.ts
+// ../../frontend/gloom-app/packages/shared/src/validationAppSettings.ts
 var appSettingsOccupationSchema = external_exports.enum([
   "office",
   "developer",
@@ -22078,7 +22078,7 @@ var appSettingsPatchSchema = external_exports.object({
   gloomEndpointOrigin: gloomEndpointOriginSchema.optional()
 });
 
-// frontend/gloom-app/packages/shared/src/process-diagnostic.ts
+// ../../frontend/gloom-app/packages/shared/src/process-diagnostic.ts
 var GLOOM_PROCESS_DIAGNOSTIC_NAME_MAX_CHARS = 128;
 var GLOOM_PROCESS_DIAGNOSTIC_MESSAGE_MAX_CHARS = 4e3;
 var GLOOM_PROCESS_DIAGNOSTIC_STACK_MAX_CHARS = 16e3;
@@ -22095,7 +22095,7 @@ var gloomProcessDiagnosticSchema = external_exports.object({
   occurredAt: external_exports.number().int().nonnegative()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/processResourceTelemetry.ts
+// ../../frontend/gloom-app/packages/shared/src/processResourceTelemetry.ts
 var PROCESS_RESOURCE_CLI_LANES = ["chat", "plugin", "mcp-status"];
 var PROCESS_RESOURCE_EVENT_NAMES = {
   processWindow: "perf_process_window",
@@ -22161,7 +22161,7 @@ var PROPERTY_KEY_WHITELIST = {
   [PROCESS_RESOURCE_EVENT_NAMES.toolExecResource]: PERF_TOOL_EXEC_RESOURCE_PROPERTY_KEYS
 };
 
-// frontend/gloom-app/packages/shared/src/provider-provisioning.ts
+// ../../frontend/gloom-app/packages/shared/src/provider-provisioning.ts
 var nonEmptyString2 = external_exports.string().trim().min(1);
 var providerProvisioningTriggerSchema = external_exports.enum([
   "environment-online",
@@ -22239,11 +22239,11 @@ var providerProvisioningResultSchema = external_exports.object({
   rolledBack: external_exports.boolean()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/providers.ts
+// ../../frontend/gloom-app/packages/shared/src/providers.ts
 var GLOOM_PROVIDERS = ["gloom"];
 var gloomProviderSchema = external_exports.enum(GLOOM_PROVIDERS);
 
-// frontend/gloom-app/packages/shared/src/web-remote-relay/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/web-remote-relay/contract.ts
 var unixSeconds = external_exports.number().int().min(0).max(253402300799);
 var identifier = external_exports.string().min(1).max(128).refine((value2) => value2.trim().length > 0);
 var deviceSid = identifier.refine((value2) => new TextEncoder().encode(value2).length <= 128);
@@ -22354,7 +22354,7 @@ var httpResponses = {
   token: response(token)
 };
 
-// frontend/gloom-app/packages/shared/src/web-remote-relay/mobileLog.ts
+// ../../frontend/gloom-app/packages/shared/src/web-remote-relay/mobileLog.ts
 var WEB_REMOTE_CONTROL_MOBILE_LOG_LIMITS = {
   /** 推送帧 / 未压缩拉取分片的条数上限。 */
   maxEventsPerFrame: 100,
@@ -22459,10 +22459,10 @@ var webRemoteControlMobileLogAppPayloadSchemas = [
   webRemoteControlMobileLogPullFailureSchema
 ];
 
-// frontend/gloom-app/packages/shared/src/gloom-media-policy.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-media-policy.ts
 var VIDEO_INPUT_MAX_BYTES = 30 * 1024 * 1024;
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-legacy-types.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-legacy-types.ts
 var nonEmptyString3 = external_exports.string().trim().min(1);
 var jsonObjectSchema = external_exports.record(external_exports.string(), external_exports.unknown());
 var timestampMsSchema = external_exports.number().int().nonnegative();
@@ -22885,7 +22885,7 @@ var gloomSessionRuntimeStateSchema = external_exports.object({
   goalVerificationTimeline: external_exports.array(gloomSessionGoalVerificationTimelineSchema).optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/core.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/core.ts
 var conversationRowTargetSchema = external_exports.object({
   rowId: external_exports.number().int().nonnegative(),
   entityId: external_exports.string().trim().min(1)
@@ -22931,7 +22931,7 @@ var PROTOCOL_V4_LIMITS = {
 };
 var v4ColdResumeWorkspaceSchema = gloomWorkspaceRefSchema.optional();
 
-// frontend/gloom-app/packages/shared/src/source-server/release.ts
+// ../../frontend/gloom-app/packages/shared/src/source-server/release.ts
 var SOURCE_SERVER_RELEASE_TARGETS = [
   "linux-x64",
   "linux-arm64",
@@ -22989,7 +22989,7 @@ var sourceServerReleaseDescriptorSchema = external_exports.object({
   });
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-artifacts.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-artifacts.ts
 var workflowRunArtifactKindSchema = external_exports.enum([
   "file",
   "markdown",
@@ -23178,7 +23178,7 @@ function decodedBase64ByteLength(value2) {
   return value2.length / 4 * 3 - padding;
 }
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-runs.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-runs.ts
 var WORKFLOW_RUNS_LIMITS = {
   /** 最近若干个 run；超出按最旧淘汰。 */
   maxRuns: 8,
@@ -23574,7 +23574,7 @@ var workflowRunsStateSchema = external_exports.object({
   runs: external_exports.array(workflowRunSchema).max(WORKFLOW_RUNS_LIMITS.maxRuns)
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/sessions-index-workflow-activity.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/sessions-index-workflow-activity.ts
 var SESSION_WORKFLOW_ACTIVITY_MAX_RUNS = 4;
 var sessionWorkflowPhaseStatusSchema = external_exports.enum(["pending", "running", "done", "failed"]);
 var sessionWorkflowPhaseSummarySchema = external_exports.object({
@@ -23622,7 +23622,7 @@ var sessionWorkflowActivitySchema = external_exports.object({
   runs: external_exports.array(sessionWorkflowRunSummarySchema).max(SESSION_WORKFLOW_ACTIVITY_MAX_RUNS)
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/wire-binary.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/wire-binary.ts
 var topicWireBase64Schema = external_exports.string().min(4).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u);
 var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 function encodeWireBytesBase64(bytes) {
@@ -23668,7 +23668,7 @@ function decodeWireBase64(value2) {
   return output2;
 }
 
-// frontend/gloom-app/packages/shared/src/web-remote-control-rpc-transport.ts
+// ../../frontend/gloom-app/packages/shared/src/web-remote-control-rpc-transport.ts
 var WEB_REMOTE_CONTROL_RPC_TRANSPORT_LIMITS = {
   maxPhysicalFrameBytes: PROTOCOL_V4_LIMITS.maxFrameBytes,
   maxMessageBytes: 16 * 1024 * 1024,
@@ -23742,7 +23742,7 @@ var webRemoteControlRpcRelayEnvelopeSchema = external_exports.object({
   server_ts: nonnegativeSafeIntegerSchema.optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workspace-hook-review.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workspace-hook-review.ts
 var nonEmptyStringSchema3 = external_exports.string().trim().min(1);
 var positiveIntegerSchema = external_exports.number().int().positive();
 var nonnegativeIntegerSchema = external_exports.number().int().nonnegative();
@@ -23900,10 +23900,10 @@ function addDuplicateItemIssue(values, context, path) {
   });
 }
 
-// frontend/gloom-app/packages/shared/src/plugin-marketplaces.ts
+// ../../frontend/gloom-app/packages/shared/src/plugin-marketplaces.ts
 var GLOOM_OFFICIAL_PLUGIN_MARKETPLACE_ID = "gloom-plugins-official";
 
-// frontend/gloom-app/packages/shared/src/plugin-store-visibility.ts
+// ../../frontend/gloom-app/packages/shared/src/plugin-store-visibility.ts
 var RETIRED_STORE_PLUGIN_ID = `restore-legacy-sessions@${GLOOM_OFFICIAL_PLUGIN_MARKETPLACE_ID}`;
 function isPluginStoreVisible(pluginId) {
   return pluginId !== RETIRED_STORE_PLUGIN_ID;
@@ -23916,7 +23916,7 @@ function isDiscoverableOfficialPlugin(pluginId) {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*@gloom-plugins-official$/u.test(pluginId) && isUserFacingPlugin(pluginId) && isPluginStoreVisible(pluginId);
 }
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/pluginInstall.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/pluginInstall.ts
 var PLUGIN_LOCALIZED_LIMITS = {
   entries: 16,
   keyLength: 64,
@@ -23952,7 +23952,7 @@ var pluginInstallRequestPayloadSchema = external_exports.object({
   toolCallId: external_exports.string()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/shared-context-import.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/shared-context-import.ts
 var sharedContextImportV2StateSchema = external_exports.object({
   contextId: external_exports.string().trim().min(1),
   title: external_exports.string().trim().min(1),
@@ -23972,7 +23972,7 @@ var sharedContextImportStateSchema = external_exports.union([
   legacySharedContextImportStateSchema
 ]);
 
-// frontend/gloom-app/packages/shared/src/gen-ui/tweakProtocol.ts
+// ../../frontend/gloom-app/packages/shared/src/gen-ui/tweakProtocol.ts
 var value = external_exports.union([external_exports.string(), external_exports.number().finite(), external_exports.boolean()]);
 var base = {
   callback: external_exports.string().min(1).max(128),
@@ -24063,7 +24063,7 @@ var genUiTweakAnnotationSchema = external_exports.object({
   ).max(64)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gen-ui/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/gen-ui/contract.ts
 var GEN_UI_STATE_MAX_BYTES = 16 * 1024;
 var GEN_UI_STATE_MAX_ENTRIES = 100;
 var GEN_UI_CONTEXT_MAX_BYTES = 64 * 1024;
@@ -24181,7 +24181,7 @@ var genUiModelContextSchema = external_exports.array(external_exports.object({ p
   }
 });
 
-// frontend/gloom-app/packages/shared/src/conversationSelection.ts
+// ../../frontend/gloom-app/packages/shared/src/conversationSelection.ts
 var CONVERSATION_SELECTION_MAX_TEXT_LENGTH = 8e3;
 var CONVERSATION_SELECTION_MAX_TOTAL_LENGTH = 16e3;
 var CONVERSATION_SELECTION_MAX_COMMENT_LENGTH = 2e3;
@@ -24202,7 +24202,7 @@ var conversationQuotesSchema = external_exports.array(conversationQuoteSchema).r
   (quotes) => quotes.reduce((sum, quote) => sum + quote.text.length, 0) <= CONVERSATION_SELECTION_MAX_TOTAL_LENGTH
 );
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol/trace.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol/trace.ts
 var gloomProtocolTraceSchema = external_exports.object({
   traceId: external_exports.string().min(1).optional(),
   parentId: external_exports.string().min(1).optional(),
@@ -24210,7 +24210,7 @@ var gloomProtocolTraceSchema = external_exports.object({
   traceparent: external_exports.string().min(1).optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/channel-mention.ts
+// ../../frontend/gloom-app/packages/shared/src/channel-mention.ts
 var channelMentionSchema = external_exports.object({
   type: external_exports.literal("channelMention"),
   refId: external_exports.string().min(1).max(200),
@@ -24278,7 +24278,7 @@ var channelReplyHostRequestSchema = channelReplyRequestSchema.extend({
   remoteSessionId: external_exports.string().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/bots.ts
+// ../../frontend/gloom-app/packages/shared/src/bots.ts
 var botProviders = [
   "telegram",
   "webhook",
@@ -24591,10 +24591,10 @@ var botsStateFileSchema = external_exports.object({
   )
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/attachment-source.ts
+// ../../frontend/gloom-app/packages/shared/src/attachment-source.ts
 var attachmentSourceKindSchema = external_exports.enum(["clipboard-text", "topic-history"]);
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/attachment-ref.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/attachment-ref.ts
 var attachmentRefSchema = external_exports.object({
   ref: external_exports.string(),
   fileName: external_exports.string(),
@@ -24605,7 +24605,7 @@ var attachmentRefSchema = external_exports.object({
   previewRef: external_exports.string().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/model-execution.ts
+// ../../frontend/gloom-app/packages/shared/src/model-execution.ts
 var modelExecutionSelectionFallbackReasonSchema = external_exports.enum([
   "highspeed_card_expired",
   "highspeed_request_failed",
@@ -24650,7 +24650,7 @@ var modelExecutionSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/highspeed.ts
+// ../../frontend/gloom-app/packages/shared/src/highspeed.ts
 var HIGHSPEED_DRAW_PROVIDER_IDS = {
   gloom: "builtin:gloom-coding-plan",
   gloomcn: "builtin:gloomcn-coding-plan"
@@ -24719,7 +24719,7 @@ var highspeedHealthyResponseSchema = external_exports.object({
   })
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/submission.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/submission.ts
 var submissionModeSchema = external_exports.enum(["build", "edit", "plan", "yolo", "guarded"]);
 var replacementInputKindSchema = external_exports.enum([
   "sendText",
@@ -24729,13 +24729,13 @@ var replacementInputKindSchema = external_exports.enum([
   "createSelectionSideSession"
 ]);
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/shared-context-ref.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/shared-context-ref.ts
 var sharedContextRefSchema = external_exports.object({
   kind: external_exports.literal("shared_context_import"),
   context_id: external_exports.string().trim().min(1)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/input-intent.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/input-intent.ts
 var pluginUiInputSourceSchema = external_exports.object({
   kind: external_exports.literal("pluginUi"),
   pluginId: external_exports.string().min(1),
@@ -24815,7 +24815,7 @@ var conversationInputIntentSchema = external_exports.object({
   source: conversationInputSourceSchema.optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/execution-output-preview.ts
+// ../../frontend/gloom-app/packages/shared/src/execution-output-preview.ts
 var OUTPUT_PREVIEW_MAX_CHARACTERS = 4096;
 var executionOutputPreviewSchema = external_exports.object({
   text: external_exports.string().max(OUTPUT_PREVIEW_MAX_CHARACTERS),
@@ -24825,7 +24825,7 @@ var executionOutputPreviewSchema = external_exports.object({
   linesEstimated: external_exports.boolean()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/create-workflow-display.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/create-workflow-display.ts
 var namePatternSchema = external_exports.object({
   head: external_exports.string().min(1).max(128).optional(),
   tail: external_exports.string().min(1).max(128).optional()
@@ -24954,7 +24954,7 @@ var toolCallCreateWorkflowDisplaySchema = external_exports.object({
   }).strict().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-row-meta.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-row-meta.ts
 var workflowNotificationMetaSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({
     kind: external_exports.literal("terminal"),
@@ -25101,7 +25101,7 @@ var workflowLaunchMetaSchema = external_exports.object({
   amend: workflowSettingsAmendMetaSchema.optional()
 });
 
-// frontend/gloom-app/packages/shared/src/bash-output-display.ts
+// ../../frontend/gloom-app/packages/shared/src/bash-output-display.ts
 var bashOutputDisplaySchema = external_exports.object({
   kind: external_exports.literal("bash_output"),
   output: external_exports.string().max(15e4),
@@ -25109,11 +25109,11 @@ var bashOutputDisplaySchema = external_exports.object({
   outputPath: external_exports.string().min(1).max(32768).optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/official-mcp-tool-error.ts
+// ../../frontend/gloom-app/packages/shared/src/official-mcp-tool-error.ts
 var OFFICIAL_MCP_TOOL_ERROR_CODES = ["quota_exceeded", "coding_plan_required"];
 var OFFICIAL_MCP_TOOL_ERROR_CODE_SET = new Set(OFFICIAL_MCP_TOOL_ERROR_CODES);
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/cuaPermission.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/cuaPermission.ts
 var cuaRequestAccessStatusSchema = external_exports.object({
   schemaVersion: external_exports.literal(1),
   platform: external_exports.literal("darwin"),
@@ -25132,10 +25132,10 @@ var cuaPermissionObservationSchema = external_exports.object({
   permissionStatus: cuaRequestAccessStatusSchema
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/resourceMime.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/resourceMime.ts
 var MCP_APPS_UI_READ_RESOURCE_MAX_BYTES = 8 * 1024 * 1024;
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/contract.ts
 var MCP_APPS_SURFACE_ID_MAX_CHARS = 128;
 var MCP_APPS_SURFACE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 var MCP_APPS_RESOURCE_URI_MAX_CHARS = 2048;
@@ -25146,7 +25146,7 @@ var MCP_APPS_HTML_MAX_BYTES = 16 * 1024 * 1024;
 var MCP_APPS_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
 var MCP_APPS_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/schemas.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/schemas.ts
 var mcpAppsDisplayModeSchema = external_exports.enum(["inline", "fullscreen", "pip"]);
 var mcpAppsToolVisibilitySchema = external_exports.enum(["model", "app"]);
 var mcpAppsSurfaceIdSchema = external_exports.string().min(1).max(MCP_APPS_SURFACE_ID_MAX_CHARS).regex(MCP_APPS_SURFACE_ID_PATTERN);
@@ -25195,7 +25195,7 @@ var pluginUiToolResultNotificationSchema = external_exports.object({
   input: external_exports.record(external_exports.string(), external_exports.unknown()).optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-observation-display.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/workflow-observation-display.ts
 var WORKFLOW_RUN_STOP_REASONS = [
   "user",
   "model",
@@ -25381,7 +25381,7 @@ var toolCallResumeWorkflowRunDisplaySchema = external_exports.object({
   runId: external_exports.string().min(1)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/toolDisplay.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/toolDisplay.ts
 var toolResultDisplaySchema = external_exports.discriminatedUnion("kind", [
   bashOutputDisplaySchema,
   external_exports.object({
@@ -25564,7 +25564,7 @@ var toolCallDisplaySchema = external_exports.discriminatedUnion("kind", [
   toolCallResumeWorkflowRunDisplaySchema
 ]);
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/rows.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/rows.ts
 var rowBaseFields = {
   rowId: external_exports.number(),
   turnId: external_exports.string(),
@@ -25945,7 +25945,7 @@ var unreadableRowSchema = external_exports.object({
 );
 var displayConversationRowSchema = external_exports.union([conversationRowSchema, unreadableRowSchema]);
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/session-config.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/session-config.ts
 var sessionConfigStateSchema = external_exports.object({
   /** Session 接受并持久化的稀疏选择意图；provider/model/thought 仅为 UI effective 投影。 */
   modelSelection: modelSelectionSchema.optional(),
@@ -25981,7 +25981,7 @@ var sessionModelTransitionSchema = external_exports.object({
   })
 });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/snapshot.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/snapshot.ts
 var sessionPhaseSchema = external_exports.enum([
   // draft 裁决保留——纯内存态、sessions-index 可见、无 row、
   // 不落盘、CLI 重启即消失；firstInput 到达 → prewarming/running。
@@ -26438,7 +26438,7 @@ var conversationSnapshotSchema = external_exports.object({
   rows: rowsWindowSchema
 });
 
-// frontend/gloom-app/packages/shared/src/task-realtime-core.ts
+// ../../frontend/gloom-app/packages/shared/src/task-realtime-core.ts
 var nonEmptyString4 = external_exports.string().trim().min(1);
 var gloomTaskModeRealtimeValues = [
   "default",
@@ -26848,10 +26848,10 @@ var taskRealtimeDeliveredEventSchema = external_exports.discriminatedUnion("type
   }
 });
 
-// frontend/gloom-app/packages/shared/src/request-security-edition/verification-policy.ts
+// ../../frontend/gloom-app/packages/shared/src/request-security-edition/verification-policy.ts
 var requestVerificationReasons = ["model-request"];
 
-// frontend/gloom-app/packages/session-control/src/contract/common.ts
+// ../../frontend/gloom-app/packages/session-control/src/contract/common.ts
 var identifierSchema = external_exports.string().min(1).max(4096).refine(
   (value2) => value2.trim() === value2 && !value2.includes("\0"),
   "Identifier must be canonical"
@@ -26996,7 +26996,7 @@ var openSessionResultSchema = external_exports.strictObject({
   reason: external_exports.string().optional()
 });
 
-// frontend/gloom-app/packages/session-control/src/contract/observation.ts
+// ../../frontend/gloom-app/packages/session-control/src/contract/observation.ts
 var operationRefSchema = external_exports.strictObject({
   session: sessionRefSchema,
   sessionId: sessionIdSchema.describe("The session this operation belongs to."),
@@ -27090,7 +27090,7 @@ var waitSessionsResultSchema = external_exports.strictObject({
   operations: external_exports.array(operationSnapshotSchema)
 });
 
-// frontend/gloom-app/packages/session-control/src/contract/results.ts
+// ../../frontend/gloom-app/packages/session-control/src/contract/results.ts
 var sessionSummarySchema = external_exports.strictObject({
   session: sessionRefSchema,
   title: external_exports.string(),
@@ -27173,7 +27173,7 @@ var forkSessionResultSchema = external_exports.strictObject({
     ctx.addIssue({ code: "custom", message: "Created fork requires session" });
 });
 
-// frontend/gloom-app/packages/session-control/src/contract/cli.ts
+// ../../frontend/gloom-app/packages/session-control/src/contract/cli.ts
 var cliListSessionsInputSchema = external_exports.strictObject({ ...queryShape });
 var cliReadSessionInputSchema = withSessionTarget(cliSessionRefSchema, {
   view: external_exports.enum(["summary", "messages"]),
@@ -27201,7 +27201,7 @@ var cliRenameSessionInputSchema = withSessionTarget(cliSessionRefSchema, {
   requestId: requestIdSchema
 });
 
-// frontend/gloom-app/packages/session-control/src/contract/app.ts
+// ../../frontend/gloom-app/packages/session-control/src/contract/app.ts
 var appListProjectsInputSchema = external_exports.strictObject({
   query: external_exports.string().max(4096).optional()
 });
@@ -27271,7 +27271,7 @@ var appListSessionsResultSchema = listSessionsResultSchema.extend({
   searchScope: appSearchScopeSchema
 });
 
-// frontend/gloom-app/packages/shared/src/app-control/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/app-control/contract.ts
 var bindingFields = {
   // 由 CLI tool runtime 注入；Host 仍需用活跃连接及根会话事实核对。
   callerSessionId: external_exports.string().trim().min(1).max(4096),
@@ -27322,7 +27322,7 @@ var appControlCancelMethod = "appControl/cancel";
 var appControlCancelParamsSchema = external_exports.strictObject(bindingFields);
 var appControlCancelResultSchema = external_exports.strictObject({ cancelled: external_exports.boolean() });
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol/plugin-host-queries/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol/plugin-host-queries/contract.ts
 var nonEmptyString5 = external_exports.string().trim().min(1);
 var pluginOptionValueSchema = external_exports.union([external_exports.string(), external_exports.number(), external_exports.boolean()]);
 var gloomPluginQueryErrorDataSchema = external_exports.object({ code: nonEmptyString5 }).strict();
@@ -27357,7 +27357,7 @@ var gloomPluginsMentionItemsParamsSchema = external_exports.object({
 }).strict();
 var gloomPluginsMentionItemsResultSchema = external_exports.object({ items: gloomPluginMentionItemsSchema }).strict();
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/appTools.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/appTools.ts
 var MCP_APPS_APP_TOOLS_MAX_PER_INSTANCE = 50;
 var MCP_APPS_APP_TOOL_NAME_MAX_CHARS = 128;
 var MCP_APPS_APP_TOOL_TITLE_MAX_CHARS = 256;
@@ -27393,7 +27393,7 @@ var mcpAppsAppToolCallResultSchema = external_exports.object({
   _meta: external_exports.record(external_exports.string(), external_exports.unknown()).optional()
 });
 
-// frontend/gloom-app/packages/shared/src/mcp-apps/sampling.ts
+// ../../frontend/gloom-app/packages/shared/src/mcp-apps/sampling.ts
 var MCP_APPS_SAMPLING_MAX_BYTES = 8 * 1024 * 1024;
 var MCP_APPS_SAMPLING_MAX_BLOCKS = 64;
 var utf8Bytes2 = (text3) => new TextEncoder().encode(text3).byteLength;
@@ -27466,7 +27466,7 @@ var mcpAppsSamplingResultSchema = external_exports.object({
   stopReason: external_exports.string().min(1)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/account-provider-state.ts
+// ../../frontend/gloom-app/packages/shared/src/account-provider-state.ts
 var accountProviderUnavailableReasonSchema = external_exports.enum([
   "not-authenticated",
   "not-connected",
@@ -27474,7 +27474,7 @@ var accountProviderUnavailableReasonSchema = external_exports.enum([
   "not-entitled"
 ]);
 
-// frontend/gloom-app/packages/model-option-map/src/types.ts
+// ../../frontend/gloom-app/packages/model-option-map/src/types.ts
 var RestrictedCelError = class extends Error {
   offset;
   constructor(message, offset) {
@@ -27484,7 +27484,7 @@ var RestrictedCelError = class extends Error {
   }
 };
 
-// frontend/gloom-app/packages/model-option-map/src/evaluator.ts
+// ../../frontend/gloom-app/packages/model-option-map/src/evaluator.ts
 function evaluateRestrictedCel(expression, input2) {
   assertRestrictedCelValue(input2, expression.offset);
   return freezeJson(evaluate(expression, input2));
@@ -27640,7 +27640,7 @@ function isJsonObject(value2) {
   return value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 }
 
-// frontend/gloom-app/packages/model-option-map/src/parser.ts
+// ../../frontend/gloom-app/packages/model-option-map/src/parser.ts
 function parseRestrictedCel(tokens, variableName) {
   return new Parser(tokens, variableName).parse();
 }
@@ -27810,7 +27810,7 @@ var Parser = class {
   }
 };
 
-// frontend/gloom-app/packages/model-option-map/src/tokenizer.ts
+// ../../frontend/gloom-app/packages/model-option-map/src/tokenizer.ts
 var DOUBLE_OPERATORS = /* @__PURE__ */ new Set(["&&", "||", "==", "!=", "<=", ">="]);
 var SINGLE_OPERATORS = /* @__PURE__ */ new Set(["+", "-", "*", "/", "%", "!", "<", ">"]);
 var PUNCTUATION = /* @__PURE__ */ new Set(["{", "}", "[", "]", "(", ")", ",", ":", "?", "."]);
@@ -27926,7 +27926,7 @@ function readWhile(source, offset, pattern) {
   return cursor;
 }
 
-// frontend/gloom-app/packages/model-option-map/src/compiler.ts
+// ../../frontend/gloom-app/packages/model-option-map/src/compiler.ts
 var optionMapCache = /* @__PURE__ */ new Map();
 var expressionCache = /* @__PURE__ */ new Map();
 function compileModelOptionMap(source, variableName) {
@@ -27980,14 +27980,14 @@ function isJsonObject2(value2) {
   return value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 }
 
-// frontend/gloom-app/packages/shared/src/config-schema.ts
+// ../../frontend/gloom-app/packages/shared/src/config-schema.ts
 function sparseShape(shape) {
   return Object.fromEntries(
     Object.entries(shape).map(([key, schema]) => [key, schema.nullable().optional()])
   );
 }
 
-// frontend/gloom-app/packages/shared/src/model-config.ts
+// ../../frontend/gloom-app/packages/shared/src/model-config.ts
 function optionMapSchema(variableName) {
   return external_exports.string().min(1).superRefine((source, context) => {
     try {
@@ -28058,7 +28058,7 @@ var modelConfigDataSchema = external_exports.object({
   optionSpecs: modelOptionSpecsDataSchema.nullable().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/off-peak-execution.ts
+// ../../frontend/gloom-app/packages/shared/src/off-peak-execution.ts
 var identity = { executionId: external_exports.string().min(1), offPeakTaskId: external_exports.string().min(1) };
 var offPeakLifecycleStateSchema = external_exports.enum([
   "running_idle",
@@ -28105,7 +28105,7 @@ var offPeakControlParamsSchema = external_exports.discriminatedUnion("action", [
 ]);
 var offPeakControlResultSchema = external_exports.object({ accepted: external_exports.boolean() }).strict();
 
-// frontend/gloom-app/packages/shared/src/usage-stats.ts
+// ../../frontend/gloom-app/packages/shared/src/usage-stats.ts
 var APP_USAGE_RANGES = ["all", "7d", "30d"];
 var appUsageFavoriteModelSchema = external_exports.object({
   modelId: external_exports.string().nullable(),
@@ -28186,7 +28186,7 @@ var appUsageSnapshotSchema = external_exports.object({
   tools: external_exports.array(appUsageToolUsageSchema)
 });
 
-// frontend/gloom-app/packages/shared/src/background-bash-output.ts
+// ../../frontend/gloom-app/packages/shared/src/background-bash-output.ts
 var BACKGROUND_BASH_OUTPUT_MAX_BYTES = 8192;
 var backgroundBashOutputSchema = external_exports.strictObject({
   kind: external_exports.literal("output"),
@@ -28205,7 +28205,7 @@ var backgroundBashOutputResultSchema = external_exports.union([
   })
 ]);
 
-// frontend/gloom-app/packages/shared/src/gloom-task-mode-schema.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-task-mode-schema.ts
 var gloomTaskModeSchema = external_exports.enum([
   "default",
   "yolo",
@@ -28220,7 +28220,7 @@ var gloomTaskModeSchema = external_exports.enum([
   "build"
 ]);
 
-// frontend/gloom-app/packages/shared/src/official-mcp-auth.ts
+// ../../frontend/gloom-app/packages/shared/src/official-mcp-auth.ts
 var OFFICIAL_MCP_AUTH_HEADER_NAMES = {
   authorization: "Authorization",
   codingPlanAuthorization: "X-GloomCn-Authorization",
@@ -28245,7 +28245,7 @@ var OFFICIAL_MCP_AUTH_PORT_FAILURE_REASONS = [
 ];
 var OFFICIAL_AUTH_CONSUMER_KINDS = ["mcp-server", "plugin-command"];
 
-// frontend/gloom-app/packages/shared/src/local-ttft/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/local-ttft/contract.ts
 var LOCAL_TTFT_STAGES = [
   "renderer_prepare",
   "command_admission",
@@ -28379,7 +28379,7 @@ var localTtftBatchSchema = external_exports.object({
   dropped: external_exports.number().int().nonnegative()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol-v4/sessions-index.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/sessions-index.ts
 var sessionPendingInteractionSummarySchema = external_exports.object({
   interactionId: external_exports.string(),
   kind: external_exports.enum(["permission", "userInput"]),
@@ -28461,7 +28461,7 @@ var sessionsIndexReconcileResultSchema = external_exports.object({
   ).max(256)
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/subagent-profile.ts
+// ../../frontend/gloom-app/packages/shared/src/subagent-profile.ts
 var agentProfileSchema = external_exports.object({
   name: external_exports.string().min(1),
   description: external_exports.string(),
@@ -28481,7 +28481,7 @@ var agentProfileSchema = external_exports.object({
   mcpServers: external_exports.array(external_exports.string()).readonly().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/subagent-runtime-config.ts
+// ../../frontend/gloom-app/packages/shared/src/subagent-runtime-config.ts
 var subagentRuntimeStateSchema = external_exports.object({
   disabledAgentIds: external_exports.array(external_exports.string()),
   builtInModelSelectionOverrides: external_exports.object({
@@ -28506,7 +28506,7 @@ var subagentRuntimeConfigSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("built-in-fallback") }).strict()
 ]);
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/contract.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/contract.ts
 var MigrationChecksumError = class extends Error {
   constructor(migrationId) {
     super(`Migration checksum mismatch: ${migrationId}`);
@@ -28522,7 +28522,7 @@ var storageMigrationReportSchema = external_exports.object({
   backupSkipped: external_exports.boolean()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/gloom-protocol/index.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-protocol/index.ts
 var gloomTopicResourceReadParamsSchema = external_exports.object({
   requestId: external_exports.string().min(1).max(256),
   taskId: external_exports.string().min(1).max(256),
@@ -31589,7 +31589,7 @@ var gloomStoragePreparationFrameSchema = external_exports.discriminatedUnion("me
 ]);
 var gloomStoragePathReadySchema = external_exports.object({ method: external_exports.literal("startup/storagePathReady"), reuse: external_exports.boolean().optional() }).strict();
 
-// frontend/gloom-app/packages/shared/src/validation.ts
+// ../../frontend/gloom-app/packages/shared/src/validation.ts
 var CREDENTIAL_PLAINTEXT_MAX_BYTES = 1048576;
 var CREDENTIAL_CIPHERTEXT_MAX_CHARS = Math.ceil(CREDENTIAL_PLAINTEXT_MAX_BYTES / 3) * 4 + 128;
 var credentialPlaintextSchema = external_exports.string().max(CREDENTIAL_PLAINTEXT_MAX_BYTES).refine(
@@ -33253,7 +33253,7 @@ var gloomSessionFileSchema = external_exports.object({
   turnCheckpoints: external_exports.array(gloomPersistedTurnCheckpointSchema).optional()
 });
 
-// frontend/gloom-app/packages/shared/src/conversation-share-tool-presentation.ts
+// ../../frontend/gloom-app/packages/shared/src/conversation-share-tool-presentation.ts
 var OMIT = /* @__PURE__ */ new Set(["outputPath", "input", "targetApp", "media", "ui", "permissionStatus"]);
 var PUBLIC_KINDS = /* @__PURE__ */ new Set([
   "bash_output",
@@ -33282,7 +33282,7 @@ var shareToolPresentationPayloadSchema = external_exports.object({
   ).max(32).optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/conversation-share-content.ts
+// ../../frontend/gloom-app/packages/shared/src/conversation-share-content.ts
 var SHARE_CONTENT_LIMITS = {
   blocks: 200,
   artifacts: 32,
@@ -33446,7 +33446,7 @@ var conversationShareContentEnvelopeSchema = conversationShareContentBlockBaseSc
   payload: external_exports.unknown()
 }).strip();
 
-// frontend/gloom-app/packages/shared/src/conversation-share.ts
+// ../../frontend/gloom-app/packages/shared/src/conversation-share.ts
 var conversationShareAccessModeSchema = external_exports.enum([
   "private",
   "public_readonly",
@@ -33691,7 +33691,7 @@ var conversationShareManagedUpdateRequestSchema = external_exports.object({
   ttl_ms: external_exports.number().int().positive().optional()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/media-preview.ts
+// ../../frontend/gloom-app/packages/shared/src/media-preview.ts
 var MEDIA_PREVIEW_FORMATS = [
   { extension: ".mp4", kind: "video", mediaType: "video/mp4" },
   { extension: ".mov", kind: "video", mediaType: "video/quicktime" },
@@ -33706,7 +33706,7 @@ var MEDIA_PREVIEW_FORMATS = [
   { extension: ".weba", kind: "audio", mediaType: "audio/webm" }
 ];
 
-// frontend/gloom-app/packages/shared/src/conversation-preview-artifacts.ts
+// ../../frontend/gloom-app/packages/shared/src/conversation-preview-artifacts.ts
 var PREVIEW_FILE_TYPES = [
   {
     extensions: [".md"],
@@ -33754,7 +33754,7 @@ var PREVIEW_FILE_TYPES = [
   )
 ];
 
-// frontend/gloom-app/packages/shared/src/runtimeEnv.ts
+// ../../frontend/gloom-app/packages/shared/src/runtimeEnv.ts
 var GLOOM_RUNTIME_ENV_KEY = "GLOOM_RUNTIME_ENV";
 function normalizeGloomRuntimeEnv(value2) {
   const normalized = value2?.trim().toLowerCase();
@@ -33767,22 +33767,22 @@ function resolveGloomRuntimeEnv(env, fallback = "production") {
   return normalizeGloomRuntimeEnv(env[GLOOM_RUNTIME_ENV_KEY]) ?? fallback;
 }
 
-// frontend/gloom-app/packages/shared/src/channels.ts
+// ../../frontend/gloom-app/packages/shared/src/channels.ts
 var EMBEDDED_BROWSER_DESIGN_BRIDGE = {
   messageKey: "__gloomDesign",
   maxMessageBytes: 256 * 1024
 };
 
-// frontend/gloom-app/packages/shared/src/oauth.ts
+// ../../frontend/gloom-app/packages/shared/src/oauth.ts
 var GLOOM_CN_PROVIDER_ID = "gloomcn";
 var GLOOM_PROVIDER_ID = "gloom";
 
-// frontend/gloom-app/packages/shared/src/feedback.ts
+// ../../frontend/gloom-app/packages/shared/src/feedback.ts
 var FEEDBACK_FRAMEWORK_NONE = "none";
 var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Gloom Agent" }];
 var FEEDBACK_TICKET_FRAMEWORKS = [{ value: FEEDBACK_FRAMEWORK_NONE, label: "\u672A\u6307\u5B9A" }, ...FEEDBACK_TICKET_FRAMEWORK_OPTIONS];
 
-// frontend/gloom-app/packages/shared/src/helpAppConfig.ts
+// ../../frontend/gloom-app/packages/shared/src/helpAppConfig.ts
 var helpConfigSchema = external_exports.object({
   community_urls: external_exports.object({
     "zh-CN": external_exports.string().optional().catch(void 0),
@@ -33796,7 +33796,7 @@ var envelopeSchema = external_exports.object({
   data: external_exports.object({ configs: external_exports.object({ feedbackUrl: helpConfigSchema }) })
 });
 
-// frontend/gloom-app/packages/shared/src/onboardingRecord.ts
+// ../../frontend/gloom-app/packages/shared/src/onboardingRecord.ts
 var onboardingOccupationSchema = external_exports.string().min(1).nullable();
 var onboardingInterfaceModeSchema = external_exports.enum(["coding", "office"]).nullable();
 var onboardingRecordEntrySchema = external_exports.object({
@@ -33829,14 +33829,14 @@ var onboardingRecordFileSchema = external_exports.union([onboardingRecordFileV1S
   (file2) => file2.version === 1 ? { ...file2, version: 2, decisions: [] } : file2
 );
 
-// frontend/gloom-app/packages/shared/src/automation-types.ts
+// ../../frontend/gloom-app/packages/shared/src/automation-types.ts
 var AUTOMATION_CREATE_LIMIT = 20;
 var AUTOMATION_CREATE_LIMIT_ERROR_CODE = "AUTOMATION_CREATE_LIMIT_REACHED";
 
-// frontend/gloom-app/packages/shared/src/off-peak-types.ts
+// ../../frontend/gloom-app/packages/shared/src/off-peak-types.ts
 var OFF_PEAK_TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
 
-// frontend/gloom-app/packages/shared/src/gloom-agent-model-state.ts
+// ../../frontend/gloom-app/packages/shared/src/gloom-agent-model-state.ts
 var GLOOM_AGENT_MODE_OPTIONS = [
   {
     id: "build",
@@ -33864,7 +33864,7 @@ var GLOOM_AGENT_MODE_ID_SET = /* @__PURE__ */ new Set([
   "edit"
 ]);
 
-// frontend/gloom-app/packages/shared/src/log-format.ts
+// ../../frontend/gloom-app/packages/shared/src/log-format.ts
 function formatTimestamp(date5 = /* @__PURE__ */ new Date()) {
   const y = date5.getFullYear();
   const mo = String(date5.getMonth() + 1).padStart(2, "0");
@@ -33881,7 +33881,7 @@ function formatLogPrefix(source, pid) {
   return `[${ts}]${pidPart} [${source}]`;
 }
 
-// frontend/gloom-app/packages/shared/src/model-provider-family.ts
+// ../../frontend/gloom-app/packages/shared/src/model-provider-family.ts
 var MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
@@ -33917,13 +33917,13 @@ var MODEL_PROVIDER_FAMILY_ID_BY_PROVIDER_ID = new Map(
   )
 );
 
-// frontend/gloom-app/packages/shared/src/skill-sync.ts
+// ../../frontend/gloom-app/packages/shared/src/skill-sync.ts
 var SKILL_DATA_SYNC_MAX_ITEM_BYTES = 20 * 1024 * 1024;
 
-// frontend/gloom-app/packages/shared/src/plugin-sync.ts
+// ../../frontend/gloom-app/packages/shared/src/plugin-sync.ts
 var PLUGIN_DATA_SYNC_MAX_ITEM_BYTES = 50 * 1024 * 1024;
 
-// frontend/gloom-app/packages/shared/src/runtime-tool-runtime.ts
+// ../../frontend/gloom-app/packages/shared/src/runtime-tool-runtime.ts
 function resolvePlatformBinaryName(binaryName, platform2) {
   return platform2 === "win32" ? `${binaryName}.exe` : binaryName;
 }
@@ -33966,10 +33966,10 @@ var REMOTE_RUNTIME_TOOL_RUNTIME = {
   }
 };
 
-// frontend/gloom-app/packages/shared/src/git.ts
+// ../../frontend/gloom-app/packages/shared/src/git.ts
 var MANAGED_WORKTREE_OUTPUT_LIMIT = 32 * 1024;
 
-// frontend/gloom-app/packages/shared/src/tool-identity.ts
+// ../../frontend/gloom-app/packages/shared/src/tool-identity.ts
 var GLOOM_KNOWN_TOOL_NAMES = [
   "Read",
   "Write",
@@ -34014,15 +34014,15 @@ var TOOL_NAME_BY_LOWER = new Map(
   GLOOM_KNOWN_TOOL_NAMES.map((toolName) => [toolName.toLowerCase(), toolName])
 );
 
-// frontend/gloom-app/packages/shared/src/streaming-tool-input-preview.ts
+// ../../frontend/gloom-app/packages/shared/src/streaming-tool-input-preview.ts
 var GLOOM_ACTIVE_STREAMING_TOOL_INPUT_PREVIEW_MIN_RAW_GROWTH = 8 * 1024;
 
-// frontend/gloom-app/packages/shared/src/web-remote-control.ts
+// ../../frontend/gloom-app/packages/shared/src/web-remote-control.ts
 var webRemoteControlAuthStateChangeSchema = external_exports.object({
   state: external_exports.enum(["signed-in", "signed-out"])
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/intranetDefaults.ts
+// ../../frontend/gloom-app/packages/shared/src/intranetDefaults.ts
 var DEFAULT_INTRANET_MACHINE_HOST = "";
 function readProcessEnv() {
   const maybeProcess = globalThis.process;
@@ -34039,7 +34039,7 @@ var INTRANET_PROBE_SERVICE_PORT = 3850;
 var INTRANET_PROBE_SERVICE_PATH = "/api/intranet/probe";
 var INTRANET_PROBE_SERVICE_URL = INTRANET_MACHINE_HOST ? `http://${INTRANET_MACHINE_HOST}:${INTRANET_PROBE_SERVICE_PORT}${INTRANET_PROBE_SERVICE_PATH}` : "";
 
-// frontend/gloom-app/packages/shared/src/browser-use/nodeReplBroker.ts
+// ../../frontend/gloom-app/packages/shared/src/browser-use/nodeReplBroker.ts
 var requestBase = external_exports.object({
   id: external_exports.string().uuid(),
   runtimeScope: external_exports.enum(["main", "subagent"]),
@@ -34075,20 +34075,20 @@ var nodeReplBrowserBrokerResponseSchema = external_exports.discriminatedUnion("o
   }).strict()
 ]);
 
-// frontend/gloom-app/packages/shared/src/memoryDiagnostics.ts
+// ../../frontend/gloom-app/packages/shared/src/memoryDiagnostics.ts
 var CLI_MEMORY_MAX_FILE_BYTES = 64 * 1024;
 function bytesToKb(bytes) {
   return Math.round(bytes / 1024);
 }
 
-// frontend/gloom-app/packages/shared/src/execution-state.ts
+// ../../frontend/gloom-app/packages/shared/src/execution-state.ts
 var executionPermissionModeSchema = external_exports.enum(["build", "edit", "yolo", "guarded", "auto"]);
 var executionStateSchema = external_exports.object({
   mode: executionPermissionModeSchema,
   planEnabled: external_exports.boolean()
 });
 
-// frontend/gloom-app/packages/shared/src/pluginStoreOrder.ts
+// ../../frontend/gloom-app/packages/shared/src/pluginStoreOrder.ts
 var orderList = external_exports.array(external_exports.string().trim().min(1)).transform((items) => [...new Set(items)]);
 var modeOrderSchema = external_exports.object({
   categoryOrder: orderList.optional(),
@@ -34099,7 +34099,7 @@ var pluginStoreOrderSchema = external_exports.object({
   work: modeOrderSchema.optional().catch(void 0)
 });
 
-// frontend/gloom-app/packages/shared/src/clientConfig.ts
+// ../../frontend/gloom-app/packages/shared/src/clientConfig.ts
 var uiPluginRecommendationsSchema = external_exports.array(
   external_exports.object({
     pluginId: external_exports.string().trim().min(1),
@@ -34132,7 +34132,7 @@ var envelopeSchema2 = external_exports.object({
   }).nullish()
 });
 
-// frontend/gloom-app/packages/shared/src/pluginStoreOrdering.ts
+// ../../frontend/gloom-app/packages/shared/src/pluginStoreOrdering.ts
 var DOCUMENT_PLUGIN_RANKS = new Map(
   ["pdf", "presentations", "spreadsheets", "documents"].map((name, index) => [
     `${name}@${GLOOM_OFFICIAL_PLUGIN_MARKETPLACE_ID}`,
@@ -34140,7 +34140,7 @@ var DOCUMENT_PLUGIN_RANKS = new Map(
   ])
 );
 
-// frontend/gloom-app/packages/shared/src/marketingTouch.ts
+// ../../frontend/gloom-app/packages/shared/src/marketingTouch.ts
 var id2 = external_exports.string().trim().min(1).max(128);
 var url3 = external_exports.string().max(4096).url().refine((value2) => {
   if (!URL.canParse(value2)) return false;
@@ -34260,7 +34260,7 @@ var envelope = external_exports.object({
   })
 });
 
-// frontend/gloom-app/packages/shared/src/rewardsEmbedded.ts
+// ../../frontend/gloom-app/packages/shared/src/rewardsEmbedded.ts
 var rewardsContextSchema = external_exports.object({
   theme: external_exports.enum(["gloom-light", "gloom-dark"]),
   locale: external_exports.enum(["zh-CN", "en-US"]),
@@ -34271,7 +34271,7 @@ var rewardsContextSchema = external_exports.object({
   })
 });
 
-// frontend/gloom-app/packages/shared/src/session-debug.ts
+// ../../frontend/gloom-app/packages/shared/src/session-debug.ts
 var SESSION_DEBUG_LIMITS = { rounds: 200, network: 100, dedupe: 2e3 };
 var sessionDebugParamsSchema = external_exports.object({ sessionId: external_exports.string().min(1) }).strict();
 var count2 = external_exports.number().finite().nonnegative();
@@ -34341,7 +34341,7 @@ var sessionDebugSnapshotSchema = external_exports.object({
   }).strict().nullable()
 }).strict();
 
-// frontend/gloom-app/packages/shared/src/feedback-privacy/tokenCountKey.ts
+// ../../frontend/gloom-app/packages/shared/src/feedback-privacy/tokenCountKey.ts
 var TOKEN_COUNT_KEY_PREFIX_PATTERN = [
   "prompt",
   "completion",
@@ -34427,7 +34427,7 @@ var CLI_TOKEN_COUNT_KEY_NAMES = new Set(
   ].map((name) => name.toLowerCase())
 );
 
-// frontend/gloom-app/packages/shared/src/feedback-privacy/logRedaction.ts
+// ../../frontend/gloom-app/packages/shared/src/feedback-privacy/logRedaction.ts
 var SENSITIVE_KEY_SUBSTRING_PATTERN = [
   "password",
   "passwd",
@@ -34459,7 +34459,7 @@ var JSON_DEPTH_EXCEEDED_LINE = JSON.stringify({
   exportRedaction: `line replaced: JSON nested deeper than ${MAX_JSON_REDACTION_DEPTH} levels`
 });
 
-// frontend/gloom-app/packages/shared/src/project-access-token-response.ts
+// ../../frontend/gloom-app/packages/shared/src/project-access-token-response.ts
 var projectTokenSuccessCodeSchema = external_exports.union([
   external_exports.literal(200),
   external_exports.literal(0),
@@ -34467,7 +34467,7 @@ var projectTokenSuccessCodeSchema = external_exports.union([
   external_exports.literal("0")
 ]);
 
-// frontend/gloom-app/packages/shared/src/project-access-token.ts
+// ../../frontend/gloom-app/packages/shared/src/project-access-token.ts
 var SECOND_MS = 1e3;
 var REFRESH_LEAD_MS = 120 * SECOND_MS;
 var REFRESH_JITTER_MS = 60 * SECOND_MS;
@@ -34494,7 +34494,7 @@ var responseSchema = external_exports.preprocess(
   })
 );
 
-// frontend/gloom-app/packages/shared/src/project-access-token-client.ts
+// ../../frontend/gloom-app/packages/shared/src/project-access-token-client.ts
 var customerSchema = external_exports.object({
   organizations: external_exports.array(
     external_exports.object({
@@ -34525,10 +34525,10 @@ var locationSchema = external_exports.object({
   apiKeyId: external_exports.string().min(1)
 });
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/runner.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/runner.ts
 import { createHash as createHash2 } from "node:crypto";
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/backup-volumes.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/backup-volumes.ts
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 async function discoverBackupVolumes() {
@@ -34555,13 +34555,13 @@ async function discoverBackupVolumes() {
   return directories.filter((path) => path !== null);
 }
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/backup.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/backup.ts
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir as readdir2, readFile as readFile2, rm, statfs, writeFile } from "node:fs/promises";
 import { join as join2 } from "node:path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/table-snapshot.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/table-snapshot.ts
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 var HASH_PREFIX = "sqlite-table-v2\0";
@@ -34639,7 +34639,7 @@ function copyTable(source, target2, table) {
   for (const row of readRows(source, table)) insert.run(...row);
 }
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/backup.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/backup.ts
 var BACKUPS_TO_KEEP = 2;
 var SPACE_MARGIN_BYTES = 1024 * 1024;
 var BACKUP_DATABASE_FILE = "tables.sqlite";
@@ -34739,7 +34739,7 @@ async function* candidateDirectories(options2) {
     }
 }
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/runner.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/runner.ts
 var flights = /* @__PURE__ */ new Map();
 async function migrate(db, migrations, options2) {
   for (const migration of migrations) {
@@ -34827,7 +34827,7 @@ function checksum(sql) {
   return createHash2("sha256").update(sql.trim()).digest("hex");
 }
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/restore.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/restore.ts
 import { readFile as readFile3 } from "node:fs/promises";
 import { join as join3 } from "node:path";
 import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
@@ -34889,10 +34889,10 @@ async function restore(db, backupPath) {
   }
 }
 
-// frontend/gloom-app/packages/shared/src/sqlite-migrations/index.ts
+// ../../frontend/gloom-app/packages/shared/src/sqlite-migrations/index.ts
 var sqliteMigrations = { migrate, restore };
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/schema-v1.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/schema-v1.ts
 var TASK_INDEX_SCHEMA = `
       CREATE TABLE IF NOT EXISTS tasks (
         workspace_key TEXT NOT NULL,
@@ -35078,7 +35078,7 @@ var OFF_PEAK_SCHEMA = `
       ON off_peak_tasks (workspace_key, status);
     `;
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/provider-selection-v2.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/provider-selection-v2.ts
 var providerNames = {
   "builtin:gloomcn": "gloomcn-api",
   "builtin:gloom": "gloom-api",
@@ -35155,7 +35155,7 @@ function importLegacyAutomationSelections(db) {
     WHERE model_selection IS NULL AND (model IS NULL OR trim(model)='')`);
 }
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/official-gloom-selection-v3.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/official-gloom-selection-v3.ts
 var OFFICIAL_Gloom_SELECTION_MIGRATION_SQL = `
 UPDATE automations
 SET model_selection = json_set(model_selection, '$.modelId',
@@ -35190,7 +35190,7 @@ WHERE CASE WHEN json_valid(model_selection) THEN
   ELSE 0 END;
 `;
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/controller-remote-schema-v4.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/controller-remote-schema-v4.ts
 var CONTROLLER_REMOTE_SCHEMA_SQL = `
     CREATE TABLE IF NOT EXISTS controller_remote_identity_migrations (
       migration_id TEXT PRIMARY KEY,
@@ -35208,7 +35208,7 @@ var CONTROLLER_REMOTE_SCHEMA_SQL = `
       FROM controller_remote_identity_migrations WHERE 0;
   `;
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/source-server-schema-v5.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/source-server-schema-v5.ts
 function hasTable(db, table) {
   return Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)
@@ -35398,7 +35398,7 @@ function adoptSourceServerWorkspaceSchema(db) {
   db.exec(VERIFY_CURRENT_SCHEMA);
 }
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/migrations.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/migrations.ts
 var columns = [
   ["tasks", "title_overridden", "INTEGER NOT NULL DEFAULT 0"],
   ["tasks", "last_unread_at", "INTEGER NOT NULL DEFAULT 0"],
@@ -35634,7 +35634,7 @@ function adoptSchema(db) {
   if (!duplicate) db.exec(boundIndex);
 }
 
-// frontend/gloom-app/packages/services/src/session/tasksDatabase/prepared.ts
+// ../../frontend/gloom-app/packages/services/src/session/tasksDatabase/prepared.ts
 var migrated = /* @__PURE__ */ new Set();
 var prepared = /* @__PURE__ */ new Set();
 function isTasksStorageMigrated(path, db) {
@@ -35644,13 +35644,13 @@ function isTasksStoragePrepared(path, db) {
   return prepared.has(path) && areTasksDatabaseMigrationsApplied(db);
 }
 
-// frontend/gloom-app/packages/services/src/session/automationRepo.ts
+// ../../frontend/gloom-app/packages/services/src/session/automationRepo.ts
 import { mkdir as mkdir2 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname as dirname3 } from "node:path";
 import { randomUUID as randomUUID2 } from "node:crypto";
 
-// frontend/gloom-app/packages/services/src/paths.ts
+// ../../frontend/gloom-app/packages/services/src/paths.ts
 import { basename as basename2, dirname as dirname2, isAbsolute, join as join5, relative, resolve, sep, win32 } from "node:path";
 
 // natsum-owned:profile-os
@@ -35665,31 +35665,31 @@ import * as node_os_star from "node:os";
 var homedir = () => process.env.NATSUM_AUX_ROOT;
 var profile_os_default = { ...native, homedir };
 
-// frontend/gloom-app/packages/shared/src/node/privateFilePersistence.ts
+// ../../frontend/gloom-app/packages/shared/src/node/privateFilePersistence.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 
-// frontend/gloom-app/packages/shared/src/node/atomicFileLock.ts
+// ../../frontend/gloom-app/packages/shared/src/node/atomicFileLock.ts
 var MAX_LOCK_METADATA_CLOCK_SKEW_MS = 5 * 6e4;
 
-// frontend/gloom-app/packages/shared/src/node/privateFilePersistence.ts
+// ../../frontend/gloom-app/packages/shared/src/node/privateFilePersistence.ts
 var credentialOperationScope = new AsyncLocalStorage();
 
-// frontend/gloom-app/packages/shared/src/credential-security/credentialFileState.ts
+// ../../frontend/gloom-app/packages/shared/src/credential-security/credentialFileState.ts
 var SYSTEM_PREFIX = "enc:v2:";
 var OS_CIPHERTEXT_PREFIX = `${SYSTEM_PREFIX}os:`;
 var ENV_CIPHERTEXT_PREFIX = `${SYSTEM_PREFIX}env:`;
 
-// frontend/gloom-app/packages/shared/src/node/windowsGitBashDiscovery/discovery.ts
+// ../../frontend/gloom-app/packages/shared/src/node/windowsGitBashDiscovery/discovery.ts
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var MAX_INSTALL_RECORD_BYTES = 64 * 1024;
 
-// frontend/gloom-app/packages/shared/src/node/networkCapture.ts
+// ../../frontend/gloom-app/packages/shared/src/node/networkCapture.ts
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 var excluded = new AsyncLocalStorage2();
 
-// frontend/gloom-app/packages/shared/src/node/nodeSelfResourceTelemetry.ts
+// ../../frontend/gloom-app/packages/shared/src/node/nodeSelfResourceTelemetry.ts
 var NODE_SELF_RESOURCE_SAMPLE_INTERVAL_MS = 6e4;
 function roundResourceMetric(value2) {
   return Math.round(value2 * 1e4) / 1e4;
@@ -35735,7 +35735,7 @@ function createNodeSelfResourceSampler(options2 = {}) {
   };
 }
 
-// frontend/gloom-app/packages/services/src/runtime-tools/nodeEnv.ts
+// ../../frontend/gloom-app/packages/services/src/runtime-tools/nodeEnv.ts
 function resolveEffectiveNodeEnv(env = process.env) {
   const runtimeEnv = resolveGloomRuntimeEnv(env);
   return runtimeEnv === "development" ? "development" : "production";
@@ -35744,7 +35744,7 @@ function isEffectiveDevelopmentNodeEnv(env = process.env) {
   return resolveEffectiveNodeEnv(env) === "development";
 }
 
-// frontend/gloom-app/packages/services/src/logger/serviceLogger.ts
+// ../../frontend/gloom-app/packages/services/src/logger/serviceLogger.ts
 function createServiceLogger(scope, options2) {
   const pid = options2?.pid ?? process.pid;
   const sink = options2?.sink ?? console;
@@ -35766,7 +35766,7 @@ function createServiceLogger(scope, options2) {
   };
 }
 
-// frontend/gloom-app/packages/services/src/project-storage/task-index-file-recovery.ts
+// ../../frontend/gloom-app/packages/services/src/project-storage/task-index-file-recovery.ts
 var TASKS_INDEX_FILE = "tasks-index.sqlite";
 var TASKS_INDEX_GROUP = [
   TASKS_INDEX_FILE,
@@ -35783,7 +35783,7 @@ var recoveryGroupSchema = external_exports.tuple([
   recoverySidecarSchema
 ]);
 
-// frontend/gloom-app/packages/services/src/paths.ts
+// ../../frontend/gloom-app/packages/services/src/paths.ts
 var _dataBaseDir = null;
 var envDataBaseDir = process.env.GLOOM_DATA_BASE_DIR?.trim() || null;
 var defaultDataBaseDir = process.env.HOME?.trim() || homedir();
@@ -35828,7 +35828,7 @@ var migrationEventSchema = external_exports.discriminatedUnion("event", [
   })
 ]);
 
-// frontend/gloom-app/packages/services/src/session/automationRepo.ts
+// ../../frontend/gloom-app/packages/services/src/session/automationRepo.ts
 var require2 = createRequire(import.meta.url);
 var { DatabaseSync: DatabaseSync4 } = require2("node:sqlite");
 var DISPATCH_RETRY_BASE_MS = 3e4;
@@ -36985,7 +36985,7 @@ var AutomationRepo = class {
   }
 };
 
-// frontend/gloom-app/packages/services/src/session/offPeakTaskRepo.ts
+// ../../frontend/gloom-app/packages/services/src/session/offPeakTaskRepo.ts
 import { mkdir as mkdir3 } from "node:fs/promises";
 import { createRequire as createRequire2 } from "node:module";
 import { dirname as dirname4 } from "node:path";
@@ -37563,7 +37563,7 @@ var OffPeakTaskRepo = class {
   }
 };
 
-// frontend/gloom-app/node_modules/croner/dist/croner.js
+// ../../frontend/gloom-app/node_modules/croner/dist/croner.js
 function T(s2) {
   return Date.UTC(s2.y, s2.m - 1, s2.d, s2.h, s2.i, s2.s);
 }
@@ -38214,7 +38214,7 @@ var E = class {
   }
 };
 
-// frontend/gloom-app/packages/services/src/session/automationCron.ts
+// ../../frontend/gloom-app/packages/services/src/session/automationCron.ts
 var ONE_SHOT_MISSED_RUN_GRACE_MS = 60 * 1e3;
 var ONE_SHOT_STALE_TARGET_WINDOW_MS = 30 * 60 * 1e3;
 function isOneShotAutomation(automation) {
@@ -38302,7 +38302,7 @@ function computeAutomationNextRunAt(automation, from) {
   return automation.scheduleRule ? computeScheduleRuleNextRunAt(automation.scheduleRule, from) : computeNextRunAt(automation.cronExpr, from);
 }
 
-// frontend/gloom-app/packages/desktop/src/scheduler/manualClaimRelease.ts
+// ../../frontend/gloom-app/packages/desktop/src/scheduler/manualClaimRelease.ts
 async function releaseManualClaimForSettledRun(params) {
   const releaseWorkspaceKey = params.workspaceKey ?? await params.repo.getRun(params.runId).then((run) => run?.workspaceKey) ?? await params.repo.get(params.automationId).then((automation) => automation?.workspaceKey);
   if (!releaseWorkspaceKey) {
@@ -38318,7 +38318,7 @@ async function settleManualClaimForDispatchResult(params) {
   await releaseManualClaimForSettledRun(params);
 }
 
-// frontend/gloom-app/packages/desktop/src/scheduler/offPeakDispatchSettlement.ts
+// ../../frontend/gloom-app/packages/desktop/src/scheduler/offPeakDispatchSettlement.ts
 var OFF_PEAK_DISPATCH_RETRY_BASE_MS = 3e4;
 var OFF_PEAK_DISPATCH_RETRY_CAP_MS = 15 * 6e4;
 async function settleOffPeakDispatchResult(deps, msg) {
@@ -38376,7 +38376,7 @@ async function settleOffPeakDispatchResult(deps, msg) {
   );
 }
 
-// frontend/gloom-app/packages/desktop/src/scheduler/schedulerResourceTelemetry.ts
+// ../../frontend/gloom-app/packages/desktop/src/scheduler/schedulerResourceTelemetry.ts
 function startSchedulerResourceTelemetry(options2) {
   const sampler = createNodeSelfResourceSampler(options2);
   const readMemoryUsage = options2.readMemoryUsage ?? (() => process.memoryUsage());
@@ -38417,7 +38417,7 @@ function startSchedulerResourceTelemetry(options2) {
   };
 }
 
-// frontend/gloom-app/packages/desktop/src/scheduler/index.ts
+// ../../frontend/gloom-app/packages/desktop/src/scheduler/index.ts
 var POLL_INTERVAL_MS = 2e4;
 var MISFIRE_GRACE_MS = 5 * 6e4;
 var { parentPort } = process;
@@ -38762,3 +38762,6 @@ void main().catch((error62) => {
   );
   process.exit(1);
 });
+export {
+  offPeakRepo as natsumHostOffPeakRepo
+};

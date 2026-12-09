@@ -3,6 +3,9 @@
   "toolCalls": true,
   "fileWrites": true,
   "mcp": true,
+  "webSearch": true,
+  "webFetch": true,
+  "webIntegration": "native-mcp-pi-keyless",
   "teams": true,
   "workflow": false,
   "reasoning": true,
@@ -25,5 +28,8 @@
   "memory": false,
   "automations": false,
   "integrationVerification": "native-cli-mock-text-resume-tools-mcp-resident-cancel",
-  "nativeResidentSession": true
+  "nativeResidentSession": true,
+  "nativeModelApis": [
+    "openai-responses"
+  ]
 }

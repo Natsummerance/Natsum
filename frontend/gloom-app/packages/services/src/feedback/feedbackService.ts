@@ -23,6 +23,7 @@ import {
   FeedbackHttpClient,
   FeedbackUploadCanceledError,
   isFeedbackAccessTokenInvalidError,
+  type FeedbackAttachmentTransport,
 } from "./feedbackHttpClient.js";
 import { cleanupLogArchive, prepareCompactLogArchive } from "./compactLogArchive.js";
 import { getFeedbackAttachmentDir } from "../paths.js";
@@ -35,6 +36,11 @@ export interface CreateFeedbackServiceOptions {
   oauthService: IOAuthService;
   apiClient: ApiClient;
   apiBaseUrl?: string;
+  resolveApiBaseUrl?: () => Promise<string>;
+  /** Host-specific first-party authentication; no synthetic JWT/token storage. */
+  resolveRequestAuth?: () => Promise<{ headers: Record<string, string> } | null>;
+  /** Preserve the original upload lifecycle with another real storage owner. */
+  uploadAttachment?: FeedbackAttachmentTransport;
   createFullLogArchive?: (
     sourceDir: string,
     options?: {
@@ -83,8 +89,10 @@ function buildDeviceSnapshot(): FeedbackDeviceInfo {
 
 export function createFeedbackService(options: CreateFeedbackServiceOptions): IFeedbackService {
   const httpClient = new FeedbackHttpClient({
-    baseUrl: resolveApiBaseUrl(options.apiBaseUrl),
+    baseUrl: options.resolveApiBaseUrl ? "" : resolveApiBaseUrl(options.apiBaseUrl),
+    resolveBaseUrl: options.resolveApiBaseUrl,
     apiClient: options.apiClient,
+    uploadAttachment: options.uploadAttachment,
   });
   const uploadProgressEmitters = new Map<string, Emitter<FeedbackUploadProgress>>();
   const activeUploadControllers = new Map<string, AbortController>();
@@ -97,6 +105,7 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
   // 已登录只带 JWT，未登录只带 access token。两者都没有时调用方不能发请求：
   // 服务端会把不带凭证的请求按通参里的 X-Device-Mid 当成旧版身份。
   async function loadRequestAuth(): Promise<FeedbackRequestAuth | undefined> {
+    if (options.resolveRequestAuth) return (await options.resolveRequestAuth()) ?? undefined;
     const jwtToken = await loadCredential(GLOOM_JWT_TOKEN_KEY);
     if (jwtToken) {
       return userRequestAuth(jwtToken);
@@ -149,6 +158,11 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
     input: CreateFeedbackTicketInput,
     signal: AbortSignal,
   ): Promise<FeedbackTicketDetail> {
+    if (options.resolveRequestAuth) {
+      return sendWithAuth(await requireRequestAuth(), authHeaders =>
+        httpClient.create(input, authHeaders, { signal }),
+      );
+    }
     const jwtToken = await loadCredential(GLOOM_JWT_TOKEN_KEY);
     if (jwtToken) {
       return httpClient.create(input, userRequestAuth(jwtToken).headers, { signal });

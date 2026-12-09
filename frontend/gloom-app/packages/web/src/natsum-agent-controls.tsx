@@ -4,6 +4,7 @@ import { Button } from "../../ui/src/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/src/components/ui/dialog.js";
 import type { Runtime } from "./natsum-offline.js";
 import {localValue,natsumPath,natsumCredentials} from "./natsum-chat.js";
+import {workspaceHeaders} from "./natsum-workspace.js";
 import type { Approval,Question } from "./natsum-chat.js";
 import { usePlugins } from "./natsum-plugins.js";
 import {kernelCapability} from "./natsum-capabilities.js";
@@ -63,7 +64,7 @@ function ApprovalDialog({item}: {item: Approval}) {
     try {
       const response = await fetch(natsumPath("/natsum-files/v1/natsum/approval"), {
         method: "POST", redirect: "error", cache: "no-store", credentials: natsumCredentials(),
-        headers: {"Content-Type": "application/json", "X-Natsum-Intent": "1"},
+        headers: {"Content-Type": "application/json", ...workspaceHeaders(), "X-Natsum-Intent": "1"},
         body: JSON.stringify({requestId: item.requestId, id: item.id, allow}), signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) throw new Error((await response.json()).error?.message ?? "操作已过期");

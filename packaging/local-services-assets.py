@@ -17,8 +17,15 @@ for name,digest in receipt["files"].items():
     if actual!=digest:raise ValueError("Corresponding source mismatch: "+name)
 osname,arch=("darwin","arm64") if args.platform=="darwin-arm64" else ("linux","amd64")
 cache=ROOT/".release/cache";cache.mkdir(parents=True,exist_ok=True)
+# Keep Go's workspace, dependency and build caches inside this build's cache.
+# A plain go build otherwise creates ~/go even when the SDK lives elsewhere.
+go_cache=cache/"go"
+for name in ("workspace","mod","build","tmp"):(go_cache/name).mkdir(parents=True,exist_ok=True)
+go_env={**os.environ,"GOOS":osname,"GOARCH":arch,"CGO_ENABLED":"0"}
+for name,folder in {"GOPATH":"workspace","GOMODCACHE":"mod","GOCACHE":"build","GOTMPDIR":"tmp"}.items():
+    go_env.setdefault(name,str(go_cache/folder))
 subprocess.run([args.go,"build","-p=2","-trimpath","-mod=readonly","-buildvcs=false","-ldflags","-s -w","-o",str(cache/("new-api-darwin" if osname=="darwin" else "new-api-linux")),"."],
-    cwd=source,env={**os.environ,"GOOS":osname,"GOARCH":arch,"CGO_ENABLED":"0"},check=True)
+    cwd=source,env=go_env,check=True)
 base=[sys.executable,"-m","pip","install","--only-binary=:all:","--no-compile","--disable-pip-version-check"]
 deps=ROOT/"runtime/py-services"
 if osname=="darwin":

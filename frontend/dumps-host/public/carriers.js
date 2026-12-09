@@ -1,5 +1,295 @@
 export function install(environment){
 const {window,globalThis,self,document,location,history,navigator,localStorage,sessionStorage,fetch,WebSocket,Worker,XMLHttpRequest,EventSource,SharedWorker,WebTransport,BroadcastChannel,indexedDB,caches,parent,top,opener,open,addEventListener,removeEventListener,dispatchEvent,matchMedia,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame}=environment;
+(() => {
+  // runtime/deps/dsh/node_modules/@deepseek-ai/dsh-brand/lib/index.js
+  function brandString(value) {
+    return value;
+  }
+
+  // runtime/deps/dsh/node_modules/@deepseek-ai/dsh-client-connection/src/client/random-uuid.ts
+  function randomUuid() {
+    const bytes2 = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const view = new DataView(bytes2.buffer, bytes2.byteOffset, bytes2.byteLength);
+    view.setUint8(6, view.getUint8(6) & 15 | 64);
+    view.setUint8(8, view.getUint8(8) & 63 | 128);
+    const hex = Array.from(bytes2, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  // runtime/deps/dsh/node_modules/@deepseek-ai/dsh-client-connection/src/client/rpc.ts
+  var CHANNEL_PATTERN = /^\/[A-Za-z0-9._~-]+$/;
+  var ENDPOINT_SEGMENT_PATTERN = /^[A-Za-z0-9_$.-]+$/;
+  function createWebConnectionRpc(doFetch, openStream) {
+    const send = doFetch ?? ((input, init) => globalThis.fetch(input, init));
+    return {
+      async call(channel, endpoint, payload, signal) {
+        assertTarget(channel, endpoint);
+        const rpcId = brandString(randomUuid());
+        const message = {
+          type: "client-request",
+          rpcId,
+          method: endpoint,
+          payload
+        };
+        const route = `${channel}/${endpoint}`.slice(1);
+        const response = await send(
+          route,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(message),
+            ...signal === void 0 ? {} : { signal }
+          }
+        );
+        if (!response.ok) {
+          throw new Error(`transport failure for ${channel}/${endpoint}: HTTP ${response.status}`);
+        }
+        const mediaType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+        const full = mediaType === "multipart/form-data" ? await parseBinaryResponse(response) : parseConnectionResponse(await response.json());
+        signal?.throwIfAborted();
+        if (full.rpcId !== rpcId) {
+          throw new Error(`rpcId mismatch for ${endpoint}: sent ${rpcId}, got ${full.rpcId}`);
+        }
+        return full.result;
+      },
+      ...openStream === void 0 ? {} : {
+        open(channel, endpoint, payload, signal, uplink) {
+          assertTarget(channel, endpoint);
+          if (channel !== "/api") {
+            throw new Error(`connection: worker-local streams require the /api channel, got ${JSON.stringify(channel)}`);
+          }
+          return openStream(endpoint, payload, signal, uplink);
+        }
+      }
+    };
+  }
+  async function parseBinaryResponse(response) {
+    const body = await response.formData();
+    const fields = /* @__PURE__ */ new Map();
+    for (const [name, value] of body) {
+      if (fields.has(name)) throw new TypeError("connection: invalid binary response fields");
+      fields.set(name, value);
+    }
+    const metadata = fields.get("metadata");
+    fields.delete("metadata");
+    if (typeof metadata !== "string") {
+      throw new TypeError("connection: invalid binary response fields");
+    }
+    const envelope = JSON.parse(metadata);
+    const full = parseConnectionResponse(envelope);
+    if (!full.result.ok || !isRecord(envelope) || !Array.isArray(envelope.attachments) || envelope.attachments.length === 0) {
+      throw new TypeError("connection: invalid binary response result");
+    }
+    const root = { value: full.result.value };
+    for (const attachment of envelope.attachments) {
+      if (!isRecord(attachment) || attachment.codec !== "bytes" || typeof attachment.part !== "string" || !Array.isArray(attachment.path)) {
+        throw new TypeError("connection: invalid binary response attachment");
+      }
+      const data = fields.get(attachment.part);
+      fields.delete(attachment.part);
+      if (!(data instanceof Blob)) {
+        throw new TypeError("connection: invalid binary response fields");
+      }
+      let parent = root;
+      let key = "value";
+      for (const segment of attachment.path) {
+        const value = Reflect.get(parent, key);
+        if (typeof value !== "object" || value === null) {
+          throw new TypeError("connection: invalid binary response path");
+        }
+        if (Array.isArray(value)) {
+          if (typeof segment !== "number" || !Number.isSafeInteger(segment) || segment < 0 || segment >= value.length) {
+            throw new TypeError("connection: invalid binary response path");
+          }
+        } else if (typeof segment !== "string") {
+          throw new TypeError("connection: invalid binary response path");
+        }
+        if (!Object.hasOwn(value, segment)) throw new TypeError("connection: invalid binary response path");
+        parent = value;
+        key = segment;
+      }
+      if (Reflect.get(parent, key) !== null) throw new TypeError("connection: invalid binary response placeholder");
+      Object.defineProperty(parent, key, {
+        value: new Uint8Array(await data.arrayBuffer()),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
+    if (fields.size !== 0) throw new TypeError("connection: invalid binary response fields");
+    return {
+      rpcId: full.rpcId,
+      result: { ok: true, value: root.value }
+    };
+  }
+  function parseConnectionResponse(value) {
+    if (!isRecord(value) || value.type !== "server-response" || typeof value.rpcId !== "string") {
+      throw new TypeError("connection: invalid server-response envelope");
+    }
+    const result = value.result;
+    if (!isRecord(result)) throw new TypeError("connection: invalid server-response result");
+    if (result.ok === true) {
+      return {
+        rpcId: brandString(value.rpcId),
+        result: { ok: true, value: result.value }
+      };
+    }
+    if (result.ok !== false || !isRecord(result.error)) {
+      throw new TypeError("connection: invalid server-response result");
+    }
+    const error = result.error;
+    if (typeof error.code !== "string" || typeof error.message !== "string" || !isRecord(error.details)) {
+      throw new TypeError("connection: invalid server-response failure");
+    }
+    return {
+      rpcId: brandString(value.rpcId),
+      result: {
+        ok: false,
+        error: { code: error.code, message: error.message, details: error.details }
+      }
+    };
+  }
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function assertTarget(channel, endpoint) {
+    const segments = endpoint.split("/");
+    if (!CHANNEL_PATTERN.test(channel) || segments.some((segment) => segment === "" || segment === "." || segment === ".." || !ENDPOINT_SEGMENT_PATTERN.test(segment))) {
+      throw new Error(`connection: invalid RPC target ${JSON.stringify(`${channel}/${endpoint}`)}`);
+    }
+  }
+
+  // frontend/dumps-host/native-remote.ts
+  var record = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+  var nativeError = (value) => Object.assign(new Error(record(value) && typeof value.message === "string" ? value.message : "DSH \u539F\u751F\u8FDC\u7A0B\u64CD\u4F5C\u5931\u8D25"), record(value) ? { ...typeof value.code === "string" ? { code: value.code } : {}, ...value.details !== void 0 ? { details: value.details } : {} } : {});
+  function bytes(value) {
+    if (value instanceof Uint8Array) return value;
+    if (record(value) && typeof value.__natsumBytes === "string") return Uint8Array.from(atob(value.__natsumBytes), (char) => char.charCodeAt(0));
+    throw new TypeError("DSH \u539F\u751F\u54CD\u5E94\u7F3A\u5C11\u539F\u59CB\u5B57\u8282");
+  }
+  function createNativeDumpsTransport(control, subscribe, options = {}) {
+    const streams = /* @__PURE__ */ new Map();
+    let disposed = false;
+    const nativeFetch = async (input, init = {}) => {
+      if (disposed) throw new Error("DSH \u8FDC\u7A0B\u8FDE\u63A5\u5DF2\u5173\u95ED");
+      const sessionId = options.sessionId?.();
+      const route = String(input);
+      const target = new URL(route, "http://natsum-native.invalid/");
+      if (!route.startsWith("api/") || target.origin !== "http://natsum-native.invalid" || !target.pathname.startsWith("/api/") || target.hash) throw new TypeError("DSH \u539F\u751F\u63A5\u53E3\u8DEF\u5F84\u65E0\u6548");
+      const body = init.body == null ? void 0 : typeof init.body === "string" ? init.body : new Uint8Array(await new Response(init.body).arrayBuffer());
+      let request;
+      if (typeof body === "string") try {
+        request = JSON.parse(body);
+      } catch {
+      }
+      const requestId = record(request) && typeof request.rpcId === "string" ? request.rpcId : crypto.randomUUID();
+      const abort = () => {
+        void control("cancel", { id: requestId }, void 0, sessionId).catch(() => {
+        });
+      };
+      init.signal?.throwIfAborted();
+      init.signal?.addEventListener("abort", abort, { once: true });
+      try {
+        const value = await control("fetch", { route, method: init.method ?? "GET", headers: Array.from(new Headers(init.headers)), body, requestId }, init.signal ?? void 0, sessionId);
+        if (!record(value) || typeof value.status !== "number" || !Array.isArray(value.headers)) throw new TypeError("DSH \u539F\u751F HTTP \u54CD\u5E94\u65E0\u6548");
+        const data = bytes(value.body);
+        return new Response(new Uint8Array(data).buffer, { status: value.status, headers: value.headers });
+      } finally {
+        init.signal?.removeEventListener("abort", abort);
+      }
+    };
+    const rpc = createWebConnectionRpc(options.fetch ?? nativeFetch, async function* (endpoint, payload, signal, uplink) {
+      if (disposed) throw new Error("DSH \u8FDC\u7A0B\u8FDE\u63A5\u5DF2\u5173\u95ED");
+      const sessionId = options.sessionId?.();
+      const command = (method, params, signal2) => control(method, params, signal2, sessionId);
+      signal.throwIfAborted();
+      const id = crypto.randomUUID(), queue = [];
+      let wake = () => {
+      }, ended = false, failure, buffered = 0;
+      let uplinkTask;
+      const iterator = uplink?.[Symbol.asyncIterator]();
+      const cancel = () => {
+        ended = true;
+        wake();
+        void command("stream/cancel", { id }).catch(() => {
+        });
+      };
+      const unsubscribe = subscribe((frame) => {
+        if (frame.id !== id || ended) return;
+        if (frame.kind === "data") {
+          const size = new TextEncoder().encode(JSON.stringify(frame.value) ?? "").byteLength;
+          if (buffered + size > 64 * 1024 * 1024) {
+            failure = nativeError({ code: "native_remote_overflow", message: "DSH \u6D41\u7F13\u51B2\u8D85\u51FA\u5BB9\u91CF\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\uFF1B\u539F\u751F\u4EFB\u52A1\u6CA1\u6709\u88AB\u53D6\u6D88" });
+            cancel();
+            return;
+          }
+          buffered += size;
+          queue.push(frame);
+        } else {
+          ended = true;
+          if (frame.kind === "error") failure = nativeError(frame.error);
+        }
+        wake();
+      });
+      streams.set(id, { cancel });
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        await command("stream/open", { id, endpoint, payload }, signal);
+        if (iterator) uplinkTask = (async () => {
+          try {
+            while (!ended && !signal.aborted) {
+              const item = await iterator.next();
+              if (item.done) break;
+              if (ended || signal.aborted) return;
+              await command("stream/push", { id, value: item.value }, signal);
+            }
+            if (!ended && !signal.aborted) await command("stream/end", { id }, signal);
+          } catch (error) {
+            if (!ended && !signal.aborted) {
+              failure = error instanceof Error ? error : new Error(String(error));
+              cancel();
+            }
+          }
+        })();
+        while (true) {
+          signal.throwIfAborted();
+          while (queue.length) {
+            const frame = queue.shift();
+            buffered -= new TextEncoder().encode(JSON.stringify(frame.value) ?? "").byteLength;
+            yield frame.value;
+            signal.throwIfAborted();
+          }
+          if (ended) {
+            if (failure) throw failure;
+            break;
+          }
+          await new Promise((resolve) => {
+            wake = resolve;
+          });
+        }
+      } finally {
+        ended = true;
+        unsubscribe();
+        streams.delete(id);
+        signal.removeEventListener("abort", cancel);
+        void command("stream/cancel", { id }).catch(() => {
+        });
+        if (iterator?.return) void Promise.resolve(iterator.return()).catch(() => {
+        });
+        void uplinkTask;
+      }
+    });
+    return { rpc, fetch: nativeFetch, dispose() {
+      disposed = true;
+      for (const stream of streams.values()) stream.cancel();
+      streams.clear();
+    } };
+  }
+
+  // <stdin>
+  window.NatsumNativeRemoteFactory = createNativeDumpsTransport;
+})();
+
 (function(){
 // Local ports for Dumps 0.2.3-alpha.4. The original Timeline, Reader, controls, notices,
 // checkpoints and Markdown/speech rules are used unchanged. Only an explicitly clicked
@@ -813,7 +1103,7 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
 ;(() => {
   const scope = 'natsum.dumps.v1'
   const post = data => window.NatsumPort.postMessage({scope,...data})
-  const waiting = new Map(), subscriptions = new Set(), unsupported = new Set()
+  const waiting = new Map(), nativeWaiting = new Map(), nativeFrames = new Set(), subscriptions = new Set(), unsupported = new Set()
   const ready = Promise.withResolvers()
   let view,disposed=false
   const opened = Date.now()
@@ -839,6 +1129,8 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
   const bridge = window.NatsumDumps = {ready:ready.promise,post,getView:()=>view,request,refreshTimeline(){view={...view,projectionRevision:(view.projectionRevision||0)+1,timelineVersion:(view.timelineVersion||0)+1};for(const notify of Array.from(subscriptions)) notify()},unavailable:()=>[...unsupported].sort(),dispose(){
     disposed=true;ready.resolve()
     window.NatsumLocalMedia?.dispose?.()
+    nativeTransport.dispose()
+    for (const finish of nativeWaiting.values()) finish({ok:false,error:{message:'工作台已关闭'}})
     for (const finish of waiting.values()) finish(fail('工作台已关闭'))
     subscriptions.clear()
   }}
@@ -864,6 +1156,8 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
       if(!visible){gesture=0;permissionChoice=undefined}
     }
     if (data.type === 'result') waiting.get(data.id)?.(data.result)
+    if (data.type === 'nativeResult') nativeWaiting.get(data.id)?.(data.result)
+    if (data.type === 'nativeFrame') for(const listener of [...nativeFrames])listener(data.frame)
     if (data.type === 'control' && bridge.manager) {
       const op=data.reset ? bridge.manager.restore() : bridge.manager.setEnabled(data.id,data.enabled)
       void op.then(result=>post({type:'controlResult',message:result.ok?'':result.error.message}))
@@ -889,6 +1183,23 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
     }
   })
   window.NatsumPort.start()
+  function nativeRequest(method,params,signal,sessionId=view.sessionId){
+    if(disposed||signal?.aborted)return Promise.reject(signal?.reason||new Error('DSH 远程连接已关闭'))
+    const id=crypto.randomUUID()
+    return new Promise((resolve,reject)=>{
+      const abort=()=>finish({ok:false,error:{message:'操作已取消',code:'gateway/cancelled'}})
+      const finish=result=>{
+        nativeWaiting.delete(id);signal?.removeEventListener('abort',abort)
+        if(result?.ok)resolve(result.value)
+        else reject(Object.assign(new Error(result?.error?.message||'DSH 原生远程操作失败'),{code:result?.error?.code}))
+      }
+      nativeWaiting.set(id,finish);signal?.addEventListener('abort',abort,{once:true})
+      post({type:'nativeRequest',id,method,params,sessionId})
+    })
+  }
+  const nativeTransport=window.NatsumNativeRemoteFactory(nativeRequest,listener=>{
+    nativeFrames.add(listener);return()=>nativeFrames.delete(listener)
+  },{sessionId:()=>view.sessionId,fetch:window.NatsumNativeFetch?((input,init)=>window.NatsumNativeFetch(String(input),init)):undefined})
   function request(action,args,signal) {
     if (disposed || signal?.aborted) return Promise.resolve(fail('已取消'))
     const id = crypto.randomUUID()
@@ -1164,11 +1475,30 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
   const adapters = new Set(['web/listProviders','session/search','commands/execute','commands/list','skills/list','credentials/describe','session/prompt','session/cancel','session/create','session/selectModel',
     'goals/edit','goals/pause','goals/resume','goals/clear','session/setPermission','session/setPlan',
     'workspaceFiles/list','workspaceFiles/read','workspaceFiles/stat','workspaceFiles/search','agentPresets/select','agentTeams/setEnabled'])
-  window.__DUMPS_TRANSPORT__={rpc:{
+  // 唯一 owner 仍掌管 Natsum 的运行/账号/目录；其余原生接口不经过静态业务允许表。
+  const parentCalls=new Set(['session/create','session/selectModel',
+    'agentPresets/list','agentPresets/select','agentTeams/setEnabled','skills/list',
+    'models/catalog','models/initializeDefaultModel','llm/listProviders','llm/listConfigurableProviders','llm/discoverModels',
+    'settings/describe','settings/update','settings/patch','settings/mutate','fileUploads/upload','web/listProviders','credentials/describe'])
+  const nativeCall=endpoint=>view?.nativeRemote&&!parentCalls.has(endpoint)&&!endpoint.startsWith('account/')
+  window.__DUMPS_TRANSPORT__={async fetch(input,init={}){
+    const target=new URL(input,document.baseURI),base=new URL('api/',document.baseURI)
+    if(!view?.nativeRemote||target.origin!==base.origin||!target.pathname.startsWith(base.pathname)||target.hash)
+      throw Error('此原生上传通路仅连接当前 DSH 工作区的 Connection API')
+    if(!window.NatsumNativeFetch)throw Error('DSH 原生字节流通道尚未就绪')
+    return window.NatsumNativeFetch('api/'+target.pathname.slice(base.pathname.length)+target.search,init)
+  },rpc:{
     async call(channel,endpoint,payload,signal){
       if (window.NatsumLocalMedia && (channel==='/timeline'||endpoint.startsWith('readAloud/')))
         return window.NatsumLocalMedia.call(channel,endpoint,argsOf(payload),signal,payload)
       if(channel!=='/api') return unavailable(channel+'/'+endpoint)
+      if(nativeCall(endpoint)){
+        if(endpoint==='commands/execute'&&argsOf(payload).some(value=>typeof value==='string'&&/^\/permission\s+danger-full-access\s*$/.test(value))){
+          if(permissionChoice?.sessionId!==view.sessionId||Date.now()-permissionChoice.at>2000)return fail('请在输入栏的权限菜单中选择完全访问并确认风险。')
+          permissionChoice=undefined
+        }
+        return nativeTransport.rpc.call(channel,endpoint,payload,signal)
+      }
       const args=argsOf(payload)
       if (window.NatsumModels?.endpoints.has(endpoint)) return window.NatsumModels.call(endpoint,args,view)
       if (endpoint.startsWith('forgePanel/') && window.NatsumForge) return window.NatsumForge.call(endpoint,args,signal,request)
@@ -1238,6 +1568,10 @@ window.createNatsumPluginManager = (ctx, bridge, report) => {
         return
       }
       if (channel!=='/api') {unavailable(channel+'/'+endpoint);return}
+      if(view?.nativeRemote&&!endpoint.startsWith('account/')){
+        yield *nativeTransport.rpc.open(channel,endpoint,payload,signal,uplink)
+        return
+      }
       if (endpoint==='workspaceFiles/changes') { yield *watchFiles(argsOf(payload),signal);return }
       if (endpoint.startsWith('forgePanel/') && window.NatsumForge) {
         yield *window.NatsumForge.open(endpoint,argsOf(payload),signal,request)

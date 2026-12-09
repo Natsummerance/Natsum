@@ -112,6 +112,17 @@ function acceptsHtml(req: IncomingMessage): boolean {
   return String(req.headers.accept ?? '').includes('text/html')
 }
 
+function publicContentResource(path: string, method: string | undefined): boolean {
+  if (method !== 'GET') return false
+  const match = /^\/natsum-files\/v1\/natsum\/content\/[A-Za-z0-9_-]{8,128}\/(.{1,8192})$/.exec(path)
+  if (!match) return false
+  try {
+    const decoded = decodeURIComponent(match[1])
+    return !/[\\\u0000-\u001f\u007f]/.test(decoded)
+      && decoded.split('/').every(part => part !== '' && part !== '.' && part !== '..')
+  } catch { return false }
+}
+
 function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
   return new Promise((resolve) => {
     let size = 0
@@ -421,6 +432,13 @@ export class PocketGateway {
 
       if (url.pathname === MANIFEST_PATH || ICON_ROUTES[url.pathname] !== undefined) {
         await this.#servePwaAsset(url.pathname, res)
+        return
+      }
+
+      // Original active random leases cover only validated public bundles.
+      // Opaque sandbox documents cannot provide the paired Strict cookie.
+      if (publicContentResource(url.pathname, req.method)) {
+        this.#proxy.web(req, res)
         return
       }
 

@@ -1,5 +1,6 @@
 import { createNatsumClient, createGloomFileAdapter } from "@natsum/frontend-protocol";
 import {natsumPath} from "./natsum-chat.js";
+import {workspaceHeaders} from "./natsum-workspace.js";
 
 export interface WorkspaceEntry { name: string; path: string; type: "file" | "directory"; isSymbolicLink?: boolean }
 export interface TextSlice { path: string; content: string; offset: number; bytesRead: number; totalBytes: number; truncated: boolean; isBinary: boolean }
@@ -26,7 +27,7 @@ const client = createNatsumClient({
     let response: Response;
     try {
       response = await fetch(natsumPath(`/natsum-files${path}`), {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request), signal: options.signal,
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", ...workspaceHeaders() }, body: JSON.stringify(request), signal: options.signal,
       });
     } catch (error) {
       if (options.signal?.aborted) throw error;
@@ -56,9 +57,15 @@ export const fileService: WorkspaceFileService = {
 };
 export interface WorkspaceInfo {
   agentTools?: {modes:string[]; mcp:boolean; maxSteps:number; maxTotalSteps:number; maxDepth:number; maxChildren:number} | null;
-  root: string; runsEnabled?:boolean; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean; installable?:boolean; capabilities?:Record<string,unknown>}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
-export async function getWorkspaceInfo(signal?: AbortSignal): Promise<WorkspaceInfo> {
-  const info = await client.call("workspace.info", {}, {signal});
+  root: string; defaultRoot?:string; runsEnabled?:boolean; terminalEnabled?: boolean; executors?: {id: string; name: string; ready: boolean; installable?:boolean; capabilities?:Record<string,unknown>}[]; omlxEnabled?: boolean; deeksuckEnabled?: boolean; historyEnabled?: boolean; modesEnabled?: boolean }
+export async function getWorkspaceInfo(signal?: AbortSignal, workspace?: string): Promise<WorkspaceInfo> {
+  const info = workspace ? await fetch(natsumPath("/natsum-files/v1/workspace/info"), {
+    method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store", headers:{"Content-Type":"application/json", ...workspaceHeaders(workspace)}, body:"{}", signal,
+  }).then(async response => {
+    const body = await response.json();
+    if (!response.ok || !("value" in body)) throw new Error(body?.error?.message ?? "无法打开项目工作区");
+    return body.value;
+  }) : await client.call("workspace.info", {}, {signal});
   if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string" || !info.root.startsWith("/")) {
     throw new Error("文件服务未返回有效的授权工作区");
   }

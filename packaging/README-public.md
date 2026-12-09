@@ -67,3 +67,12 @@ oMLX、独立 Splash 使用本机回环地址；独立 Splash 从原生 `/v1/mod
 - 桌面分发复用构建产物。运行 `python3 packaging/kernel-assets.py` 准备 Linux 原生文件，按 `packaging/kernel-bundle.py` 的输入布局准备两个平台的 DSH 及 macOS 原生文件，为每个平台运行 `python3 packaging/kernel-bundle.py darwin-arm64` 或 `python3 packaging/kernel-bundle.py linux-x64`。运行 `python3 packaging/core.py` 生成公共包，`python3 packaging/release.py icons` 生成图标。macOS 构建机需要 Xcode 命令行工具、ImageMagick、MinGW-w64，以及 `packaging/release.py` 指定的 Node 官方 tar 包、SHA-256 清单与可重定位的 CPython 3.13。运行 `python3 packaging/release.py mac /path/to/portable-python` 与 `python3 packaging/release.py other` 输出三平台安装包。
 
 Natsum 原创代码采用 [Apache-2.0](LICENSE)。上游组件保留各自许可，见 [NOTICE](NOTICE.md)。
+
+
+## macOS 原桌面入口（0.1.10）
+
+新 Mac 包复用原 Electron Main/preload/Window Host、ExtensionSupervisor 与浏览器沙箱，仍只连接 Natsum 同一后端、数据库和原生内核。所有接线源码位于 `backend/natsum-electron`。`scripts/run_local.py --build` 同时重建 Web/Pocket 和原桌面 renderer。
+
+已有构建依赖与平台内核后，运行 `node backend/natsum-electron/build-bootstrap.mjs`、`node backend/natsum-electron/build-renderer.mjs`，将 renderer 输出复制至 `frontend/gloom-app/natsum-web-dist/assets/electron`；再运行 `python3 packaging/core.py --electron` 和 `node packaging/electron-mac.mjs --dmg`。打包器复用锁定 Electron 44.7.0 ZIP 和既有 portable Node/Python，不自动下载。
+
+源码运行原桌面入口：使用已按 `docs/electron-runtime-lock.json` 恢复的 Electron 执行 `backend/natsum-electron/bootstrap.mjs`。账号默认连接 DeekSuck；网站配套对接模块的对应源码在 `backend/natsum-deeksuck/website-integration`。Mac 原生电脑控制/PiP、整数据根迁移及远机首次自动安装仍按覆盖清单说明其实际依赖，不使用空成功占位。

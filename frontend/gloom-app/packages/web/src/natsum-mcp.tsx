@@ -4,8 +4,9 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../../ui/src/components/ui/dialog.js";
 import { McpServerList } from "../../ui/src/settings/McpServerList.js";
-import { webProviderDirectory } from "./natsum-web-providers.js";
+import { webProviderDirectory, type NativeWebStatus } from "./natsum-web-providers.js";
 import {natsumPath,natsumCredentials} from "./natsum-chat.js";
+import {workspaceHeaders} from "./natsum-workspace.js";
 import { SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { SettingsResourceGroupHeader } from "../../ui/src/settings/SettingsResourceGroup.js";
 
@@ -25,7 +26,7 @@ interface Server {
   enabled: boolean;
   tools: Tool[];
 }
-type Snapshot = { servers: Server[]; configError?: string };
+type Snapshot = { servers: Server[]; configError?: string; nativeWeb?:NativeWebStatus };
 type Action = "status" | "enable" | "disable" | "refresh";
 type GloomServer = ComponentProps<typeof McpServerList>["servers"][number];
 const example = JSON.stringify({
@@ -35,7 +36,7 @@ const example = JSON.stringify({
 async function command(op: Action, item: Server | undefined, signal: AbortSignal): Promise<Snapshot> {
   const response = await fetch(natsumPath("/natsum-files/v1/natsum/mcp"), {
     method: "POST", credentials: natsumCredentials(), cache: "no-store", redirect: "error",
-    headers: { "Content-Type": "application/json", "X-Natsum-Intent": "1" },
+    headers: { "Content-Type": "application/json", ...workspaceHeaders(), "X-Natsum-Intent": "1" },
     body: JSON.stringify(item ? { op, server: item.id, digest: item.digest } : { op }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
   });
@@ -101,7 +102,7 @@ export function NatsumMcpSettings() {
   }, [run]);
 
   const servers = snapshot?.servers ?? [];
-  const web = snapshot && !snapshot.configError ? webProviderDirectory(snapshot) : undefined;
+  const web = snapshot && (!snapshot.configError||snapshot.nativeWeb?.installed) ? webProviderDirectory(snapshot) : undefined;
   const lookup = (id: string) => servers.find(s => s.id === id);
   const rows = servers.map((item): GloomServer => ({
     id: item.id, name: item.id, enabled: item.enabled, config: {type: item.transport},
@@ -136,6 +137,9 @@ export function NatsumMcpSettings() {
     </div>
     {web && <section className="space-y-2" data-testid="natsum-web-directory">
       <SettingsResourceGroupHeader title="网页工具" count={new Set([...web.search,...web.fetch].map(p=>p.id)).size}/>
+      {snapshot?.nativeWeb?.installed&&<p className="text-ui-sm leading-5 text-foreground-subtle" data-testid="natsum-native-web-status">
+        {snapshot.nativeWeb.actors.some(actor=>actor.connected)?"内置 Pi 网页工具已连接。":"内置 Pi 网页工具已安装，按需可用，使用时自动连接。"}
+      </p>}
       <SettingsGroupCard>
         <SettingsRow label="搜索网页" control={web.search.map(p=>p.title).join("、") || "尚未启用"}/>
         <SettingsRow label="读取网页" control={web.fetch.map(p=>p.title).join("、") || "尚未启用"}/>

@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from types import SimpleNamespace
+from uuid import uuid4
 
 from omlx import ModelError
 
@@ -28,6 +29,9 @@ def identity(bridge, active, payload):
         "model": payload.get("model"), "provider": payload.get("provider"),
         "effort": payload.get("reasoning_effort"), "maxTokens": payload.get("max_tokens"),
         "limits": getattr(active, "model_limits", {}),
+        "modelApiType": getattr(active, "model_api_type", None),
+        "modelConfig": getattr(active, "native_model_config", None),
+        "modelOptionValues": getattr(active, "model_option_values", None),
         "instructions": [message.get("content") for message in payload.get("messages", []) if message.get("role") == "system"],
         "hooks": getattr(active, "native_hooks", {}),
         "permission": context.get("permission"), "preset": context.get("preset"),
@@ -35,7 +39,16 @@ def identity(bridge, active, payload):
     }
     signature = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"),
                                           ensure_ascii=False).encode()).hexdigest()
-    return (str(Path(context["workspace"]).resolve()), context["sessionId"], active.executor, signature)
+    return (str(Path(context.get("ownerWorkspace", context["workspace"])).resolve()), context["sessionId"], active.executor, signature)
+
+
+def authority(bridge, active):
+    """Stable native storage per authority; mutable options never change a ledger."""
+    model_bridge = getattr(active, "model_bridge", bridge)
+    value = {"bridge": type(model_bridge).__module__ + "." + type(model_bridge).__name__,
+             "endpoint": getattr(active, "service_endpoint", None),
+             "headers": getattr(active, "service_headers", None)}
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 class NativeActors:
@@ -65,10 +78,47 @@ class NativeActors:
                 if actor is None or actor.dead.is_set():
                     if actor is not None:
                         actor.close()
-                    profile = Path(active.runtime_context["profile"]) / active.executor / "actors" / key[-1]
-                    resources = self.factory(bridge, request_id, active, payload, actor=True, profile=profile)
-                    actor = NativeActor(self.owner, resources, on_started=lambda: self._preset(active, freeze=True))
+                    owner_digest = authority(bridge, active)
+                    profile = Path(active.runtime_context["profile"]) / active.executor / "native-state" / owner_digest
+                    service=vars(self.owner).get('native_services')
+                    if active.executor=='zcode' and service is not None:
+                        from native_drafts import bind_unbound
+                        bind_unbound(service,key[1],profile)
+                    for prior_key, prior in list(self.actors.items()):
+                        same_store = (prior_key[:3] == key[:3] or active.executor in ('dsh','zcode')
+                                      and Path(prior.resources.profile) == profile)
+                        if not same_store or getattr(prior, "authority", None) != owner_digest or prior.dead.is_set():
+                            continue
+                        if active.executor in ('dsh','zcode') and prior_key[3] == key[3]:
+                            # A native fork remains in its actual original store
+                            # and process. Only the selected native session changes.
+                            actor = prior
+                            break
+                        with prior.lock:
+                            busy = (not prior.ready.is_set() or bool((prior.actor_background or {}).get("active"))
+                                    or getattr(prior.resources.server, "model_active", 0) > 0
+                                    or any(not row["settled"] or row.get("pending") for row in prior.requests.values()))
+                        if busy:
+                            raise ModelError(409, "native_configuration_busy", "原生会话仍有运行任务；完成或明确停止后才能切换配置")
+                        prior.close()
+                        for alias, producer in list(self.actors.items()):
+                            if producer is prior:self.actors.pop(alias, None)
+                    if actor is None or actor.dead.is_set():
+                        resources = self.factory(bridge, request_id, active, payload, actor=True, profile=profile)
+                        actor = NativeActor(self.owner, resources, on_started=lambda: self._preset(active, freeze=True))
+                        actor.authority = owner_digest
+                        actor.native_key = key
                     self.actors[key] = actor
+                observer = vars(self.owner).get("native_services")
+                if observer is None and hasattr(self.owner, "native_services_lock"):
+                    from native_services import NativeServices
+                    with self.owner.native_services_lock:
+                        if self.owner.native_services is None:
+                            self.owner.native_services = NativeServices(self.owner)
+                        observer = self.owner.native_services
+                if observer is not None:
+                    observer.attach_actor(actor, key)
+            if observer is not None and active.executor=='zcode':observer.prepare_original_host(actor,bridge,active)
             yield from actor.stream(request_id, active, payload)
         except ModelError as error:
             yield {"kind": "error", "message": error.message}
@@ -98,6 +148,12 @@ class NativeActor:
         self.finished_close = threading.Event()
         self.ready.set()  # A newly launched wrapper is waiting for its first input.
         self.requests, self.current_id = {}, None
+        self.control_requests = {}
+        self.native_session_id = None
+        self.native_snapshots = {}
+        self.native_rows = {}
+        self.listeners = set()
+        self.announced = False
         self.actor_background = None
         self.on_started = on_started
         resources.server.actor = self
@@ -119,6 +175,46 @@ class NativeActor:
             self.resources.process.stdin.write(raw)
             self.resources.process.stdin.flush()
 
+    def subscribe(self, callback):
+        with self.lock:
+            self.listeners.add(callback)
+        def dispose():
+            with self.lock:
+                self.listeners.discard(callback)
+        return dispose
+
+    def _notify(self, event):
+        with self.lock:
+            listeners = tuple(self.listeners)
+        for callback in listeners:
+            try:
+                # Internal observers enqueue facts only; they do not execute tools.
+                callback(event)
+            except Exception:
+                continue
+
+    def request(self, method, params=None):
+        """Invoke the retained kernel's official control API, never an inference loop."""
+        request_id = uuid4().hex
+        row = {"ready": threading.Event()}
+        with self.lock:
+            if self.dead.is_set() or self.closing.is_set():
+                raise ModelError(503, "native_exited", "原生会话进程已退出")
+            self.control_requests[request_id] = row
+        try:
+            self._send({"kind": "native_request", "id": request_id, "method": method, "params": params or {}})
+            while not row["ready"].wait(.1):
+                if self.dead.is_set() or self.closing.is_set():
+                    raise ModelError(503, "native_exited", "原生会话控制连接已结束，未重发操作")
+            if row.get("error"):
+                error = ModelError(409, "native_control_error", row["error"].get("message", "原生内核拒绝此操作"))
+                error.data = row["error"]
+                raise error
+            return row.get("result")
+        finally:
+            with self.lock:
+                self.control_requests.pop(request_id, None)
+
     def _background(self, request_id, event):
         runs = getattr(self.owner, "runs", None)
         if runs is not None:
@@ -134,6 +230,49 @@ class NativeActor:
             for request_id, row in self.requests.items():
                 self.publish(request_id, {**base, "active": bool(base.get("active") or
                              getattr(self.resources.server, "model_active", 0) > 0 or row.get("pending"))})
+
+    def adopt(self, request_id, active, payload, *, cancel):
+        """Own an original Gateway turn; do not submit any additional prompt.
+
+        The caller admits the native operation before invoking the Gateway and
+        supplies its exact per-session cancel operation. Its returned generator
+        is consumed by the existing Runs owner, not a browser subscription.
+        """
+        if active.executor not in ("dsh","zcode") or not callable(cancel):
+            raise ModelError(409, "native_adoption_unavailable", "原生任务认领缺少精确的原生取消接口")
+        with self.lock:
+            if self.dead.is_set() or self.closing.is_set():
+                raise ModelError(503, "native_exited", "原生进程已退出")
+            if request_id in self.requests:
+                raise ModelError(409, "duplicate_request", "原生任务已被认领，不会重复执行")
+            relay = {key: payload[key] for key in ("model", "reasoning_effort", "max_tokens") if key in payload}
+            relay.update(nativeRuntime=True, nativeDefaultMaxTokens=active.model_limits.get('maxOutputTokens'))
+            self.requests[request_id] = {"active":active,"payload":relay,"queue":queue.Queue(),"settled":False,"adopted":True}
+            if not any(not row['settled'] for key,row in self.requests.items() if key != request_id):
+                self.current_id=request_id
+                self.resources.server.active=active
+                self.resources.server.payload=relay
+            # The native relay still binds every operation to its frozen Active.
+            active.agent = SimpleNamespace(id=request_id, active=active, server=self.owner,
+                                           emit=lambda frame:self.publish(request_id,frame))
+        def events():
+            cancelled = False
+            try:
+                while True:
+                    if active.cancelled.is_set() and not cancelled:
+                        cancel();cancelled=True
+                    try:event=self.requests[request_id]['queue'].get(timeout=.2)
+                    except queue.Empty:
+                        if self.dead.is_set():
+                            yield {'kind':'error','message':'原生进程已退出，未重发任务'}
+                            return
+                        yield {'kind':'heartbeat'}
+                        continue
+                    yield event
+                    if event.get('kind') in ('done','error'):return
+            finally:
+                with self.lock:self.requests[request_id]['settled']=True
+        return events()
 
     def publish(self, request_id, event):
         with self.lock:
@@ -163,6 +302,7 @@ class NativeActor:
                 self._background(request_id, event)
             if kind in ("approval_end", "question_end") and self.actor_background is not None:
                 self.publish(request_id, {**self.actor_background, "active": bool(self.actor_background.get("active") or pending or getattr(self.resources.server, "model_active", 0) > 0)})
+        self._notify(event)
 
     def _read(self):
         try:
@@ -174,7 +314,49 @@ class NativeActor:
                     raise ValueError("invalid native event")
                 if event.get("kind") == "actor_ready":
                     self.ready.set()
+                    if not self.announced:
+                        self.announced = True
+                        self._notify({"kind": "actor_lifecycle", "state": "available", "processId": self.resources.process.pid})
                     continue
+                if event.get("kind") == "native_response":
+                    with self.lock:
+                        row = self.control_requests.get(event.get("id"))
+                    if row is not None:
+                        row.update(event)
+                        row["ready"].set()
+                    continue
+                if event.get('kind')=='native_host_request':
+                    service=vars(self.owner).get('native_services')
+                    owner=vars(service).get('protocol_owner') if service is not None else None
+                    if owner is not None:owner.forward_request(self,event.get('packet',{}))
+                    continue
+                if event.get("kind") == "native_snapshot":
+                    # The original ledger remains canonical. Keep its typed
+                    # rich read view private, outside normalized turn events.
+                    snapshot = event.get("snapshot")
+                    if isinstance(snapshot, dict) and isinstance(event.get("sessionId"), str):
+                        with self.lock:
+                            self.native_snapshots[event["sessionId"]] = snapshot
+                            if isinstance(event.get('conversationRows'),dict):self.native_rows[event['sessionId']]=event['conversationRows']
+                            source_request=event.get('requestId') or self.current_id
+                            source_row=self.requests.get(source_request,{})
+                            covers_turn=getattr(source_row.get('active'),'runtime_context',{}).get('operation') in ('turn','adopt')
+                        observer=vars(self.owner).get('native_services')
+                        if observer is not None:
+                            with observer.lock:
+                                targets=[sid for sid,descriptor in observer.sessions.items() if descriptor.get('nativeSessionId')==event['sessionId'] and (descriptor.get('nativeImported') or descriptor.get('nativeWorktree'))]
+                            for sid in targets:
+                                try:observer.cache_native_snapshot(sid,snapshot,conversation_rows=event.get('conversationRows'),rows_error=event.get('conversationRowsError'),covered_request_id=source_request if covers_turn else None)
+                                except (OSError,ValueError,ModelError) as error:
+                                    # A read-cache failure cannot terminate the
+                                    # canonical native process or its jobs.
+                                    with observer.lock:observer.snapshot_errors[sid]=str(error)
+                    continue
+                if event.get("kind") == "native_session":
+                    self.native_session_id = event.get("sessionId")
+                    if not self.announced:
+                        self.announced = True
+                        self._notify({"kind":"actor_lifecycle","state":"available","processId":self.resources.process.pid})
                 if event.get("kind") not in self.KINDS:
                     raise ValueError("unexpected native event")
                 if event.get("kind") == "background" and event.get("scope") == "actor":
@@ -194,6 +376,8 @@ class NativeActor:
         finally:
             self.dead.set()
             self.ready.set()
+            if self.announced:
+                self._notify({"kind": "actor_lifecycle", "state": "unavailable", "processId": self.resources.process.pid})
             with self.lock:
                 pending = [key for key, row in self.requests.items() if not row["settled"]]
             for request_id in pending:

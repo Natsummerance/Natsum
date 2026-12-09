@@ -6,6 +6,7 @@ import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
 import { listWebProviders } from "./natsum-web-providers.js";
+import {createDumpsRemoteHost} from "./natsum-dumps-remote.js";
 import type { Runtime } from "./natsum-offline.js";
 
 const scope = "natsum.dumps.v1";
@@ -25,7 +26,7 @@ function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
   const disabledPlugins = Array.isArray(stored) ? stored.filter(item=>typeof item==="string") : [];
   // The list carries metadata only. The parent supplies messages only after an explicit selection.
   const sessions = runtime.sharedSessions().map(({id,title,createdAt,updatedAt,turnCount})=>({id,title,createdAt,updatedAt,turnCount}));
-  return {sessions,metrics:{...projectPerformance(view.turns), contextPressure:lastContext(view.turns.at(-1),runtime.catalog)},
+  return {sessions,nativeRemote:runtime.featureMethods.nativeRemote?.includes("fetch")===true&&kernelCapability(runtime,"dumpsModes"),metrics:{...projectPerformance(view.turns), contextPressure:lastContext(view.turns.at(-1),runtime.catalog)},
     root: runtime.info.root, executor: view.executor, executors: runtime.info.executors?.filter(e=>e.ready), sessionId: view.sessionId, mode: view.mode, settingsRevision: preferences.revision, disabledPlugins, selection: runtime.models.getSelection(),
     models: runtime.catalog.map(({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow}) =>
       ({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow})),
@@ -225,6 +226,7 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
     portRef.current=port;
     let embedded:Embedded|undefined, disposed=false, queued=0;
     const post=(data:object)=>{if(!disposed)port.postMessage({scope,...data});};
+    const native=createDumpsRemoteHost(runtime,post,error=>setMessage(error.message));
     const publish=()=>{queued=0;post({type:"view",view:snapshot(runtime,requests)});};
     const schedule=()=>{if(!queued&&!disposed)queued=window.setTimeout(publish,70);};
     port.onmessage=event=>{
@@ -233,6 +235,9 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
       if(msg.type==="ready")publish();
       else if(msg.type==="status" && Array.isArray(msg.plugins)&&Array.isArray(msg.unavailable))setAudit(msg as Audit);
       else if(msg.type==="controlResult"){setSaving(false);setMessage(string(msg.message));}
+      else if(msg.type==="nativeRequest"&&typeof msg.id==="string")void native.request(msg)
+        .then(value=>post({type:"nativeResult",id:msg.id,result:{ok:true,value}}))
+        .catch(error=>post({type:"nativeResult",id:msg.id,result:{ok:false,error:{message:error instanceof Error?error.message:String(error),code:error?.code??"natsum/native_remote"}}}));
       else if(msg.type==="request" && typeof msg.id==="string")void dispatch(runtime,msg,requests)
         .catch(error=>fail(error instanceof Error?error.message:"插件操作失败"))
         .then(result=>{
@@ -243,11 +248,11 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
     const path=natsumPath("/assets/dumps/runtime.js");
     void import(/* @vite-ignore */ path).then(module=>{
       if(disposed)return;
-      embedded=module.createDumpsRuntime(channel.port2) as Embedded;
+      embedded=module.createDumpsRuntime(channel.port2,{nativeFetch:native.fetch}) as Embedded;
       setHost(embedded);publish();
     }).catch(error=>{if(!disposed)setAudit({mounted:false,plugins:[],unavailable:[],error:String(error?.message||error)});});
     const stop=runtime.chat.subscribe(schedule),stopPrefs=runtime.preferences.adapter.subscribe(schedule),projects=runtime.onMessage(schedule);
-    return ()=>{disposed=true;clearTimeout(queued);stop();stopPrefs();projects.dispose();portRef.current=null;port.close();disposeTerminals(runtime);
+    return ()=>{disposed=true;clearTimeout(queued);stop();stopPrefs();projects.dispose();native.dispose();portRef.current=null;port.close();disposeTerminals(runtime);
       if(embedded)void embedded.dispose().catch(console.error);else channel.port2.close();};
   },[runtime]);
   return <Plugins.Provider value={{runtime,host,audit,message,saving,control}}>{children}</Plugins.Provider>;

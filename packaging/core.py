@@ -23,6 +23,12 @@ def dependencies(roots):
         seen.add(pkg)
         manifest=json.loads((pkg/"package.json").read_text())
         pending += [(pkg,key) for key in manifest.get("dependencies",{}) if key not in manifest.get("optionalDependencies",{})]
+        # Native packages such as the original keyring load their matching
+        # optional platform package at import time, before any method is used.
+        # Retain installed optional runtimes; never install or invent a target.
+        for key in manifest.get('optionalDependencies',{}):
+            candidates=[pkg/'node_modules'/key,MODULES/key]
+            if any((candidate/'package.json').is_file() for candidate in candidates):pending.append((pkg,key))
         pending += [(pkg,key) for key in manifest.get("peerDependencies",{}) if (MODULES/key/"package.json").is_file()]
     return seen
 
@@ -41,11 +47,16 @@ def main():
                 if p.is_file(): files[str((Path(dest)/p.relative_to(start)) if dest else p.relative_to(ROOT))]=p
     tree(WEB/"natsum-web-dist")
     tree(WEB/"package.json")
+    tree(ROOT/"scripts/run_local.py")
+    tree(ROOT/"backend/natsum-electron/private-project-ports.mjs")
     tree(ROOT/"design", exclude=("__pycache__",))
     tree(ROOT/"backend/kernel_endpoint.py")
     tree(ROOT/"backend/native-runtime.mjs")
+    tree(ROOT/"backend/natsum-version.json")
+    tree(ROOT/"backend/natsum-electron")
+    tree(ROOT/'backend/natsum-core/public-share')
     for part in ("natsum-service","natsum-core/src","natsum-mcp","natsum-pi/dist","natsum-workflow","natsum-zcode",
-                 "natsum-dsh/local-compactor"):
+                 "natsum-dsh/local-compactor", "natsum-dsh/full-host-plugins", "natsum-source-server"):
         tree(ROOT/"backend"/part)
     for part, names in {"codex":["run.mjs","package.json","package-lock.json"],"claude":["run.mjs","package.json","package-lock.json"],
                         "dsh":["runner.mjs","natsum.patch.yml"],"opencode":["runner.mjs","main.py"],"loop":["main.py"]}.items():
@@ -61,7 +72,17 @@ def main():
     for part in ('dist', 'assets', 'package.json', 'LICENSE', 'upstream.json', 'README.md'):
         pocket=ROOT/'backend/natsum-pocket'/part
         if pocket.exists():tree(pocket)
-    for pkg in dependencies(["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod"]):
+    roots=["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod","node-pty","ws","ssh2"]
+    if '--electron' in sys.argv:
+        product=json.loads((ROOT/'docs/electron-product-entry.json').read_text())
+        roots+=product['externalNpmRoots']
+        for name in product['requiredTrees']:
+            if not (ROOT/name).is_dir():raise FileNotFoundError('Missing original Electron owner tree: '+name)
+        for name in product['requiredFiles']:
+            if not (ROOT/name).is_file():raise FileNotFoundError('Missing original Electron owner file: '+name)
+        if not (WEB/'natsum-web-dist/assets/electron/natsum.html').is_file():
+            raise FileNotFoundError('Build and stage the matching original Electron renderer first')
+    for pkg in dependencies(roots):
         tree(pkg, Path("node_modules")/pkg.relative_to(MODULES))
     for name in ('upstream-lock.json', 'runtime-lock.json', 'file-tools-lock.json', 'zcode-runtime-lock.json',
                  'pi-runtime-lock.json', 'pi-native-package-lock.json', 'chisel-runtime-lock.json',
@@ -80,6 +101,18 @@ def main():
                 'backend/natsum-pocket/assets/apple-touch-icon.png',
                 'backend/natsum-pocket/assets/icon-192.png', 'backend/natsum-pocket/assets/icon-512.png',
                 'backend/natsum-pocket/LICENSE']
+    required += ['backend/natsum-service/native_fetch.py', 'backend/natsum-service/native_usage.py',
+                 'backend/natsum-dsh/full-gateway.mjs', 'backend/natsum-dsh/native-admission.mjs',
+                 'backend/natsum-dsh/upstream-connection-rpc.mjs',
+                 'backend/natsum-core/src/upstream-services.mjs', 'backend/natsum-core/src/upstream-bots.mjs',
+                 'node_modules/node-pty/lib/index.js', 'node_modules/node-pty/prebuilds/darwin-arm64/pty.node',
+                 'node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',
+                 'backend/natsum-dsh/dsh-dependencies.mjs', 'scripts/run_local.py',
+                 'frontend/gloom-app/package.json', 'backend/natsum-source-server/dist/package.json',
+                 'backend/natsum-source-server/dist/server-cli.js', 'backend/natsum-source-server/dist/server-core.js']
+    required += ['backend/natsum-electron/private-project-ports.mjs']
+    if '--electron' in sys.argv:
+        required+=product['requiredFiles']+['frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']
     missing = [name for name in required if name not in files]
     if missing:raise FileNotFoundError('Missing release input: ' + ', '.join(missing))
     if '--check' in sys.argv:
