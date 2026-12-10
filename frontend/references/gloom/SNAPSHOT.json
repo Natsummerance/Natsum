@@ -1,0 +1,39 @@
+{
+  "captured_utc": "2026-12-08T14:40:13.597461+00:00",
+  "source": "/Users/summer/Public/program/Pi/Test/harness-gui/Gloom",
+  "head": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+  "includes_paths": [
+    "packages/ui/src",
+    "packages/web/src",
+    "packages/ui/package.json",
+    "packages/web/package.json",
+    "DESIGN.md",
+    "LICENSE",
+    "NOTICE.md",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "files": 2346,
+  "aggregate_sha256": "8cac14b6f13fc6e2e1b8dfabd39f058c300926438efe2a66de4cbb15d3de6e5b",
+  "source_and_copy_hash_match": true,
+  "source_worktree_changes": [
+    " M packages/ui/src/WelcomeScreen.tsx",
+    " D packages/ui/src/assets/cli-icons/icon-glm-for-dark.png",
+    " D packages/ui/src/assets/cli-icons/icon-glm-for-light.png",
+    " D packages/ui/src/assets/cli-icons/icon-glm.png",
+    " D packages/ui/src/assets/highspeed/zai-logo.png",
+    " D packages/ui/src/assets/provider-icons/model-provider-zai-app.png",
+    " D packages/ui/src/assets/provider-icons/model-provider-zai.png",
+    " M packages/ui/src/lib/providerBusinessError.ts",
+    " M packages/ui/src/settings/pluginStoreListing.ts",
+    " M packages/web/src/auth/WebRegionalLoginActions.tsx",
+    " M packages/web/src/auth/browserOAuthCredentialRepo.ts",
+    " M packages/web/src/auth/webRegionalOAuth.ts",
+    "?? packages/ui/src/assets/cli-icons/icon-gloom-for-dark.png",
+    "?? packages/ui/src/assets/cli-icons/icon-gloom-for-light.png",
+    "?? packages/ui/src/assets/cli-icons/icon-gloom.png",
+    "?? packages/ui/src/assets/highspeed/gloom-logo.png",
+    "?? packages/ui/src/assets/provider-icons/model-provider-gloom-app.png",
+    "?? packages/ui/src/assets/provider-icons/model-provider-gloom.png"
+  ],
+  "note": "Snapshot only, not integrated. Current worktree changes retained; original backend and credentials not copied."
+}

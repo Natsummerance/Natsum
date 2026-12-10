@@ -1,0 +1,1 @@
+{"route": "codex", "model": "synthetic", "ok": true, "requests": ["/v1/responses", "/v1/responses", "/v1/responses"], "approvals": 1, "tools": ["read_file", "write_file"], "model_steps": 3, "total_tokens": 72, "elapsedSeconds": 0.222}

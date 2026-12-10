@@ -34,6 +34,18 @@ export const GLOOM_KNOWN_TOOL_NAMES = [
   // 留白补全（docs/dynamic-workflow/launch.md「The `FillWorkflowHole` tool」）：同 AmendWorkflow 登记进
   // workflow family——确认窗按 family 选运行确认块；工具行侧按名先分流到 CreateWorkflow 渲染器换留白词汇。
   "FillWorkflowHole",
+  // 原生内核（Pi / Codex / 宿主工具循环）的小写工具名。Gloom 家族按名字小写匹配；
+  // 不登记时这些调用会掉进 unknown 兜底卡，命令全文变成"工具名"。
+  "ls",
+  "find",
+  "read_file",
+  "list_files",
+  "search_files",
+  "inspect_shell",
+  "write_file",
+  "edit_file",
+  "make_directory",
+  "view_image",
   // wire 名就是 snake_case 的 submit_result（仓库里唯一一个），下划线必须字面在场：
   // 未登记时 UI identity 退回 unknown，动态工作流 actor 的提交会落到 raw fallback renderer。
   "submit_result",
@@ -94,6 +106,17 @@ const TOOL_FAMILY_BY_NAME: Record<GloomKnownToolName, GloomToolFamily> = {
   AmendWorkflow: "workflow",
   FillWorkflowHole: "workflow",
   submit_result: "workflow",
+  // 原生内核工具名与家族对应，见上方 GLOOM_KNOWN_TOOL_NAMES 注释。
+  ls: "search",
+  find: "search",
+  list_files: "search",
+  search_files: "search",
+  read_file: "file-read",
+  view_image: "file-read",
+  inspect_shell: "shell",
+  write_file: "file-write",
+  edit_file: "file-write",
+  make_directory: "file-write",
 };
 
 const TOOL_NAME_BY_LOWER = new Map<string, GloomKnownToolName>(

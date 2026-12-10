@@ -1,6 +1,8 @@
 // The original Dumps terminal controller uses a caller-chosen tab id. Only
 // this host knows the corresponding Natsum PTY handle. No global PTY listing.
 import type { Runtime } from "./natsum-offline.js";
+import {natsumPath,natsumCredentials} from "./natsum-chat.js";
+import {workspaceHeaders} from "./natsum-workspace.js";
 
 const shell = { path: "/bin/bash", args: ["--noprofile", "--norc", "-ri"], name: "Bash · 只读工作区" };
 const limits = { maxInputBytes: 4096, maxBufferedBytes: 32768, maxCols: 1000, maxRows: 500, scrollback: 1000 };
@@ -42,9 +44,9 @@ const size = (v: unknown, max: number): v is number => typeof v === "number" && 
 const fields = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : {};
 
 async function pty(params: object): Promise<{id: string; data: string; exited: boolean}> {
-  const response = await fetch("/natsum-files/v1/natsum/terminal", {
-    method: "POST", credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000),
-    headers: { "Content-Type": "application/json", "X-Natsum-Intent": "1" }, body: JSON.stringify(params),
+  const response = await fetch(natsumPath("/natsum-files/v1/natsum/terminal"), {
+    method: "POST", credentials: natsumCredentials(), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000),
+    headers: { "Content-Type": "application/json", ...workspaceHeaders(), "X-Natsum-Intent": "1" }, body: JSON.stringify(params),
   });
   const result = await response.json();
   if (!response.ok) {

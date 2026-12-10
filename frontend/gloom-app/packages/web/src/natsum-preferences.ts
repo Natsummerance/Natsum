@@ -16,14 +16,18 @@ export function createPreferences(initial: Preferences) {
     for (const listener of listeners) listener();
   }
   async function save(patch: Record<string, unknown>, expectedRevision = state.revision) {
-    try {
-      notify(await localValue<Preferences>("settings", {patch, expectedRevision}));
-      return true;
-    } catch (error) {
-      notify(await localValue<Preferences>("settings", {}));
-      if (expectedRevision !== state.revision) return false;
-      throw error;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        notify(await localValue<Preferences>("settings", {patch, expectedRevision}));
+        return true;
+      } catch (error) {
+        notify(await localValue<Preferences>("settings", {}));
+        // 启动期并发写设置常见 REVISION_CONFLICT：用最新 revision 重试，而非直接失败。
+        if (expectedRevision !== state.revision) { expectedRevision = state.revision; continue; }
+        throw error;
+      }
     }
+    return false;
   }
   const adapter = {
     getSnapshot: () => state,
@@ -44,23 +48,20 @@ export function createPreferences(initial: Preferences) {
       return () => adjust(-1);
     },
   };
-  const filePath = "Natsum · 当前工作区";
+  const originalSetting = <T,>(method: string, args: unknown[] = []) =>
+    localValue<T>("gloom", {service: "setting", method, args});
   const settingService = {
-    async get() {
-      const entries = Object.entries(state.values).filter(([key]) => key.startsWith("gloom."));
-      // This workspace has its own provider catalog; there is no legacy OAuth domain to migrate.
-      return {locale: "zh-CN", providerFamilyDomainMigrated: true, ...Object.fromEntries(entries.map(([key, value]) => [key.slice(6), value]))};
+    get: () => originalSetting("get"),
+    async update(patch: Record<string, unknown>, expectedAccountSettings?: unknown) {
+      const clearFields = Object.keys(patch).filter(key => patch[key] === undefined);
+      // JSON cannot carry the original optional-field deletion operation.
+      // Keep that sideband on the existing private setting bridge contract.
+      await originalSetting("update", [patch, expectedAccountSettings ?? null, clearFields]);
+      notify(await localValue<Preferences>("settings", {}));
     },
-    async update(patch: Record<string, unknown>) {
-      const local = Object.fromEntries(Object.entries(patch).map(([key, value]) => ["gloom." + key, value]));
-      if (!await save(local)) throw new Error("设置已在其它窗口更新，请重新确认");
-    },
-    async getUserInstructions() { return {filePath, content: String(state.values.userInstructions ?? "")}; },
-    async saveUserInstructions(content: string) {
-      if (!await save({userInstructions: content})) throw new Error("自定义指令已在其它窗口更新");
-      return {filePath};
-    },
-    async updateDataBaseDir() { throw new Error("请通过启动配置指定 Natsum 数据目录"); },
+    getUserInstructions: () => originalSetting("getUserInstructions"),
+    saveUserInstructions: (content: string) => originalSetting("saveUserInstructions", [content]),
+    updateDataBaseDir: (newDir: string | undefined) => originalSetting("updateDataBaseDir", [newDir ?? null]),
   } as unknown as Parameters<typeof Root>[0]["services"]["settingService"];
   return { adapter, settingService, phases };
 }

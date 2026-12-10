@@ -1,0 +1,39 @@
+{
+  "checks": [
+    "global terminal create defaults to the active workspace and preserves explicit cwd",
+    "nativeRemote and pluginManagement ordinary calls and event controls retain the selected executor",
+    "original ProxyChannel methods forward nested Uint8Array both ways with workspace and intent headers",
+    "real service errors remain errors",
+    "lost subscribe response retries the same identity without creating another producer",
+    "dynamic event argument survives subscribe; polling reconnect excludes duplicate sequences and decodes bytes",
+    "dispose unsubscribes own subscription; no native task cancellation",
+    "explicit server overflow is reported as an error, stops the subscription and delivers no successful event",
+    "business requests await same-service listener ACK and retain the immediate initial snapshot without test delay",
+    "dispose releases pending listener registrations and prevents queued business requests"
+  ],
+  "errors": [],
+  "subscriptions": [
+    {
+      "id": "980011fe-6d5c-47ba-a5e0-d3025b9e3c5b",
+      "service": "fixture",
+      "event": "onDynamicOutput",
+      "arg": "native-terminal"
+    },
+    {
+      "id": "438d3784-0d1e-4b48-abdd-7745eceae3a5",
+      "service": "fixture",
+      "event": "onDidOverflow"
+    }
+  ],
+  "unsubscribed": [
+    "980011fe-6d5c-47ba-a5e0-d3025b9e3c5b",
+    "438d3784-0d1e-4b48-abdd-7745eceae3a5"
+  ],
+  "after": [
+    0,
+    0,
+    2,
+    0
+  ],
+  "ok": true
+}

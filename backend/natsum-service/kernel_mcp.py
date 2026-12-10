@@ -7,6 +7,48 @@ from omlx import ModelError
 import codex_responses
 
 
+class NativeMcp:
+    """Expose activated host MCP servers through native kernels' MCP clients.
+
+    This adapter never changes the kernel's built-in registry or model requests.
+    Native permission callbacks remain responsible for admitting each tool call.
+    """
+    def __init__(self, bridge, active):
+        self.bridge, self.active = bridge, active
+        self.actor = None
+
+    def rpc(self, req):
+        if not isinstance(req, dict) or req.get("jsonrpc") != "2.0":
+            raise ValueError("invalid JSON-RPC")
+        if "id" not in req:
+            return None
+        method, params = req.get("method"), req.get("params") or {}
+        response = {"jsonrpc": "2.0", "id": req["id"]}
+        if method == "initialize":
+            result = {"protocolVersion": params.get("protocolVersion", "2025-03-26"),
+                      "capabilities": {"tools": {"listChanged": False}},
+                      "serverInfo": {"name": "natsum-host", "version": "1.0"}}
+        elif method == "tools/list":
+            result = {"tools": self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
+                                  "inputSchema": f["parameters"]}
+                                 for item in self.bridge.tools() for f in [item["function"]]]}
+        elif method == "tools/call":
+            cancelled = self.actor.closing if self.actor is not None else self.active.cancelled
+            if cancelled.is_set():
+                raise ValueError("request cancelled")
+            name, arguments = params.get("name"), params.get("arguments", {})
+            try:
+                _, binding = self.bridge.binding(name)
+                result = self.bridge.call(name, arguments, cancelled=cancelled, approved_worker=binding, native=True)
+            except ModelError as error:
+                result = {"content":[{"type":"text","text":error.message}],"isError":True}
+        elif method == "ping":
+            result = {}
+        else:
+            return {**response, "error": {"code": -32601, "message": "Method not found"}}
+        return {**response, "result": result}
+
+
 class KernelTools:
     def __init__(self, agent):
         self.agent = agent
@@ -126,8 +168,10 @@ def serve_rpc(handler, path):
     server=handler.server
     if not path.startswith("/kernel/"):
         return False
+    actor = getattr(server, "actor", None)
+    cancelled = actor.closing if actor is not None else server.active.cancelled
     if (not server.kernel or not hmac.compare_digest(path.encode(),server.kernel_path.encode()) or
-            handler.headers.get("Host")!=server.host or handler.headers.get("Origin") or server.active.cancelled.is_set()):
+            handler.headers.get("Host")!=server.host or handler.headers.get("Origin") or cancelled.is_set()):
         handler.send_error(403)
         return True
     if handler.command!="POST":

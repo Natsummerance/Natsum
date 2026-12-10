@@ -1,0 +1,40 @@
+{
+  "source": "Official npm metadata for exact versions already declared by the retained ZCode packages",
+  "packages": [
+    {
+      "name": "@img/sharp-linux-x64",
+      "version": "0.34.5",
+      "tarball": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.34.5.tgz",
+      "integrity": "sha512-MEzd8HPKxVxVenwAa+JRPwEC7QFjoPWuS5NZnBt6B3pu7EG2Ge0id1oLHZpPJdn3OQK+BQDiw9zStiHBTJQQQQ==",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/lovell/sharp.git",
+        "type": "git",
+        "directory": "npm/linux-x64"
+      }
+    },
+    {
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.2.4",
+      "tarball": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.2.4.tgz",
+      "integrity": "sha512-tJxiiLsmHc9Ax1bz3oaOYBURTXGIRDODBqhveVHonrHJ9/+k89qbLl0bcJns+e4t4rvaNBxaEZsFtSfAdquPrw==",
+      "license": "LGPL-3.0-or-later",
+      "repository": {
+        "url": "git+https://github.com/lovell/sharp-libvips.git",
+        "type": "git",
+        "directory": "npm/linux-x64"
+      }
+    },
+    {
+      "name": "koffi",
+      "version": "2.15.6",
+      "tarball": "https://registry.npmjs.org/koffi/-/koffi-2.15.6.tgz",
+      "integrity": "sha512-WQBpM5uo74UQ17UpsFN+PUOrQQg4/nYdey4SGVluQun2drYYfePziLLWdSmFb4wSdWlJC1aimXQnjhPCheRKuw==",
+      "license": "MIT",
+      "repository": {
+        "url": "git+https://github.com/Koromix/koffi.git",
+        "type": "git"
+      }
+    }
+  ]
+}

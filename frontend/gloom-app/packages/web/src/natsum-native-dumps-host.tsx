@@ -1,12 +1,12 @@
 import { lastContext, projectPerformance } from "@natsum/dumps-performance";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button } from "../../ui/src/components/ui/button.js";
-import { Input } from "../../ui/src/components/ui/input.js";
-import { localValue } from "./natsum-chat.js";
+import { localValue,natsumPath } from "./natsum-chat.js";
+import {kernelCapability} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
 import { listWebProviders } from "./natsum-web-providers.js";
+import {createDumpsRemoteHost} from "./natsum-dumps-remote.js";
 import type { Runtime } from "./natsum-offline.js";
 
 const scope = "natsum.dumps.v1";
@@ -26,12 +26,12 @@ function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
   const disabledPlugins = Array.isArray(stored) ? stored.filter(item=>typeof item==="string") : [];
   // The list carries metadata only. The parent supplies messages only after an explicit selection.
   const sessions = runtime.sharedSessions().map(({id,title,createdAt,updatedAt,turnCount})=>({id,title,createdAt,updatedAt,turnCount}));
-  return {sessions,metrics:{...projectPerformance(view.turns), contextPressure:lastContext(view.turns.at(-1),runtime.catalog)},
+  return {sessions,nativeRemote:runtime.featureMethods.nativeRemote?.includes("fetch")===true&&kernelCapability(runtime,"dumpsModes"),metrics:{...projectPerformance(view.turns), contextPressure:lastContext(view.turns.at(-1),runtime.catalog)},
     root: runtime.info.root, executor: view.executor, executors: runtime.info.executors?.filter(e=>e.ready), sessionId: view.sessionId, mode: view.mode, settingsRevision: preferences.revision, disabledPlugins, selection: runtime.models.getSelection(),
     models: runtime.catalog.map(({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow}) =>
       ({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow})),
-    turns: view.turns.map(({id,text,textAttachments,answer,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep}) =>
-      ({id,text,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep,rpcId: requestIds.get(id)}))};
+    turns: view.turns.map(({id,text,textAttachments,answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep}) =>
+      ({id,text,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep,rpcId: requestIds.get(id)}))};
 }
 
 async function fileRequest(root: string, action: string, args: unknown[]) {
@@ -89,11 +89,12 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       return error ? fail(error) : ok(undefined);
     }
     case "agentPresets/select": {
+      if(!kernelCapability(runtime,"dumpsModes"))return fail("此会话内核不提供 Dumps 模式，请先选择 DSH");
+      if(mode.presetLocked)return fail("DSH 原生预设已绑定此会话，请新建会话后切换预设");
       const id=string(args[1]);
-      if (args[0]!==sessionId || turns.at(-1)?.state==="running" || (id!=="auto" && !runtime.info.executors?.some(e=>e.ready && e.id===id)))
-        return fail("此执行器暂不可用");
-      runtime.selectExecutor(id);
-      return runtime.getView().executor===id ? ok(id) : fail("无法切换执行器");
+      if (args[0]!==sessionId) return fail("会话已切换");
+      const error = await runtime.modes.change("preset",{value:id},sessionId);
+      return error ? fail(error) : ok(id);
     }
     case "workspaceFiles/search":
       if (args[0]!==sessionId) return fail("当前会话已切换");
@@ -160,17 +161,15 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
     case "session/create": {
       if (turns.at(-1)?.state === "running") return fail("请等当前任务结束后再新建会话");
       const preset = string(input.agentPreset);
-      if (preset && preset!=="auto" && !runtime.info.executors?.some(e=>e.ready && e.id===preset)) return fail("所选执行器不可用");
+      if (preset && !["standard","ptc","minimal","cordis"].includes(preset)) return fail("所选模式不可用");
       if (!await runtime.openSharedSession()) return fail(runtime.getView().notice || "新建会话失败");
-      if (preset) runtime.selectExecutor(preset);
+      if (preset) { const error = await runtime.modes.change("preset",{value:preset}); if (error) return fail(error); }
       const next = runtime.getView().sessionId;
       return next !== sessionId ? ok({sessionId:next}) : fail("新建会话失败");
     }
     case "models/openLocalSettings": {
-      const trigger = document.querySelector<HTMLButtonElement>('[data-testid="natsum-engine"]');
-      if (!trigger || !trigger.isConnected) return fail("本机模型设置未就绪");
-      trigger.click();
-      return ok(true);
+      const intent = new Event("natsum:open-model-settings",{cancelable:true});
+      return window.dispatchEvent(intent) ? fail("本机模型设置未就绪") : ok(true);
     }
     case "session/selectModel": {
       const model = runtime.catalog.find(m=>m.id===input.model && m.provider===input.provider);
@@ -203,7 +202,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
 }
 
 
-type SlotKind = "team" | "timeline" | "stats" | "tools" | "changes";
+type SlotKind = "preset" | "presetLabel" | "plugins" | "trajectory" | "team" | "timeline" | "stats" | "tools" | "changes";
 type Embedded = {
   mount(element:HTMLElement,kind:SlotKind,onOpenFile?:(path:string)=>void):()=>void;
   dispose():Promise<void>;
@@ -227,6 +226,7 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
     portRef.current=port;
     let embedded:Embedded|undefined, disposed=false, queued=0;
     const post=(data:object)=>{if(!disposed)port.postMessage({scope,...data});};
+    const native=createDumpsRemoteHost(runtime,post,error=>setMessage(error.message));
     const publish=()=>{queued=0;post({type:"view",view:snapshot(runtime,requests)});};
     const schedule=()=>{if(!queued&&!disposed)queued=window.setTimeout(publish,70);};
     port.onmessage=event=>{
@@ -235,6 +235,9 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
       if(msg.type==="ready")publish();
       else if(msg.type==="status" && Array.isArray(msg.plugins)&&Array.isArray(msg.unavailable))setAudit(msg as Audit);
       else if(msg.type==="controlResult"){setSaving(false);setMessage(string(msg.message));}
+      else if(msg.type==="nativeRequest"&&typeof msg.id==="string")void native.request(msg)
+        .then(value=>post({type:"nativeResult",id:msg.id,result:{ok:true,value}}))
+        .catch(error=>post({type:"nativeResult",id:msg.id,result:{ok:false,error:{message:error instanceof Error?error.message:String(error),code:error?.code??"natsum/native_remote"}}}));
       else if(msg.type==="request" && typeof msg.id==="string")void dispatch(runtime,msg,requests)
         .catch(error=>fail(error instanceof Error?error.message:"插件操作失败"))
         .then(result=>{
@@ -242,14 +245,14 @@ export function NativeDumpsProvider({runtime,children}:{runtime:Runtime;children
           post({type:"result",id:msg.id,result});
         });
     };
-    const path="/assets/dumps/runtime.js";
+    const path=natsumPath("/assets/dumps/runtime.js");
     void import(/* @vite-ignore */ path).then(module=>{
       if(disposed)return;
-      embedded=module.createDumpsRuntime(channel.port2) as Embedded;
+      embedded=module.createDumpsRuntime(channel.port2,{nativeFetch:native.fetch}) as Embedded;
       setHost(embedded);publish();
     }).catch(error=>{if(!disposed)setAudit({mounted:false,plugins:[],unavailable:[],error:String(error?.message||error)});});
     const stop=runtime.chat.subscribe(schedule),stopPrefs=runtime.preferences.adapter.subscribe(schedule),projects=runtime.onMessage(schedule);
-    return ()=>{disposed=true;clearTimeout(queued);stop();stopPrefs();projects.dispose();portRef.current=null;port.close();disposeTerminals(runtime);
+    return ()=>{disposed=true;clearTimeout(queued);stop();stopPrefs();projects.dispose();native.dispose();portRef.current=null;port.close();disposeTerminals(runtime);
       if(embedded)void embedded.dispose().catch(console.error);else channel.port2.close();};
   },[runtime]);
   return <Plugins.Provider value={{runtime,host,audit,message,saving,control}}>{children}</Plugins.Provider>;
@@ -279,27 +282,3 @@ export function DumpsNativeSlot({kind,className,onOpenFile}:{kind:SlotKind;class
     <div ref={ref} className="min-w-0" data-natsum-native-mount={kind}/>
   </div>;
 }
-
-export function DumpsPluginInventory() {
-  const context=useContext(Plugins);
-  const [query,setQuery]=useState("");
-  if(!context)return null;
-  const {audit,saving,message,control}=context;
-  if(!audit)return <p role="status">正在加载插件…</p>;
-  if(audit.error)return <p role="alert">{audit.error}</p>;
-  const active=audit.plugins.filter(p=>p.state==="active").length;
-  return <section className="space-y-2" data-testid="natsum-dumps-plugin-audit">
-    <div className="flex items-center justify-between gap-2"><span>{active}/{audit.plugins.length} 已激活</span>
-      <Button variant="outline" size="sm" disabled={saving} onClick={()=>control()}>恢复默认插件</Button></div>
-    <Input aria-label="查找插件" placeholder="按插件名或状态查找" value={query} onChange={event=>setQuery(event.target.value)} />
-    {message&&<p role="alert">{message}</p>}
-    {Boolean(audit.inspectProviders?.length)&&<details><summary>客户端检查提供者（{audit.inspectProviders?.length}）</summary>
-      {audit.inspectProviders?.map(p=><p key={p.id} className="break-words text-xs">{p.id} · {p.description} · {p.methods.length} 项只读查询</p>)}</details>}
-    {audit.unavailable.length>0&&<details><summary>暂无本机服务（{audit.unavailable.length}）</summary><p className="break-words text-xs">{audit.unavailable.join("、")}</p></details>}
-    <div className="max-h-[55vh] overflow-auto">{audit.plugins.filter(p=>(p.id+" "+p.state).toLowerCase().includes(query.toLowerCase())).map(p=>
-      <div key={p.id} className="flex items-center gap-2 border-b py-2 text-xs"><code className="min-w-0 flex-1 break-all">{p.id}</code>
-        <span>{[p.state,...p.missing,...p.dependencies,...p.unavailable,p.error].filter(Boolean).join(" · ")}</span>
-        {p.canToggle?<Button variant="ghost" size="sm" disabled={saving} onClick={()=>control(p)}>{p.state==="disabled"?"启用":"停用"}</Button>:<span className="text-muted-foreground">内置依赖</span>}</div>)}</div>
-  </section>;
-}
-

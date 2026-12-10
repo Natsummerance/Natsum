@@ -1,5 +1,6 @@
 import { useServices } from "@/hooks/useServices.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { normalizeGloomTaskServiceEvents } from "@/hooks/gloomTaskServiceEvents.js";
 import type { IGloomTaskService } from "@gloom/services";
 import type { GloomTaskSnapshot } from "@gloom/shared";
 import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
@@ -309,7 +310,10 @@ export function useGloomTaskService(
   const services = workspacePath
     ? useWorkspaceServices(workspacePath, preferredRemoteSessionId, workspaceIdentity)
     : useServices();
-  const rawService = services.gloomTaskService;
+  // 根因修复：无 workspacePath 时走根 context services，不经过
+  // useWorkspaceServices 的 accessor 归一化；这里对解析结果再补一次合同归一化
+  // （同一 service 对象重复归一化返回同一代理，见 gloomTaskServiceEvents.ts）。
+  const rawService = normalizeGloomTaskServiceEvents(services.gloomTaskService);
   if (!rawService || typeof rawService !== "object") {
     return rawService;
   }

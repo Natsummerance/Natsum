@@ -3,7 +3,7 @@ import type { CommandAgentSource } from "./command-types.js";
 import type { GloomProvider } from "./gloom-task-types-core.js";
 
 export const GLOOM_AGENT_PROVIDER = "gloom" satisfies GloomProvider;
-export const GLOOM_AGENT_PROVIDER_LABEL = "Gloom Agent";
+export const GLOOM_AGENT_PROVIDER_LABEL = "Natsum Agent";
 export const GLOOM_COMMAND_AGENT_SOURCE = "gloomAgent" satisfies CommandAgentSource;
 
 /**

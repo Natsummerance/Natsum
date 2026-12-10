@@ -1,0 +1,50 @@
+{
+  "checks": {
+    "shell": true,
+    "effort": true,
+    "account": true,
+    "modes": true,
+    "settings": true,
+    "display": true,
+    "terminal": true,
+    "files": true,
+    "workflow": true,
+    "reopen": true,
+    "search": true,
+    "routing": true
+  },
+  "chat": [
+    {
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "effort": "xhigh",
+      "count": 1,
+      "executor": "auto"
+    },
+    {
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "effort": "xhigh",
+      "count": 3,
+      "executor": "auto"
+    }
+  ],
+  "responses": [
+    {
+      "executor": "zcode",
+      "task": "workflow"
+    },
+    {
+      "executor": "zcode",
+      "task": "workflow"
+    }
+  ],
+  "errors": [
+    "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'."
+  ],
+  "external": [],
+  "authCalls": 0,
+  "levels": [
+    "low",
+    "high",
+    "xhigh"
+  ]
+}

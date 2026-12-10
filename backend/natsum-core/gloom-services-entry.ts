@@ -1,0 +1,34 @@
+export {createMemoryService} from "../../frontend/gloom-app/packages/services/src/memory/memoryService.js";
+export {createFileService} from "../../frontend/gloom-app/packages/services/src/file/fileService.js";
+export {createSkillsService} from "../../frontend/gloom-app/packages/services/src/skills/skillsService.js";
+export {createCommandsService} from "../../frontend/gloom-app/packages/services/src/commands/commandsService.js";
+export {createHooksService} from "../../frontend/gloom-app/packages/services/src/hooks/hooksService.js";
+export {createPluginManagementService} from "../../frontend/gloom-app/packages/services/src/plugins/pluginManagementService.js";
+export {AutomationService} from "../../frontend/gloom-app/packages/services/src/session/automationService.js";
+export {AutomationRepo} from "../../frontend/gloom-app/packages/services/src/session/automationRepo.js";
+export {TaskIndexRepo} from "../../frontend/gloom-app/packages/services/src/session/taskIndexRepo.js";
+export {createProjectService} from "../../frontend/gloom-app/packages/services/src/project/index.js";
+export {deletableDirectories as originalDeletableDirectories} from "../../frontend/gloom-app/packages/services/src/project/data/project-data.js";
+export {createFileWatcherService} from "../../frontend/gloom-app/packages/services/src/fileWatcher/fileWatcherService.js";
+export {createGitService} from "../../frontend/gloom-app/packages/services/src/git/gitService.js";
+export {GitCommitMessageGenerator} from "../../frontend/gloom-app/packages/services/src/git/gitCommitMessageGenerator.js";
+export {createGitCheckpointService} from "../../frontend/gloom-app/packages/services/src/git/gitCheckpointService.js";
+export {createSystemService} from "../../frontend/gloom-app/packages/services/src/system/systemService.js";
+export {createOutputStyleService} from "../../frontend/gloom-app/packages/services/src/output-style/outputStyleService.js";
+export {createTaskGroupService} from "../../frontend/gloom-app/packages/services/src/task-groups/index.js";
+export {createSubagentsService} from "../../frontend/gloom-app/packages/services/src/subagents/subagentsService.js";
+export {createTerminalService} from "../../frontend/gloom-app/packages/services/src/terminal/terminalService.js";
+export {ProxyChannel} from "../../frontend/gloom-app/packages/rpc/src/index.js";
+export {getWorkspaceHash,setDataBaseDir} from "../../frontend/gloom-app/packages/services/src/paths.js";
+export {expandCustomCommandPrompt} from "./vendor/gloom-custom-commands.js";
+
+
+export {createGloomSessionService} from "../../frontend/gloom-app/packages/services/src/gloom-session/gloomSessionService.js";
+export {createGloomAgentService} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.js";
+export {GloomProtocolClient} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomProtocolClient.js";
+export {Emitter} from "../../frontend/gloom-app/packages/rpc/src/index.js";
+export {createGloomAgentConnectionScope} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentConnectionScope.js";
+export {createGloomTaskServiceAdapter} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomTaskServiceAdapter.js";
+export {createGloomTaskIndexSyncer} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomTaskIndexSyncer.js";
+export {createAppControlService} from "../../frontend/gloom-app/packages/services/src/app-control/index.js";
+export {createAppControlDiscoveryDirectory} from "../../frontend/gloom-app/packages/services/src/app-control/discovery-directory.js";

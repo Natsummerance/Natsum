@@ -775,6 +775,8 @@ function ConversationComposerImpl({
   const pendingRef = useRef(false);
   const uiStore = useContext(StoreContext);
   const localPermission = useContext(NatsumIntegration)?.composerPermission;
+  // ＋菜单的会话级动作（计划模式等）由 Natsum 宿主注入；Gloom 独立运行时为空。
+  const localSessionActions = useContext(NatsumIntegration)?.composerSessionActions;
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
   // 指向最新渲染的 submit：等待语音识别后由它重新读取最新的附件、引用和可发送状态。
@@ -2200,8 +2202,11 @@ function ConversationComposerImpl({
               compactNewTask: compactMobilePlaceholder || layout === "inline",
             }),
           });
+  // 本地会话没有 snapshot 投影；运行中用 localRunning 推断排队输入态，
+  // 发送键提示与原生 enqueue 一致（「加入队列」），而不是误导为立即发送。
+  const localQueueHint = snapshot === null && localRunning;
   const sendTooltipTitle = intl.formatMessage({
-    id: mode === "enqueue" ? "chat.queue.enqueue" : "chat.send",
+    id: mode === "enqueue" || localQueueHint ? "chat.queue.enqueue" : "chat.send",
   });
   const modifierTooltip = resolveFollowupModifierTooltip({
     enabled: modifiedEnterReversesDelivery,
@@ -3181,6 +3186,7 @@ function ConversationComposerImpl({
           showMentionButton
           topContent={topContentNode}
           attachmentAction={runtimeBlocked ? undefined : attachmentAction}
+          sessionActions={runtimeBlocked ? undefined : localSessionActions}
           inputTestId={TID_V4_COMPOSER_INPUT}
           inputApiRef={inputApiRef}
           promptHistory={promptHistory}

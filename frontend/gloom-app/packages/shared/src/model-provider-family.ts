@@ -31,7 +31,7 @@ export interface ModelProviderFamilySpec {
 export const MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
-    label: "Gloom",
+    label: "Natsum",
     rootDomain: "gloom.ai",
     oauthProviderId: GLOOM_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
@@ -41,7 +41,7 @@ export const MODEL_PROVIDER_FAMILY_SPECS = [
   },
   {
     id: "gloomcn",
-    label: "GloomCn",
+    label: "NatsumCn",
     rootDomain: "gloomcn.ai",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,

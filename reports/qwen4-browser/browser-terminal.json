@@ -1,0 +1,10 @@
+{
+  "checks": {
+    "terminal": true
+  },
+  "chat": [],
+  "responses": [],
+  "errors": [],
+  "external": [],
+  "authCalls": 0
+}

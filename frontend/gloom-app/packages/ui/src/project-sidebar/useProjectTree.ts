@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { GloomWorkspaceEvent } from "@gloom/shared";
 import type {
   ProjectTree,
   ProjectTaskRef,
@@ -381,11 +382,19 @@ export function useProjectTree(isDesktop = false) {
     return () => window.removeEventListener("focus", onFocus);
   }, [refreshDirectory]);
   useEffect(() => {
-    const subscriptions = (registry ? [] : scopes).map((scope) =>
-      services.gloomTaskService.onDynamicWorkspaceEvent(scope)((event) => {
+    const subscriptions: { dispose(): void }[] = (registry ? [] : scopes).map((scope) => {
+      // 子会话切换瞬间 task service 可能尚未带事件方法；缺失时退化为空订阅。
+      // 守卫保留为兜底；事件合同修复见 @/hooks/gloomTaskServiceEvents.ts。
+      const subscribe = (services.gloomTaskService as {
+        onDynamicWorkspaceEvent?: (
+          scope: unknown,
+        ) => (fn: (event: GloomWorkspaceEvent) => void) => { dispose(): void };
+      }).onDynamicWorkspaceEvent;
+      if (typeof subscribe !== "function") return { dispose() {} };
+      return subscribe(scope)((event) => {
         if (event.type === "workspace_task_list_changed") void refresh();
-      }),
-    );
+      });
+    });
     const broadcast = projectChanges
       ? projectChanges.onDidChange(() => void refresh())
       : services.broadcastService.onMessage((event) => {

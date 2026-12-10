@@ -1,0 +1,56 @@
+{
+  "scope": "Existing 9B title broker + Natsum title persistence + safe Pi client metadata; no real inference",
+  "source_model": {
+    "config": "configs/context-compaction/service.json",
+    "id": "qwen3.5-9b-abliterated-4bit",
+    "repository": "lukey03/Qwen3.5-9B-abliterated-MLX-4bit",
+    "revision": "8ff61b6a3af49b4f3973a5ed8ff0937de812c0d3",
+    "existing_broker_port": 8014
+  },
+  "title_routes": {
+    "local": "POST /v1/auxiliary/title {text} -> {title,model}",
+    "DeekSuck": "POST /api/harness/auxiliary/title using captured request account only"
+  },
+  "lifecycle": "Local title uses existing chat_title_worker.py behind the same Broker slot, memory guard and child reap; title is refused while busy. No new model/server/weights.",
+  "persistence": "First successful turn queues asynchronously; SQLite firstTurnId/source CAS preserves custom and existing generated titles; failures preserve original with no chat-model fallback.",
+  "pi_metadata": {
+    "reader": "backend/natsum-service/pi_config.py",
+    "compactor_discovery": "settings.extensions quality-compaction path -> sibling context-compaction/service.json",
+    "secrets_exported": false,
+    "existing_Pi_config_mutated": false,
+    "DeekSuck_provider_in_current_Pi_registry": false,
+    "Qwen4_client_context": 486400,
+    "Qwen4_max_output": 262144,
+    "Flash_client_context": 258048,
+    "Flash_max_output": 129024,
+    "output_budget_rule": "Use Pi maxTokens; preserve original backendDefaultOutputTokens; clamp by physical context or explicit hardMaxOutputTokens only"
+  },
+  "validation": {
+    "broker_fake_worker_tests": 16,
+    "title_runs_omlx_integration_tests": 25,
+    "latest_title_account_tests": 9,
+    "history_title_and_purge_tests": 6,
+    "browser_contracts": 14,
+    "browser_ok": true,
+    "frontend_build_seconds": 6.94,
+    "modified_frontend_lint": "0 warnings / 0 errors",
+    "full_typecheck": "457 existing missing-package diagnostics; changed Natsum files 0 diagnostics",
+    "full_lint": "508 warnings, 0 errors; later missing imported documents-plugin/scripts/libreoffice-profile check fails"
+  },
+  "live_broker_reload": {
+    "used_original_manager": true,
+    "before": "idle, worker_pid null, waiting 0",
+    "after": "idle, worker_pid null, model_loaded false, completed 0",
+    "invalid_title_route_probe": 400,
+    "valid_live_title_or_compaction_POSTs": 0
+  },
+  "real_model_requests": 0,
+  "private_conversations_read": false,
+  "new_downloads": 0,
+  "external_modified_sources": [
+    "projects/context-compactor/server.py",
+    "projects/context-compactor/test_compactor.py",
+    "configs/deeksuck/chat_title_worker.py"
+  ],
+  "pi_output_budget_correction": "pi-budget-readonly-validation.json"
+}

@@ -1,0 +1,37 @@
+{
+  "version": "0.1.4",
+  "public_commit": "e92731e",
+  "checks": {
+    "typecheck_ui_web": "passed",
+    "lint_changed_react_files": "0 warnings, 0 errors",
+    "isolated_ui_external_requests": 0,
+    "isolated_ui_page_errors": 0,
+    "auto_route_controls": 1,
+    "original_dumps_menu": true,
+    "omlx_and_splash_protocol_fixture": "passed",
+    "local_usage_fixture_tokens": 17,
+    "owned_account_startup": "passed, administrator left uninitialized",
+    "native_model_inference": "not run",
+    "existing_conversation_mode_switch": {
+      "selected_and_backend_confirmed": [
+        "ptc",
+        "cordis",
+        "minimal",
+        "standard"
+      ]
+    },
+    "mode_execution_policy": "PTC preamble, minimal read-only tool filtering, creator guide entry verified without inference"
+  },
+  "builds": [
+    "macOS arm64 DMG",
+    "Linux amd64 DEB",
+    "Windows x64 WSL2 Setup"
+  ],
+  "installed": "/Applications/Natsum.app",
+  "limits": [
+    "Windows/Linux installers were built, not installed on this Mac",
+    "Claude first use downloads the pinned official SDK",
+    "Optional externally configured tools can require network",
+    "Source workspace freshness gate reports older main baseline; published from the clean public checkout"
+  ]
+}

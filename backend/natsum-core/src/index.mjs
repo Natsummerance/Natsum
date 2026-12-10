@@ -106,9 +106,13 @@ export class NatsumStore {
 
   close() { this.db.close() }
   transaction(work) {
-    this.db.exec('BEGIN IMMEDIATE')
-    try { const result = work(); this.db.exec('COMMIT'); return result }
-    catch (error) { try { this.db.exec('ROLLBACK') } catch {} throw error }
+    // 运行终态、历史与最终事件需要同一事务；内部仓储方法用 savepoint 保留原子性。
+    const depth = this.transactionDepth ?? 0, savepoint = `natsum_nested_${depth}`
+    this.db.exec(depth ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE')
+    this.transactionDepth = depth + 1
+    try { const result = work(); this.db.exec(depth ? `RELEASE ${savepoint}` : 'COMMIT'); return result }
+    catch (error) { try { this.db.exec(depth ? `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}` : 'ROLLBACK') } catch {} throw error }
+    finally { this.transactionDepth = depth }
   }
   lookupRequest(requestId, operation, digest) {
     const row = this.db.prepare('SELECT * FROM requests WHERE request_id=?').get(requestId)

@@ -334,6 +334,8 @@ export interface ConversationShareServiceOptions {
   conversationWorkspaceRoot?: string;
   /** 只由 Desktop Host 注入的 canonical share 页面根地址。 */
   shareWebUrl?: string;
+  /** Resolve the actual first-party publication URL without startup network IO. */
+  resolveShareWebUrl?: () => Promise<string>;
   logger?: ServiceLogger;
 }
 
@@ -1009,6 +1011,7 @@ export class ConversationShareService implements IConversationShareService {
   private readonly downloadTimeoutMs: number;
   private readonly conversationWorkspaceRoot: string;
   private readonly shareWebUrl: string;
+  private readonly resolveShareWebUrl?: ConversationShareServiceOptions["resolveShareWebUrl"];
   private readonly importIndexPath: string;
   private readonly logger: ServiceLogger;
   private readonly publishPhases = new Map<string, ConversationSharePublishProgress["phase"]>();
@@ -1045,12 +1048,13 @@ export class ConversationShareService implements IConversationShareService {
     this.downloadTimeoutMs = options.downloadTimeoutMs ?? DOWNLOAD_TIMEOUT_MS;
     this.conversationWorkspaceRoot =
       options.conversationWorkspaceRoot ?? getConversationWorkspaceDir();
+    this.resolveShareWebUrl = options.resolveShareWebUrl;
     // 兜底写死生产站 https://gloom.ai/cn/share，于是测试环境（API base 走
     // 配置的 Gloom origin）导入后回链仍指向生产站，点分割线打开的是另一个环境的分享。
     // 改用与 API base 同一个环境解析器（buildRuntimeGloomApiUrl 也走它），保证同环境。
     // 优先级不变：显式 option > GLOOM_CONVERSATION_SHARE_WEB_URL > 按环境推导。
     this.shareWebUrl = (
-      options.shareWebUrl ??
+      options.shareWebUrl ?? (options.resolveShareWebUrl ? "" : undefined) ??
       process.env.GLOOM_CONVERSATION_SHARE_WEB_URL ??
       `${resolveRuntimeGloomEndpointOrigin(process.env)}/cn/share`
     ).replace(/\/+$/u, "");
@@ -1928,7 +1932,8 @@ export class ConversationShareService implements IConversationShareService {
     // 这个 URL 会进持久化的 provenance 与 sharedContextImport 快照，而
     // sharedContextImportV2StateSchema 只接受规范的 /cn/share/<code>；durable 记录也不该
     // 存随界面语言变化的值（用户之后切语言，存的就错了）。本地化只在展示时做。
-    const shareUrl = `${this.shareWebUrl}/${encodeURIComponent(input.shareCode)}`;
+    const shareWebUrl = this.resolveShareWebUrl ? await this.resolveShareWebUrl() : this.shareWebUrl;
+    const shareUrl = `${shareWebUrl.replace(/\/+$/u, "")}/${encodeURIComponent(input.shareCode)}`;
     await mkdir(shareRoot, { recursive: true });
     try {
       const existingMarker = JSON.parse(await readFile(markerPath, "utf8")) as Record<

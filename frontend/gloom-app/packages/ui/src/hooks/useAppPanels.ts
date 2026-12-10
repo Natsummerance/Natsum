@@ -16,7 +16,7 @@ import {
 /* eslint-disable max-lines */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BROWSER_VIEW_DRAFT_SESSION_ID, createUuid } from "@gloom/shared";
-import type { EmbeddedBrowserOpenUrlRequest, IPlatformService } from "@gloom/shared";
+import type { EmbeddedBrowserOpenUrlRequest, GloomWorkspaceEvent, IPlatformService } from "@gloom/shared";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 // 保活：side pane terminal 跨 workspace 会话上移到模块级 registry。
 // 关闭 terminal tab 时必须显式 release，杀掉 PTY，避免常驻 registry 造成孤儿进程。
@@ -149,7 +149,13 @@ function subscribeTasksRemoved(
   if (params.windowControllerService) {
     return params.windowControllerService.onDynamicTasksRemovedSignal()(listener);
   }
-  return params.gloomTaskService?.onDynamicWorkspaceEvent({
+  const subscribe = (params.gloomTaskService as {
+    onDynamicWorkspaceEvent?: (
+      s: unknown,
+    ) => (fn: (event: GloomWorkspaceEvent) => void) => { dispose(): void };
+  } | undefined)?.onDynamicWorkspaceEvent;
+  if (typeof subscribe !== "function") return undefined;
+  return subscribe({
     workspacePath: params.workspacePath,
     ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
   })((event) => {
@@ -652,6 +658,16 @@ export function useAppPanels(options: {
     });
     handleOpenFileManager(pendingFileManagerTarget);
   }, [pendingFileManagerTarget, activeWorkspaceKey, consumeFileManager, handleOpenFileManager]);
+
+  useEffect(() => {
+    // Dumps 文件树沿用 Gloom 原文件管理器与预览器，不另建一套预览界面。
+    const open = (event:Event) => {
+      const target=(event as CustomEvent<FileManagerTarget>).detail;
+      if(target?.workspacePath===workspaceAbsPath && !target.workspaceIdentity)handleOpenFileManager(target);
+    };
+    window.addEventListener("natsum:open-file",open);
+    return ()=>window.removeEventListener("natsum:open-file",open);
+  },[workspaceAbsPath,handleOpenFileManager]);
 
   // 扩展视图标签（docs/plugins/extension-host.md §8、§16.5）：启动页条目、能力 views.open 与
   // file.viewer 的 view 查看器共用这一个入口。

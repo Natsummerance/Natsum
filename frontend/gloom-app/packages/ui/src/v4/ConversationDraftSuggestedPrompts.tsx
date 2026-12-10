@@ -262,6 +262,9 @@ export function ConversationDraftSuggestedPrompts({
                         src={item.iconUrl}
                         alt=""
                         draggable={false}
+                        // 官方插件图标来自 cdn-gloom.ai；离线/断网加载失败时隐藏整个图标位，
+                        // 不留破图或占位，也不把远程 CDN 变成推荐列表的硬依赖。
+                        onError={event => { const parent = event.currentTarget.parentElement; if (parent) parent.style.display = "none"; }}
                         className={cn(
                           "shrink-0 rounded-sm object-contain",
                           // GitHub 素材自带白色方形底，再缩小一圈以露出与其他图标一致的外层留白。

@@ -5,7 +5,7 @@ export function formatQuotaModelDisplayName(value: string): string {
       .split("-")
       .map((part, index) => {
         if (index === 0) {
-          return "Gloom";
+          return "Natsum";
         }
         if (/^turbo$/i.test(part)) {
           return "Turbo";

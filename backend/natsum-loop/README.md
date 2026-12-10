@@ -10,25 +10,37 @@
 shasum -a 256 runtime/deps/loop/loop-v0.7.1-darwin-arm64.tar.gz
 runtime/deps/loop/loop-aarch64-apple-darwin/loop --version
 runtime/deps/loop/loop-aarch64-apple-darwin/loop --help
-python3 backend/natsum-loop/main.py --version
 python3 backend/natsum-loop/main.py --help
 ```
 
-调用：`python3 backend/natsum-loop/main.py`，stdin 单行输入 OpenAI 风格
-`{model,messages,reasoning_effort,max_tokens?,stream:true,stream_options}`，
-stdout 输出 `{kind:'text'|'reasoning',text}`、`{kind:'usage',usage}`、
-`{kind:'done'}` 或 `{kind:'error',message}`，逐行刷新。它只向 Loop 的
-`--print` 传最后一条 user 文本；其余历史和系统消息必须由 Natsum 的单任务
-中继恢复。支持字符串内容或仅含 text/input_text 块的数组，不支持图像。
-输入文本会作为进程参数短暂可见，暂不适用于不能出现在本机进程列表的内容。
+调用：`python3 backend/natsum-loop/main.py`，stdin 逐行输入 Natsum 请求
+（`{model,messages,requestId?,limits?,runtime?}`）。单发模式读一行即完成一轮；
+`NATSUM_NATIVE_ACTOR=1` 时进入常驻原生 actor 协议（后续行继续投递轮次，
+支持 cancel/shutdown/native_request）。它启动 `loop runtime start --socket`
+并以 JSON-RPC 驱动 `initialize`、`session/new|load`、`session/prompt`、
+`session/compact`、`runtime/status`。stdout 输出 `{kind:'text'|'reasoning',text}`、
+`{kind:'tool',...}`、`{kind:'usage',usage}`、`{kind:'native_session',sessionId}`、
+`{kind:'done'}` 或 `{kind:'error',message}`，以及 `{kind:'native',executor:'loop',...}`
+原始帧，逐行刷新。支持字符串内容或仅含 text/input_text 块的数组，不支持图像。
 
 设置 `NATSUM_OPENAI_BASE_URL=http://127.0.0.1:PORT/v1` 和
-`NATSUM_OPENAI_API_KEY`。每任务在项目 `runtime/deps/loop` 下创建独立临时
-HOME、工作目录及固定模型配置，退出清理。Loop 从临时目录取得模型登记。usage 将 Loop 原生的
-`input_tokens`、`output_tokens` 映射为 `prompt_tokens`、`completion_tokens`，
-`total_tokens` 保留原值。Loop 的 total 语义是最新请求后的上下文大小，未必等于
-前两者之和；不虚构用量。
+`NATSUM_OPENAI_API_KEY`。每任务使用 runtime profile 下独立的 agent 目录
+（settings.json + models.json），会话状态持久化在 profile 的 session.json。
+usage 来自 Loop Runtime 的 `usage` 会话更新：`input_tokens`、`output_tokens`
+映射为 `prompt_tokens`、`completion_tokens`，`total_tokens` 保留原值。Loop 的
+total 语义是最新请求后的上下文大小，未必等于前两者之和；不虚构用量。
 
-工具会话由 Natsum 提供临时的 `NATSUM_KERNEL_MCP_URL`。适配器将它登记在该任务的 `mcpServers.natsum`，Loop 通过原生 Streamable HTTP 客户端发现 `mcp__natsum__<工具名>`、执行调用并把结果送回模型。已知内置工具显式拒绝，Web 与追踪关闭。Natsum 的中继只投影本次会话的目录，宿主负责文件范围、写入审批和取消。独立启动的执行器仍依赖调用方提供系统沙箱。
+工具会话由 Natsum 提供 `NATSUM_WEB_MCP_URL` / `NATSUM_KERNEL_MCP_URL`，适配器
+把它们登记进该任务的 mcpServers（`natsum_web` / `natsum_host`）。Loop 通过原生
+Streamable HTTP 客户端发现 `mcp__<server>__<工具名>`（如
+`mcp__natsum_host__write_file`）、执行调用并把结果送回模型。权限模式跟随
+`runtime.permission`/`approvalPrompts`（无确认弹窗偏好时按策略静默作答）。
+Natsum 的中继只投影本次会话的目录，宿主负责文件范围、写入审批和取消。
+独立启动的执行器仍依赖调用方提供系统沙箱。
 
-`tests/executor-tool-roundtrip.py` 已用真实 Loop CLI 和模拟模型验证三步推理、一项写入审批、`read_file` 结果回传和 `write_file` 落盘。记录见 `reports/agent-browser/executor-roundtrip.jsonl`。
+`tests/test_loop_tool_smoke.py`（仓库根 tests/）用真实 Loop CLI、模拟模型和
+kernel MCP 端点验证一轮 `write_file`+`read_file`：断言 tool 事件
+（running→succeeded、真实工具名）、文件落盘、usage 与 session.json 上报。
+`tests/test_native_harness.py` 覆盖其余协议面（文本轮次、内置工具、压缩、
+MCP、actor、分支可见性）。历史的服务级 `tests/executor-tool-roundtrip.py`
+记录见 `reports/agent-browser/executor-roundtrip.jsonl`。

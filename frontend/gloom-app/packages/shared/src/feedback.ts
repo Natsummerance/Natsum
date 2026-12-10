@@ -213,7 +213,7 @@ export const DEFAULT_FEEDBACK_TICKET_FRAMEWORK: FeedbackTicketFramework = "gloom
 export const FEEDBACK_TICKET_FRAMEWORK_OPTIONS: {
   value: FeedbackTicketFramework;
   label: string;
-}[] = [{ value: "gloom-agent", label: "Gloom Agent" }];
+}[] = [{ value: "gloom-agent", label: "Natsum Agent" }];
 
 /** 含「未指定」的完整列表，供管理端等场景使用。 */
 export const FEEDBACK_TICKET_FRAMEWORKS: {

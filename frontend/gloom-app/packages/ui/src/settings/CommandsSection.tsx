@@ -1,3 +1,5 @@
+import {useContext as useNatsumContext} from "react";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 /* eslint-disable max-lines -- 命令管理面板集中维护列表、表单和外部导入入口，拆分会增加跨状态跳转成本 */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
@@ -151,9 +153,11 @@ export function CommandsSection({
   const installedPlugins = usePluginManagementStore((state) => state.installedPlugins);
   const availablePlugins = usePluginManagementStore((state) => state.availablePlugins);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
+  const nativePlugins=useNatsumContext(NatsumIntegration)?.nativeGloomPlugins!==false;
 
   useEffect(() => {
     if (!workspacePath || !listServiceResolution.rpcReady) return;
+    if(!nativePlugins)return;
     void initializePlugins({
       workspacePath,
       workspaceIdentity,
@@ -163,6 +167,7 @@ export function CommandsSection({
     });
   }, [
     initializePlugins,
+    nativePlugins,
     cacheAuthorityKey,
     listServiceResolution.rpcReady,
     pluginManagementService,

@@ -6,15 +6,31 @@ import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useResolvedRemoteWorkspaceSessionId } from "@/hooks/useResolvedRemoteWorkspaceSessionId.js";
 import { useGloomSessionStore } from "@/store/gloomSessionStore.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { createCommandEnvelope } from "@/v4/commandFactory.js";
+import { formatManagedWorktreeError } from "@/managed-worktrees/index.js";
 import { toast } from "@/components/ui/toast.js";
 import { logger } from "@/logger.js";
 
+type WorkspaceServices = ReturnType<typeof useBaseWorkspaceServices>;
+type ManagedWorktreeService = NonNullable<WorkspaceServices["managedWorktreeService"]>;
+type ForkBoundary = {
+  target: { rowId: number; entityId: string };
+  baseRevision: number;
+  baseLogEpoch: string;
+};
+
 /** UI 命令适配：复用原 Host 入口，成功后仅处理本窗口展示，不保存会话事实。 */
 export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<void>) {
-  const { gloomTaskService: service, windowControllerService: controller } =
-    useBaseWorkspaceServices();
+  const {
+    gloomTaskService: service,
+    windowControllerService: controller,
+    gloomAgentService: agentService,
+    managedWorktreeService,
+  } = useBaseWorkspaceServices();
   const { onPin } = useContext(ProjectTaskListContext);
   const removeTaskState = useGloomSessionStore((state) => state.removeTaskState);
+  const confirm = useConfirmDialog();
   const { intl } = useGloomIntl();
   const remoteSessionId = useResolvedRemoteWorkspaceSessionId(
     task.workspacePath,
@@ -96,5 +112,233 @@ export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<
     },
     [mutate, refresh, task.unreadAt, report],
   );
-  return { remoteSessionId, rename, pin, archive, unread };
+
+  // ── 三点菜单：删除会话 ────────────────────────────────────────────────
+  // 确认流程走既有 preview→execute 链：tasks.previewArchivedTaskDeletion →
+  // agent.previewSessionDeletion（revision/turnCount 事实），用户确认后
+  // tasks.permanentlyDeleteArchivedTask → agent.executeSessionDeletion →
+  // history purge（expectedTurnCount/expectedUpdatedAt CAS）。RUN_CONFLICT /
+  // REVISION_CONFLICT 等后端原生消息直接 toast，不静默。
+  const deleteReasonLabel = useCallback(
+    (reason?: string) => {
+      const known = ["running", "in-use", "not-found", "not-archived", "unavailable", "changed"];
+      if (reason === "RUN_CONFLICT") return intl.formatMessage({ id: "archives.reason.running" });
+      if (reason === "REVISION_CONFLICT") return intl.formatMessage({ id: "archives.reason.changed" });
+      if (reason && known.includes(reason))
+        return intl.formatMessage({ id: `archives.reason.${reason}` });
+      return reason?.trim() || intl.formatMessage({ id: "taskList.deleteSessionFailed" });
+    },
+    [intl],
+  );
+  const remove = useCallback(
+    async (_taskId: string) => {
+      const previewTarget = {
+        taskId: task.taskId,
+        workspacePath: task.workspacePath,
+        ...(task.workspaceIdentity ? { workspaceIdentity: task.workspaceIdentity } : {}),
+      };
+      try {
+        let preview = await service.previewArchivedTaskDeletion(previewTarget);
+        if (preview.blockedReason === "not-archived") {
+          // 活跃会话先归档再走同一条删除链；preview revision 由归档态参与计算，
+          // 归档后必须重新预检，不能复用归档前的 revision。
+          await service.archiveTask(previewTarget);
+          await refresh();
+          preview = await service.previewArchivedTaskDeletion(previewTarget);
+        }
+        if (preview.blockedReason && !preview.completed && !preview.incomplete) {
+          toast(deleteReasonLabel(preview.blockedReason));
+          return;
+        }
+        const title = task.title || task.taskId;
+        const description =
+          intl.formatMessage(
+            { id: "taskList.deleteSessionDescription" },
+            { title, files: String(preview.deletedFiles) },
+          ) +
+          (preview.forks.length
+            ? " " +
+              intl.formatMessage(
+                { id: "taskList.deleteSessionForks" },
+                { count: String(preview.forks.length) },
+              )
+            : "");
+        const confirmed = await confirm({
+          intent: "task-row-delete-session",
+          title: intl.formatMessage({ id: "taskList.deleteSessionTitle" }),
+          description,
+          confirmLabel: intl.formatMessage({ id: "common.delete" }),
+          confirmVariant: "destructive",
+        });
+        if (!confirmed) return;
+        const result = await service.permanentlyDeleteArchivedTask({
+          ...previewTarget,
+          revision: preview.revision,
+          operationId: crypto.randomUUID(),
+        });
+        if (result.status === "deleted") {
+          removeTaskState(task.workspacePath, task.taskId, task.workspaceIdentity);
+          await refresh();
+          return;
+        }
+        toast(deleteReasonLabel(result.reason));
+        await refresh().catch(() => {});
+      } catch (error) {
+        logger.error("[project-sidebar] 删除会话失败", { ...target, error });
+        toast(
+          error instanceof Error && error.message
+            ? error.message
+            : intl.formatMessage({ id: "taskList.deleteSessionFailed" }),
+        );
+        await refresh().catch(() => {});
+      }
+    },
+    [
+      service,
+      confirm,
+      intl,
+      refresh,
+      task,
+      removeTaskState,
+      target,
+      deleteReasonLabel,
+    ],
+  );
+
+  // ── 三点菜单：分支会话（forkAssistant）────────────────────────────────
+  // forkAssistant 是 row-target CAS 命令：target/baseRevision/baseLogEpoch 必须
+  // 来自真实投影。原生行优先（conversationRowsRangeV4 的 canFork 行 + CLI 实际
+  // revision/logEpoch，与 app-control resolveAppForkBoundary 同源）；非 zcode
+  // 目标回落投影读数，随后由 worktree port 的 fork_worktree 按 executor 返回
+  // 409 native_worktree_fork_adapter_incomplete，创建记录失败时原样 toast。
+  const forkBoundary = useCallback(
+    async (
+      agent: WorkspaceServices["gloomAgentService"],
+      sessionTarget: { workspacePath: string; workspaceIdentity?: string; sessionId: string },
+    ): Promise<ForkBoundary | null> => {
+      try {
+        const page = await agent.conversationRowsRangeV4({ ...sessionTarget, limit: 200 });
+        const row = [...page.rows]
+          .reverse()
+          .find(
+            (item) =>
+              item.kind === "assistantText" &&
+              item.actions?.canFork === true &&
+              Boolean(item.entityId),
+          );
+        if (row?.entityId)
+          return {
+            target: { rowId: row.rowId, entityId: row.entityId },
+            baseRevision: page.atRevision,
+            baseLogEpoch: page.atLogEpoch,
+          };
+      } catch (error) {
+        logger.debug("[project-sidebar] 原生行预检不可用，回落投影读数", {
+          taskId: task.taskId,
+          error,
+        });
+      }
+      const messages = await agent.readSessionMessages({ ...sessionTarget, limit: 200 });
+      const last = [...messages].reverse().find((message) => message.info.role === "assistant");
+      if (!last) return null;
+      const snapshot = await agent.readSession(sessionTarget);
+      let baseLogEpoch = "0";
+      try {
+        baseLogEpoch = (await agent.getWorkspaceRuntimeIdentity(sessionTarget)).identity;
+      } catch {
+        // 非 zcode 投影没有独立 logEpoch；fork_worktree 的 executor 门禁会先返回 409。
+      }
+      return {
+        target: { rowId: 0, entityId: last.info.messageId },
+        baseRevision: snapshot.runtime.stateRevision,
+        baseLogEpoch,
+      };
+    },
+    [task.taskId],
+  );
+  const watchCreation = useCallback(
+    (creationId: string, worktrees: ManagedWorktreeService) => {
+      let disposed = false;
+      let changes: { dispose(): void } | undefined;
+      let settle: { dispose(): void } | undefined;
+      const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        clearTimeout(timer);
+        changes?.dispose();
+        settle?.dispose();
+      };
+      const timer = setTimeout(dispose, 300000);
+      changes = worktrees.onDidChangeCreations?.((next) => {
+        const creation = next.find((item) => item.id === creationId);
+        if (!creation) {
+          dispose();
+          return;
+        }
+        if (creation.phase === "failed") {
+          // 409/原生失败：Host 原始消息（error.detail）直接呈现，而非静默或泛化文案。
+          toast(
+            creation.error?.detail?.trim() ||
+              formatManagedWorktreeError(intl, creation.error?.code ?? "session-failed"),
+          );
+          dispose();
+        }
+      });
+      settle = worktrees.onDidSettleCreation?.((settlement) => {
+        if (settlement.creationId !== creationId) return;
+        if (settlement.outcome === "session-started") void refresh();
+        dispose();
+      });
+    },
+    [intl, refresh],
+  );
+  const fork = useCallback(
+    async (_taskId: string) => {
+      const worktrees = managedWorktreeService;
+      if (!worktrees) {
+        toast(intl.formatMessage({ id: "taskList.forkSessionFailed" }));
+        return;
+      }
+      const sessionTarget = {
+        workspacePath: task.workspacePath,
+        ...(task.workspaceIdentity ? { workspaceIdentity: task.workspaceIdentity } : {}),
+        sessionId: task.taskId,
+      };
+      try {
+        const boundary = await forkBoundary(agentService, sessionTarget);
+        if (!boundary) {
+          toast(intl.formatMessage({ id: "taskList.fork.noAssistant" }));
+          return;
+        }
+        const envelope = createCommandEnvelope({
+          type: "forkAssistant",
+          sessionId: task.taskId,
+          payload: { target: boundary.target },
+          baseRevision: boundary.baseRevision,
+          baseLogEpoch: boundary.baseLogEpoch,
+        });
+        const result = await worktrees.forkToWorktree({
+          workspacePath: task.workspacePath,
+          ...(task.workspaceIdentity ? { workspaceIdentity: task.workspaceIdentity } : {}),
+          envelope,
+        });
+        if (!result.ok) {
+          toast(formatManagedWorktreeError(intl, result.error.code));
+          return;
+        }
+        toast(intl.formatMessage({ id: "taskList.forkSessionStarted" }));
+        watchCreation(result.creationId, worktrees);
+      } catch (error) {
+        logger.error("[project-sidebar] 分支会话失败", { ...target, error });
+        toast(
+          error instanceof Error && error.message
+            ? error.message
+            : intl.formatMessage({ id: "taskList.forkSessionFailed" }),
+        );
+      }
+    },
+    [managedWorktreeService, intl, task, target, forkBoundary, watchCreation],
+  );
+
+  return { remoteSessionId, rename, pin, archive, unread, remove, fork };
 }

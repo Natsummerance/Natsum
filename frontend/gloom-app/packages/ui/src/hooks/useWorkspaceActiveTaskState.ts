@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { GloomProvider, GloomTaskMeta } from "@gloom/shared";
+import type { GloomProvider, GloomTaskMeta, GloomWorkspaceEvent } from "@gloom/shared";
 import { useGloomTaskService } from "@/hooks/useGloomTaskService.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useTaskNativeSessionLogFile } from "@/hooks/useTaskNativeSessionLogFile.js";
@@ -110,9 +110,18 @@ export function useIndexedTaskMeta({
       }
     };
     // 先订阅再查询，避免读取与订阅之间漏掉重命名/归档；同目标的迟到结果也不能覆盖新结果。
-    const events = service.onDynamicWorkspaceEvent(target)((event) => {
-      if (event.type === "workspace_task_list_changed") void refresh();
-    });
+    // 守卫保留为兜底：解析结果缺方法时退化为空订阅；事件合同见 gloomTaskServiceEvents.ts。
+    const subscribe = (service as {
+      onDynamicWorkspaceEvent?: (
+        s: unknown,
+      ) => (fn: (event: GloomWorkspaceEvent) => void) => { dispose(): void };
+    }).onDynamicWorkspaceEvent;
+    const events: { dispose(): void } =
+      typeof subscribe === "function"
+        ? subscribe(target)((event) => {
+            if (event.type === "workspace_task_list_changed") void refresh();
+          })
+        : { dispose() {} };
     const projects = broadcastService.onMessage((event) => {
       if (event.channel === "state:projects") void refresh();
     });

@@ -1,0 +1,68 @@
+{
+  "checks": [
+    "pi capabilities and dedicated presets",
+    "dsh capabilities and dedicated presets",
+    "claude capabilities and dedicated presets",
+    "DSH four native presets apply exact per-preset capabilities; persisted native preset lock disables changing it",
+    "auto does not expose DSH presets",
+    "desktop HttpOnly account cookie reaches models and chat through the real request helper",
+    "account remote status, owner/device, manual disable/enable and provider selection lifecycle",
+    "account restore and logout refresh model catalog",
+    "390px Pocket gloom-light with prefixed API and paired cookie",
+    "390px Pocket gloom-dark with prefixed API and paired cookie",
+    "native questions preserve permission ids, multiple selections and free text",
+    "settled server-owned run keeps running native tools and merges later background completion by snapshot sequence",
+    "historyRevision refreshes the committed 9B title in the existing conversation list",
+    "two browsers observe one server-owned run; reload resumes by sequence without cancellation or duplicate history"
+  ],
+  "pageErrors": [],
+  "external": [],
+  "modelRequests": 0,
+  "accountRequests": 4,
+  "remoteSelections": [
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "oMLX",
+    "DeekSuck",
+    "DeekSuck",
+    "oMLX",
+    "oMLX",
+    "oMLX"
+  ],
+  "desktopAccountCookie": true,
+  "chatAccountCookie": true,
+  "modelsRead": 10,
+  "prefixedRequests": 32,
+  "answers": {
+    "requestId": "fixture-request",
+    "id": "native-question",
+    "answers": {
+      "permission": "allow_always",
+      "targets": [
+        "code",
+        "docs"
+      ],
+      "note": "合成回答"
+    }
+  },
+  "replays": [
+    {
+      "requestId": "shared-run",
+      "after": 2
+    },
+    {
+      "requestId": "shared-run",
+      "after": 2
+    },
+    {
+      "requestId": "shared-run",
+      "after": 3
+    }
+  ],
+  "ok": true
+}

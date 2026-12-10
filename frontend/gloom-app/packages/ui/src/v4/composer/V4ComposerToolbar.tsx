@@ -15,7 +15,7 @@
  * 提交时由宿主（SessionPane）把冻结选择随 Submission 一起发送。
  * 三件套不能全部门控在 config!==null 上——草稿态会整体不渲染。
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClockIcon } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import {
@@ -43,6 +43,7 @@ import {
   type ModelConfigSelectGuide,
   type ModelSelectGroup,
 } from "@/ModelConfigSelect.js";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import type { ComposerModelOptions } from "@/chat-input-toolbar/ComposerModelMenu.js";
 import { Button } from "@/components/ui/button.js";
 import { HighspeedModelIndicator } from "@/highspeed/HighspeedModelIndicator.js";
@@ -336,7 +337,7 @@ function resolveContextTeamUsageSourceFromEntitlementSnapshot({
       organizationId,
       projectId,
     },
-    label: `${familySpec?.id === "gloom" ? "GLOOM" : "GloomCn"} - ${displayName}`,
+    label: `${familySpec?.id === "gloom" ? "NATSUM" : "NatsumCn"} - ${displayName}`,
   };
 }
 
@@ -480,6 +481,8 @@ function V4ComposerModelControlsImpl({
   modelGuide = null,
 }: V4ComposerToolbarProps) {
   const { intl, locale } = useGloomIntl();
+  // 模型选择下拉的协作选项（多智能体协作等）由 Natsum 宿主注入；Gloom 独立运行时为空。
+  const modelSelectionFooterActions = useContext(NatsumIntegration)?.modelSelectionFooterActions;
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
   const displayProvider = provider ?? GLOOM_AGENT_PROVIDER;
   // 配置面读取：workspace 缺省目录（taskId=null），不读旧会话态。
@@ -773,8 +776,8 @@ function V4ComposerModelControlsImpl({
         label:
           access.label ||
           (contextCodingPlanUsageProviderId === BUILTIN_MODEL_PROVIDER_IDS.gloomIndividualCodingPlan
-            ? "Gloom - Coding Plan"
-            : "GloomCn - Coding Plan"),
+            ? "Natsum - Coding Plan"
+            : "NatsumCn - Coding Plan"),
       },
     ];
   }, [contextAccountProviderAccess, contextCodingPlanUsageProviderId, contextPlanConnection.kind]);
@@ -1372,6 +1375,7 @@ function V4ComposerModelControlsImpl({
           showManageModelsAction={showManageModelsAction}
           manageModelsLabel={manageModelsLabel}
           onManageModels={handleOpenModelProviderSettings}
+          footerActions={modelSelectionFooterActions}
           lockReasonMessage={intl.formatMessage({
             id: modelLocked
               ? "chat.highspeed.modelLocked"

@@ -2,6 +2,7 @@ import type { IServiceAccessor } from "@gloom/services";
 import { Event, ProxyChannel, type IChannel } from "@gloom/rpc";
 import { useMemo } from "react";
 import { useOptionalServices, useServices } from "@/hooks/useServices.js";
+import { withNormalizedWorkspaceTaskService } from "@/hooks/gloomTaskServiceEvents.js";
 import {
   useRemoteWorkspaceSessionStore,
   type RemoteWorkspaceSession,
@@ -134,7 +135,11 @@ export function useBaseWorkspaceServices(): IServiceAccessor {
   // 激活远端 tab 后，useServices() 读到的是远端 host；但 timeline/search/workspace
   // 这类跨 workspace 查询里的本地 shard 必须继续查本机 host。
   // 这里优先使用 renderer 启动时注册的根 services，避免远端连接污染本地任务列表。
-  return resolveBaseWorkspaceServices(contextServices, registeredBaseServices);
+  // 根因修复：base 解析结果可能来自 Natsum feature proxy（async 包装破坏
+  // onDynamicWorkspaceEvent 的同步 Event 合同），在这里统一恢复合同。
+  return withNormalizedWorkspaceTaskService(
+    resolveBaseWorkspaceServices(contextServices, registeredBaseServices),
+  );
 }
 
 export function useOptionalBaseWorkspaceServices(): IServiceAccessor | null {
@@ -144,7 +149,8 @@ export function useOptionalBaseWorkspaceServices(): IServiceAccessor | null {
   // usage entitlement 等 app-global 能力曾从当前 workspace ServiceProvider
   // 取服务；远端 tab 在 attachment ready 前会得到断连代理并产生无效 RPC。base host 才是
   // app-global 权威；Web/SSR 未注册 base services 时保留原有 context/null 降级语义。
-  return registeredBaseServices ?? contextServices;
+  const resolved = registeredBaseServices ?? contextServices;
+  return resolved ? withNormalizedWorkspaceTaskService(resolved) : null;
 }
 
 export interface WorkspaceServicesResolution {
@@ -210,7 +216,9 @@ export function useWorkspaceServicesResolution(
   // 调用方必须暂停 workspace RPC，断连代理只保留为最终越界保护，不能把预期等待态当失败重试。
   return useMemo(
     () => ({
-      services: resolvedServices,
+      // 根因修复：workspace 解析结果（base / 远端 session / 断连代理）统一恢复
+      // gloomTaskService.onDynamic* 的同步 Event 合同，见 gloomTaskServiceEvents.ts。
+      services: withNormalizedWorkspaceTaskService(resolvedServices),
       remoteSessionId: effectiveRemoteSessionId,
       isRemoteTarget,
       connectionKind,

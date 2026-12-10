@@ -1,0 +1,20 @@
+{
+  "scope": "Gloom ui, web, desktop, client, design-runtime; Dumps packages/client; bridge src. TS, JS, TSX, JSX and stylesheet source, excluding installed dependencies, builds, declarations and test fixtures. This counts source copies, not mounted functionality.",
+  "counts": {
+    "Gloom": {
+      "files": 2762,
+      "bytes": 28317288,
+      "lines": 653245
+    },
+    "Dumps": {
+      "files": 1629,
+      "bytes": 10632868,
+      "lines": 240466
+    },
+    "bridge": {
+      "files": 26,
+      "bytes": 186796,
+      "lines": 3460
+    }
+  }
+}

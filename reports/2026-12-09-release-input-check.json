@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-09",
+  "phase": "final_icon_and_deeksuck_plans_artifacts_audited_no_publish",
+  "version": "0.1.6",
+  "package_archives_written_in_this_subtask": true,
+  "checks": {
+    "core": "11561 entries; 39 required final-source hashes passed",
+    "kernel_darwin_arm64": "50318 entries; 16 required; 10 locked/source hashes; new-api executable mode checked",
+    "kernel_linux_x64": "51570 entries; 23 required; 16 locked/source hashes; executable mode checked",
+    "pi_cli": "1.8.0 --version passed in isolated HOME with PI_OFFLINE=1",
+    "fd_darwin": "10.5.2 native find fixture passed",
+    "fd_linux": "Official SHA-256 checked; ELF x86-64 static-pie; not executed on macOS",
+    "python_compile": "passed",
+    "git_diff_check": "passed",
+    "mac_codesign": "deep strict passed; ad-hoc, not notarized",
+    "mac_dmg": "hdiutil checksum VALID",
+    "installer_payloads": "Mac resources, Debian data.tar.gz, Windows payload ZIP and actual PE embedded ZIP verified",
+    "portable_runtime": "Node24.22.3, Python3.13.18 --version passed; app not started",
+    "source": "13981 exact archive, source and release-worktree file hashes passed",
+    "packaged_icons": "Mac ICNS, Windows ICO, Linux PNG and all Pocket PNGs equal final prepared assets"
+  },
+  "added_runtime_assets": [
+    "Pocket icons, LICENSE and upstream.json",
+    "Complete Pi CLI dependency tree with wasm and platform prebuilds",
+    "Official fd 10.5.2 and both license texts for each platform",
+    "Codex ripgrep reused via private runtime PATH",
+    "ZCode native 0.18.3 CLI, plugin packages, provider config and source/sha/license record",
+    "Official Chisel 1.12.0 MIT, both platforms, fixed GitHub SHA-256",
+    "Matching ZCode Linux sharp/libvips and koffi overlay, fixed official npm integrity"
+  ],
+  "source_locks": [
+    "docs/file-tools-lock.json",
+    "docs/pi-runtime-lock.json",
+    "docs/pi-native-package-lock.json",
+    "docs/zcode-runtime-lock.json",
+    "docs/chisel-runtime-lock.json",
+    "docs/zcode-linux-native-lock.json"
+  ],
+  "boundary": "Six native kernels bundled; proprietary Claude CLI/SDK not redistributed, mirrored, or automatically installed. Linux overlay passed official integrity and architecture checks; actual Linux runtime/plugin behavior remains untested.",
+  "package_script_sha256": {
+    "packaging/core.py": "8de4d56c0ede591e80990e03cecc00521185360d511979a855b9462100e58e00",
+    "packaging/kernel-bundle.py": "80fa8bb2ef15554e0ecc3f682de23b664399ef43b763715e773a8cb062f5ba56",
+    "packaging/desktop.py": "ea6e3c22dc4a9224876c111cd9d3b0c5b1ee6ea93c6180c8b54e46be89bae21e",
+    "packaging/release.py": "ae2316bf3ae6480d622f131e4ed228313a71169df3b81ffd7f6d37ac43f82465",
+    "packaging/file-tools-assets.py": "23dfecfe7c51e3e2b7ee791632458d262eac283c61fe1815e903286c261ed0f2",
+    "packaging/audit-release.py": "dbcaf6f28e5827064d65e33999792fcd03ac96ffe0ce0bef7022ef917eaa8fdf",
+    "packaging/source-bundle.py": "f85d918075f15573cbc54d7fc390b3c92e7c00cc13166b7aa79b68276ecb6c3d",
+    "packaging/pi-assets.py": "d56aa64855715eb543d76530847d8f41e4147515688f97e880ec0522720b5efe",
+    "packaging/chisel-assets.py": "d44111a17e9270589dbbd29babd80118555edca0a742445a631940857aec5855",
+    "packaging/zcode-linux-assets.py": "97234d8853cc84f90cab3872191b2431e7f4380f895b70921bb5379414263cc5"
+  },
+  "new_model_requests": 0,
+  "private_conversations_read": false,
+  "global_installations": 0,
+  "kernel_archives": {
+    "darwin-arm64": {
+      "bytes": 482085744,
+      "sha256": "1d905098a5f6aec4634267465a4c375392885241ae1b55ce11b105cfcf175c45"
+    },
+    "linux-x64": {
+      "bytes": 689034711,
+      "sha256": "e83e8fe28f5e0f759584174afe2f5c39ca73d009726bc8abceacb76b0a1b4d4d"
+    }
+  },
+  "source_delivery": {
+    "allowlist": "packaging/source-manifest.json",
+    "exact_review_manifest": ".release/source-manifest-0.1.6.json",
+    "archive_written": true,
+    "new_api_corresponding_source": "Existing source asset matches all 1076 current receipt files; no runtime/private entries",
+    "source_files": 13981,
+    "worktree": "/Users/summer/.codex/worktrees/natsum-v016/Natsum",
+    "staged_by_parent": true,
+    "excluded_generated_files": 183,
+    "generated_git_outputs_removed": 183,
+    "selected_ignored": 0,
+    "source_sha256": "320494dbc3fe39794a4f4e91710a06ac73f3b4ccc4f43b20e9e452384bf0b1dc",
+    "canonical_icon_sha256": "abd4466ecfb6851d7e380b82e998a0697d1186dd6f6b27cb8d62a8a3a5510af9"
+  },
+  "artifacts": [
+    {
+      "name": "Natsum-0.1.6-Windows-x64-Setup.exe",
+      "bytes": 819693568,
+      "sha256": "63023b8f2f7e6fd7d8be020d90a8a5ffa7f751363dd24977ffbac0f2359c32aa"
+    },
+    {
+      "name": "Natsum-0.1.6-linux-amd64.deb",
+      "bytes": 816702508,
+      "sha256": "619ee62a7f3eb32e518cb734e82362a3dcd3f89e3a76043e556b60d8160df8f0"
+    },
+    {
+      "name": "Natsum-0.1.6-local-services-source.tar.gz",
+      "bytes": 7230197,
+      "sha256": "b7abecd157a7d894265f9708a1a1ff47055ff05a9f56561f26b55b6fd6dfd2b3"
+    },
+    {
+      "name": "Natsum-0.1.6-macOS-arm64.dmg",
+      "bytes": 649215216,
+      "sha256": "b9e2f88d4d7bc07c03a618acb49fe3bfee20005b599ee034e9f27540d245cb14"
+    },
+    {
+      "name": "Natsum-0.1.6-source.tar.gz",
+      "bytes": 46000884,
+      "sha256": "320494dbc3fe39794a4f4e91710a06ac73f3b4ccc4f43b20e9e452384bf0b1dc"
+    }
+  ],
+  "new_scope_validation": {
+    "website_synthetic_tests": 89,
+    "native_auxiliary_http_tests": 10,
+    "real_model_requests_in_this_subtask": 0,
+    "global_model_config_changed": false
+  }
+}

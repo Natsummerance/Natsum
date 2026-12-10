@@ -1,0 +1,24 @@
+{
+  "id": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+  "name": "Qwen4 35B-A3B SC117 Q8_K_XL",
+  "provider": "oMLX",
+  "efforts": [
+    "low",
+    "high",
+    "xhigh"
+  ],
+  "defaultEffort": "xhigh",
+  "loaded": true,
+  "engine": "splash",
+  "acceleration": {
+    "configuredEngine": "splash",
+    "engineVersion": null,
+    "dflashEnabled": false,
+    "mtpEnabled": false,
+    "draftConfigured": true,
+    "splashMemoryGB": 100,
+    "configuredConcurrency": 8
+  },
+  "contextWindow": 1048576,
+  "maxOutputTokens": 131072
+}

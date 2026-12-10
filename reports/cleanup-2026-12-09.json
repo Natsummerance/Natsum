@@ -1,0 +1,180 @@
+{
+  "date": "2026-12-09",
+  "removed": [
+    {
+      "group": "build",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/Mac"
+    },
+    {
+      "group": "build",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/win"
+    },
+    {
+      "group": "build",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/deb"
+    },
+    {
+      "group": "build",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/linux-runtime"
+    },
+    {
+      "group": "build",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/core.zip"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/2f606ce28d4a3758f8159dd3c855393a7b1c0316062926acee7fbb52a4b45c71"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/6df3bd96f75905eed37147ce950f5485e99fccd338bb4e8dd4126cb86ac131f4"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/a1e67b22e41221470036038c4e471dcb8a2b999d7d67737c82b6165aa8b7fd79"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/a305bfa0f79e85fe34221353444ac594d978656ff4926c912df224c4e9302086"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/c7e98840788af4aa843f920e8efa3d0867e45c9a3e239e21fc947dc5dca513ac"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/cb32870573bf0bf106841da71793bef7284b66576ebd227195eff3422eb95af3"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/d3dadabf10acfa9fbfbf9679d1ab2c8e405bdf345ea51b26a79bb4020ee1a01c"
+    },
+    {
+      "group": "old_version",
+      "path": "/Users/summer/Library/Application Support/Natsum/versions/e58e19bece34a7cd860bf69a88bfac27366166d8f5849b6bd21228a4f40e2597"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.0-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.0-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.0-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.1-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.1-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.1-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.2-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.2-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.2-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.4-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.4-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.4-local-services-source.tar.gz"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.4-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.5-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.5-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.5-local-services-source.tar.gz"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.5-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.6-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.6-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.6-local-services-source.tar.gz"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.6-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.6-source.tar.gz"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.7-Windows-x64-Setup.exe"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.7-linux-amd64.deb"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.7-local-services-source.tar.gz"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.7-macOS-arm64.dmg"
+    },
+    {
+      "group": "retired_asset",
+      "path": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/artifacts/Natsum-0.1.7-source.tar.gz"
+    }
+  ],
+  "skipped": [],
+  "removed_allocated_bytes": 21651763200,
+  "removed_allocated_gib": 20.165,
+  "removed_logical_bytes": 24665188974,
+  "protected_current_version": "13aa623e3fc095368cdc6b4ad33b4ebb3af1d7f1c1363c1596fd1ace910ba963",
+  "preserved": [
+    "v0.1.8 artifacts and main SHA256SUMS",
+    "all upload/publish scripts and release-v0.1.8 metadata",
+    "source and release worktree and public-src Git checkout",
+    "runtime/deps and py-services",
+    ".release/cache and kernels",
+    "all AppSupport DB/config/accounts/kernels/native-sessions"
+  ],
+  "private_conversations_read": false,
+  "services_stopped": false
+}

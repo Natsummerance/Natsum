@@ -163,6 +163,13 @@ function resolveAssistantSummaryToolCategory(row: ToolCallRow): AssistantSummary
   )
     return "run";
   if (family === "file-write") return "change";
+  // MCP 工具（mcp__server__tool）未落入已知 family 时按名称启发归类，
+  // 使其与相邻工作行一起进入折叠组，而不是单独成行不折叠。
+  const mcp = /^mcp__(?:plugin_)?[a-z0-9_]+?__([a-z0-9_]+)$/i.exec(tool.toolName ?? "");
+  if (mcp) {
+    const tokens = (mcp[1] ?? "").split("_").join(" ");
+    return /search|web|fetch|query|browse|crawl/.test(tokens) ? "explore" : "run";
+  }
   return null;
 }
 

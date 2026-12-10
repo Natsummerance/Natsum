@@ -12,7 +12,7 @@ import type {
 } from "@gloom/shared";
 
 const TITLE_MAX = 80;
-const FEEDBACK_GLOOM_AGENT_LABEL = "Gloom Agent";
+const FEEDBACK_GLOOM_AGENT_LABEL = "Natsum Agent";
 
 type MessageFormatter = (descriptor: { id: string }, values?: Record<string, string>) => string;
 

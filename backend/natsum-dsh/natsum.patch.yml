@@ -1,48 +1,143 @@
-# Disable built-ins and expose only the caller's task-scoped MCP tools.
-- id: persistent-bash
+# Configure the native SDK/base provider without replacing its tool pipeline.
+- id: sdk-jsonrpc-server
   disabled: true
-- id: persistent-pwsh
-  disabled: true
-- id: tool-fs
-  disabled: true
+
+- insert:
+    - id: natsum-full-sdk-gateway
+      name: './full-gateway.mjs'
+
+- insert:
+    - id: natsum-api-remotes
+      name: '@deepseek-ai/dsh-api-remotes'
+
 - id: llm-deepseek
   disabled: true
+- id: llm-pi-ai
+  config:
+    providers:
+      natsum:
+        apiKeyEnv: NATSUM_OPENAI_API_KEY
+        api: !!js "process.env.NATSUM_MODEL_API || 'openai-completions'"
+        baseURL: !!js "process.env.NATSUM_MODEL_BASE_URL || process.env.NATSUM_OPENAI_BASE_URL"
+        compat: !!js "(process.env.NATSUM_MODEL_API || 'openai-completions') === 'openai-completions' ? { supportsReasoningEffort: true, supportsUsageInStreaming: true, maxTokensField: 'max_tokens' } : {}"
+        models:
+          - id: !!js process.env.NATSUM_MODEL
+            contextWindow: !!js "Number(process.env.NATSUM_MAIN_CONTEXT_TOKENS || 262144)"
+            maxTokens: !!js "process.env.NATSUM_MAX_OUTPUT_TOKENS ? Number(process.env.NATSUM_MAX_OUTPUT_TOKENS) : undefined"
+            input: !!js "JSON.parse(process.env.NATSUM_MODEL_INPUT || '[\"text\"]')"
+            reasoningEfforts:
+              off: null
+              minimal: minimal
+              low: low
+              medium: medium
+              high: high
+              xhigh: xhigh
+              max: max
+
+      natsum_auxiliary:
+        apiKeyEnv: NATSUM_OPENAI_API_KEY
+        api: openai-completions
+        baseURL: !!js process.env.NATSUM_OPENAI_BASE_URL
+        compat:
+          supportsReasoningEffort: false
+          supportsUsageInStreaming: true
+          maxTokensField: max_tokens
+        models: !!js "process.env.NATSUM_AUX_MODEL ? [{id: process.env.NATSUM_AUX_MODEL, contextWindow: Number(process.env.NATSUM_AUX_CONTEXT_TOKENS || 2097152), maxTokens: Number(process.env.NATSUM_AUX_MAX_TOKENS || 32768), input: ['text'], reasoningEfforts: false}] : []"
+
+# 联网搜索去 MCP 化：dsh 改用原生 web_search/web_fetch（dsh-tool-web + 下方免钥
+# provider），natsum_web MCP 客户端停用；其余内核仍经 NATSUM_WEB_MCP_URL 使用它。
 - insert:
-    - id: natsum-kernel-mcp
+    - id: natsum-local-web
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: true
+      config:
+        transport: streamable-http
+        serverName: natsum_web
+        url: !!js process.env.NATSUM_WEB_MCP_URL
+        failOnStartupError: true
+        toolLoading: eager
+
+# 原生 web 后端：免钥搜索 provider（复用 pi-web 的 DSH 搜索引擎）。dsh-web 服务与
+# 免钥 HTTP 抓取 provider（"http"）由 dsh-base 层自带，重复挂载会报 already registered。
+- insert:
+    - id: natsum-web-search
+      name: './natsum-web-search.mjs'
+
+# 搜索路由显式钉到免钥 provider：dsh-base 的默认优选是 deepseek-official（需
+# API Key），而内核进程无该凭据；多 provider 并存时解析还会报 AMBIGUOUS，
+# agent 侧因此看不到 web_search。config 为整体替换，须连同 fetchProvider 一并写全。
+- id: web
+  config:
+    fetchProvider: http
+    searchProvider: natsum-keyless
+
+# 内置浏览器控制与 Computer Use（backend/natsum-tools；由 native.py 启动并注入
+# 端点环境变量）。服务缺席时静默降级，不阻断会话启动。
+- insert:
+    - id: natsum-browser
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js '!process.env.NATSUM_BROWSER_MCP_URL'
+      config:
+        transport: streamable-http
+        serverName: natsum_browser
+        url: !!js process.env.NATSUM_BROWSER_MCP_URL
+        failOnStartupError: false
+        toolLoading: eager
+    - id: natsum-computer
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js '!process.env.NATSUM_COMPUTER_MCP_URL'
+      config:
+        transport: streamable-http
+        serverName: natsum_computer
+        url: !!js process.env.NATSUM_COMPUTER_MCP_URL
+        failOnStartupError: false
+        toolLoading: eager
+
+- insert:
+    - id: natsum-preset-owner
+      name: './preset-owner.mjs'
+
+- insert:
+    - id: natsum-host-mcp
       name: '@deepseek-ai/dsh-mcp-client'
       disabled: !!js '!process.env.NATSUM_KERNEL_MCP_URL'
       config:
         transport: streamable-http
-        serverName: natsum
+        serverName: natsum_host
         url: !!js process.env.NATSUM_KERNEL_MCP_URL
         failOnStartupError: true
-        reconnect:
-          enabled: false
         toolLoading: eager
-        startupTimeoutMs: 12000
-        toolCallTimeoutMs: 180000
-    - id: natsum-openai
-      name: '@deepseek-ai/dsh-llm-pi-ai'
-      config:
-        providers:
-          natsum:
-            apiKeyEnv: NATSUM_OPENAI_API_KEY
-            api: openai-completions
-            baseURL: !!js process.env.NATSUM_OPENAI_BASE_URL
-            compat:
-              supportsReasoningEffort: true
-              supportsUsageInStreaming: true
-              maxTokensField: max_tokens
-            models:
-              - id: !!js process.env.NATSUM_MODEL
-                contextWindow: 262144
-                maxTokens: !!js "process.env.NATSUM_MAX_OUTPUT_TOKENS ? Number(process.env.NATSUM_MAX_OUTPUT_TOKENS) : undefined"
-                input: [text]
-                reasoningEfforts:
-                  off: null
-                  minimal: minimal
-                  low: low
-                  medium: medium
-                  high: high
-                  xhigh: xhigh
-                  max: max
+
+# Reuse the original Web host controllers and descriptors in the same Cordis
+# runtime. Natsum owns the listener; no second DSH HTTP/UI server is started.
+- id: web-startup
+  disabled: true
+- id: webserver
+  disabled: true
+- id: web-runtime
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
+
+# The Web declaration waits for webStartup. Supply the original Connection
+# owner directly for the private in-process carrier instead.
+- id: connection
+  disabled: true
+- insert:
+    - id: natsum-headless-connection
+      name: '@deepseek-ai/dsh-client-connection'
+
+# Exactly one original forwarded-event owner accompanies the Gateway.
+- id: api-remotes
+  disabled: true
+
+# Editable original host factories from the same fixed Dumps release.
+- insert:
+    - id: natsum-original-sidechat
+      name: './full-host-plugins/client-ui-sidechat.mjs'
+    - id: natsum-original-claude-code-mods
+      name: './full-host-plugins/claude-code-mods.mjs'
+    - id: natsum-original-chat-import
+      name: './full-host-plugins/dumps-chat-import.mjs'

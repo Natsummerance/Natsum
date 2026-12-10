@@ -1,0 +1,135 @@
+{
+  "scope": "Each selected kernel drove a read, approval-gated write and its own continuation. Pi used a real local model; the other six used fixed model responses and real workers/files.",
+  "passed": 7,
+  "routes": [
+    {
+      "route": "pi",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "evidence": "pi-live-files.json",
+      "ok": true,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "approvals": 1,
+      "model_steps": 3,
+      "engine": "splash",
+      "fileMatches": true,
+      "answerMatches": true
+    },
+    {
+      "route": "codex",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/responses",
+        "/v1/responses",
+        "/v1/responses"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 0.222,
+      "evidence": "native-codex-verified.jsonl"
+    },
+    {
+      "route": "claude",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/messages",
+        "/v1/messages",
+        "/v1/messages"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 0.473,
+      "evidence": "native-claude-verified.jsonl"
+    },
+    {
+      "route": "dsh",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/chat/completions",
+        "/v1/chat/completions",
+        "/v1/chat/completions"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 1.199,
+      "evidence": "native-dsh.jsonl"
+    },
+    {
+      "route": "loop",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/chat/completions",
+        "/v1/chat/completions",
+        "/v1/chat/completions"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 0.253,
+      "evidence": "native-loop-opencode.jsonl"
+    },
+    {
+      "route": "opencode",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/chat/completions",
+        "/v1/chat/completions",
+        "/v1/chat/completions"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 0.962,
+      "evidence": "native-loop-opencode.jsonl"
+    },
+    {
+      "route": "zcode",
+      "model": "synthetic",
+      "ok": true,
+      "requests": [
+        "/v1/chat/completions",
+        "/v1/chat/completions",
+        "/v1/chat/completions"
+      ],
+      "approvals": 1,
+      "tools": [
+        "read_file",
+        "write_file"
+      ],
+      "model_steps": 3,
+      "total_tokens": 72,
+      "elapsedSeconds": 0.515,
+      "evidence": "native-zcode.jsonl"
+    }
+  ]
+}

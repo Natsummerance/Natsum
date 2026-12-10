@@ -1,0 +1,122 @@
+{
+  "checks": {
+    "mcp": true,
+    "parallel": true,
+    "file": true,
+    "stats": true,
+    "trace": true,
+    "native": 113
+  },
+  "errors": [],
+  "external": [],
+  "approvals": [
+    "mcp",
+    "write"
+  ],
+  "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+  "engine": "splash",
+  "executor": "natsum",
+  "effort": "xhigh",
+  "wallSeconds": 5.138,
+  "usage": {
+    "model_steps": 8,
+    "tool_duration": 1.8945570409705397,
+    "prompt_tokens": 10066,
+    "completion_tokens": 676,
+    "total_tokens": 10742,
+    "cached_tokens": 6976,
+    "generation_duration": 3.42,
+    "prompt_eval_duration": 1.13,
+    "total_time": 4.55,
+    "time_to_first_token": 0.25,
+    "time_to_first_visible_token": 0.25,
+    "generation_tokens_per_second": 197.66,
+    "last_prompt_tokens": 2044,
+    "last_completion_tokens": 41
+  },
+  "tools": [
+    {
+      "id": "f8581714b37b4f9db0aea5d358b1f603",
+      "name": "read_file",
+      "state": "succeeded",
+      "step": 1,
+      "started": 1796783664294,
+      "ended": 1796783664295,
+      "parent": "fe284f7c2775415db27ec43a7e61f813",
+      "depth": 1,
+      "executor": "pi"
+    },
+    {
+      "id": "5576b9a9af4446b29237314f0a7476f3",
+      "name": "read_file",
+      "state": "succeeded",
+      "step": 1,
+      "started": 1796783664295,
+      "ended": 1796783664295,
+      "parent": "63ff46dbbb534e319cbc17600dc4d6a2",
+      "depth": 1,
+      "executor": "zcode"
+    },
+    {
+      "id": "63ff46dbbb534e319cbc17600dc4d6a2",
+      "name": "subagent",
+      "state": "succeeded",
+      "step": 1,
+      "started": 1796783663680,
+      "ended": 1796783664665,
+      "parent": "be9cf45a737f49ab8d4e0e235fa96ab8",
+      "depth": 1,
+      "executor": "zcode"
+    },
+    {
+      "id": "fe284f7c2775415db27ec43a7e61f813",
+      "name": "subagent",
+      "state": "succeeded",
+      "step": 1,
+      "started": 1796783663680,
+      "ended": 1796783664666,
+      "parent": "be9cf45a737f49ab8d4e0e235fa96ab8",
+      "depth": 1,
+      "executor": "pi"
+    },
+    {
+      "id": "be9cf45a737f49ab8d4e0e235fa96ab8",
+      "name": "delegate_tasks",
+      "state": "succeeded",
+      "step": 1,
+      "started": 1796783663679,
+      "ended": 1796783664666,
+      "parent": null,
+      "depth": 0,
+      "executor": "natsum"
+    },
+    {
+      "id": "ebf412f9e0b24f5c83e7c24d4d7460da",
+      "name": "mcp__natsum-demo__add",
+      "state": "succeeded",
+      "step": 2,
+      "started": 1796783665181,
+      "ended": 1796783665668,
+      "parent": null,
+      "depth": 0,
+      "executor": "natsum"
+    },
+    {
+      "id": "9f2dc6d86a424505af72a2a48d8cd2a5",
+      "name": "write_file",
+      "state": "succeeded",
+      "step": 3,
+      "started": 1796783666079,
+      "ended": 1796783666499,
+      "parent": null,
+      "depth": 0,
+      "executor": "natsum"
+    }
+  ],
+  "last": "done",
+  "answerMatches": true,
+  "stats": "5.1秒\n1 轮 8 步·198 tok/s\nnumber.thousand tok·缓存命中 69%\n0%",
+  "unavailable": [
+    "暂无本机服务 · /timeline/locale、api/experimental-inspector/bootstrap、claudeCodeMods/watchBand、connectorAccounts/watch、cotTranslation/translate、cuaAccess/applicationIcons、cuaAccess/applications、cuaAccess/systemInputConfiguration、cuaAccess/systemStatus、dynamicCordisRunner/inventory、dynamicCordisRunner/syncInspectManifest、environmentOption/state、forgePanel/changeRequestStates、forgePanel/follow、liveshareShares/identity、open-in-app/apps、readAloud/follow、remoteConnection/status、speech/follow、web/listProviders"
+  ]
+}

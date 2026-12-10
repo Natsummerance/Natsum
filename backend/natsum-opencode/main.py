@@ -47,7 +47,7 @@ def run(payload):
     url = urlsplit(base)
     if url.scheme != 'http' or url.hostname != '127.0.0.1' or not url.port or url.path != '/v1' or url.query or url.fragment or url.username or url.password:
         raise ValueError('relay URL must be http://127.0.0.1:PORT/v1')
-    if not key or not BINARY.is_file() or not Path(SANDBOX).is_file():
+    if not key or not BINARY.is_file() or (sys.platform == 'darwin' and not Path(SANDBOX).is_file()):
         raise ValueError('relay key, independent binary, and macOS sandbox are required')
     effort = payload.get('reasoning_effort', 'high')
     if effort not in ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'):
@@ -111,7 +111,7 @@ def run(payload):
         profile = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))'
         args = [str(BINARY), 'run', '--standalone', '--format', 'json',
                 '--thinking', '--title', 'Natsum task', '--model', 'natsum/' + model]
-        if os.environ.get('NATSUM_PARENT_SANDBOX') != '1':
+        if sys.platform == 'darwin' and os.environ.get('NATSUM_PARENT_SANDBOX') != '1':
             args = [SANDBOX, '-p', profile, *args]
         proc = subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, text=True, encoding='utf-8', start_new_session=True)

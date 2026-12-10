@@ -1,0 +1,37 @@
+{
+  "scope": "Original Gloom AutomationService and scheduler through Natsum LocalFeatures, synthetic accounts and HTTP only",
+  "tests": {
+    "command": "python3 tests/test_automation_accounts.py -v",
+    "passed": true,
+    "count": 4,
+    "seconds": 22.875
+  },
+  "upstream_return_types": {
+    "create": "GloomAutomation",
+    "update": "GloomAutomation | null",
+    "list": "GloomAutomation[]",
+    "delete": "boolean"
+  },
+  "fixed": [
+    "null update result does not dereference account ownership fields",
+    "deleteAutomationRun resolves automation owner from actual runId",
+    "only successful automation deletion removes owner metadata",
+    "default resolved DeekSuck provider rechecks stored ownership before chat"
+  ],
+  "verified": [
+    "real create/update/list and original manual dispatch",
+    "matching provider despite duplicate oMLX/DeekSuck modelId",
+    "different account cannot list/update/delete/enable/run/listRuns/deleteRun of prior owner",
+    "logout clears worker account cookie for subsequent localCall",
+    "same origin+userId accepts fresh token; another origin is isolated",
+    "worker restart does not restore credentials",
+    "original normal scheduler tick rejects old-account task and dispatches current-account task",
+    "unbound default task cannot implicitly borrow DeekSuck account",
+    "private owner metadata contains only origin+userId; cookie absent from every fixture file including SQLite"
+  ],
+  "source_syntax_checks": true,
+  "real_model_requests": 0,
+  "real_account_requests": 0,
+  "upstream_scheduler_rewritten": false,
+  "artifacts": "tests/test_automation_accounts.py; fixture state automatically deleted"
+}

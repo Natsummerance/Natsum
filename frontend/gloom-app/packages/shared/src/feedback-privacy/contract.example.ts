@@ -17,7 +17,7 @@ export const uploadLogExample: string = redactDiagnosticLogText(
   [
     JSON.stringify({ message: "GET https://api.example.com/v1/chat?access_token=abc", token: "x" }),
     // 使用 FAKE_SECRET 占位标记测试缺 END 的单行私钥头脱敏，避免触发开源私钥门禁。
-    "REDACTED_EXAMPLE_CREDENTIAL FAKE_SECRET truncated",
+    "-----BEGIN RSA PRIVATE KEY----- FAKE_SECRET truncated",
     "[2026-12-01 19:38:37.000] [info] next line kept",
   ].join("\n"),
 );

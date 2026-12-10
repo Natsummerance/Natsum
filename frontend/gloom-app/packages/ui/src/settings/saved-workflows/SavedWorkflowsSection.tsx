@@ -1,5 +1,6 @@
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 import { useSavedWorkflowProjectOptions } from "@/project-sidebar/useSavedWorkflowProjectOptions.js";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Settings2 } from "lucide-react";
 import {
   TID_WORKFLOWS_CREATE_VIA_CHAT,
@@ -81,7 +82,12 @@ function resolveOptionKey(option: AutomationWorkspaceOption): string {
  * 已保存工作流中枢：顶部固定「全局」组，
  * 其下按已打开项目分组。页只持有刷新计数器、每组的加载态、详情态；「项目」= `buildAutomationWorkspaceOptions`。
  */
-export function SavedWorkflowsSection({
+export function SavedWorkflowsSection(props:SavedWorkflowsSectionProps){
+ const host=useContext(NatsumIntegration);
+ if(host?.savedWorkflows)return <div className={cn(SETTINGS_FRAME_CONTENT_CLASSNAME,"flex flex-col gap-4")}>{props.header}{host.savedWorkflows}</div>;
+ return <OriginalSavedWorkflowsSection {...props}/>;
+}
+function OriginalSavedWorkflowsSection({
   header,
   workspacePath,
   workspaceIdentity,

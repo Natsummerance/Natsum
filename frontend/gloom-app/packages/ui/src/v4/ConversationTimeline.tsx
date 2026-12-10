@@ -41,7 +41,7 @@ import {
   type PluginUiRowPinResolver,
 } from "@/plugin-ui/index.js";
 import { ConversationPendingGuideList } from "@/v4/ConversationPendingGuideList.js";
-import type { AssistantFeedbackHandler, UserInputEditHandler } from "@/v4/ConversationRowView.js";
+import type { UserInputEditHandler } from "@/v4/ConversationRowView.js";
 import { ConversationTurnNavigator } from "@/v4/ConversationTurnNavigator.js";
 import { syncConversationShareSelectionPanelLayout } from "@/v4/conversationShareSelectionPanelLayout.js";
 import type { ConversationRowRenderContext } from "@/v4/conversationRowContext.js";
@@ -293,7 +293,6 @@ export interface ConversationTimelineProps {
   rowContext: ConversationRowRenderContext;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
-  onFeedbackChange?: AssistantFeedbackHandler;
   onEdit?: UserInputEditHandler;
   /** 还有更早历史可拉（窗口首行 > 全序首行）。 */
   canLoadOlder?: boolean;
@@ -394,7 +393,6 @@ function ConversationTimelineImpl({
   rowContext,
   onFork,
   onRetry,
-  onFeedbackChange,
   onEdit,
   canLoadOlder = false,
   loadingOlder = false,
@@ -2126,7 +2124,6 @@ function ConversationTimelineImpl({
                         context={rowContext}
                         onFork={onFork}
                         onRetry={onRetry}
-                        onFeedbackChange={onFeedbackChange}
                         onEdit={onEdit}
                       />
                     </div>
@@ -2152,7 +2149,6 @@ function ConversationTimelineImpl({
                     context={rowContext}
                     onFork={onFork}
                     onRetry={onRetry}
-                    onFeedbackChange={onFeedbackChange}
                     onEdit={onEdit}
                   />
                 </div>

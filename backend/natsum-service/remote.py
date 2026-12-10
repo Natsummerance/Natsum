@@ -1,0 +1,175 @@
+"""Bind a signed-in Natsum to its DeekSuck owner's native Pocket portal.
+
+Chisel supplies the existing reverse-tunnel transport. This adapter only owns
+account registration, lifecycle and the loopback destination; no agent or
+remote-control protocol is reimplemented here.
+"""
+import json
+import hmac
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import threading
+from urllib.parse import urlsplit
+from deeksuck_auth import AuthError
+from omlx import ModelError
+
+ROOT=Path(__file__).resolve().parents[2]
+
+
+class RemoteBinding:
+    def __init__(self,server):
+        self.server=server
+        self.lock=threading.RLock()
+        self.process=None
+        self.generation=0
+        self.owner=None
+        self.token=None
+        self.account=None
+        self.registration=None
+        self.manually_disabled=False
+        self.info={'enabled':False,'online':False,'deviceName':socket.gethostname(),'reason':'登录 DeekSuck 后自动绑定同账号 Pocket'}
+
+    def state(self,account,token):
+        row=account._get(token) if account else None
+        with self.lock:
+            if self.owner and (not row or row['user']['id']!=self.owner['id']):
+                return {'enabled':False,'online':False,'deviceName':self.info['deviceName'],'reason':'当前账号未绑定此实例'}
+            return {**self.info,**({'owner':dict(self.owner)} if self.owner else {})}
+
+    def call(self,params,account,token):
+        if not isinstance(params,dict) or set(params)-{'op','provider','model'}:
+            raise ModelError(400,'invalid_remote','远控设置参数无效')
+        op=params.get('op','status')
+        if op=='status':return self.state(account,token)
+        row=account._get(token) if account else None
+        # 未登录账号时 selection 只记录偏好并返回禁用态，不再 401 刷屏；
+        # 只有显式 enable 才要求账号。
+        if not row and op=='selection':
+            self.stop(revoke=True)
+            return self.state(account,token)
+        if not row:raise ModelError(401,'account_required','请先登录 DeekSuck 账号')
+        if self.owner and self.owner['id']!=row['user']['id']:
+            raise ModelError(403,'remote_owner_mismatch','请先在本机退出原绑定账号')
+        if op=='disable':
+            self.manually_disabled=True
+            self.stop(revoke=True)
+            return self.state(account,token)
+        if op not in ('selection','enable') or params.get('provider') not in ('DeekSuck','oMLX',None):
+            raise ModelError(400,'invalid_remote','远控设置操作无效')
+        if op=='enable':self.manually_disabled=False
+        if params.get('provider')!='DeekSuck':
+            # 绑定跟随账号而非模型：前端每次切换模型都会同步当前 provider，
+            # oMLX selection 不再收回已绑定的远控；只有 DeekSuck 路径建立连接。
+            return self.state(account,token)
+        self.ensure(account,token)
+        return self.state(account,token)
+
+    def ensure(self,account,token):
+        row=account._get(token) if account else None
+        if not row:return
+        with self.lock:
+            if self.manually_disabled:return
+            if self.owner and self.owner['id']==row['user']['id'] and self.info.get('enabled'):
+                return
+        self.stop(revoke=True)
+        with self.lock:
+            self.generation+=1;generation=self.generation
+            self.owner={k:row['user'][k] for k in ('id','username')}
+            self.token=token
+            self.account=account
+            self.info.update(enabled=True,online=False,reason='正在建立同账号远控连接')
+        threading.Thread(target=self._connect,args=(account,token,row,generation),daemon=True).start()
+
+    def _install_id(self):
+        root=Path(self.server.data_root or ROOT/'runtime')/'remote'
+        root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        path=root/'install-id'
+        try:
+            descriptor=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+        except FileExistsError:
+            if path.is_symlink() or path.stat().st_mode & 0o077:raise ValueError('Invalid installation identity permissions')
+            return path.read_text().strip()
+        identity=secrets.token_urlsafe(24)
+        with os.fdopen(descriptor,'w') as stream:stream.write(identity+'\n')
+        return identity
+
+    def _connect(self,account,token,row,generation):
+        registration=None
+        try:
+            binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel/chisel'))
+            if not binary.is_file():raise ModelError(503,'remote_runtime_missing','远控运行组件尚未准备')
+            registration,_=account._request('POST','/api/harness/devices/register',
+                {'installId':self._install_id(),'name':self.info['deviceName'],'localPort':self.server.server_port},
+                site_cookie=row['site_cookie'],csrf=row['csrf'])
+            server_url=registration['serverUrl'];parsed=urlsplit(server_url);site=urlsplit(account.origin())
+            if parsed.scheme not in ('https','http') or not parsed.netloc:
+                raise ValueError('Remote tunnel must belong to the signed-in DeekSuck origin')
+            if (parsed.scheme,parsed.netloc)!=(site.scheme,site.netloc):
+                # 站点可能声明公网身份（如 https://ai.iphone5.cn），而本机经回环代理登录；
+                # 隧道端点按登录站点的主机重建，仍属于发起注册、已登录的那个站点。
+                server_url=site.scheme+'://'+site.netloc+parsed.path
+            port=registration['remotePort']
+            if type(port) is not int or not 1<=port<=65535:raise ValueError('Invalid reverse port')
+            with self.lock:
+                stale=generation!=self.generation
+            if stale:
+                try:account._request('POST','/api/harness/devices/'+registration['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
+                except AuthError:pass
+                return
+            with self.lock:
+                env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
+                env['AUTH']=registration['auth']
+                command=[str(binary),'client','--keepalive','20s']
+                if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
+                command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
+                self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                                              text=True,start_new_session=True)
+                self.registration=(account,row,registration)
+                self.info.update(deviceId=registration['deviceId'],reason='正在连接 DeekSuck Pocket')
+                process=self.process
+            with process.stderr:
+                for line in process.stderr:
+                    with self.lock:
+                        if generation!=self.generation:break
+                        if 'Connected' in line:self.info.update(online=True,reason=None)
+                        elif 'Disconnected' in line or 'Connection error' in line:self.info.update(online=False,reason='连接中断，正在重连')
+            process.wait()
+            with self.lock:
+                if generation==self.generation:self.info.update(enabled=False,online=False,reason='远控连接已结束，可重新启用')
+        except Exception as error:
+            with self.lock:
+                if generation==self.generation:self.info.update(enabled=False,online=False,reason=error.message if isinstance(error,(ModelError,AuthError)) else '远控连接未建立，请检查 DeekSuck 服务状态')
+
+    def stop(self,*,revoke=False):
+        with self.lock:
+            self.generation+=1
+            process=self.process;self.process=None
+            registration=self.registration;self.registration=None
+            self.info.update(enabled=False,online=False,reason='远控已停用' if self.manually_disabled else '远控已断开，登录 DeekSuck 后自动重连')
+        if process and process.poll() is None:
+            process.terminate()
+            try:process.wait(timeout=4)
+            except subprocess.TimeoutExpired:process.kill();process.wait()
+        if revoke and registration:
+            account,row,data=registration
+            try:account._request('POST','/api/harness/devices/'+data['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
+            except AuthError:pass
+
+    def logout(self,token):
+        row=self.account._get(token) if self.account else None
+        if token==self.token or row and self.owner and row['user']['id']==self.owner['id']:
+            self.stop(revoke=True)
+            with self.lock:
+                self.owner=None;self.token=None;self.account=None;self.manually_disabled=False
+                self.info.pop('deviceId',None)
+
+    def authorize(self,value):
+        if not isinstance(value,str):return None
+        with self.lock:
+            if not self.registration or not self.info.get('enabled'):return None
+            account,_,registration=self.registration
+            if not hmac.compare_digest(value.encode(),registration['auth'].encode()):return None
+            return self.token if account._get(self.token) else None

@@ -5,6 +5,10 @@ import {install as installKernel} from './kernel.js'
 import {install as installCarriers} from './carriers.js'
 
 const choices={
+  preset:{slot:"conversation.hero.agentPreset",options:{}},
+  presetLabel:{slot:"conversation.session.header.actions",options:{only:"agent-preset"}},
+  plugins:{slot:"main",options:{entryKey:"plugins"}},
+  trajectory:{slot:'conversation.view',options:{only:'trajectory'}},
   team:{slot:'conversation.session.panel.section',options:{only:'shared-tasks'}},
   timeline:{slot:'sidebar.right.pane.tab',options:{entryKey:'@dumps/dumps-timeline'}},
   stats:{slot:'conversation.view',options:{only:'stats'}},
@@ -34,8 +38,8 @@ function tabFor(kind,sessionId,root,signal,onOpenFile){
   return ()=>info
 }
 
-export function createDumpsRuntime(port) {
-  const env=createEnvironment(port), globals=env.globals
+export function createDumpsRuntime(port,options={}) {
+  const env=createEnvironment(port,options), globals=env.globals
   const mounted=new Set()
   let ctx,modules,reference,releaseStyles,stopUploads,disposed=false,ready=false,sessionVersion=0,timer
   registerGraph(globals);registerPlugins(globals)

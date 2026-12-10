@@ -1,3 +1,5 @@
+import {useContext as useNatsumContext} from "react";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 /* eslint-disable max-lines -- 技能管理面板需共享筛选、安装与开关交互状态，集中维护更便于一致性 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -194,6 +196,7 @@ export function SkillsSection({
   const pluginWorkspaceIdentity = usePluginManagementStore((state) => state.workspaceIdentity);
   const pluginConfigScope = usePluginManagementStore((state) => state.configScope);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
+  const nativePlugins=useNatsumContext(NatsumIntegration)?.nativeGloomPlugins!==false;
   // useConfirmDialog 是纯 Zustand selector（不含 useState），放在这里不会影响 SkillsSection
   // 既有的「按 useState 调用次序」单测桩（见下方 selectedSkill 附近的注释）。
   const confirmDialog = useConfirmDialog();
@@ -233,6 +236,7 @@ export function SkillsSection({
 
   useEffect(() => {
     if (!activeWorkspacePath || !targetServiceResolution.rpcReady) return;
+    if(!nativePlugins)return;
     void initializePlugins({
       workspacePath: activeWorkspacePath,
       workspaceIdentity: activeWorkspaceIdentity,
@@ -245,6 +249,7 @@ export function SkillsSection({
     activeWorkspacePath,
     cacheAuthorityKey,
     initializePlugins,
+    nativePlugins,
     pluginManagementService,
     scopeFilter,
     targetServiceResolution.rpcReady,

@@ -1,0 +1,68 @@
+{
+  "status": "native-web-forwarding-verified",
+  "realModelCalls": 0,
+  "privateSessionsRead": false,
+  "nativeKernelFixture": {
+    "command": "PYTHONPATH=tests python3 -m unittest -v test_native_web.NativeWeb",
+    "passed": 8,
+    "durationSeconds": 12.955,
+    "kernels": [
+      "claude",
+      "codex",
+      "dsh",
+      "loop",
+      "opencode",
+      "pi",
+      "zcode"
+    ],
+    "extraCase": "pi read-only",
+    "proof": "Each original native kernel discovers and executes both existing Pi keyless tools, with fixture search sources and webpage text present in its subsequent native inference request.",
+    "discovery": {
+      "claude": "native ToolSearch",
+      "opencode": "native Code Mode search then exact returned tool path",
+      "codex": "native MCP namespace"
+    },
+    "network": "Only the web-service child uses a temporary fetch preload. Search parsing, fetch reader, MCP implementation, native tool dispatch and follow-up requests are real; all outbound responses in this suite are synthetic."
+  },
+  "mcpTransport": {
+    "command": "python3 -m unittest -v test_native_mcp_content test_native_mcp_runtime test_mcp_bridge",
+    "workingDirectory": "backend/natsum-service",
+    "passed": 7,
+    "durationSeconds": 3.94,
+    "preserved": [
+      "inputSchema",
+      "outputSchema",
+      "annotations",
+      "title",
+      "_meta",
+      "image",
+      "audio",
+      "resource_link",
+      "resource",
+      "structuredContent"
+    ],
+    "legacyTextProjection": "retained only for the existing text-only agent path",
+    "limits": "Existing explicit MCP frame-size and deadline limits remain enforced."
+  },
+  "webServiceFixture": {
+    "command": "node --test backend/natsum-mcp/pi-web/test.mjs",
+    "passed": 3
+  },
+  "publicConnectivity": {
+    "query": "OpenAI Codex GitHub",
+    "realSearches": 1,
+    "returnedSources": 2,
+    "resultQualityEvaluated": false,
+    "note": "Existing service returned public URLs with explicit engine failure information; this does not establish ranking quality or guarantee site availability."
+  },
+  "fixes": [
+    "Pi read-only native tool allowlist and permission hook retain the two known read-only web tools.",
+    "Native host MCP forwarding retains original descriptors and multimodal result blocks rather than replacing them with text placeholders.",
+    "Search engine failure strings remain visible; failure of every engine is reported as a tool error."
+  ],
+  "boundaries": [
+    "Original executable native web tools remain available under each kernel's own permissions.",
+    "Provider-hosted search and account-owned cloud browsers are not represented as locally executable native services.",
+    "Claude remains an optional user-provided runtime with its own distribution and authentication constraints."
+  ]
+}

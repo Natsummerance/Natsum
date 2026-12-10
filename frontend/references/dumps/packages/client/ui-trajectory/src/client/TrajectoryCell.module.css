@@ -1,15 +1,16 @@
-/* Trajectory step cell — 38px row: index · kind tag · text · optional message
- * metrics · elapsed time. */
+/* Trajectory step cell — 32px row: index · kind tag · text · optional message
+ * metrics · elapsed time. Host-compact: 6px corners, subtle l2 border, and the
+ * host's 12px column gutters instead of a 24px ledger lane gap. */
 
 .root {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  height: 38px;
-  padding: 0 8px 0 20px;
-  gap: 24px;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  height: 32px;
+  padding: 0 8px 0 12px;
+  gap: 12px;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-3);
   min-width: 0;
 }
@@ -38,7 +39,7 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: 22px;
+  height: 18px;
   max-width: 100%;
   padding: 0 4px;
   border-radius: var(--dsw-radius-xs);
@@ -103,7 +104,7 @@
 }
 
 .root[data-kind='subtool'] {
-  padding-left: 28px;
+  padding-left: 20px;
 }
 
 .text {

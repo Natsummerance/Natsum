@@ -1,0 +1,31 @@
+{
+  "scope": "Current-code repair; no checkout/reset/revert used",
+  "version": "0.1.5",
+  "verified": [
+    "DSH preset selector commits in an existing fixture conversation; hidden for Pi and automatic routing",
+    "Original Dumps menu and original Gloom file viewer",
+    "Local command expansion, disabled command behavior and deletion",
+    "Original skills context and workspace memory",
+    "Original text/image readers and owned-root checks",
+    "Original automation create/run/history/outcome lifecycle",
+    "Original task rename/pin/archive and revisioned permanent deletion",
+    "Pi native agent loop: actual owned file write/read and two child agents through dynamic Splash fixture endpoint",
+    "Local account startup, uninitialized account stays uninitialized",
+    "Relevant UI/Web typecheck",
+    "Changed React files lint: zero errors; three retained unused-variable warnings",
+    "Browser UI: zero runtime exceptions and no external network requests in checked paths",
+    "Rotated original SVG rendered into ICNS/ICO; N glyph visually inspected"
+  ],
+  "limits": [
+    "Model replies in this acceptance use isolated fixtures, not a real Qwen quality/speed benchmark",
+    "Claude hook option projection verified; no Claude SDK live inference in this acceptance",
+    "Browser/computer control, cloud sync, native CLI resume and all third-party Dumps host extensions are not certified as fully adapted",
+    "Upstream full pnpm typecheck/lint entry points reference omitted CLI/e2e packages; relevant packages build and typecheck, full upstream gates did not pass"
+  ],
+  "services": {
+    "local_models": "dynamic oMLX / Splash; no additional execution kernel",
+    "account": "owned local Deeksuck or explicitly configured own HTTPS Deeksuck",
+    "upstream_cloud_runtime": "not used in checked flows"
+  },
+  "app_installation": "Installed and opened /Applications/Natsum.app 0.1.5; six bundled kernels plus Claude on demand"
+}

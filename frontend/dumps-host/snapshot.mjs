@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { dirname, resolve, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import {wrapSnapshot,writeCarriers} from './embed-build.mjs'
+import {wrapSnapshot,writeCarriers,adaptPresetBundle} from './embed-build.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const source = resolve(process.argv[2] || join(here, '../../../../../../Pi/Test/harness-gui/Dumps'))
 const out = join(here, 'public')
@@ -32,6 +32,7 @@ for (const group of sorted(packages)) for (const dir of sorted(group)) {
   const original = read(input)
   if (!original.includes('__ModuleLoader__.load({id:`' + id + '`')) throw new Error('Rebuild the browser bundle for ' + id)
   let browser = clean(original)
+  if(id==='@dumps/dumps-client-ui-agent-preset')browser=adaptPresetBundle(browser)
   if (id === '@dumps/dumps-client-ui-settings-models') {
     // Natsum owns onboarding. Keep the complete original settings UI without registering its standalone welcome modal.
     const guard = 'if(!nativeShell)ctx.slots.inject(`settings.onboarding`'

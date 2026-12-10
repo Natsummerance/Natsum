@@ -1,0 +1,174 @@
+{
+  "sourceCommit": "f466e549889a12029b1c3be07fc6babab6ebf767",
+  "sourceVersion": "0.2.3-alpha.4",
+  "compilerAdaptations": [
+    {
+      "kind": "external-ts-const-enum",
+      "source": "runtime/deps/dsh/node_modules/@deepseek-ai/cordis/src/fiber.ts",
+      "sha256": "927bb4933683120ba99c62e8801d2f9da6acf812fbbeac7608d777a664824540",
+      "values": {
+        "PENDING": 0,
+        "LOADING": 1,
+        "ACTIVE": 2,
+        "FAILED": 3,
+        "DISPOSED": 4,
+        "UNLOADING": 5
+      }
+    }
+  ],
+  "built": [
+    {
+      "name": "client-ui-sidechat",
+      "path": "backend/natsum-dsh/full-host-plugins/client-ui-sidechat.mjs",
+      "sha256": "8a82afe5d4ad2dd743296f8aef4d76392a9dbd2e9f2c9f97e64530a4b1a81967",
+      "dependencies": {
+        "@dumps/cordis": {
+          "mapped": "@deepseek-ai/cordis",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/cordis/lib/index.js"
+        },
+        "zod": {
+          "mapped": "zod",
+          "path": "runtime/deps/dsh/node_modules/zod/index.js"
+        },
+        "@dumps/dumps-typert-protocol": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/index.js"
+        },
+        "@dumps/dumps-typert-protocol/remote-info": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol/remote-info",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js"
+        },
+        "@dumps/dumps-agent": {
+          "mapped": "@deepseek-ai/dsh-agent",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-agent/lib/index.js"
+        },
+        "@dumps/dumps-brand": {
+          "mapped": "@deepseek-ai/dsh-brand",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-brand/lib/index.js"
+        },
+        "@dumps/dumps-session": {
+          "mapped": "@deepseek-ai/dsh-session",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session/lib/index.js"
+        },
+        "@dumps/dumps-session-store": {
+          "mapped": "@deepseek-ai/dsh-session-store",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-store/lib/index.js"
+        },
+        "@dumps/dumps-session-query": {
+          "mapped": "@deepseek-ai/dsh-session-query",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-query/lib/index.js"
+        }
+      }
+    },
+    {
+      "name": "claude-code-mods",
+      "path": "backend/natsum-dsh/full-host-plugins/claude-code-mods.mjs",
+      "sha256": "c629e7c9b75441e038a9266083db040d9a394f58a5f05774b345f7c1149b8a8a",
+      "dependencies": {
+        "zod": {
+          "mapped": "zod",
+          "path": "runtime/deps/dsh/node_modules/zod/index.js"
+        },
+        "@dumps/dumps-typert-protocol/remote-info": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol/remote-info",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js"
+        },
+        "@dumps/cordis": {
+          "mapped": "@deepseek-ai/cordis",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/cordis/lib/index.js"
+        },
+        "@dumps/schemastery": {
+          "mapped": "@deepseek-ai/schemastery",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/schemastery/lib/index.cjs"
+        },
+        "@dumps/dumps-typert-protocol": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/index.js"
+        },
+        "@dumps/dumps-llm/message": {
+          "mapped": "@deepseek-ai/dsh-llm/message",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-llm/lib/types/message.js"
+        },
+        "@dumps/dumps-brand": {
+          "mapped": "@deepseek-ai/dsh-brand",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-brand/lib/index.js"
+        },
+        "@dumps/dumps-tools": {
+          "mapped": "@deepseek-ai/dsh-tools",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-tools/lib/index.js"
+        },
+        "@dumps/dumps-util-values": {
+          "mapped": "@deepseek-ai/dsh-util-values",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-util-values/lib/index.js"
+        },
+        "@dumps/dumps-error": {
+          "mapped": "@deepseek-ai/dsh-error",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-error/lib/index.js"
+        },
+        "@dumps/dumps-llm": {
+          "mapped": "@deepseek-ai/dsh-llm",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-llm/lib/index.js"
+        },
+        "@dumps/dumps-scope": {
+          "mapped": "@deepseek-ai/dsh-scope",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-scope/lib/index.js"
+        },
+        "@dumps/dumps-storage-domain": {
+          "mapped": "@deepseek-ai/dsh-storage-domain",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-storage-domain/lib/index.js"
+        },
+        "@dumps/dumps-util-crypto": {
+          "mapped": "@deepseek-ai/dsh-util-crypto",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-util-crypto/lib/index.js"
+        }
+      }
+    },
+    {
+      "name": "dumps-chat-import",
+      "path": "backend/natsum-dsh/full-host-plugins/dumps-chat-import.mjs",
+      "sha256": "004f40819ced161d3302f9145c3eb42286a9c19ebaa1296fe5a34baa89c7a8d4",
+      "dependencies": {
+        "@dumps/schemastery": {
+          "mapped": "@deepseek-ai/schemastery",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/schemastery/lib/index.cjs"
+        },
+        "zod": {
+          "mapped": "zod",
+          "path": "runtime/deps/dsh/node_modules/zod/index.js"
+        },
+        "@dumps/dumps-typert-protocol": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/index.js"
+        },
+        "@dumps/dumps-typert-protocol/remote-info": {
+          "mapped": "@deepseek-ai/dsh-typert-protocol/remote-info",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js"
+        },
+        "fflate": {
+          "mapped": "fflate",
+          "path": "runtime/deps/dsh/node_modules/fflate/lib/node.cjs"
+        },
+        "@dumps/dumps-brand": {
+          "mapped": "@deepseek-ai/dsh-brand",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-brand/lib/index.js"
+        },
+        "@dumps/dumps-session": {
+          "mapped": "@deepseek-ai/dsh-session",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session/lib/index.js"
+        },
+        "@dumps/dumps-session-title": {
+          "mapped": "@deepseek-ai/dsh-session-title",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-title/lib/index.js"
+        },
+        "@dumps/dumps-session-store": {
+          "mapped": "@deepseek-ai/dsh-session-store",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-store/lib/index.js"
+        },
+        "@dumps/dumps-tool-web": {
+          "mapped": "@deepseek-ai/dsh-tool-web",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-tool-web/lib/index.js"
+        }
+      }
+    }
+  ]
+}

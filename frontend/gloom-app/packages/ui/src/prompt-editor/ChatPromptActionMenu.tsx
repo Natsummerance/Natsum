@@ -9,7 +9,7 @@ import { getSessionMentionWorkspaceScope } from "@/mentions/mentionPanelRouting.
 import { useChatViewActiveTaskProvider } from "@/v4/activeTaskProvider.js";
 import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { EditorState } from "lexical";
-import { GoalIcon, Info, PaperclipIcon, PlusIcon, Workflow } from "lucide-react";
+import { GoalIcon, Info, PaperclipIcon, PlusIcon, Workflow, CheckIcon } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
@@ -17,6 +17,7 @@ import { buildSlashApplyMentionPayload } from "@/lib/slashApplyMentionPayload.js
 import { useSlashCommands } from "@/hooks/useSlashCommands.js";
 import { normalizeSlashCommandValue } from "@/slashCommandHelpers.js";
 import type { LexicalChatInputHandle } from "@/LexicalChatInput.js";
+import type { NatsumComposerSessionAction } from "@/NatsumIntegration.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { MentionPanel, type MentionPanelSection } from "@/mentions/components/MentionPanel.js";
 import { PluginMentionOptionContent } from "@/mentions/components/PluginMentionOptionContent.js";
@@ -35,6 +36,7 @@ type QuickCommand = keyof typeof QUICK_COMMANDS;
 export function ChatPromptActionMenu({
   actionMenuTitle,
   attachmentAction,
+  sessionActions,
   disabled,
   disabledReason,
   inputApiRef,
@@ -52,6 +54,8 @@ export function ChatPromptActionMenu({
     testId?: string;
     menuItemTestId?: string;
   };
+  /** ＋菜单「添加」分区的会话级动作（计划模式等），紧跟附件项之后。 */
+  sessionActions?: readonly NatsumComposerSessionAction[];
   disabled?: boolean;
   disabledReason?: string;
   inputApiRef: MutableRefObject<LexicalChatInputHandle | null>;
@@ -118,8 +122,10 @@ export function ChatPromptActionMenu({
   );
   const mentionItems = [...plugins.items, ...contextGroups.flatMap((group) => group.items)];
   const attachmentCount = attachmentAction ? 1 : 0;
+  const sessionActionCount = sessionActions?.length ?? 0;
   const options = [
     ...(attachmentAction ? [{ disabled: false }] : []),
+    ...(sessionActions ?? []).map((action) => ({ disabled: Boolean(action.disabled) })),
     ...quickCommands.map(() => ({ disabled: false })),
     ...mentionItems,
   ];
@@ -149,6 +155,25 @@ export function ChatPromptActionMenu({
               },
             ]
           : []),
+        ...(sessionActions ?? []).map((action) => ({
+          id: `session-${action.id}`,
+          label: action.label,
+          description: "",
+          content: (
+            <>
+              {action.icon ?? <GoalIcon className="size-4 shrink-0" />}
+              <span
+                className="truncate text-ui-base font-medium"
+                data-testid={`chat-composer-session-action-${action.id}`}
+              >
+                {action.label}
+              </span>
+              {action.checked ? (
+                <CheckIcon className="ml-auto size-4 shrink-0 text-foreground-subtle" />
+              ) : null}
+            </>
+          ),
+        })),
         ...quickCommands.map((command) => {
           const { id, labelId, Icon } = QUICK_COMMANDS[command];
           const label = intl.formatMessage({ id: labelId });
@@ -200,7 +225,12 @@ export function ChatPromptActionMenu({
       attachmentAction.onSelect();
       return;
     }
-    const command = quickCommands[index - attachmentCount];
+    const sessionIndex = index - attachmentCount;
+    if (sessionIndex < sessionActionCount) {
+      sessionActions?.[sessionIndex]?.onSelect();
+      return;
+    }
+    const command = quickCommands[sessionIndex - sessionActionCount];
     const item = command
       ? buildSlashApplyMentionPayload({
           id: `slash:${command}`,
@@ -209,7 +239,7 @@ export function ChatPromptActionMenu({
           label: `/${command}`,
           description: "",
         })
-      : mentionItems[index - attachmentCount - quickCommands.length];
+      : mentionItems[sessionIndex - sessionActionCount - quickCommands.length];
     if (!item) return;
     restoreEditorFocusRef.current = true;
     inputApiRef.current?.insertMention(item, selectionStateRef.current);

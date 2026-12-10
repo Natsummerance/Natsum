@@ -111,10 +111,13 @@ export class WorkflowStore{
   let pending:Promise<LocalTurn>;
   if(actor){
     const persona=item.persona||{};
-    const model=persona.model?.replace(/^oMLX\//,'')||selection.id;
+    const requested=persona.model;
+    // 模型 ID 可以含斜杠，仅剥离已知供应商前缀，避免把 DeekSuck 角色发往本机服务。
+    const provider=[selection.provider,"oMLX","DeekSuck"].find(id=>requested?.startsWith(id+"/")) ?? selection.provider;
+    const model=requested?.startsWith(provider+"/") ? requested.slice(provider.length+1) : requested || selection.id;
     const history=a.actors.get(actor)??(persona.system?[{role:"system" as const,content:persona.system}]:[]);
     const messages:Msg[]=[...history,{role:"user",content:item.prompt}];
-    pending=this.chat.beginWorkflowTurn(item.prompt,{messages,model,provider:selection.provider,effort:selection.effort,executor,workflowStep:{runId:a.id,name:this.get(a.id).name,actor:persona.name||actor,stepId:item.stepId}}).then(turn=>{
+    pending=this.chat.beginWorkflowTurn(item.prompt,{messages,model,provider,effort:selection.effort,executor,workflowStep:{runId:a.id,name:this.get(a.id).name,actor:persona.name||actor,stepId:item.stepId}}).then(turn=>{
       if(turn.state==="completedSuccess")a.actors.set(actor,[...messages,{role:"assistant",content:turn.answer}]);
       return turn;});
   }else{

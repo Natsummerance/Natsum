@@ -108,8 +108,9 @@ def prepare(workspace, name, args):
     diff = difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                 fromfile=path if old is not None else "/dev/null", tofile=path, n=3)
     preview = "".join(line if line.endswith("\n") else line + "\n\\ 文件末尾没有换行\n" for line in diff)
+    # old 供原生权限弹窗的结构化差异块（write_approval_detail）渲染编辑前后对照；commit 不读它。
     return {"path": path, "parent": (parent_id.st_dev, parent_id.st_ino), "digest": digest,
-            "content": new, "preview": preview or ("内容没有改变" if old == new else "创建空文件")}
+            "content": new, "old": old, "preview": preview or ("内容没有改变" if old == new else "创建空文件")}
 
 
 def commit(workspace, change, cancelled):

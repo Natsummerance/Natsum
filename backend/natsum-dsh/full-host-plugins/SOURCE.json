@@ -1,0 +1,179 @@
+{
+  "repository": "https://github.com/dumps-ai/dumps",
+  "commit": "f466e549889a12029b1c3be07fc6babab6ebf767",
+  "version": "0.2.3-alpha.4",
+  "license": "MIT",
+  "note": "Original editable host sources and declarative generated Typert codec tables. No precompiled upstream business modules. Client sources and tests excluded. Pinned source files unchanged; namespace translation is performed only by build.mjs.",
+  "files": [
+    {
+      "source": "packages/experimental/client-ui-sidechat/src/css-modules.d.ts",
+      "path": "client-ui-sidechat/src/css-modules.d.ts",
+      "sha256": "34f2eaf8b8d64bfc448284cb1aedc49898736cb53a51cc3296ef075367e26136"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/src/fork.ts",
+      "path": "client-ui-sidechat/src/fork.ts",
+      "sha256": "715039f4534a8dbf3264bc18f00eb7e2be976ffa9fae0679ed9305cbc0caa714"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/src/index.ts",
+      "path": "client-ui-sidechat/src/index.ts",
+      "sha256": "d3f492da2f7574ae345b51831fcf8c3f45190796ce308dfcab8170416cb49c2c"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/src/projection.ts",
+      "path": "client-ui-sidechat/src/projection.ts",
+      "sha256": "a00e3a187a1b43a71d1266e6e05b82c35be76e0f117756fd6435c0fa9108f105"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/src/types.ts",
+      "path": "client-ui-sidechat/src/types.ts",
+      "sha256": "c73a971dbbbcfa6b00eee9d071c6b3e2123a68e14030de069890be444115df74"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/lib/typert.remote-client.js",
+      "path": "client-ui-sidechat/metadata/remote.js",
+      "sha256": "f2cde91b1c694dc8b412e4505e2c0a4ceddd76c5c6b134a38b4a95b12ca52cc9"
+    },
+    {
+      "source": "packages/experimental/client-ui-sidechat/package.json",
+      "path": "client-ui-sidechat/upstream-package.json",
+      "sha256": "be642c80d5ecd0dcc1a409f249ca18496d972d74eca057d5bae600fccd12bfce"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/api.ts",
+      "path": "claude-code-mods/src/api.ts",
+      "sha256": "60094a607d54586194a93ea05edc069f0781cfc8a20f09f949b7862964625ccc"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/chain.ts",
+      "path": "claude-code-mods/src/chain.ts",
+      "sha256": "5688e85b328d080e4c243f4fcfcf23a5b160f1cb50bda405d48b57deedfd3e61"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/define-mod.ts",
+      "path": "claude-code-mods/src/define-mod.ts",
+      "sha256": "5b40887507d9b9b3bbc09b5ba6ba8319b0c0ef97bd5313fbfb621773154b0156"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/elements.ts",
+      "path": "claude-code-mods/src/elements.ts",
+      "sha256": "77615e61ed0a535392d2a7e69d971b0473c50c741583584a6be3182e26a68030"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/engine.ts",
+      "path": "claude-code-mods/src/engine.ts",
+      "sha256": "17f858bad479e533831dfb89235571b32db699fe9e073169824d40ee2088fe6b"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/host-ops.ts",
+      "path": "claude-code-mods/src/host-ops.ts",
+      "sha256": "97f74fd862a996daf1a92b604e74ab5fcfc7abb04a0d6a29e8b23295015d7acc"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/index.ts",
+      "path": "claude-code-mods/src/index.ts",
+      "sha256": "c5ebd2b8f46f8660a654582ca63b74fafc4b8b5ef5649c382a79cb2b175437ff"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/matcher.ts",
+      "path": "claude-code-mods/src/matcher.ts",
+      "sha256": "6d43f0d68c5d706463bcc52b0b0dd228bd72b75e336c9cb329523adc18041c6e"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/module.ts",
+      "path": "claude-code-mods/src/module.ts",
+      "sha256": "5ee94c1f200f2a74c5461070b46539938f264f4c53b8d10bff6cbc53ba82bca2"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/surfaces.ts",
+      "path": "claude-code-mods/src/surfaces.ts",
+      "sha256": "43a083fb80af685770e711e33ea1c1520e35c44fadb6b609a6528a3e197f6837"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/testing.ts",
+      "path": "claude-code-mods/src/testing.ts",
+      "sha256": "1b1dfb5dce9c80a044e11424aaa062ffc270496d1748a5ee7cb457beafb267e1"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/tool-names.ts",
+      "path": "claude-code-mods/src/tool-names.ts",
+      "sha256": "d12c78278d92b696c861879acc32a113515668b807a7a0edf373f48d1125bc8e"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/types.ts",
+      "path": "claude-code-mods/src/types.ts",
+      "sha256": "de147c8af7e140cf53eab9e0a2c2dbcf3489302149e47341dfc0000827182e12"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/src/values.ts",
+      "path": "claude-code-mods/src/values.ts",
+      "sha256": "d7268c78c2e1478105a9a550cd9b016da07a2cbbfaf2abddb761eceb41651647"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/lib/typert.remote-client.js",
+      "path": "claude-code-mods/metadata/remote.js",
+      "sha256": "8582486c9d5ff5f7f96b519e0b7569a615d258448e0533cafbe9662dfc1db69d"
+    },
+    {
+      "source": "packages/experimental/claude-code-mods/package.json",
+      "path": "claude-code-mods/upstream-package.json",
+      "sha256": "483f73bb41826b9bab5622322caeb41e639f3591560ddcebaa085a32f80b1c44"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/archive.ts",
+      "path": "dumps-chat-import/src/archive.ts",
+      "sha256": "0ff1efefaff89084ba2c2d08d81453f31d6295f8eb6e647e62f3016e50badc62"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/conversation.ts",
+      "path": "dumps-chat-import/src/conversation.ts",
+      "sha256": "4c510ede32c777e42b0c3a60ab90259629e4e9450b2537b4c7624640bba999bc"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/css-modules.d.ts",
+      "path": "dumps-chat-import/src/css-modules.d.ts",
+      "sha256": "b3ba729f7ecdbc88adf00e2de5f217696505a6a4449639f0ac1b6aa3fe87a5b6"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/format.ts",
+      "path": "dumps-chat-import/src/format.ts",
+      "sha256": "e9f8ccaee80c380e1886184cffa3e9f637aa844e8adfe343f093a3f556c0b4e6"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/importer.ts",
+      "path": "dumps-chat-import/src/importer.ts",
+      "sha256": "d13f83eed866a19852558153ae2abcf58c578e4f556804ab6c13e08bf1967fd8"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/index.ts",
+      "path": "dumps-chat-import/src/index.ts",
+      "sha256": "01ebc0e553a4224171a6789ac497b1029cfa96daf3bf3533c7bc702eeb950fd8"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/protocol.ts",
+      "path": "dumps-chat-import/src/protocol.ts",
+      "sha256": "63e04b3c38dc30b1b1a768c5c79c7f67653d459598265f2758d69ff99947a013"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/types.ts",
+      "path": "dumps-chat-import/src/types.ts",
+      "sha256": "620b49b5a38be844ca3bf85e02cdad444ff3c5b35596d62aa7a27628a99614a4"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/src/upload.ts",
+      "path": "dumps-chat-import/src/upload.ts",
+      "sha256": "71d512176304b7026907411ccba678ee189a2362b99f2071388fda607b0a8e9f"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/lib/typert.remote-client.js",
+      "path": "dumps-chat-import/metadata/remote.js",
+      "sha256": "6dc7bd48b13c6800cb196f8cb9869282304b047dbcec8deaa38c0f22e25ca3ad"
+    },
+    {
+      "source": "packages/experimental/dumps-chat-import/package.json",
+      "path": "dumps-chat-import/upstream-package.json",
+      "sha256": "d3db2dc9cbac77c088ac960f596df92a0a1dd13638be1ac6749c57f495ca9866"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "pi": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "pi",
+    "usage": {
+      "prompt_tokens": 40,
+      "completion_tokens": 36,
+      "total_tokens": 76,
+      "input_tokens": 40,
+      "output_tokens": 36,
+      "time_to_first_token": 0.06,
+      "time_to_first_visible_token": 0.06,
+      "total_time": 0.25,
+      "prompt_eval_duration": 0.06,
+      "generation_duration": 0.18,
+      "prompt_tokens_per_second": 638.13,
+      "generation_tokens_per_second": 197.37
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 0.311
+  },
+  "loop": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "loop",
+    "usage": {
+      "prompt_tokens": 78,
+      "completion_tokens": 30,
+      "total_tokens": 108
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 0.39
+  },
+  "codex": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "codex",
+    "usage": {
+      "prompt_tokens": 4454,
+      "completion_tokens": 37,
+      "cached_tokens": 0
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 2.974
+  },
+  "claude": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "claude",
+    "usage": {
+      "prompt_tokens": 0,
+      "completion_tokens": 22,
+      "cached_tokens": 0
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 2.852
+  },
+  "dsh": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "dsh",
+    "usage": {
+      "prompt_tokens": 120,
+      "completion_tokens": 47,
+      "total_tokens": 167
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 1.335
+  },
+  "opencode": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "opencode",
+    "usage": {
+      "prompt_tokens": 490,
+      "completion_tokens": 29,
+      "total_tokens": 519
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 1.088
+  },
+  "zcode": {
+    "ok": true,
+    "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+    "effort": "xhigh",
+    "status": 200,
+    "executor": "zcode",
+    "usage": {
+      "prompt_tokens": 40,
+      "completion_tokens": 34,
+      "total_tokens": 74
+    },
+    "answerCorrect": true,
+    "elapsedSeconds": 0.571
+  }
+}

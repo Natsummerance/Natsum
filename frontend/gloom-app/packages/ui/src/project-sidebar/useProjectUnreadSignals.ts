@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { GloomWorkspaceEvent } from "@gloom/shared";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import type {
   ProjectTaskRef,
@@ -348,10 +349,18 @@ export function useProjectUnreadSignals(
         })
         .finally(() => pending.delete(operation));
     };
-    const subscriptions = services.windowControllerService
+    const subscriptions: { dispose(): void }[] = services.windowControllerService
       ? [services.windowControllerService.onDynamicTaskUnreadSignal()(receive)]
-      : scopes.map((scope) =>
-          services.gloomTaskService.onDynamicWorkspaceEvent(scope)((event) => {
+      : scopes.map((scope) => {
+          // 守卫保留为兜底；事件合同修复见 @/hooks/gloomTaskServiceEvents.ts。
+          const subscribe = (services.gloomTaskService as {
+            onDynamicWorkspaceEvent?: (
+              s: unknown,
+            ) => (fn: (event: GloomWorkspaceEvent) => void) => { dispose(): void };
+          }).onDynamicWorkspaceEvent;
+          if (typeof subscribe !== "function") return { dispose() {} };
+          return subscribe(scope)((event) => {
+
             if (
               event.type !== "workspace_task_list_changed" ||
               event.reason !== "task_status_changed" ||
@@ -369,8 +378,8 @@ export function useProjectUnreadSignals(
               updatedAt: event.taskMeta.updatedAt,
               status: event.taskMeta.status,
             });
-          }),
-        );
+          });
+        });
     return () => {
       disposed = true;
       subscriptions.forEach((subscription) => subscription.dispose());

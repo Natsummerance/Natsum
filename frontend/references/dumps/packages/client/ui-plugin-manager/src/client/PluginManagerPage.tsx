@@ -1656,6 +1656,12 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const tab = tabs.some(item => item.id === selectedTab) ? selectedTab : INSTALLED_TAB
   useEffect(() => { if (tab !== selectedTab) setTab(tab) }, [tab, selectedTab, setTab])
   const tabsId = useId()
+  const dumpsBarId = useId()
+  const dumpsBarPanelId = `${dumpsBarId}-dumps-bar`
+  // The Dumps plugins management bar starts closed on every page open; the page persists no other UI state,
+  // so this stays component state instead of a persisted snapshot store.
+  const [dumpsBarOpen, setDumpsBarOpen] = useState(false)
+  const toggleDumpsBar = useCallback((): void => { setDumpsBarOpen(value => !value) }, [])
   const [activation, setActivation] = useState<string | null>(null)
   const [headerRef] = useState(props.createHeaderRef)
   useEffect(() => { ensure() }, [ensure])
@@ -1784,20 +1790,45 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const basicCards = ledger.items.map(item => (
     <ItemCard key={`item:${item.id}`} item={item} t={t} renderSlot={renderSlot} onOpen={openItemCard} />
   ))
-  const renderGroup = (id: 'basic' | 'extensions' | 'bundles', heading: string, cards: readonly ReactNode[]): ReactNode => {
-    const offersMore = id === 'extensions' && more.length > 0
-    if (cards.length === 0 && !offersMore) return null
+  const renderGroup = (id: 'basic' | 'bundles', heading: string, cards: readonly ReactNode[]): ReactNode => {
+    if (cards.length === 0) return null
     return (
       <section className={css.group} data-plugin-scope="global" data-plugin-group={id}>
         <div className={css.groupHead}>
           <h3 className={css.groupTitle}>{heading}</h3>
+        </div>
+        <ul className={css.cards}>{cards}</ul>
+      </section>
+    )
+  }
+  // The official bundles a flat experimental section used to hold collapse into one management bar: a header with
+  // the count and a chevron that opens the cards, the More list beside it, closed until the header is pressed.
+  const renderDumpsGroup = (): ReactNode => {
+    const cards = extensions.map(packageCard)
+    const offersMore = more.length > 0
+    if (cards.length === 0 && !offersMore) return null
+    const collapsible = cards.length > 0
+    return (
+      <section className={css.group} data-plugin-scope="global" data-plugin-group="extensions">
+        <div className={css.groupHead}>
+          <h3 className={css.groupTitle}>
+            {collapsible
+              ? (
+                <button type="button" className={css.groupToggle} aria-expanded={dumpsBarOpen} aria-controls={dumpsBarPanelId} onClick={toggleDumpsBar}>
+                  <span>{t('dumpsBarTitle')}</span>
+                  <span className={css.groupCount} aria-hidden="true">{cards.length}</span>
+                  <IconChevronDownOutlineRegular className={css.groupChevron} aria-hidden="true" />
+                </button>
+              )
+              : t('dumpsBarTitle')}
+          </h3>
           {offersMore ? (
             <Button size="sm" className={css.groupMore} onClick={openMoreList}>
               {t('moreAction')}<IconChevronRightOutlineRegular size={14} aria-hidden="true" />
             </Button>
           ) : null}
         </div>
-        {cards.length > 0 ? <ul className={css.cards}>{cards}</ul> : null}
+        {collapsible && dumpsBarOpen ? <ul className={css.cards} id={dumpsBarPanelId}>{cards}</ul> : null}
       </section>
     )
   }
@@ -1984,7 +2015,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                 ) : (
                   <>
                     {renderGroup('basic', t('basicTitle'), basicCards)}
-                    {renderGroup('extensions', t('extensionsTitle'), extensions.map(packageCard))}
+                    {renderDumpsGroup()}
                     {renderGroup('bundles', t('bundlesTitle'), mine.map(packageCard))}
                   </>
                 )}

@@ -1596,9 +1596,14 @@ export function createGloomAgentService(
     target: GloomAgentWorkspaceTarget,
     sessionId?: string,
   ): void {
+    const key = resolveWorkspaceKey(target);
+    // 既无 workspacePath 也无 workspaceIdentity 的目标不携带任何归属信息（例如原生
+    // relay 转发的裸 {sessionId} 目标）。这样的登记不得与既有运行时归属冲突，也不得
+    // 把它覆盖成空键；原始 Gloom 目标总是携带必填的 workspacePath，此处只放宽 Natsum
+    // 原生转发可能产生的部分目标。
+    if (!key) return;
     let workspaces = clientWorkspaces.get(client);
     if (!workspaces) clientWorkspaces.set(client, (workspaces = new Map()));
-    const key = resolveWorkspaceKey(target);
     // 运行归属只保存地址，避免长寿命共享连接保留首发 envelope 与完整消息内容。
     workspaces.set(key, {
       workspacePath: target.workspacePath,

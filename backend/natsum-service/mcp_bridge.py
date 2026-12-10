@@ -334,6 +334,12 @@ class McpBridge:
             "name":t["name"], "description":t["description"], "parameters":t["inputSchema"]}}
             for server in self._status()["servers"] if server["enabled"] for t in server["tools"]]
 
+    def native_tools(self):
+        return [deepcopy(t.get("nativeDescriptor") or {
+            "name": t["name"], "description": t["description"],
+            "inputSchema": t["inputSchema"], **({"annotations": t["annotations"]} if t.get("annotations") else {})})
+            for server in self._status()["servers"] if server["enabled"] for t in server["tools"]]
+
     def binding(self, name):
         if not isinstance(name, str):
             raise failure("arguments")
@@ -344,14 +350,14 @@ class McpBridge:
             raise failure("duplicate" if matches else "missing")
         return matches[0]
 
-    def call(self, name, arguments, cancelled=None, *, approved_worker=None):
+    def call(self, name, arguments, cancelled=None, *, approved_worker=None, native=False):
         if not isinstance(arguments, dict):
             raise failure("arguments")
         sid, worker = self.binding(name)
         if approved_worker is not None and approved_worker is not worker:
             raise failure("stale")
         try:
-            return worker.exchange("call", cancelled=cancelled, name=name, arguments=arguments)
+            return worker.exchange("call", cancelled=cancelled, name=name, arguments=arguments, native=native)
         except ModelError as exc:
             if worker.stopped.is_set() or exc.code in ("mcp_transport", "mcp_timeout", "mcp_disabled"):
                 self._drop(sid, worker)

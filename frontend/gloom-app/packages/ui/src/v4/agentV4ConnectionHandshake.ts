@@ -24,7 +24,14 @@ export function ensureAgentV4ConnectionHandshake(
   if (existing) return existing;
 
   const handshake = (async () => {
-    const hello = helloMessageSchema.parse(await service.helloConversationV4());
+    // Natsum 中间层历史版本曾把 hello 固定成 wire 4；客户端 schema 是 3。
+    // 在握手处归一化，避免整条会话索引恢复 fail-closed。
+    const rawHello = await service.helloConversationV4();
+    const normalizedHello =
+      rawHello && rawHello.protocolVersion === V4_WIRE_PROTOCOL_VERSION + 1
+        ? ({ ...rawHello, protocolVersion: V4_WIRE_PROTOCOL_VERSION } as typeof rawHello)
+        : rawHello;
+    const hello = helloMessageSchema.parse(normalizedHello);
     // `workflowRunDeltas` 的声明是**单向**的：只有 Host 先在 hello 里宣告，客户端才能回声明。
     // clientHello 的 capabilities 是 `.strict()` 的，向老 Host 发一个它不认识的键会让整条
     // clientHello 解析失败、连接握不上手——这不是降级，是整个会话面板打不开。

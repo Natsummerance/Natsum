@@ -1,0 +1,32 @@
+{
+  "version": "0.1.2",
+  "date": "2026-12-09",
+  "native_header": "native traffic lights share the transparent full-size Gloom header",
+  "plugin_page": "original Dumps PluginManagerPage mounted inside Gloom settings",
+  "removed_custom_inventory": true,
+  "kernels": [
+    "pi",
+    "zcode",
+    "codex",
+    "dsh",
+    "opencode",
+    "claude",
+    "loop"
+  ],
+  "bundled_kernels": 6,
+  "claude": "managed first-use official SDK download",
+  "validation": {
+    "swift_compile": true,
+    "web_build": true,
+    "ui_web_typescript_build": true,
+    "changed_web_oxlint": true,
+    "plugin_page_browser_errors": [],
+    "routing_unit_smoke": true,
+    "model_inference_retested": false,
+    "full_suite_repeated": false,
+    "architecture_gate": "existing Natsum web bridge remains outside Gloom managed-module coverage"
+  },
+  "routing_boundary": "Initial coding/office kernel policies are not quality benchmark rankings. Included evidence is limited to single arithmetic requests.",
+  "release": "https://github.com/Natsummerance/Natsum/releases/tag/v0.1.2",
+  "release_asset_digest_verified": true
+}

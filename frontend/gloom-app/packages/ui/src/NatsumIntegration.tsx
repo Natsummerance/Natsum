@@ -25,36 +25,96 @@ export interface NatsumTaskList {
   getRevision(): number;
 }
 
-export interface NatsumDock {
-  active: string | null;
-  openPanels: readonly string[];
-  panels: readonly { id: string; title: string; content: ReactNode }[];
-  onOpen(id: string): void;
-  onClose(id: string): void;
+/** cc-switch 式内置内核供应商切换：list/switch 契约与 /v1/natsum/cc-switch 一致。 */
+export interface NatsumCcSwitchProvider {
+  id: string;
+  name: string;
+  kind: "builtin-relay" | "builtin-official" | "custom";
+  baseUrl?: string;
+}
+export interface NatsumCcSwitchKernel {
+  id: string;
+  name: string;
+  providers: NatsumCcSwitchProvider[];
+  selected: string;
+  defaultProvider: string;
+}
+export interface NatsumCcSwitchState {
+  kernels: NatsumCcSwitchKernel[];
+  relayBaseUrl: string;
+}
+export interface NatsumCcSwitchService {
+  list(): Promise<NatsumCcSwitchState>;
+  switch(kernel: string, provider: string): Promise<NatsumCcSwitchState>;
+}
+
+/** 输入框＋菜单里的会话级动作（计划模式、会话目标、工作流面板等）；状态由宿主订阅真实投影。 */
+export interface NatsumComposerSessionAction {
+  id: string;
+  label: string;
+  /** 勾选项显示已启用标记（计划模式开启态）。 */
+  checked?: boolean;
+  disabled?: boolean;
+  icon?: ReactNode;
+  onSelect: () => void;
+}
+
+/** 模型选择下拉底部的协作选项（多智能体协作等），结构与 ModelSelectFooterAction 一致。 */
+export interface NatsumModelSelectionFooterAction {
+  key: string;
+  label: string;
+  tooltip?: string;
+  selected?: boolean;
+  onSelect?: () => void;
 }
 
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
 export const NatsumIntegration = createContext<{
-  dock?: NatsumDock;
-  runtimeStatus?: ReactNode;
+  conversationInline?: ReactNode;
+  savedWorkflows?: ReactNode;
+  workflowSupported?: boolean;
+  conversationPage?: ReactNode;
+  /** 会话框顶行视图切换（对话/轨迹/统计）；与顶行右端图标共用同一行。 */
+  conversationViewTabs?: ReactNode;
+  /** 输入框＋菜单的会话级动作（计划模式等）；计划标识只随 composer 内 ConversationBadges 显示。 */
+  composerSessionActions?: NatsumComposerSessionAction[];
+  /** 模型选择下拉的协作选项（多智能体协作），不放 footer。 */
+  modelSelectionFooterActions?: readonly NatsumModelSelectionFooterAction[];
+  localProject?: {root:string;tree:ReactNode};
+  openWorkspace?: (root:string, sessionId?:string) => Promise<void>;
+  providerSettingsNative?:boolean;
+  terminal?: ReactNode;
+  changes?: ReactNode;
   composerPermission?: ReactNode;
   composerTools?: ReactNode;
   composerStats?: ReactNode;
   taskList?: NatsumTaskList;
   username?: string;
+  nativeGloomPlugins?: boolean;
+  settingsAvailability?: Partial<Record<SettingsSectionId,boolean>>;
   showAccount?: () => void;
   openPlugins?: () => void;
   settings?: (section: SettingsSectionId) => ReactNode;
+  ccSwitch?: NatsumCcSwitchService;
+  /**
+   * 本机供应商面板（oMLX / DeekSuck 等）：由宿主渲染后内嵌进模型设置分区，
+   * 与自定义供应商管理合成同一个组件。本机服务的配置归服务自身（如 oMLX settings.json），
+   * 面板不显示地址/端点类冗余字段。缺席时模型设置只呈现自定义供应商管理。
+   */
+  localModelProviders?: ReactNode;
   chatPresentation?: NatsumChatPresentation;
   turnUsage?: Record<string, NatsumTurnUsage>;
+  /** 轮尾用量胶囊：宿主用 DSH 用量统计组件按 turnId 渲染；缺席时回退安静文本。 */
+  turnUsagePill?: (turnId: string) => ReactNode;
 } | null>(null);
 
 export function NatsumSettingsSlot({section, children}: {section: SettingsSectionId; children: ReactNode}) {
   const host = useContext(NatsumIntegration);
   const panel = host?.settings?.(section);
   if (!panel) return children;
-  // The Natsum model, plugin and agent sections own the configured local services.
+  // The Natsum model, plugin and mcp sections own the configured local services.
   // Gloom's other settings can share a page with additional workspace preferences.
-  if (["mcp", "plugin", "modelProvider", "subagents"].includes(section)) return panel;
+  // 子智能体分区是追加式：宿主只补「协作限制」原生行，下方保留原生 SubagentsSection。
+  if (["usage", "mcp", "plugin"].includes(section) || (section==="modelProvider"&&!host?.providerSettingsNative)) return panel;
   return <>{panel}{children}</>;
 }

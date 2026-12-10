@@ -5,6 +5,7 @@ import { toast } from "@/components/ui/toast.js";
 import { nanoid } from "nanoid";
 import type { AttachmentRef } from "@gloom/shared/gloom-protocol-v4";
 import { WORKSPACE_FILE_DRAG_MIME } from "@/lib/workspaceFileDrag.js";
+import { collectClipboardPasteFiles } from "@/lib/clipboardPasteFiles.js";
 import {
   MAX_CHAT_ATTACHMENTS,
   MissingInlinePdfContentError,
@@ -872,7 +873,10 @@ export function useComposerAttachments(
   const handlePaste = useCallback(
     (event: ChatComposerPasteEvent) => {
       if (disabled || !event.clipboardData) return;
-      const files = Array.from(event.clipboardData.files);
+      // macOS 截图/跨应用图片常只出现在 clipboardData.items（files 为空）；
+      // 采集器在 files 为空时逐项读取 kind==="file" 条目，并给无名文件补兜底名，
+      // 保证图片粘贴与拖放、+ 菜单走同一条附件链路。
+      const files = collectClipboardPasteFiles(event.clipboardData);
       const text = event.clipboardData.getData("text/plain");
       const html = event.clipboardData.getData("text/html");
       const prefersSpreadsheetText =

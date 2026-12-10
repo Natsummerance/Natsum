@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { GloomWorkspaceEvent } from "@gloom/shared";
 import { useOptionalPlatform } from "./usePlatform.js";
 import {
   useOptionalBaseWorkspaceServices,
@@ -42,17 +43,25 @@ export function useGenUi(
       files,
       openExternal: (url) => platformService.openExternal(url),
       watchTaskRemoved(run) {
-        const subscription = services?.gloomTaskService?.onDynamicWorkspaceEvent({
-          workspacePath: currentTarget.workspacePath,
-          workspaceIdentity: currentTarget.workspaceIdentity,
-        })((event) => {
+        // 守卫保留为兜底；事件合同修复见 ./gloomTaskServiceEvents.ts。
+        const subscribe = (services?.gloomTaskService as {
+          onDynamicWorkspaceEvent?: (
+            s: unknown,
+          ) => (fn: (event: GloomWorkspaceEvent) => void) => { dispose(): void };
+        } | undefined)?.onDynamicWorkspaceEvent;
+        const subscription = typeof subscribe === "function"
+          ? subscribe({
+              workspacePath: currentTarget.workspacePath,
+              workspaceIdentity: currentTarget.workspaceIdentity,
+            })((event) => {
           if (
             event.type === "workspace_task_list_changed" &&
             event.reason === "task_deleted" &&
             event.taskId === currentTarget.sessionId
           )
             run();
-        });
+        })
+          : undefined;
         return () => subscription?.dispose();
       },
     }).then(

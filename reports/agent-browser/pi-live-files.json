@@ -1,0 +1,1 @@
+{"model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL", "executor": "pi", "ok": true, "tools": ["read_file", "write_file"], "approvals": 1, "engine": "splash", "steps": 3, "fileMatches": true, "answerMatches": true}

@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   ListTree,
   Moon,
+  MoreHorizontal,
   Pin,
   Smartphone,
 } from "lucide-react";
@@ -22,6 +23,13 @@ import {
 import { formatWorktreeLabel } from "@/managed-worktrees/index.js";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.js";
 import { cn } from "@/components/lib/utils.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { getPathLeaf } from "@/lib/path.js";
@@ -86,6 +94,10 @@ interface TaskListItemProps {
   onStartRenameTask: (taskId: string, currentTitle: string) => void;
   onArchiveTask: (taskId: string) => void;
   onMarkTaskAsUnread: (taskId: string) => void;
+  /** 三点菜单的删除会话：确认流程（preview→execute/purge）由调用方实现。 */
+  onDeleteTask?: (taskId: string) => void;
+  /** 三点菜单的分支会话：forkAssistant（worktree port）由调用方实现。 */
+  onForkTask?: (taskId: string) => void;
   onOpenTaskContextMenu?: (taskId: string) => void;
   onOpenFileTree?: () => void | Promise<void>;
   variant?: "default" | "timeline";
@@ -160,6 +172,8 @@ function areTaskListItemPropsEqual(left: TaskListItemProps, right: TaskListItemP
     left.onStartRenameTask === right.onStartRenameTask &&
     left.onArchiveTask === right.onArchiveTask &&
     left.onMarkTaskAsUnread === right.onMarkTaskAsUnread &&
+    left.onDeleteTask === right.onDeleteTask &&
+    left.onForkTask === right.onForkTask &&
     left.onOpenTaskContextMenu === right.onOpenTaskContextMenu &&
     left.onOpenFileTree === right.onOpenFileTree
   );
@@ -181,6 +195,10 @@ export const MemoTaskItem = memo(function TaskListItem({
   isArchiveConfirming,
   onTogglePinTask,
   onStartRenameTask,
+  onArchiveTask,
+  onMarkTaskAsUnread,
+  onDeleteTask,
+  onForkTask,
   onOpenTaskContextMenu,
   onOpenFileTree,
   variant = "default",
@@ -565,11 +583,102 @@ export const MemoTaskItem = memo(function TaskListItem({
         <ListTree className="size-3.5" />
       </TaskRowActionButton>
     ) : null;
+  // DSH 式三点菜单：行内 hover 动作区追加「⋯」入口，收敛重命名/置顶/未读/归档/
+  // 删除/分支等会话行操作。样式复用 settings 卡片的 DropdownMenu 模式，不新造组件。
+  const shouldRenderMoreActions =
+    !hasPendingInteraction && (shouldMountWorkspaceTaskActions || isMobileActive);
+  const stopRowGesture = (event: React.SyntheticEvent) => {
+    // 只截断冒泡，不 preventDefault：Radix 菜单触发器在事件被 defaultPrevented 时
+    // 会跳过打开逻辑，整颗按钮于是"点了没反应"。行点击/双击选择靠 stopPropagation 拦。
+    event.stopPropagation();
+  };
+  const moreActionsNode = shouldRenderMoreActions ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={workspaceActionsDisabled}
+          onMouseDown={stopRowGesture}
+          onPointerDown={stopRowGesture}
+          onClick={stopRowGesture}
+          onDoubleClick={stopRowGesture}
+          data-testid={`task-more-menu-${task.taskId}`}
+          className="inline-flex size-4 min-w-0 rounded-sm p-0 text-foreground-subtle !bg-transparent hover:text-foreground data-[state=open]:text-foreground [app-region:no-drag]"
+          aria-label={intl.formatMessage({ id: "taskList.moreActions" })}
+        >
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      {/* 菜单经 portal 渲染，但 React 合成事件仍沿组件树冒泡到行；这里统一截断，
+          避免选择菜单项同时触发行点击/双击重命名。 */}
+      <DropdownMenuContent
+        align="end"
+        sideOffset={4}
+        className="w-44"
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <DropdownMenuItem
+          disabled={workspaceActionsDisabled}
+          data-testid={`task-menu-rename-${task.taskId}`}
+          onSelect={() => onStartRenameTask(task.taskId, task.title)}
+        >
+          {intl.formatMessage({ id: "taskList.rename" })}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={workspaceActionsDisabled}
+          data-testid={`task-menu-pin-${task.taskId}`}
+          onSelect={() => onTogglePinTask(task.taskId, !isPinned)}
+        >
+          {intl.formatMessage({ id: isPinned ? "taskList.unpin" : "taskList.pin" })}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={workspaceActionsDisabled}
+          data-testid={`task-menu-unread-${task.taskId}`}
+          onSelect={() => onMarkTaskAsUnread(task.taskId)}
+        >
+          {intl.formatMessage({ id: "taskList.markAsUnread" })}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={workspaceActionsDisabled || Boolean(archiveDisabledReason)}
+          data-testid={`task-menu-archive-${task.taskId}`}
+          onSelect={() => onArchiveTask(task.taskId)}
+        >
+          {intl.formatMessage({ id: isArchived ? "taskList.unarchive" : "taskList.archive" })}
+        </DropdownMenuItem>
+        {onDeleteTask || onForkTask ? (
+          <DropdownMenuSeparator className="mx-0 my-0.5" />
+        ) : null}
+        {onForkTask ? (
+          <DropdownMenuItem
+            disabled={workspaceActionsDisabled}
+            data-testid={`task-menu-fork-${task.taskId}`}
+            onSelect={() => onForkTask(task.taskId)}
+          >
+            {intl.formatMessage({ id: "taskList.forkSession" })}
+          </DropdownMenuItem>
+        ) : null}
+        {onDeleteTask ? (
+          <DropdownMenuItem
+            disabled={workspaceActionsDisabled}
+            data-testid={`task-menu-delete-${task.taskId}`}
+            className="min-h-9 gap-1 rounded-md leading-5 !text-destructive data-[highlighted]:!bg-menu-hover data-[highlighted]:!text-destructive focus:!text-destructive [&_svg]:!text-destructive"
+            onSelect={() => onDeleteTask(task.taskId)}
+          >
+            {intl.formatMessage({ id: "taskList.deleteSession" })}
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
   const taskActionGroupNode =
-    fileTreeActionNode || archiveActionNode ? (
+    fileTreeActionNode || archiveActionNode || moreActionsNode ? (
       <span data-task-row-actions="true" className="flex shrink-0 items-center gap-0.5">
         {fileTreeActionNode}
         {archiveActionNode}
+        {moreActionsNode}
       </span>
     ) : null;
   const pinActionButton = (

@@ -86,6 +86,7 @@ import {
   type SettingsShareTaskTarget,
 } from "@/conversation-share-interaction/SettingsShareManagement.js";
 import { ModelProviderSection } from "@/settings/ModelProviderSection.js";
+import { AccountSettingsSection } from "@/settings/AccountSettingsSection.js";
 import { useCodingPlanUpgradeDialog } from "@/settings/CodingPlanUpgradeDialogProvider.js";
 import { useEnterpriseCodingPlanProducts } from "@/settings/model-provider-section/useEnterpriseCodingPlanProducts.js";
 import { UsageStatsSection, type UsageStatsSectionTab } from "@/settings/UsageStatsSection.js";
@@ -348,14 +349,15 @@ export function SettingsPage({
   user?: UserInfo | null;
 }) {
   const { intl, localePreference, setLocalePreference } = useGloomIntl();
+  const natsum = useContext(NatsumIntegration);
   const { settingsSectionGroups, settingsSections } = useMemo(
-    () =>
-      createSettingsPageConfig({
-        isDesktop: Boolean(isDesktop),
-        isMacDesktop: Boolean(isMacDesktop),
-        isWindowsDesktop: Boolean(isWindowsDesktop),
-      }),
-    [isDesktop, isMacDesktop, isWindowsDesktop],
+    () => {
+      const config=createSettingsPageConfig({isDesktop:Boolean(isDesktop),isMacDesktop:Boolean(isMacDesktop),isWindowsDesktop:Boolean(isWindowsDesktop)});
+      const enabled=(id:SettingsSectionId)=>natsum?.settingsAvailability?.[id]!==false;
+      return {settingsSections:config.settingsSections.filter(item=>enabled(item.id)),
+        settingsSectionGroups:config.settingsSectionGroups.map(group=>({...group,sections:group.sections.filter(item=>enabled(item.id))})).filter(group=>group.sections.length)};
+    },
+    [isDesktop,isMacDesktop,isWindowsDesktop,natsum?.settingsAvailability],
   );
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);
@@ -809,7 +811,6 @@ export function SettingsPage({
     activeWorkspaceTab?.remoteTarget,
   );
   const selectDirectory = useSelectDirectory();
-  const natsum = useContext(NatsumIntegration);
   const services = useServices();
   const localHostServices = useBaseWorkspaceServices();
   const projectDirectory = useOptionalProjectDirectory();
@@ -1806,7 +1807,12 @@ export function SettingsPage({
                       <div
                         className={cn(
                           SETTINGS_FRAME_CONTENT_CLASSNAME,
-                          "flex flex-col gap-8",
+                          "flex flex-col",
+                          // 宿主（Natsum）接管 usage 分区时页内自带标题与切换，
+                          // 标题块与内容块之间的 gap-8 收紧为 gap-4，避免双层留白。
+                          activeSection === "usage" && natsum?.settings?.("usage")
+                            ? "gap-4"
+                            : "gap-8",
                           isMacDesktop && "pt-0",
                           // isWindowsDesktop && "pt-12",
                         )}
@@ -1828,7 +1834,7 @@ export function SettingsPage({
                                     })}
                                   </span>
                                 ) : null}
-                                {activeSection === "usage" ? (
+                                {activeSection === "usage" && !natsum?.settings?.("usage") ? (
                                   <SettingsUsageProviderTabs
                                     activeTab={usageActiveTab}
                                     codingPlanSources={usageCodingPlanSources}
@@ -2231,6 +2237,10 @@ export function SettingsPage({
                               {...(worktreesTarget ? { initialTarget: worktreesTarget } : {})}
                               {...(onOpenTask ? { onOpenTask } : {})}
                             />
+                          ) : activeSection === "account" ? (
+                            // 账号管理：余额/套餐分栏自包含在 AccountSettingsSection（deeksuck-account），
+                            // 这里只负责按分栏 id 渲染，不传 props。
+                            <AccountSettingsSection/>
                           ) : activeSection === "usage" ? (
                             <UsageStatsSection
                               activeTab={usageActiveTab}

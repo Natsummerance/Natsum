@@ -5,51 +5,37 @@
 .natsum-offline-root [data-testid="project-no-tasks"] { display: none; }
 .natsum-file-preview { margin-top: 12px; border-top: 1px solid #454545; padding-top: 10px; overflow: auto; max-height: 180px; }
 
-.natsum-runtime { height: 38px; display: flex; align-items: center; gap: 16px; padding: 0 16px; color: var(--color-muted-foreground, #a3a3a3); background: var(--color-background, #171717); border-bottom: 1px solid var(--color-border,#313131); font: 12px system-ui; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-x:auto; scrollbar-width:none; }
-.natsum-runtime-brand { font-weight: 650; color:var(--color-foreground,#eee); margin-right:auto; }
-.natsum-engine { display:flex; gap:6px; align-items:center; }
-.natsum-engine i { height:6px; width:6px; border-radius:50%; background:#e6a860; }
-.natsum-engine i[data-ready=true] { background:#66d7b0; box-shadow:0 0 7px #66d7b060; }
 .natsum-wait { height:100dvh; display:grid; place-items:center; color:#aaa; background:#171717; font:13px system-ui; }
 
 .natsum-offline-root > .h-dvh, .natsum-offline-root > .h-dvh > .h-full > .h-dvh { height:100%; }
-.natsum-runtime button { color:var(--color-foreground,#eee); cursor:pointer; flex-shrink:0; border-radius:6px; padding:2px 6px; transition:background .16s; }
-.natsum-runtime button:hover { background:var(--color-surface-hover,#353535); }
-.natsum-runtime button:disabled { opacity:.5; cursor:wait; }
-.natsum-runtime .natsum-model { max-width:32vw; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; }
 .natsum-plugins { width:min(1060px,94vw); height:min(780px,90dvh); display:flex; flex-direction:column; gap:12px; }
 .natsum-plugins [data-natsum-trajectory] { display:flex; flex:1; min-height:0; flex-direction:column; gap:10px; }
 .natsum-plugins [data-natsum-trajectory] select { border:1px solid var(--color-border); padding:3px 8px; border-radius:6px; }
 .natsum-plugin-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .natsum-plugin-actions form { display:flex; gap:6px; flex:1; min-width:220px; }
 .natsum-plugins [role=status], .natsum-plugins small { color:var(--color-muted-foreground); font-size:12px; }
+/* 账号对话框内登录表单已改为原生 React 组件（Label+Input+Alert+Button，task-6）；
+   此处只保留对话框宽度约束，旧 vanilla 登录表单规则随重构删除。 */
 .natsum-account { max-width:min(390px,94vw); }
-.natsum-account form { display:grid; gap:12px; }
-.natsum-account label { display:grid; gap:5px; }
-.natsum-account footer { display:flex; gap:8px; flex-wrap:wrap; }
-@media(max-width:720px){.natsum-runtime{gap:9px;padding:0 8px}.natsum-runtime .natsum-model{max-width:34vw}.natsum-runtime-brand{display:none}}
 
 .natsum-plugins>.natsum-dumps-theme { flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; overflow:auto; }
 .natsum-plugins [data-natsum-trajectory] { min-height:260px; }
-.natsum-account .input {width:100%; margin-top:5px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-input); padding:7px 10px; color:inherit;}
-.natsum-account .password-wrap {position:relative}
-.natsum-account .icon-button {position:absolute; top:13px; right:12px}
-.natsum-account .primary {padding:8px; background:var(--color-foreground); color:var(--color-background); border-radius:8px}
-.natsum-account .form-error {color:var(--color-destructive)}
-.natsum-account .login-subtle {color:var(--color-muted-foreground)}
-.natsum-account .auth-link {color:var(--color-foreground);text-decoration:underline}
 
 
 .natsum-approval {width:min(780px,94vw);max-width:94vw;max-height:88dvh;overflow:auto}
 .natsum-approval pre {max-height:55dvh;white-space:pre-wrap;overflow-wrap:anywhere}
 [data-testid="natsum-composer-tools"] {font-variant-numeric:tabular-nums;max-width:100%}
 
-.natsum-wordmark {display:inline-flex;align-items:center;gap:7px;letter-spacing:.01em}
-.natsum-inline-tabs {min-width:0;padding:12px;gap:12px;height:100%}
-.natsum-inline-tabs>[role=tablist] {flex-shrink:0;align-self:flex-start;max-width:100%;overflow-x:auto}
-.natsum-inline-tabs>[role=tabpanel] {min-height:0;overflow:auto;scrollbar-gutter:stable}
-.natsum-runtime {height:32px;min-width:0;gap:12px;padding:0 12px;color:var(--color-muted-foreground,#aaa);background:transparent}
-.natsum-runtime-brand {margin-right:auto;display:flex;align-items:center}
 .natsum-offline-root {height:100dvh}
 .natsum-offline-status+.natsum-offline-root {height:calc(100dvh - 38px)}
-@media(max-width:640px){.natsum-runtime>.natsum-model{display:none}.natsum-runtime{gap:8px}}
+
+/* WKWebView 没有 Electron vibrancy：透明根节点与 60% alt 外壳会在白底上合成 #808080。 */
+:root.platform-mac-desktop,
+:root.platform-mac-desktop body,
+:root.platform-mac-desktop #root {background:var(--color-background) !important}
+:root.platform-mac-desktop .natsum-offline-root [data-desktop-window-frame="true"] {
+  background-color:var(--color-background-win-alt);
+}
+:root.platform-mac-desktop .natsum-offline-root [data-workspace-sidebar-panel="true"] {
+  background-color:var(--color-sidebar);
+}

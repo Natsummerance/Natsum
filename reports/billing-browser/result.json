@@ -1,0 +1,22 @@
+{
+  "checks": [
+    "DeekSuck entry opens actual billing page without unrelated Gloom plan gate; logged out shows login instructions without plan query",
+    "logged-in plan and current tier render from real website API contract",
+    "website API error is displayed verbatim with no fake or stale plans"
+  ],
+  "plans": [
+    {
+      "path": "/api/recharge",
+      "method": "GET",
+      "logged": true
+    },
+    {
+      "path": "/api/recharge",
+      "method": "GET",
+      "logged": true
+    }
+  ],
+  "external": [],
+  "pageErrors": [],
+  "ok": true
+}

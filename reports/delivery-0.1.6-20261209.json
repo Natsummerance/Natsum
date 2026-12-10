@@ -1,0 +1,92 @@
+{
+  "at": "2026-12-09T12:48:38.444339+00:00",
+  "version": "0.1.6",
+  "status": "installed-and-verified-publishing-final-release",
+  "source": "/Users/summer/Public/program/codex/LLM/projects/Natsum",
+  "runtime": {
+    "natsum": "http://127.0.0.1:5279",
+    "workspace": "/Users/summer/Natsum Workspace",
+    "pocketGateway": "http://127.0.0.1:7320",
+    "websitePocket": "https://ai.iphone5.cn/natsum/",
+    "standaloneDshPocket": "https://dsh.iphone5.cn/pair",
+    "sourceDevelopmentInstance": "stopped after installed app cutover",
+    "adminPocketUpstream": "http://127.0.0.1:5279",
+    "pocketGatewayUpstream": "http://127.0.0.1:5279",
+    "pocketGatewayPid": 20536
+  },
+  "verified": {
+    "native_suite": 82,
+    "native_9b_and_pi_budget": 9,
+    "website_adapter": 77,
+    "website_native_and_remote": 89,
+    "native_auxiliary_wire_success_failure_resume_and_budget": 8,
+    "service_native_actors": 3,
+    "root_backend_final": 30,
+    "browser_contracts": 14,
+    "deeksuck_plan_api": 6,
+    "deeksuck_plan_browser": 3,
+    "admin_default_configuration": 2
+  },
+  "auxiliary": {
+    "model": "qwen3.5-9b-abliterated-4bit",
+    "localPort": 8014,
+    "compact": "existingBroker/nativeCheckpoints",
+    "title": "existingBroker/existingTitleWorker",
+    "realInferenceInThisTask": false
+  },
+  "piBudget": {
+    "qwen4": {
+      "context": 486400,
+      "output": 262144,
+      "physical": 1048576
+    },
+    "flash": {
+      "context": 258048,
+      "output": 129024,
+      "physical": 262144
+    },
+    "defaultEffort": "xhigh"
+  },
+  "limits": [
+    "Claude proprietary runtime is optional and not redistributed; current native CLI output ceiling128000 retained.",
+    "Physical phone/cellular and Linux/WSL execution not verified.",
+    "No long-context quality or maximum-window pressure test.",
+    "No assertion of every upstream TUI/cloud feature being reproduced."
+  ],
+  "commit": "e422f0562ea2e08b52c65dc954812a654512b818",
+  "installed": {
+    "app": "/Applications/Natsum.app",
+    "version": "0.1.6",
+    "build": "7",
+    "backendPid": 18634,
+    "port": 5279,
+    "workspaceInfoStatus": 200,
+    "planPage": "DeekSuck login prompt rendered in installed WKWebView",
+    "icon": "canonical source PNG → signed ICNS verified"
+  },
+  "publication": {
+    "githubRelease": "https://github.com/Natsummerance/Natsum/releases/tag/v0.1.6",
+    "commit": "e422f0562ea2e08b52c65dc954812a654512b818",
+    "mirrorVersion": "0.1.6",
+    "mirrorChecks": [
+      {
+        "name": "Natsum-0.1.6-macOS-arm64.dmg",
+        "status": 206,
+        "sampleBytes": 1024,
+        "checksumHeaderMatches": true
+      },
+      {
+        "name": "Natsum-0.1.6-Windows-x64-Setup.exe",
+        "status": 206,
+        "sampleBytes": 1024,
+        "checksumHeaderMatches": true
+      },
+      {
+        "name": "Natsum-0.1.6-linux-amd64.deb",
+        "status": 206,
+        "sampleBytes": 1024,
+        "checksumHeaderMatches": true
+      }
+    ]
+  }
+}

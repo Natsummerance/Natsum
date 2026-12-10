@@ -25,9 +25,10 @@ const rowBaseFields = {
   createdAt: timestampSchema,
   createdAtSeq: z.number(),
   // 缺省全 false；只下发为 true 的键。canRewind 不在载荷内（rewind = editUserQuery 的 UI 入口）。
+  // canFork 放宽到 boolean：UI 按「显式 false 才隐藏」判断，literal(true) 会让该比较失去类型意义。
   actions: z
     .object({
-      canFork: z.literal(true).optional(),
+      canFork: z.boolean().optional(),
       canEdit: z.literal(true).optional(),
       canRetry: z.literal(true).optional(),
       canRewindFiles: z.literal(true).optional(),

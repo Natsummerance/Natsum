@@ -1,0 +1,95 @@
+{
+  "observations": [
+    {
+      "kernel": "pi",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 0.311,
+      "tokens": 76,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "loop",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 0.39,
+      "tokens": 108,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "codex",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 2.974,
+      "tokens": 4491,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "claude",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 2.852,
+      "tokens": 22,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "dsh",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 1.335,
+      "tokens": 167,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "opencode",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 1.088,
+      "tokens": 519,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    },
+    {
+      "kernel": "zcode",
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "task": "arithmetic",
+      "samples": 1,
+      "quality": 1,
+      "seconds": 0.571,
+      "tokens": 74,
+      "eligible": true,
+      "source": "reports/qwen4-browser/executors.json",
+      "scope": "single arithmetic smoke request only"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "models": [
+    {
+      "id": "Qwen3.8-Flash-Next-UD-Q4_K_XL",
+      "contextWindow": 258048,
+      "backendContextWindow": 262144,
+      "maxOutputTokens": 129024,
+      "backendDefaultOutputTokens": 65536,
+      "hardMaxOutputTokens": null,
+      "defaultEffort": "xhigh",
+      "clientPolicy": "Pi"
+    },
+    {
+      "id": "Qwen4-35B-A3B-SC117-UD-Q4_K_XL",
+      "contextWindow": 486400,
+      "backendContextWindow": 1048576,
+      "maxOutputTokens": 262144,
+      "backendDefaultOutputTokens": 131072,
+      "hardMaxOutputTokens": null,
+      "defaultEffort": "xhigh",
+      "clientPolicy": "Pi"
+    },
+    {
+      "id": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "contextWindow": 486400,
+      "backendContextWindow": 1048576,
+      "maxOutputTokens": 262144,
+      "backendDefaultOutputTokens": 131072,
+      "hardMaxOutputTokens": null,
+      "defaultEffort": "xhigh",
+      "clientPolicy": "Pi"
+    },
+    {
+      "id": "Qwen4-35B-A3B-OpenUncensored-Q8_0",
+      "contextWindow": 486400,
+      "backendContextWindow": 1048576,
+      "maxOutputTokens": 262144,
+      "backendDefaultOutputTokens": 131072,
+      "hardMaxOutputTokens": null,
+      "defaultEffort": "xhigh",
+      "clientPolicy": "Pi"
+    }
+  ],
+  "inference_requests": 0,
+  "global_model_or_Pi_config_modified": false,
+  "running_service_restarted": false,
+  "rule": "Pi maxTokens overrides the backend generation default; clamp only by physical context and explicit hardMaxOutputTokens",
+  "fixtures": {
+    "Pi_projection_and_omlx": 6,
+    "request_budget_above_backend_default": true,
+    "idempotent_overlay_preserves_backend_defaults": true,
+    "explicit_hard_limit": 98304,
+    "physical_context_clamp": 200000
+  }
+}

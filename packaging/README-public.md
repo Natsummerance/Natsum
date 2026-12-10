@@ -8,31 +8,71 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.1.0-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.1.8-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
-输入框下方可查看 TPS 和用量。聊天区右上角可打开工作流、团队协作、工具记录与文件。桌面包包含 Natsum 直连、Pi、ZCode 的运行模块与七个适配器。Codex CLI、Claude Agent SDK、DSH、OpenCode 和 Loop 使用各自独立的执行器安装。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
+在会话输入框下方选择内核、切换模式并查看 TPS。已有消息的会话在空闲时也可切换标准、PTC、极简和创造模式，供下一轮执行使用。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
+
+Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发，必要运行依赖、文件搜索工具和 Chisel 一并提供。Claude 保留可选适配代码，专有 CLI／SDK 不随本版分发或镜像，也不因选中适配器自动下载安装；用户自行管理的官方运行时仍须遵守其许可和认证条件，见 NOTICE。DeekSuck 账号不等于 Claude Code 授权。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
+
+自动路由支持精确模型和编程、办公、文件、计划、目标、工作流等任务规则，可选质量、耗时或 Token 偏好。只在同模型、同任务的有效记录内比较指标。当前随包记录来自 Qwen4 的一次算术短请求，只用于算术任务；编程、办公的初始内核顺序是配置策略。可在内核菜单选择「模型自主选择」，由当前模型发起一次短请求决定本次内核。自有可比较记录可通过 `desktop.json` 的 `routingEvidence` 路径接入，格式见 `backend/natsum-service/routing-evidence.json`。
+
+macOS 原生窗口控制嵌入顶栏。插件设置直接使用 Dumps PluginManagerPage，保留 Gloom 设置导航。团队、模式、权限和计划/目标提示使用 Dumps 原组件。Gloom 原有右栏用于文件、终端等原有面板。
 
 ### 本地模型与工作区
 
 推理连接回环地址上的 oMLX/Splash 服务，默认端口为 8000。模型需在服务中加载。Windows / Linux 可在服务所在环境建立回环端口转发。公开分发包含应用，不包含模型、账号、聊天和第三方商业内核。
 
-默认工作区是用户主目录下的 `Natsum Workspace`。Mac 配置位于 `~/Library/Application Support/Natsum/desktop.json`，Linux 及 WSL 位于 `~/.local/share/Natsum/desktop.json`。没有配置文件时使用默认值，修改后重启服务。可用配置如下。
+默认工作区是用户主目录下的 `Natsum Workspace`。Mac 配置位于 `~/Library/Application Support/Natsum/desktop.json`，Linux 及 WSL 位于 `~/.local/share/Natsum/desktop.json`。没有配置文件时使用默认值。设置中的本地服务地址保存后即时生效，已有请求继续使用启动时的连接。可用配置如下。
 
 ```json
 {
   "workspace": "/path/to/workspace",
-  "omlxPort": 8000,
+  "omlxBaseUrl": "http://127.0.0.1:8000",
+  "splashBaseUrl": "",
+  "deeksuckBaseUrl": "https://ai.iphone5.cn",
   "omlxSettings": "/path/to/omlx/settings.json"
 }
 ```
 
-可选的 `modelCatalog` 与 `modelPolicy` 接受模型目录与推理策略文件路径。省略模型目录时工作台读取 oMLX 已公布的模型。`kernelSource` 可指向已经安装项目依赖的独立 Natsum 源码目录，桌面版会复用其中的可选执行器。
+oMLX、独立 Splash 使用本机回环地址；独立 Splash 从原生 `/v1/models` 和 `/status` 读取模型、上下文与思考档位，不固定模型 ID。省略独立 Splash 地址时使用 oMLX 管理的 Splash 条目。Deeksuck 默认使用 `https://ai.iphone5.cn`，也可在设置中改用自己的 HTTPS 站点或本机服务。
+
+界面按已适配的内核能力显示控件：Dumps 标准／PTC／极简／创造选择器只在 DSH 下显示；Claude 用户钩子设置只在 Claude 下显示。自动路由在选择前显示各候选共有功能。共享计划、目标、团队工具和工作流由 Natsum 公共层适配到内核，不能据此声称所有上游原生功能均已移植。
+
+记忆、技能、命令、定时任务及会话组织复用 Gloom 原服务和仓库，数据保存在 Natsum 自有目录；自动化结果写回共享会话。界面继续使用原组件。原生 CLI 会话恢复、浏览器／电脑控制、云同步及没有宿主实现的插件扩展目前不作为已支持功能展示。
+
+账号、套餐、充值、用量页使用 Deeksuck 原代码；应用用量图复用 Gloom 组件和 ZCode 的原生统计逻辑。默认免登录，本机调用不收费。不将本机 Token 换算成虚构账单。默认连接 https://ai.iphone5.cn，使用本站账号和模型。显式改用自己的回环服务时，可按需启动随包的 Deeksuck / New API，仅在本机监听。选择自建本地账号服务时，首次创建自己的本地管理员后才可登录。账号库保存在 Natsum 自己的数据目录中，关闭应用会退出自己启动的账号服务。套餐与手动充值流程保留原站逻辑，需要配置自己的收款资料，不会凭空产生有效套餐。前端资源与图表均随包，未接入上游云端登录、订阅、CDN 或遥测。外部 MCP、网页搜索和用户自行管理的第三方产品可能需要联网。Claude 适配器不自动安装专有运行时。
+
+可选的 `modelCatalog` 与 `modelPolicy` 接受模型目录与推理策略文件路径。省略模型目录时工作台读取 oMLX 已公布的模型。
+
+### 9B 辅助与 Pi 预算
+
+压缩和自动标题使用同一现有 Qwen3.5 9B 4bit 辅助服务。内核保留自己的压缩切点与 checkpoint；默认摘要输出 32,768 token，2M 是分段处理容量，原生窗口仍为 262,144。9B 按请求加载、结束释放，标题与压缩共享工作槽。本站模型使用当前会员会话访问本站辅助服务；本机模型使用已有本机服务，客户端不下载辅助权重。失败保留原会话和标题，不切回聊天模型；自动标题不覆盖用户改名。
+
+本机模型预算读取 Pi 安全投影，窗口和输出不受后端默认 `max_tokens` 误限。明确硬上限与物理窗口继续生效，Pi 密钥不向页面或源码导出；不修改后端全局设置。详见 `docs/9B辅助与Pi预算.md`。
+
+### 同账号远程与会话恢复
+
+登录 DeekSuck 并选择本站模型后，可在本机启用远控。在网站「我的 Natsum」中选择自己的设备，手机即使用同一工作区、会话、权限和运行记录。出站连接使用随包的官方 Chisel，无需公网 IP 或手动开放端口；只有设备所属账号能访问。网页登出仅关闭当前网页控制，电脑退出账号或手动禁用／移除设备才会断开该设备。本站 ID 1 管理员的 `/natsum/` 直连本站主机，普通会员使用自己的设备入口。
+
+内核在同一会话中保留原生执行进程；服务端持久化运行和递增事件序号。桌面或手机关闭、刷新后继续订阅已有运行，不重复发起请求。独立 LAN Pocket 仍可按 `backend/natsum-pocket/README.md` 使用设备配对，网站同账号入口无需再配对。
 
 ### 源码与构建
 
 - `frontend/gloom-app` 包含主工作台，`frontend/dumps-bridge` 与 `frontend/dumps-host` 负责接入 Dumps 原组件，`frontend/references/dumps` 包含对应客户端源码。
 - `backend/` 包含七个适配器、公共权限与 MCP 服务和工作流执行器。Pi 源码随项目提供。ZCode 使用 `docs/upstream-lock.json` 固定的源码修订。
 - 使用 Node 24。前端依赖遵循 `frontend/gloom-app/pnpm-lock.yaml`。运行 `python3 packaging/restore-source.py` 拉取 ZCode 指定修订，在 `frontend/gloom-app` 中安装依赖，再于项目根目录运行 `python3 scripts/run_local.py --build --workspace /path/to/workspace`。
-- 桌面分发复用构建产物。运行 `python3 packaging/core.py` 生成公共包，`python3 packaging/release.py icons` 生成图标。macOS 构建机需要 Xcode 命令行工具、ImageMagick、MinGW-w64，以及 `packaging/release.py` 指定的 Node 官方 tar 包、SHA-256 清单与可重定位的 CPython 3.13。运行 `python3 packaging/release.py mac /path/to/portable-python` 与 `python3 packaging/release.py other` 输出三平台安装包。
+- 内置账号运行依赖使用 `packaging/local-services-requirements.txt`。从同版本 Release 下载并解压 `local-services-source.tar.gz`，运行 `python3 packaging/local-services-assets.py --new-api-source /path/to/new-api --platform darwin-arm64` 或 `linux-x64` 构建 New API 并准备对应 Python 依赖。程序会校验实际对应源码清单，保留原 AGPL 许可。
+- Pi 原生 CLI 及其完整运行依赖按 `docs/pi-runtime-lock.json` 和 `docs/pi-native-package-lock.json` 固定，`python3 packaging/pi-assets.py` 在项目内按锁恢复且核对关键文件哈希（不执行 npm 安装脚本）；`python3 packaging/file-tools-assets.py` 准备两平台官方 fd，ripgrep 复用对应平台 Codex 的随包文件。工具仅进入 Natsum 私有运行目录，不安装到全局。ZCode 原生发布运行时的来源、SHA-256 与可选插件平台边界见 `docs/zcode-runtime-lock.json`。
+- 打包前可运行 `python3 packaging/core.py --check` 与 `python3 packaging/kernel-bundle.py <平台> --check`，只检查输入、不写归档；打包后运行 `python3 packaging/audit-release.py --core --kernel darwin-arm64 --kernel linux-x64` 核对关键入口、资源、校验值和不含运行状态。
+- 桌面分发复用构建产物。运行 `python3 packaging/kernel-assets.py` 准备 Linux 原生文件，按 `packaging/kernel-bundle.py` 的输入布局准备两个平台的 DSH 及 macOS 原生文件，为每个平台运行 `python3 packaging/kernel-bundle.py darwin-arm64` 或 `python3 packaging/kernel-bundle.py linux-x64`。运行 `python3 packaging/core.py` 生成公共包，`python3 packaging/release.py icons` 生成图标。macOS 构建机需要 Xcode 命令行工具、ImageMagick、MinGW-w64，以及 `packaging/release.py` 指定的 Node 官方 tar 包、SHA-256 清单与可重定位的 CPython 3.13。运行 `python3 packaging/release.py mac /path/to/portable-python` 与 `python3 packaging/release.py other` 输出三平台安装包。
 
 Natsum 原创代码采用 [Apache-2.0](LICENSE)。上游组件保留各自许可，见 [NOTICE](NOTICE.md)。
+
+
+## macOS 原桌面入口（0.1.10）
+
+新 Mac 包复用原 Electron Main/preload/Window Host、ExtensionSupervisor 与浏览器沙箱，仍只连接 Natsum 同一后端、数据库和原生内核。所有接线源码位于 `backend/natsum-electron`。`scripts/run_local.py --build` 同时重建 Web/Pocket 和原桌面 renderer。
+
+已有构建依赖与平台内核后，运行 `node backend/natsum-electron/build-bootstrap.mjs`、`node backend/natsum-electron/build-renderer.mjs`，将 renderer 输出复制至 `frontend/gloom-app/natsum-web-dist/assets/electron`；再运行 `python3 packaging/core.py --electron` 和 `node packaging/electron-mac.mjs --dmg`。打包器复用锁定 Electron 44.7.0 ZIP 和既有 portable Node/Python，不自动下载。
+
+源码运行原桌面入口：使用已按 `docs/electron-runtime-lock.json` 恢复的 Electron 执行 `backend/natsum-electron/bootstrap.mjs`。账号默认连接 DeekSuck；网站配套对接模块的对应源码在 `backend/natsum-deeksuck/website-integration`。Mac 原生电脑控制/PiP、整数据根迁移及远机首次自动安装仍按覆盖清单说明其实际依赖，不使用空成功占位。

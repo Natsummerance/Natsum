@@ -1,24 +1,16 @@
+import {LocalUsagePages} from "./natsum-deeksuck-pages.js";
 import { ExecutorOptions } from "./natsum-executor-options.js";
-import { DumpsPluginInventory } from "./natsum-native-dumps-host.js";
-import { SharedPermissionDefaults } from "./natsum-permission-defaults.js";
 import { NatsumMcpSettings } from "./natsum-mcp.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { Input } from "../../ui/src/components/ui/input.js";
+import { Switch } from "../../ui/src/components/ui/switch.js";
+import { Checkbox } from "../../ui/src/components/ui/checkbox.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/src/components/ui/select.js";
 import { DumpsChatSettings, defaultDumpsChatPreferences, type DumpsChatPreferences, DumpsSettingsSurface, createDumpsScopes } from "@natsum/dumps-settings";
-import { DumpsPluginManager } from "@natsum/dumps-manager";
+import { permissionPresets } from "./natsum-dumps-settings.js";
 import { SettingsBadge, SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { Button } from "../../ui/src/components/ui/button.js";
-import { enabledPlugins, pluginIds } from "./natsum-preferences.js";
 import type { Runtime } from "./natsum-offline.js";
-
-const descriptions = {
-  "ui-sidebar-files": ["工作区文件", "浏览授权目录、预览和引用文本"],
-  "ui-sidebar-terminal": ["只读终端", "在当前授权目录查看文件和运行只读命令"],
-  "ui-trajectory": ["运行轨迹", "按顺序、耗时、时间或实际时间查看当前会话"],
-  "ui-plan": ["计划模式", "让当前会话只输出分步方案"],
-  "ui-goal": ["会话目标", "编辑、暂停或恢复本会话的目标"],
-  "ui-permission-presets": ["权限预设", "限制自主读取、添加文件、子代理、修改和 MCP 执行权限"],
-};
 
 export function chatPreferences(values: Record<string, unknown>): DumpsChatPreferences {
   const result = {...defaultDumpsChatPreferences};
@@ -44,7 +36,7 @@ function ChatPreferences({runtime}: {runtime: Runtime}) {
 }
 
 const tasks = [
-  ["chat", "日常对话"], ["plan", "计划模式"], ["goal", "会话目标"],
+  ["coding","编程任务"], ["office","办公任务"], ["chat", "日常对话"], ["plan", "计划模式"], ["goal", "会话目标"],
   ["file", "所选文件问答"], ["workflow", "工作流步骤"],
 ] as const;
 type Rule = {provider: string; model: string; task: string; executor: string};
@@ -53,18 +45,24 @@ function Routing({runtime}: {runtime: Runtime}) {
   const {adapter} = runtime.preferences;
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const rules = (state.values.routeRules ?? []) as Rule[];
-  const [modelId, setModelId] = useState(runtime.models.getSelection()?.id);
+  const modelKey=(model:{provider:string;id:string})=>JSON.stringify([model.provider,model.id]);
+  const selected=runtime.models.getSelection();
+  const [modelId, setModelId] = useState(selected ? modelKey(selected) : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const model = runtime.catalog.find(m => m.id === modelId) ?? runtime.catalog[0];
+  const model = runtime.catalog.find(m => modelKey(m) === modelId) ?? runtime.catalog[0];
   if (!model) return null;
   return <section className="mt-6" data-testid="natsum-routing-rules">
     <h2 className="mb-2 text-ui-lg font-semibold">自动路由</h2>
     <SettingsGroupCard>
+      <SettingsRow label="路由偏好" control={<Select value={String(state.values.routingObjective ?? "quality")} onValueChange={value=>void adapter.save({routingObjective:value},state.revision)}>
+        <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
+        <SelectContent><SelectItem value="quality">质量</SelectItem><SelectItem value="speed">耗时</SelectItem><SelectItem value="tokens">Token 消耗</SelectItem></SelectContent>
+      </Select>}/>
       <SettingsRow label="适用模型" description="规则只在自动路由时生效，按工作区保存。手动指定的执行器优先。"
-        control={<Select value={model.id} onValueChange={setModelId} disabled={busy}>
+        control={<Select value={modelKey(model)} onValueChange={setModelId} disabled={busy}>
           <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
-          <SelectContent>{runtime.catalog.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.provider} · {m.name}</SelectItem>)}</SelectContent>
         </Select>}/>
       {tasks.map(([task, label]) => {
         const matches = (r: Rule) => r.model === model.id && r.provider === model.provider && r.task === task;
@@ -82,44 +80,14 @@ function Routing({runtime}: {runtime: Runtime}) {
           }}>
           <SelectTrigger size="lg" className="w-64" data-testid={"route-" + task}><SelectValue/></SelectTrigger>
           <SelectContent>
-            <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "优先 oMLX 直连")}/>
+            <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "按模型、任务及记录选择内核")}/>
           </SelectContent>
         </Select>}/>;
       })}
     </SettingsGroupCard>
-    <p className="mt-2 text-ui-sm text-muted-foreground">多个条件同时满足时，依次采用工作流、计划、目标、文件、日常对话规则。指定执行器不可用时会暂停发送。</p>
+    <p className="mt-2 text-ui-sm text-muted-foreground">按当前模型和任务匹配规则，优先使用可比较的评测记录。缺少记录时采用初始任务策略。模型自主选择会增加一次模型请求。</p>
     {error && <p role="alert">{error}</p>}
   </section>;
-}
-
-function Plugins({runtime}: {runtime: Runtime}) {
-  const adapter = runtime.preferences.adapter;
-  const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
-  const enabled = enabledPlugins(state);
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  const plugins = pluginIds.filter(id => id !== "ui-sidebar-terminal" || runtime.info.terminalEnabled).map(id => ({
-    id, name: descriptions[id][0]!, description: descriptions[id][1]!, enabled: enabled[id], busy: busy === id, canToggle: !busy, phase: runtime.preferences.phases.active(id) ? "active" : null,
-  }));
-  return <div className="natsum-dumps-theme" data-testid="natsum-plugin-manager">
-    <DumpsPluginManager plugins={plugins} onSetEnabled={async (id, value) => {
-      if (busy) return false;
-      setBusy(id);
-      setError("");
-      try {
-        if (!await adapter.save({["plugin." + id]: value}, state.revision)) throw new Error("偏好已更新，请重新确认");
-        if (!value && (id === "ui-sidebar-files" || id === "ui-permission-presets")) runtime.attach();
-        const mode = runtime.modes.adapter.getSnapshot();
-        if (mode.connected && !mode.locked) await runtime.modes.bind(mode.sessionId);
-        return true;
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "插件设置保存失败");
-        return false;
-      } finally { setBusy(""); }
-    }}/>
-    <DumpsPluginInventory/>
-    {error && <p role="alert">{error}</p>}
-  </div>;
 }
 
 const acceleratorLabels: Record<string, string> = {
@@ -134,9 +102,11 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
   useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  return <div data-testid="natsum-local-models">
-    <SettingsGroupCard>
-      <SettingsRow label="oMLX · 本机模型" description="读取实时驻留状态和引擎配置。切换模型不会自动加载权重。"
+  // 本机供应商面板：oMLX 是一个普通供应商，其地址/端点/引擎配置由 oMLX 自身的
+  // settings.json 管理（backend/natsum-service/omlx.py 只负责连接），这里不再重复
+  // 显示 LocalServiceSettings 那组冗余字段，只呈现驻留状态、模型目录与自动路由。
+  return <div data-testid="natsum-local-models"><SettingsGroupCard>
+      <SettingsRow label="本机模型服务" description="oMLX 的模型与引擎配置由 oMLX 自身管理；这里只显示实时驻留状态。切换模型不会自动加载权重。"
         control={<Button variant="outline" disabled={busy} onClick={async () => {
           setBusy(true);
           try { await runtime.refreshModels(); setError(""); }
@@ -146,11 +116,11 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
       {runtime.catalog.map(m => {
         const acceleration = Object.entries(m.acceleration ?? {}).filter(([key]) => acceleratorLabels[key])
           .map(([key, value]) => acceleratorLabels[key] + " " + (value === true ? "开" : value === false ? "关" : value));
-        return <SettingsRow key={m.id} label={m.name}
+        return <SettingsRow key={JSON.stringify([m.provider,m.id])} label={m.name}
           description={[engineName(m.engine), m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
             m.maxOutputTokens && "单次输出 " + formatTokens(m.maxOutputTokens), ...acceleration].filter(Boolean).join(" · ")}
           detail={<span className="text-ui-sm text-muted-foreground">{m.id}　{m.efforts.join(" / ")}</span>}
-          control={<SettingsBadge>{m.loaded ? "已驻留" : m.loading ? "加载中" : "未驻留"}</SettingsBadge>}/>;
+          control={<SettingsBadge>{m.provider==="DeekSuck" ? (m.loaded ? "账号可用" : "未连接") : m.loaded ? "已驻留" : m.loading ? "加载中" : "未驻留"}</SettingsBadge>}/>;
       })}
     </SettingsGroupCard>
     <Routing runtime={runtime}/>
@@ -170,14 +140,163 @@ function DumpsPreferences({runtime, section}: {runtime: Runtime; section: "shell
     <DumpsSettingsSurface scopes={scopes} section={section} models={runtime.catalog}/>
   </div>;
 }
+
+/** 数字型工作区设置：本地编辑、失焦提交，外部 revision 变化时用 key 重置。 */
+function NumberSetting({value, min, max, testId, onCommit}: {
+  value: number; min: number; max: number; testId: string; onCommit(next: number): void;
+}) {
+  return <Input type="number" min={min} max={max} className="w-32" key={value} defaultValue={String(value)} data-testid={testId}
+    onBlur={event => {
+      const next = Number(event.target.value);
+      if (Number.isInteger(next) && next >= min && next <= max && next !== value) onCommit(next);
+    }}/>;
+}
+
+/**
+ * 「行为与工具」宿主面板（原生 UI 版，task-5）：默认权限与自主工具并发原先是
+ * Dumps 表单控件（DumpsPermissionDefaults + DumpsSettingsSurface agentLoop），
+ * 现按原生 SettingsGroupCard/SettingsRow 重建。写入的工作区设置键不变
+ * （defaultPermission / maxParallelToolCalls），与原 Dumps 控制器同口径。
+ */
+function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
+  const {adapter} = runtime.preferences;
+  const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
+  const [error, setError] = useState("");
+  const limits = runtime.info.agentTools;
+  const permission = typeof state.values.defaultPermission === "string" ? state.values.defaultPermission : "read-only";
+  const parallel = typeof state.values.maxParallelToolCalls === "number" ? state.values.maxParallelToolCalls : 10;
+  const save = async (patch: Record<string, unknown>) => {
+    setError("");
+    try {
+      // revision 冲突时不盲写：提示后由 useSyncExternalStore 刷新出最新值再改。
+      if (!await adapter.save(patch, state.revision)) setError("设置已在其他窗口更改，请重新选择");
+    } catch { setError("未能保存设置"); }
+  };
+  return <div data-testid="natsum-agent-behavior-settings">
+    <SettingsGroupCard>
+      <SettingsRow label="默认权限" description="新会话启动时使用的权限级别；会话中仍可按需调整。"
+        control={<Select value={permission} onValueChange={value => { if (value && value !== permission) void save({defaultPermission: value}); }}>
+          <SelectTrigger size="lg" className="w-64" data-testid="natsum-default-permission"><SelectValue/></SelectTrigger>
+          <SelectContent>
+            {permissionPresets.map(value => <SelectItem key={value} value={value}>
+              {value === "read-only" ? "只读" : value === "workspace-write" ? "工作区写入" : "完全访问"}
+            </SelectItem>)}
+          </SelectContent>
+        </Select>}/>
+      <SettingsRow label="并行工具调用" description="智能体每步最多并行执行的独立读取工具数量；写入按顺序执行。"
+        control={<NumberSetting value={parallel} min={1} max={64} testId="natsum-max-parallel-tools"
+          onCommit={next => void save({maxParallelToolCalls: next})}/>}/>
+    </SettingsGroupCard>
+    <p className="mt-2 text-ui-sm text-muted-foreground">
+      {limits ? "每个代理最多 " + limits.maxSteps + " 步，整组共 " + limits.maxTotalSteps + " 步。设置保存在当前工作区；子代理只能读取，不能代为批准写入。"
+        : "设置保存在当前工作区。自主工具使用这些并发与模型设置。"}
+    </p>
+    {error && <p role="alert" className="mt-2 text-ui-sm text-destructive">{error}</p>}
+  </div>;
+}
+
+/**
+ * 子智能体协作限制＋模型限定（原生 UI 版，task-5/task-8）：替代 Dumps SubagentLimits 表单。
+ * maxActiveSubagents/maxDepth/subagentModelSelection 系列（Enabled/AllowedModels/DefaultModel）
+ * 写同一组工作区设置键，backend/natsum-service/agents.py 的 teams 运行时按这些键派生子代理；
+ * 下方由 NatsumSettingsSlot 追加渲染原生 SubagentsSection，负责智能体清单与启停管理。
+ */
+type ModelRoute = {provider: string; model: string};
+const isModelRoute = (value: unknown): value is ModelRoute => {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.provider === "string" && item.provider.length > 0
+    && typeof item.model === "string" && item.model.length > 0;
+};
+const routeKey = (route: ModelRoute) => route.provider + "\u0000" + route.model;
+
+function SubagentLimitsSettings({runtime}: {runtime: Runtime}) {
+  const {adapter} = runtime.preferences;
+  const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
+  const [error, setError] = useState("");
+  const limits = runtime.info.agentTools;
+  const active = typeof state.values.maxActiveSubagents === "number" ? state.values.maxActiveSubagents : 8;
+  const depth = typeof state.values.maxDepth === "number" ? state.values.maxDepth : 1;
+  const selectionEnabled = state.values.subagentModelSelectionEnabled === true;
+  // 只接受后端校验同形的 {provider, model} 路由；畸形数据当作未配置。
+  const allowed = useMemo(() => (Array.isArray(state.values.subagentAllowedModels)
+    ? state.values.subagentAllowedModels.filter(isModelRoute) : []) as ModelRoute[], [state.values.subagentAllowedModels]);
+  const allowedKeys = useMemo(() => new Set(allowed.map(routeKey)), [allowed]);
+  // 先落局部常量再判定：嵌套属性路径上的类型谓词 narrowing 在后续调用后可能失效。
+  const savedDefault = state.values.subagentDefaultModel;
+  const defaultRoute = isModelRoute(savedDefault) && allowedKeys.has(routeKey(savedDefault))
+    ? savedDefault : allowed[0];
+  // 子代理模型必须已驻留（agents.py 对未驻留模型报「子代理模型未驻留」）。
+  const models = runtime.catalog.filter(item => item.loaded);
+  const save = async (patch: Record<string, unknown>) => {
+    setError("");
+    try {
+      if (!await adapter.save(patch, state.revision)) setError("设置已在其他窗口更改，请重新选择");
+    } catch { setError("未能保存设置"); }
+  };
+  const setAllowed = (route: ModelRoute, checked: boolean) => {
+    const key = routeKey(route);
+    const next = checked ? [...allowed, route] : allowed.filter(item => routeKey(item) !== key);
+    const patch: Record<string, unknown> = {subagentAllowedModels: next};
+    // 默认模型被移出允许清单时一并清空，避免残留失效路由。
+    if (defaultRoute && !next.some(item => routeKey(item) === routeKey(defaultRoute))) patch.subagentDefaultModel = null;
+    void save(patch);
+  };
+  return <div data-testid="natsum-subagent-limits" className="space-y-3">
+    <SettingsGroupCard>
+      <SettingsRow label="活跃子智能体上限" description="每轮协作任务中可同时派出的子智能体数量。"
+        control={<NumberSetting value={active} min={1} max={64} testId="natsum-max-active-subagents"
+          onCommit={next => void save({maxActiveSubagents: next})}/>}/>
+      <SettingsRow label="嵌套深度上限" description="子智能体再派出子智能体的最大嵌套层数。"
+        control={<NumberSetting value={depth} min={0} max={8} testId="natsum-max-subagent-depth"
+          onCommit={next => void save({maxDepth: next})}/>}/>
+      <SettingsRow label="子智能体模型限定" description="开启后子代理只能使用下方勾选的已驻留模型；关闭时沿用主会话模型。"
+        control={<Switch aria-label="子智能体模型限定" checked={selectionEnabled}
+          onCheckedChange={checked => {
+            // 后端在启用且清单为空时会取 routes[0] 失败；空清单时先提示再阻断。
+            if (checked && allowed.length === 0) { setError("请先勾选至少一个允许模型"); return; }
+            void save({subagentModelSelectionEnabled: checked});
+          }}/>}/>
+    </SettingsGroupCard>
+    {selectionEnabled && <SettingsGroupCard>
+      {models.length === 0 && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">没有已驻留的模型；先在模型设置中加载或连接模型服务。</p>}
+      {models.map(item => {
+        const route: ModelRoute = {provider: item.provider, model: item.id};
+        return <SettingsRow key={routeKey(route)} label={item.name} description={item.provider + " · " + item.id}
+          control={<Checkbox aria-label={"允许 " + item.name} checked={allowedKeys.has(routeKey(route))}
+            onCheckedChange={checked => setAllowed(route, checked === true)}/>}/>;
+      })}
+      {allowed.length > 1 && <SettingsRow label="默认子代理模型" description="子任务未指定模型时使用；仍需在允许清单内。"
+        control={<Select value={defaultRoute ? routeKey(defaultRoute) : undefined}
+          onValueChange={value => {
+            const route = allowed.find(item => routeKey(item) === value);
+            if (route) void save({subagentDefaultModel: route});
+          }}>
+          <SelectTrigger size="lg" className="w-72" data-testid="natsum-subagent-default-model"><SelectValue/></SelectTrigger>
+          <SelectContent>
+            {allowed.map(item => <SelectItem key={routeKey(item)} value={routeKey(item)}>{item.provider} · {item.model}</SelectItem>)}
+          </SelectContent>
+        </Select>}/>}
+    </SettingsGroupCard>}
+    <p className="text-ui-sm text-muted-foreground">
+      {limits ? "当前内核每轮最多派出 " + limits.maxChildren + " 名子代理，嵌套上限 " + limits.maxDepth + " 层。子代理只能读取，不能代为批准写入。"
+        : "设置保存在当前工作区。子代理只能读取，不能代为批准写入。"}
+    </p>
+    {error && <p role="alert" className="text-ui-sm text-destructive">{error}</p>}
+  </div>;
+}
+
 export function settingsFor(runtime: Runtime, section: string) {
   switch (section) {
+    case "usage": return <LocalUsagePages/>;
     case "mcp": return <NatsumMcpSettings/>;
-    case "plugin": return <Plugins runtime={runtime}/>;
-    case "modelProvider": return <LocalModels runtime={runtime}/>;
     case "general": return <><ChatPreferences runtime={runtime}/><DumpsPreferences runtime={runtime} section="shell"/></>;
-    case "agentBehavior": return <><SharedPermissionDefaults runtime={runtime}/><DumpsPreferences runtime={runtime} section="agentLoop"/></>;
-    case "subagents": return <DumpsPreferences runtime={runtime} section="subagentLimits"/>;
+    // 模型设置不再由宿主单独注入面板：LocalModels 作为 NatsumIntegration.localModelProviders
+    // 内嵌进原生 ModelProviderSection，供应商与模型配置合成同一个组件（task-5）。
+    // 插件分区回原生 PluginsSection：pluginManagement 经 featureMethods 服务桥接通。
+    // 子智能体分区只补协作限制行，原生 SubagentsSection 在其下渲染（slot 为追加式）。
+    case "agentBehavior": return <AgentBehaviorSettings runtime={runtime}/>;
+    case "subagents": return <SubagentLimitsSettings runtime={runtime}/>;
     default: return null;
   }
 }

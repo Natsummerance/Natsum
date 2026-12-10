@@ -1,0 +1,26 @@
+{
+  "package": "@earendil-works/pi-coding-agent",
+  "version": "1.8.0",
+  "origin": {
+    "type": "git",
+    "url": "git+https://github.com/earendil-works/pi.git",
+    "directory": "packages/coding-agent"
+  },
+  "license": "MIT",
+  "package_lock": "docs/pi-native-package-lock.json",
+  "lock_packages": 122,
+  "native_platforms": [
+    "darwin-arm64",
+    "linux-x64"
+  ],
+  "runtime_scope": "Entire existing npm dependency tree, including runtime assets, WASM and native platform modules. No package installation performed.",
+  "entry": "backend/natsum-pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+  "sha256": {
+    "@earendil-works/pi-coding-agent/dist/bundle/cli.js": "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
+    "@earendil-works/pi-coding-agent/dist/cli.js": "8189b66abc4f9f431dbb70941dcba690d76d040de1fbfff212886be35a53639d",
+    "quickjs-wasi/quickjs.wasm": "d4c9375f2b1ca4dc95f72c8aa2982a7a9951ac8011490d79c6582df732b4bbd9",
+    "@silvia-odwyer/photon-node/photon_rs_bg.wasm": "10468181565c56004c867f3a4af96f89a0ef5a63a72f2b5fb12c1f1992a3615c",
+    "@earendil-works/pi-tui/native/darwin/prebuilds/darwin-arm64/darwin-platform.node": "36e909adf35c2734a2a52b3d65b7dbfb83f2278f306d51b7e32c5045516dfb7f",
+    "@earendil-works/pi-tui/native/linux/prebuilds/linux-x64/linux-platform-x11.node": "522d2550f7fa5d0d5bd204f45983f786ce2be9cf80f27f00179640d31d0689d6"
+  }
+}

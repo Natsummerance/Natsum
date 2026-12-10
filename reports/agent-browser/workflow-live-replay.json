@@ -1,0 +1,12 @@
+{
+  "source": "workspace QA session started at 11:12; replayed after completion without model calls",
+  "modelRequestsInReplay": 0,
+  "checked": [
+    "original workflow turn for extraction appears in Dumps after opening turn and tool disclosure",
+    "retained run messages 37 and 42",
+    "original two model requests completed using oMLX",
+    "downloaded total.md contains 42"
+  ],
+  "screenshot": "workflow-dumps.png",
+  "note": "The original end-to-end capture timed out on a collapsed role title after validating the file download."
+}

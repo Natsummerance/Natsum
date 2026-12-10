@@ -1,11 +1,23 @@
 /* eslint-disable max-lines -- Model Provider 设置页需要集中编排导航、表单和 OAuth 交互，后续整体拆分时再收敛。 */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { marketingNavigation, finishMarketingNavigation } from "@/lib/marketingNavigation.js";
 import {
   getProviderFormApiKey,
   type ProviderSettingsFormProvider,
 } from "@/lib/providerSettingsFormTypes.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.js";
+import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
+import {
+  NatsumIntegration,
+  type NatsumCcSwitchState,
+} from "@/NatsumIntegration.js";
 import {
   GLOOM_CN_PROVIDER_ID,
   BUILTIN_MODEL_PROVIDER_IDS,
@@ -236,6 +248,95 @@ export function resolveModelProviderSideSelectionKey(
 }
 
 /**
+ * cc-switch 式内置内核供应商切换（Claude Code / Codex）。
+ * 只在 Natsum Host 注入 ccSwitch 服务时渲染；极简一行一内核，不引入嵌套面板。
+ * 切换结果持久化在 data_root/cc-switch.json，内核下次启动时生效。
+ */
+function BuiltInKernelSwitch() {
+  const natsum = useContext(NatsumIntegration);
+  const service = natsum?.ccSwitch;
+  const [state, setState] = useState<NatsumCcSwitchState | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { intl } = useGloomIntl();
+  useEffect(() => {
+    if (!service) return;
+    let alive = true;
+    service
+      .list()
+      .then((next) => {
+        if (alive) setState(next);
+      })
+      .catch((cause) => {
+        if (alive) setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [service]);
+  if (!service || !state) return null;
+  return (
+    <div className="mb-4" data-testid="natsum-cc-switch">
+      <h2 className="mb-1 text-ui-lg font-semibold">
+        {intl.formatMessage({ id: "settings.modelProvider.builtInKernels" })}
+      </h2>
+      <p className="mb-2 text-ui-sm text-muted-foreground">
+        {intl.formatMessage({ id: "settings.modelProvider.builtInKernelsHint" })}
+      </p>
+      <SettingsGroupCard>
+        {state.kernels.map((kernel) => (
+          <SettingsRow
+            key={kernel.id}
+            label={kernel.name}
+            description={
+              kernel.providers.find((provider) => provider.id === kernel.selected)?.name ?? kernel.selected
+            }
+            control={
+              <Select
+                value={kernel.selected}
+                disabled={busy}
+                onValueChange={async (value) => {
+                  if (!value || value === kernel.selected) return;
+                  setBusy(true);
+                  setError("");
+                  try {
+                    setState(await service.switch(kernel.id, value));
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : String(cause));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="lg"
+                  className="w-72"
+                  data-testid={"natsum-cc-switch-" + kernel.id}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {kernel.providers.map((provider) => (
+                    <SelectItem key={provider.id} value={provider.id}>
+                      {provider.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        ))}
+        {error ? (
+          <p role="alert" className="px-4 pb-3 text-ui-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </SettingsGroupCard>
+    </div>
+  );
+}
+
+/**
  * 模型 Provider 设置只由 SettingsPage 注入 Local Host；这里不接收 workspaceIdentity，
  * 防止远程 workspace 误将 Provider Settings 的读写路由到远端 Environment。
  */
@@ -255,6 +356,9 @@ export function ModelProviderSection({
   const { intl, locale } = useGloomIntl();
   const confirmDialog = useConfirmDialog();
   const platform = usePlatform();
+  // 宿主注入的本机供应商面板（oMLX / DeekSuck）：与下面的自定义供应商管理同页合成，
+  // 用户看到的「模型管理」是一个组件而不是两套界面。
+  const natsum = useContext(NatsumIntegration);
   const { modelSelectionService, oauthService } = useServices();
   const {
     modelProviders,
@@ -1163,6 +1267,9 @@ export function ModelProviderSection({
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
     >
+      <BuiltInKernelSwitch/>
+      {/* 本机供应商（oMLX/DeekSuck）面板由宿主渲染：地址/端点归服务自身配置，这里不重复展示。 */}
+      {natsum?.localModelProviders}
       {(invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
         <p role="alert" className="mb-3 text-ui-base text-destructive">
           {intl.formatMessage({

@@ -1,6 +1,6 @@
 // This carrier scopes trusted, pinned first-party plugins. It is not a sandbox for user-supplied scripts.
-export function createEnvironment(port) {
-  const host=window, source=host.document, base=new URL('/assets/dumps/',host.location.origin)
+export function createEnvironment(port,options={}) {
+  const host=window, source=host.document, prefix=host.__NATSUM_BASE_PATH__||'/', base=new URL(prefix+'assets/dumps/',host.location.origin)
   const local=source.implementation.createHTMLDocument('')
   local.documentElement.lang='zh-CN'
   local.documentElement.dataset.dsThemeSource='dark'
@@ -40,7 +40,7 @@ export function createEnvironment(port) {
     cancelAnimationFrame(id){animations.delete(id);host.cancelAnimationFrame(id)}
   }
   const own={document:null,location:base,history:{length:1,state:null,back(){},replaceState(){},pushState(){}},navigator,
-    sessionStorage:storage(),localStorage:storage(),NatsumPort:port,
+    sessionStorage:storage(),localStorage:storage(),NatsumPort:port,NatsumNativeFetch:options.nativeFetch,
     WebSocket:Blocked,Worker:Blocked,SharedWorker:Blocked,EventSource:Blocked,WebTransport:Blocked,BroadcastChannel:Blocked,XMLHttpRequest:Blocked,
     indexedDB:undefined,caches:undefined,opener:null,open:()=>null,
     fetch:async()=>Response.json({error:{code:'natsum/unavailable',message:'请使用 Natsum 已接入的本地服务'}},{status:503}),

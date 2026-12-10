@@ -1,0 +1,833 @@
+{
+  "generatedAt": "2026-12-09T19:45:32.063693+00:00",
+  "snapshotNote": "当前源码owner快照：前端传输与实际业务owner分开；Native复杂V4/完整Agent及原ElectronMain仍开发，不是安装包全功能或冻结发布声明。",
+  "remainingServices": [
+    {
+      "service": "settingService",
+      "type": "ISettingService",
+      "members": 5,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 87
+      },
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createObservableSettingService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/setting/observableSettingService.ts",
+              "line": 16
+            }
+          ]
+        }
+      ],
+      "status": "partial_owner",
+      "missingMembers": [
+        "updateDataBaseDir"
+      ],
+      "memberStatusCounts": {
+        "wired_backend": 4,
+        "explicitly_unsupported": 1
+      }
+    },
+    {
+      "service": "gloomAgentService",
+      "type": "IGloomAgentService",
+      "members": 171,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 95
+      },
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createGloomAgentService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.ts",
+              "line": 1419
+            }
+          ]
+        },
+        {
+          "name": "createOfficialMcpAuthHeadersResolver",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/official-mcp/officialMcpCredentials.ts",
+              "line": 455
+            }
+          ]
+        },
+        {
+          "name": "createOfficialMcpTrustedOriginRegistry",
+          "definitions": []
+        },
+        {
+          "name": "createNodeProviderRuntimePathEnv",
+          "definitions": []
+        }
+      ],
+      "status": "original_factory_source_wired_business_validation_partial",
+      "missingMembers": [],
+      "memberStatusCounts": {
+        "native_contract_not_advertised": 56,
+        "native_adapter_declared": 105,
+        "original_factory_source_wired": 10
+      },
+      "previousSnapshotMissingMembers": [
+        "prepareStorage",
+        "getStorageStartupState",
+        "onDynamicStorageStartupState",
+        "syncAppRuntimePreferences",
+        "syncDynamicWorkflowUserMode",
+        "getAppUsageStats",
+        "measureSessionData",
+        "purgeSessionData",
+        "supportsExtensionInputSource",
+        "supportsConversationQuoteComment",
+        "sampleMcpApp",
+        "cancelMcpAppSampling",
+        "collectLocalRuntimeChildProcesses",
+        "generateWorkspaceText",
+        "testModelConnectivity",
+        "goalSession",
+        "releaseSessionsUnderDirectory",
+        "respondSessionRuntimePreferences",
+        "onDynamicProviderRuntimeHeadersRequest",
+        "onDynamicWorkspaceProviderRuntimeHeadersRequest",
+        "onDynamicWorkspaceProviderRuntimeHeadersCancelled",
+        "onDynamicSessionRuntimePreferencesRequest",
+        "onDynamicProcessResourceSample",
+        "onDynamicPluginStartupDegraded",
+        "onDynamicRemoteConversationTelemetry",
+        "onDynamicMcpTelemetry",
+        "onDynamicMcpResourceSamples",
+        "onDynamicToolExecResource",
+        "setConnectionFlowStateV4",
+        "subscribeConversationV4",
+        "resyncConversationV4",
+        "unsubscribeConversationV4",
+        "conversationRowsRangeV4",
+        "conversationInputPredictionV4",
+        "backgroundBashOutputV4",
+        "attachmentBeginV4",
+        "attachmentChunkV4",
+        "attachmentCommitV4",
+        "attachmentAbortV4",
+        "attachmentPreviewSourceV4",
+        "attachmentReadV4",
+        "conversationAttachmentReadV4",
+        "conversationAttachmentStatV4",
+        "onDynamicConversationFrame",
+        "onDynamicLocalTtftFacts",
+        "getContextComposition",
+        "getPluginMentionItems",
+        "onDynamicContextCompositionChanged",
+        "onDynamicModelRequestMetrics",
+        "onDynamicOffPeakLifecycle",
+        "controlOffPeakExecutionV4",
+        "onDynamicCuaPermissionObservation",
+        "onDynamicPluginUiToolResult",
+        "onAgentRuntimeExited",
+        "hasActiveCuaOperationTurn",
+        "disposeAll"
+      ],
+      "currentOwnerEvidence": {
+        "sourceFactory": "frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.ts",
+        "injection": "backend/natsum-core/build-services.mjs",
+        "transport": "backend/natsum-core/src/native-agent-facade.mjs",
+        "nativeOwner": "backend/natsum-service/native_protocol_owner.py",
+        "scope": "Original factory source/queues/schemas preserved; ZCode native control only. Method count is not business verification.",
+        "hostDependencies": {
+          "credentialCipher": "same original-local-services credentialCipherProvider",
+          "subagents": "same services.subagents prepareRuntimeState/readRuntimeConfig",
+          "topicAttachments": "same botOwner validateTopicResource/readTopicResource",
+          "channelReply": "same botOwner replyToChannel",
+          "appControl": "original createAppControlService over existing accepted Project/Task/Agent/Models/Controller owners",
+          "navigation": "actual physical Host original appControlNavigation.openSession through existing verified broker",
+          "cua": "Win32 reporter only; Mac original CUA/PiP placeholder not advertised as working"
+        },
+        "receipts": [
+          {
+            "test": "tests/test_original_agent_facade.py",
+            "passed": 4,
+            "seconds": 11.06,
+            "scope": "HTTP original create/send/events, scoped V4 firstInput, model-free import + selected continuation, typed aliases"
+          },
+          {
+            "test": "tests/test_native_browser_reverse.py::test_legacy_chat_attaches_original_host_without_a_second_prompt",
+            "passed": 1,
+            "seconds": 4.371,
+            "scope": "Legacy HTTP/chat + original Host handlers, explicit synthetic toolSearchMode=auto, exactly one real Run/History turn"
+          },
+          {
+            "test": "tests/test_native_import.py::test_official_import_preserves_assistant_first_empty_user_and_times",
+            "passed": 1,
+            "seconds": 3.616,
+            "scope": "Original materialization Host runtime preferences and full imported ledger after initial reverse-response readiness fix"
+          },
+          {
+            "test": "docs/native-browser-reverse-chain.json",
+            "scope": "Source agent actual native-to-original-Main Browser receipt, no real model"
+          },
+          {
+            "test": "tests/test_electron_original_owners.py",
+            "passed": 1,
+            "seconds": 6.9,
+            "scope": "Source agent actual Main navigation after original creation ACK/broadcast and actual sidebar hydration"
+          }
+        ],
+        "realModelRequests": 0,
+        "privateConversationsRead": false,
+        "businessValidation": "partial; arbitrary external plugins, all V4 mutations and all 171 methods are not claimed fully tested"
+      },
+      "remainingBusinessBoundaries": [
+        "Mac CUA/PiP is an upstream placeholder, no fake helper",
+        "No equivalent Deek/local OffPeak/OAuth/highspeed product is fabricated",
+        "Individual operations/external extensions beyond recorded fixtures remain unverified; non-ZCode kernels do not receive Gloom RPC"
+      ]
+    },
+    {
+      "service": "cuaPermissionService",
+      "type": "ICuaPermissionService",
+      "members": 2,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 98
+      },
+      "assignedOwner": null,
+      "originalFactories": [],
+      "status": "backend_owner_missing",
+      "missingMembers": [
+        "getStatus",
+        "restartHelper"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 2
+      }
+    },
+    {
+      "service": "oauthService",
+      "type": "IOAuthService",
+      "members": 17,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 102
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createOAuthService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/oauth/oauthService.ts",
+              "line": 1411
+            }
+          ]
+        }
+      ],
+      "boundary": "原Gloom云端/计费/营销业务需DeekSuck真实等价后端；不可开原云图或用空成功冒充",
+      "missingMembers": [
+        "onDidChangeSession",
+        "getProviders",
+        "getActiveProvider",
+        "getAccountAvailability",
+        "getWebsiteSession",
+        "refreshAccountProfile",
+        "restoreCachedSession",
+        "restoreCachedSessionState",
+        "restoreSession",
+        "startOAuth",
+        "startOAuthWithPolling",
+        "pollPendingOAuth",
+        "handleCallback",
+        "refreshToken",
+        "logout",
+        "logoutAll",
+        "cancelPending"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 17
+      }
+    },
+    {
+      "service": "extensionsService",
+      "type": "IExtensionsService",
+      "members": 9,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 116
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createWindowHostExtensions.service",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/extensions/windowHostExtensions.ts",
+              "line": 1
+            }
+          ]
+        }
+      ],
+      "boundary": "原createWindowHostExtensions可Node复用，但真实Main ExtensionSupervisor的utilityProcess/MessageChannelMain、同Sandbox与私有appControl/userOptions ports未接；不得重写替代沙箱或空producer。",
+      "missingMembers": [
+        "onDynamicContributions",
+        "onDynamicHostStatus",
+        "executeCommand",
+        "provideMentionItems",
+        "reload",
+        "reportWorkbench",
+        "reportEnv",
+        "getLogs",
+        "onDynamicLogs"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 9
+      }
+    },
+    {
+      "service": "extensionViewsService",
+      "type": "IExtensionViewsService",
+      "members": 10,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 118
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createWindowHostExtensions.viewsService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/extensions/windowHostExtensions.ts",
+              "line": 1
+            }
+          ]
+        }
+      ],
+      "boundary": "原createWindowHostExtensions可Node复用，但真实Main ExtensionSupervisor的utilityProcess/MessageChannelMain、同Sandbox与私有appControl/userOptions ports未接；不得重写替代沙箱或空producer。",
+      "missingMembers": [
+        "prepareView",
+        "viewRequest",
+        "closeView",
+        "onDynamicViewNotifications",
+        "onDynamicViewOpenRequests",
+        "ackViewOpen",
+        "onDynamicDraftRequests",
+        "ackDraftRequest",
+        "onDynamicNotificationRequests",
+        "ackNotificationRequest"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 10
+      }
+    },
+    {
+      "service": "extensionGrantsService",
+      "type": "IExtensionGrantsService",
+      "members": 9,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 120
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createWindowHostExtensions.grantsService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/extensions/windowHostExtensions.ts",
+              "line": 1
+            }
+          ]
+        }
+      ],
+      "boundary": "原createWindowHostExtensions可Node复用，但真实Main ExtensionSupervisor的utilityProcess/MessageChannelMain、同Sandbox与私有appControl/userOptions ports未接；不得重写替代沙箱或空producer。",
+      "missingMembers": [
+        "onDynamicGrants",
+        "grant",
+        "revoke",
+        "describeEnable",
+        "getRecentActions",
+        "decideActivation",
+        "setNotificationsEnabled",
+        "onDynamicGrantRequests",
+        "ackGrantRequest"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 9
+      }
+    },
+    {
+      "service": "usageStatsService",
+      "type": "IUsageStatsService",
+      "members": 10,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 123
+      },
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createUsageStatsService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/usage-stats/usageStatsService.ts",
+              "line": 57
+            }
+          ]
+        }
+      ],
+      "status": "partial_owner",
+      "missingMembers": [
+        "getCodingPlanCredits",
+        "getCodingPlanUsageSnapshot",
+        "getCodingPlanRegularTps",
+        "getCodingPlanResetStatus",
+        "requestCodingPlanResetOpportunity",
+        "useCodingPlanReset",
+        "markCodingPlanResetHistoryRead",
+        "getSnapshot",
+        "getEntitlementSnapshot"
+      ],
+      "memberStatusCounts": {
+        "explicitly_unsupported": 8,
+        "wired_backend": 1,
+        "placeholder": 1
+      }
+    },
+    {
+      "service": "codingPlanSubscriptionService",
+      "type": "ICodingPlanSubscriptionService",
+      "members": 33,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 124
+      },
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createCodingPlanSubscriptionService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/coding-plan-subscription/codingPlanSubscriptionService.ts",
+              "line": 35
+            }
+          ]
+        }
+      ],
+      "status": "partial_owner",
+      "missingMembers": [
+        "batchPreview",
+        "getStaticProducts",
+        "getStaticTeamProducts",
+        "getStartPlanPreview",
+        "getManualClaimPlanPreviews",
+        "claimManualPlan",
+        "getOffPeakClientConfig",
+        "getModelContextBudgetStrategy",
+        "getBillingDiscount",
+        "getRequestVerificationConfig",
+        "getForceUpdateConfig",
+        "productInfo",
+        "preview",
+        "createSign",
+        "updateSign",
+        "checkPayment",
+        "checkPendingOrders",
+        "queryStripeCards",
+        "bindStripeCard",
+        "unbindStripeCard",
+        "payStripe",
+        "checkPaypalSupport",
+        "createPaypalSetupToken",
+        "subscribePaypal",
+        "getEnterprisePricing",
+        "getEnterpriseBalance",
+        "calculateEnterpriseOrder",
+        "createEnterpriseOrder",
+        "getEnterprisePendingOrders",
+        "cancelEnterpriseOrder",
+        "continueEnterpriseOrderPayment",
+        "checkEnterpriseOrderStatus"
+      ],
+      "memberStatusCounts": {
+        "explicitly_unsupported": 23,
+        "placeholder": 9,
+        "client_projection": 1
+      }
+    },
+    {
+      "service": "offPeakTaskService",
+      "type": "IOffPeakTaskService",
+      "members": 11,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 128
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "OffPeakTaskService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/session/offPeakTaskService.ts",
+              "line": 1
+            }
+          ]
+        }
+      ],
+      "boundary": "原Gloom云端/计费/营销业务需DeekSuck真实等价后端；不可开原云图或用空成功冒充",
+      "missingMembers": [
+        "getCodingPlanSupport",
+        "getTakeNumberAvailability",
+        "createTask",
+        "cancelTask",
+        "pauseTask",
+        "continueTask",
+        "deleteTask",
+        "deleteHistory",
+        "updateTask",
+        "list",
+        "get"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 11
+      }
+    },
+    {
+      "service": "highspeedCardService",
+      "type": "IHighspeedCardService",
+      "members": 5,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 129
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "HighspeedCardService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/highspeed/highspeedCardService.ts",
+              "line": 1
+            }
+          ]
+        }
+      ],
+      "boundary": "原Gloom云端/计费/营销业务需DeekSuck真实等价后端；不可开原云图或用空成功冒充",
+      "missingMembers": [
+        "prepareTurn",
+        "getSnapshot",
+        "invalidateCard",
+        "getCurrentOwnerKey",
+        "healthy"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 5
+      }
+    },
+    {
+      "service": "genUiService",
+      "type": "IGenUiService",
+      "members": 6,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 134
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createGenUiService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/gen-ui/adapters/service.ts",
+              "line": 21
+            }
+          ]
+        }
+      ],
+      "boundary": "原createGenUiService只有prepareSandbox需Main registerSandbox；其余状态/文档函数即使可Node复用，也不能冒充原6接口整组完整。",
+      "missingMembers": [
+        "readDocument",
+        "prepareSandbox",
+        "getState",
+        "setState",
+        "listState",
+        "onStateChanged"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 6
+      }
+    },
+    {
+      "service": "pluginUiBridgeService",
+      "type": "IPluginUiBridgeService",
+      "members": 12,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 135
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createPluginUiBridgeService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts",
+              "line": 105
+            }
+          ]
+        }
+      ],
+      "boundary": "复用原plugin-ui-bridge factories，Bridge依赖真实MCP/instance/同ElectronSandbox；Sampling/AppTools需原Agent控制port，不能传空deps算完成。",
+      "missingMembers": [
+        "validateInstance",
+        "recycleInstance",
+        "closeInstance",
+        "prepareSandbox",
+        "callTool",
+        "cancelToolCall",
+        "readResource",
+        "listResources",
+        "listResourceTemplates",
+        "subscribeResource",
+        "unsubscribeResource",
+        "listSurfaces"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 12
+      }
+    },
+    {
+      "service": "pluginUiSamplingService",
+      "type": "IPluginUiSamplingService",
+      "members": 2,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 137
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createPluginUiSamplingService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiSamplingService.ts",
+              "line": 4
+            }
+          ]
+        }
+      ],
+      "boundary": "复用原plugin-ui-bridge factories，Bridge依赖真实MCP/instance/同ElectronSandbox；Sampling/AppTools需原Agent控制port，不能传空deps算完成。",
+      "missingMembers": [
+        "sample",
+        "cancelSampling"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 2
+      }
+    },
+    {
+      "service": "pluginUiAppToolsService",
+      "type": "IPluginUiAppToolsService",
+      "members": 4,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 139
+      },
+      "status": "backend_owner_missing",
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createPluginUiAppToolsService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts",
+              "line": 29
+            }
+          ]
+        }
+      ],
+      "boundary": "复用原plugin-ui-bridge factories，Bridge依赖真实MCP/instance/同ElectronSandbox；Sampling/AppTools需原Agent控制port，不能传空deps算完成。",
+      "missingMembers": [
+        "registerAppTools",
+        "unregisterAppTools",
+        "claimAppToolCall",
+        "resolveAppToolCall"
+      ],
+      "memberStatusCounts": {
+        "backend_owner_missing": 4
+      }
+    },
+    {
+      "service": "hooksService",
+      "type": "IHooksService",
+      "members": 3,
+      "contract": {
+        "path": "frontend/gloom-app/packages/services/src/accessor.ts",
+        "line": 148
+      },
+      "assignedOwner": null,
+      "originalFactories": [
+        {
+          "name": "createHooksService",
+          "definitions": [
+            {
+              "path": "frontend/gloom-app/packages/services/src/hooks/hooksService.ts",
+              "line": 360
+            }
+          ]
+        }
+      ],
+      "status": "partial_owner",
+      "missingMembers": [
+        "grantWorkspaceHookTrust"
+      ],
+      "memberStatusCounts": {
+        "original_factory_source_wired": 2,
+        "original_contract_not_advertised": 1
+      }
+    }
+  ],
+  "ownedPartialGroups": [
+    {
+      "service": "sourceServerRemoteRelease",
+      "status": "immutable_archive_not_yet_produced",
+      "assignedOwner": "source_boundary",
+      "boundary": "原SourceServer controller9/Management24/Directory聚合+HTTP/WS身份映射+原Supervisor与默认Natsum启动器两实际fixture已通过。SSH/WSL/Docker首次部署仍需正确平台完整immutable archive/descriptor；没有虚构URL、原Gloom CDNfallback或远机验收。"
+    },
+    {
+      "service": "desktopPlatform",
+      "status": "WK_subset_pending_original_Electron_owner",
+      "assignedOwner": "source_boundary",
+      "members": 160,
+      "boundary": "当前Swift/WK只实现子集。下一批按原Main/preload/WindowHost/ExtensionSupervisor/Sandbox源码复用；本快照尚未迁移，不因用户允许预编译browser就算已完成。"
+    },
+    {
+      "service": "botsService",
+      "status": "original_factory_targeted_runtime_verified",
+      "assignedOwner": "gui_integration",
+      "members": 34,
+      "boundary": "原native+mockHTTP模型+loopback Webhook投递通过；非真实用户Bot平台验收。"
+    },
+    {
+      "service": "voiceInputService",
+      "status": "original_factory_mock_asr_verified",
+      "assignedOwner": "gui_integration",
+      "members": 5,
+      "boundary": "原factory+mockASR3/3+实际HTTP1/1；未用用户麦克风或加载ASR。"
+    },
+    {
+      "service": "providerProvisioningStatusService",
+      "status": "original_factory_cas_rollback_verified",
+      "assignedOwner": "gui_integration",
+      "members": 2,
+      "boundary": "原Source/Target/Coordinator同实例store/CAS/rollback2/2合成连接fixture；非真远机。"
+    },
+    {
+      "service": "pluginsService",
+      "status": "upstream_retired_contract",
+      "members": 7,
+      "boundary": "原上游旧Plugin合同已退役；现代PluginManagement19另列，不按原unsupported行为冒充支持。"
+    },
+    {
+      "service": "mediaPreviewService",
+      "members": 3,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原3成员Host factory与实际同源stream/range、授权、刷新、释放，Root隔离HTTP专项通过。",
+      "receipts": [
+        "backend/natsum-core/src/media-preview.mjs",
+        "backend/natsum-service/service.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "cloudContentService",
+      "members": 3,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原3成员factory/哈希缓存/ZIP校验/真实lease+同源私有lease代理；Chrome opaque sandbox资源加载/释放通过，未放开原CSP。",
+      "receipts": [
+        "backend/natsum-core/src/client-content.mjs",
+        "tests/client-content.mjs",
+        "../deeksuck/backend/harness_client_publication.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "marketingTouchService",
+      "members": 2,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原query/report+真实版本化发布与member/device行动账本；无活动时404，不伪造Gloom套餐领取。",
+      "receipts": [
+        "backend/natsum-core/src/client-content.mjs",
+        "tests/client-content.mjs",
+        "../deeksuck/backend/harness_client_publication.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "conversationShareService",
+      "members": 13,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原13成员factory/公开投影/完整性/进度/原子导入+独立Deek发布归属/附件grant/撤销恢复删除；真实源owner+Chrome公开页fixture通过。Native rows/附件/导入目前仅ZCode同源adapter；typed native fixture不等于全7核验收。",
+      "receipts": [
+        "backend/natsum-core/src/conversation-share.mjs",
+        "tests/conversation-share.mjs",
+        "../deeksuck/backend/harness_share.py",
+        "../deeksuck/backend/tests/test_harness_share.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "clientConfigService",
+      "members": 1,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原配置factory+版本化本站发布配置；实际schema/CAS与同origin发布owner，非Gloom云。",
+      "receipts": [
+        "backend/natsum-core/src/client-content.mjs",
+        "tests/client-content.mjs",
+        "../deeksuck/backend/harness_client_publication.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "clientScenesService",
+      "members": 1,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原场景factory+实际本站发布owner；未发布时真实404，已移除空成功覆盖。",
+      "receipts": [
+        "backend/natsum-core/src/client-content.mjs",
+        "tests/client-content.mjs",
+        "../deeksuck/backend/harness_client_publication.py"
+      ],
+      "businessCompletenessClaim": false
+    },
+    {
+      "service": "feedbackService",
+      "members": 15,
+      "status": "original_factory_targeted_source_owner_verified",
+      "boundary": "原15成员factory+独立会员工单/实际8MiB分片+取消/日志/平台揭示；Node与网站隔离fixture通过，Root真实HTTP装配fixture通过。未验真实用户日志/反馈。",
+      "receipts": [
+        "backend/natsum-core/src/feedback.mjs",
+        "tests/feedback-services.mjs",
+        "../deeksuck/backend/harness_feedback.py",
+        "../deeksuck/backend/tests/test_harness_feedback.py"
+      ],
+      "businessCompletenessClaim": false
+    }
+  ],
+  "sourceOnly": true,
+  "modelRequests": 0
+}

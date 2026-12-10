@@ -1,5 +1,6 @@
 /* Sticky turn bar: full-bleed ghost-active fill across the panel; title +
- * metric labels sit in a centered 880 content lane (4×71 + 3×12 = 320). */
+ * metric labels sit in a centered 880 content lane (4×71 + 3×12 = 320).
+ * 36px matches the host's compact sticky section bars. */
 
 .root {
   position: sticky;
@@ -7,7 +8,7 @@
   z-index: 1;
   box-sizing: border-box;
   width: 100%;
-  height: 44px;
+  height: 36px;
   background: var(--dsw-alias-button-ghost-active-fill);
 }
 

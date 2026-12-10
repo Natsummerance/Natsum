@@ -1,6 +1,5 @@
 """Provider-native function calls and tool results for the three oMLX protocols."""
 from __future__ import annotations
-import http.client
 import json
 from uuid import uuid4
 from omlx import MAX_SSE_LINE, ModelError
@@ -65,21 +64,26 @@ class Round:
         self.incomplete = False
         self.raw = bytearray()
         self.blocks = {}
+        self.finish_reason = None
+        self.raw_usage = {}
 
     def capture(self, chunk):
-        if chunk.get("error") or chunk.get("type") in ("error", "response.failed"):
+        if chunk.get("error") or (chunk.get("type") or chunk.get('event_type')) in ("error", "response.failed",'interaction.failed'):
             raise ModelError(502, "provider_error", "本机模型工具请求失败")
-        for obj in (chunk, chunk.get("message"), chunk.get("response")):
-            if isinstance(obj, dict) and isinstance(obj.get("usage"), dict):
-                delta = normalized_usage(obj["usage"])
+        for obj in (chunk, chunk.get("message"), chunk.get("response"),chunk.get('interaction')):
+            raw_usage=(obj.get('usage') or obj.get('usageMetadata')) if isinstance(obj,dict) else None
+            if isinstance(raw_usage, dict):
+                self.raw_usage.update(raw_usage)
+                delta = normalized_usage(raw_usage)
                 self.usage.update(delta)
-                if ("total_tokens" not in obj["usage"] and ("prompt_tokens" in delta or "completion_tokens" in delta)
+                if ("total_tokens" not in raw_usage and ("prompt_tokens" in delta or "completion_tokens" in delta)
                         and "prompt_tokens" in self.usage and "completion_tokens" in self.usage):
                     self.usage["total_tokens"] = self.usage["prompt_tokens"] + self.usage["completion_tokens"]
-        kind = chunk.get("type")
+        kind = chunk.get("type") or chunk.get('event_type')
         if self.path == CHAT:
             for c in chunk.get("choices", []):
                 delta = c.get("delta") or {}
+                if c.get('finish_reason'):self.finish_reason=c['finish_reason']
                 if c.get("finish_reason") in ("length", "content_filter"):
                     self.incomplete = True
                 for d in delta.get("tool_calls") or []:
@@ -99,7 +103,9 @@ class Round:
                             self.thinking += value
                         yield {"kind": mode, "text": value}
         elif self.path == RESPONSES:
-            if kind == "response.output_item.done":
+            if kind=='response.output_text.delta':
+                self.text+=chunk['delta'];yield {'kind':'text','text':chunk['delta']}
+            elif kind == "response.output_item.done":
                 item = chunk["item"]
                 if item.get("type") == "function_call":
                     self.parts[chunk["output_index"]] = {"id": item.get("call_id"), "name": item["name"],
@@ -113,6 +119,39 @@ class Round:
                                              "arguments": item.get("arguments", "{}")}
             elif kind == "response.incomplete":
                 self.incomplete = self.finished = True
+                self.finish_reason=chunk.get('response',{}).get('incomplete_details',{}).get('reason','length')
+        elif self.path.startswith('/v1beta/models/'):
+            from native_usage import normalize
+            if isinstance(chunk.get('usageMetadata'),dict):self.usage.update(normalize(chunk['usageMetadata'],self.path))
+            for candidate in chunk.get('candidates',[]):
+                for part in candidate.get('content',{}).get('parts',[]):
+                    if isinstance(part.get('text'),str):
+                        if part.get('thought'):self.thinking+=part['text']
+                        else:self.text+=part['text'];yield {'kind':'text','text':part['text']}
+                    if isinstance(part.get('functionCall'),dict):
+                        call=part['functionCall'];self.parts[len(self.parts)]={'id':call.get('id'),'name':call['name'],'arguments':json.dumps(call.get('args',{}))}
+                if candidate.get('finishReason') not in (None,'FINISH_REASON_UNSPECIFIED'):
+                    self.finished=True;self.finish_reason=candidate['finishReason']
+        elif self.path=='/v1beta/interactions':
+            from native_usage import normalize
+            index=chunk.get('index',0);delta=chunk.get('delta',{})
+            if kind in ('step.start','content.start'):
+                step=chunk.get('step') or chunk.get('content') or {}
+                if step.get('type')=='function_call':self.parts[index]={'id':step.get('id'),'name':step['name'],'arguments':'','initial':step.get('arguments',{})}
+            elif kind in ('step.delta','content.delta'):
+                if delta.get('type')=='text':self.text+=delta.get('text','');yield {'kind':'text','text':delta.get('text','')}
+                if delta.get('type') in ('arguments_delta','function_call'):
+                    part=self.parts.setdefault(index,{'name':delta.get('name',''),'arguments':''})
+                    arguments=delta.get('arguments','')
+                    part['arguments']+=arguments if isinstance(arguments,str) else json.dumps(arguments)
+            elif kind in ('interaction.completed','interaction.complete'):
+                interaction=chunk.get('interaction',{})
+                self.finished=interaction.get('status') in (None,'completed','requires_action')
+                self.finish_reason=interaction.get('status','completed')
+                if isinstance(interaction.get('usage'),dict):self.usage.update(normalize(interaction['usage'],self.path))
+                if not self.parts:
+                    for step in interaction.get('steps',interaction.get('outputs',[])):
+                        if step.get('type')=='function_call':self.parts[len(self.parts)]={'id':step.get('id'),'name':step['name'],'arguments':json.dumps(step.get('arguments',{}))}
         else:
             idx = chunk.get("index")
             if kind == "content_block_start":
@@ -129,7 +168,8 @@ class Round:
                     self.text += delta["text"]
             elif kind == "message_delta" and chunk.get("delta", {}).get("stop_reason") == "max_tokens":
                 self.incomplete = True
-            elif kind == "message_stop":
+            if kind=='message_delta' and chunk.get('delta',{}).get('stop_reason'):self.finish_reason=chunk['delta']['stop_reason']
+            if kind == "message_stop":
                 self.finished = True
 
     def calls(self):
@@ -174,11 +214,13 @@ class Round:
 
 
 def request_stream(bridge, active, data, turn, proxy=False):
-    conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=180)
+    # 自主工具与普通聊天必须使用同一请求绑定，不能绕过动态服务选择或遗失认证头。
+    bridge = getattr(active, "model_bridge", bridge)
+    conn = bridge.connection(timeout=180, active=active)
     try:
         conn.connect()
         active.bind(conn)
-        conn.request("POST", turn.path, body=json.dumps(data, ensure_ascii=False).encode(), headers=bridge._headers())
+        conn.request("POST", bridge.request_path(turn.path, active), body=json.dumps(data, ensure_ascii=False).encode(), headers=bridge._headers(active))
         response = conn.getresponse()
         if response.status != 200:
             raise ModelError(502, "tool_model_error", f"本机模型拒绝了工具请求 · HTTP {response.status}")

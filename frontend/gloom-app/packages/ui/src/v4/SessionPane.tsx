@@ -323,6 +323,7 @@ import type {
 } from "@/v4/legacyChatViewTypes.js";
 import type { SessionLease } from "@/v4/sessionDataLayer.js";
 import { V4InteractionDialogs } from "@/v4/V4InteractionDialogs.js";
+import { NatsumInteractionDock } from "@/v4/NatsumInteractionDock.js";
 import {
   useScopedConversationTelemetryForegroundEnabled,
   useScopedConversationTelemetrySupervisor,
@@ -4529,12 +4530,14 @@ export function SessionPane({
   const handleFork = useCallback(
     (target: ConversationRowTarget) => {
       const current = snapshotRef.current;
-      if (!sessionId || current === null) return;
+      // 侧栏打开历史会话时 sessionId prop 可能为空；以快照会话号兜底。
+      const activeSessionId = sessionId || current?.sessionId || null;
+      if (!activeSessionId || current === null) return;
       // forkAssistant 是 CAS 命令：baseRevision 取当前投影 revision。
       void dispatchCommand(
         "forkAssistant",
         { target },
-        sessionId,
+        activeSessionId,
         current.revision,
         current.logEpoch,
       ).then(
@@ -4542,7 +4545,7 @@ export function SessionPane({
           if (ack.status !== "accepted" && ack.status !== "duplicate") {
             // 失败 ACK 也是正常 RPC 返回；只写开发日志会让生产端看起来点击无反应。
             logger.lifecycle.warn("[v4-pane] fork 被拒绝", {
-              sessionId,
+              sessionId: activeSessionId,
               status: ack.status,
               reasonCode: ack.reasonCode,
             });
@@ -4555,7 +4558,7 @@ export function SessionPane({
           }
         },
         (error: unknown) => {
-          logger.lifecycle.warn("[v4-pane] fork 请求失败", { sessionId, error });
+          logger.lifecycle.warn("[v4-pane] fork 请求失败", { sessionId: activeSessionId, error });
           toast(intl.formatMessage({ id: "chat.message.fork.failed" }));
         },
       );
@@ -4566,11 +4569,12 @@ export function SessionPane({
     (target: ConversationRowTarget) => {
       const current = snapshotRef.current;
       const service = baseWorkspaceServices.managedWorktreeService;
-      if (!sessionId || current === null || !service) return;
+      const activeSessionId = sessionId || current?.sessionId || null;
+      if (!activeSessionId || current === null || !service) return;
       // 与原地分叉同一 CAS 语义；Host 建 worktree、预留子任务并注入 targetCwd 后转发给项目 CLI。
       const envelope = createCommandEnvelope({
         type: "forkAssistant",
-        sessionId,
+        sessionId: activeSessionId,
         payload: { target } as never,
         baseRevision: current.revision,
         ...(current.logEpoch ? { baseLogEpoch: current.logEpoch } : {}),
@@ -5030,29 +5034,6 @@ export function SessionPane({
         });
     },
     [dispatchRetryTurn],
-  );
-
-  const handleAssistantFeedback = useCallback(
-    async (
-      target: ConversationRowTarget,
-      feedback: "like" | "dislike" | null,
-    ): Promise<boolean> => {
-      const current = snapshotRef.current;
-      if (!sessionId || current === null) return false;
-      const ack = await dispatchCommand(
-        "setAssistantFeedback",
-        { target, feedback },
-        sessionId,
-        current.revision,
-        current.logEpoch,
-      );
-      const accepted = ack.status === "accepted" || ack.status === "duplicate";
-      if (!accepted) {
-        logger.warn(`[v4-pane] assistant 反馈被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`);
-      }
-      return accepted;
-    },
-    [dispatchCommand, sessionId],
   );
 
   const handleDeleteQueueItem = useCallback(
@@ -5764,10 +5745,13 @@ export function SessionPane({
   // fork 可用性由行级 row.actions.canFork（CLI stable resolver 投影）与 session 锁
   // availability.fork（compact）共同裁决；pane 只在锁关闭时提供命令回调。
   const forkActionsEnabled =
-    runtimeReady &&
     !readOnly &&
     !selectionSideChat &&
-    Boolean(sessionId) &&
+    // 侧栏打开历史会话时 sessionId prop 可能为空；以快照的会话号为准。
+    Boolean(sessionId || snapshot?.sessionId) &&
+    // 历史加载的原生会话 runtime 可能永不 ready；分叉只依赖快照与 CAS 命令，
+    // 故放宽为「runtime 就绪或会话已订阅出快照」。
+    (runtimeReady || snapshot !== null) &&
     snapshot?.availability.fork.allowed !== false;
   const forkToWorktreeSupport = useWorktreeSupport(
     workspacePath,
@@ -6591,27 +6575,31 @@ export function SessionPane({
 
   const pendingGuideProjection = snapshot ? projectPendingGuideQueue(snapshot.queue) : null;
   // 子组件返回 null 不会让 React 元素变成假值；用同一可见队列控制内容和阻塞态外层留白。
-  const visibleQueue = pendingGuideProjection?.visibleQueue ?? snapshot?.queue;
+  // Natsum 本地会话没有 gloom snapshot，队列投影来自宿主 LocalSnapshot.queue。
+  const visibleQueue = pendingGuideProjection?.visibleQueue ?? snapshot?.queue ?? local?.state.queue;
   const queueNode =
-    sessionId && visibleQueue && visibleQueue.items.length > 0 ? (
+    (sessionId || local) && visibleQueue && visibleQueue.items.length > 0 ? (
       <ConversationQueuePanel
         key="conversation-queue"
         queue={visibleQueue}
-        onDeleteItem={handleDeleteQueueItem}
-        onEditItem={composerEdit.beginQueueItemEdit}
-        pendingEditQueueItemId={composerEdit.pendingLockQueueItemId}
-        editorId={composerEdit.editorId}
+        onDeleteItem={local ? (queueItemId) => void local.controller.deleteQueueItem?.(queueItemId) : handleDeleteQueueItem}
+        // 本地队列没有 CLI 编辑锁协议，编辑入口整体隐藏（面板按 onEditItem 缺席收敛）。
+        onEditItem={local ? undefined : composerEdit.beginQueueItemEdit}
+        pendingEditQueueItemId={local ? null : composerEdit.pendingLockQueueItemId}
+        editorId={local ? undefined : composerEdit.editorId}
         activeEditQueueItemId={
           composerEdit.editSession?.target.kind === "queueItem"
             ? composerEdit.editSession.target.queueItemId
             : null
         }
         activeEditLockConfirmed={composerEdit.editSession?.lockConfirmed ?? false}
-        onReleaseEditLock={composerEdit.releaseQueueItemEditLock}
-        onFocusEditInComposer={composerEdit.requestEditFocus}
-        onSendNow={handleSendQueuedNow}
-        onMoveItem={handleReorderQueueItem}
-        onResume={handleResumeQueue}
+        onReleaseEditLock={local ? undefined : composerEdit.releaseQueueItemEditLock}
+        onFocusEditInComposer={local ? undefined : composerEdit.requestEditFocus}
+        onSendNow={local ? (queueItemId) => void local.controller.sendQueueNow?.(queueItemId) : handleSendQueuedNow}
+        onMoveItem={local
+          ? (queueItemId, beforeQueueItemId) => void local.controller.moveQueueItem?.(queueItemId, beforeQueueItemId)
+          : handleReorderQueueItem}
+        onResume={local ? () => void local.controller.resumeQueue?.() : handleResumeQueue}
       />
     ) : null;
   const composerNode = readOnly ? null : (
@@ -6640,7 +6628,7 @@ export function SessionPane({
       rootDraftScopeKey={composerScopeKey(newTaskComposerScope)}
       replaceComposerDraft={replaceComposerDraft}
       modelSelectionPending={modelSelectionPending}
-      submissionReady={local ? local.state.ready && local.state.phase !== "running" :
+      submissionReady={local ? local.state.ready || local.state.queueable :
         draftProjectReady &&
         composerSubmissionReady &&
         runtimeReady &&
@@ -6879,9 +6867,20 @@ export function SessionPane({
           }
         />
       ) : null}
+      {/* Natsum 本地会话没有 gloom snapshot，阻塞交互走宿主投影：原生 PermissionDialog/
+          ElicitationDialog 嵌入同一时间线底部 dock，应答接 /approval 与 /question。 */}
+      {local ? (
+        <NatsumInteractionDock
+          key="natsum-interactions"
+          controller={local.controller}
+          state={local.state}
+          workspacePath={workspacePath}
+        />
+      ) : null}
       {/* 阻塞交互只隐藏编辑器；队列是已接纳输入，必须仍可管理。
           独立展示时抵消队列衔接输入框的负边距，不改变原命令或数据归属。 */}
       {blockingInteractionId && queueNode ? <div className="pb-7">{queueNode}</div> : null}
+      {local && !isFloatingPresentation && natsum?.conversationInline}
       {composerNode}
       {local && !isFloatingPresentation && !blockingInteractionId &&
        (natsum?.composerStats || natsum?.composerTools) ? (
@@ -7114,11 +7113,6 @@ export function SessionPane({
                     rowContext={timelineRowContext}
                     onFork={forkActionsEnabled ? handleFork : undefined}
                     onRetry={retryActionsEnabled ? handleRetry : undefined}
-                    onFeedbackChange={
-                      !readOnly && !selectionSideChat && sessionId
-                        ? handleAssistantFeedback
-                        : undefined
-                    }
                     onEdit={editActionsEnabled ? composerEdit.beginUserQueryEdit : undefined}
                     canLoadOlder={
                       !state.editPresentation && timelineSnapshot
@@ -7234,7 +7228,8 @@ export function SessionPane({
   );
   return (
     <ToolPresentationCapabilitiesProvider value={agentPresentationCapabilities}>
-      {paneContent}
+      {local && !isFloatingPresentation && natsum?.conversationPage}
+      <div className={local && !isFloatingPresentation && natsum?.conversationPage ? "hidden" : "contents"}>{paneContent}</div>
     </ToolPresentationCapabilitiesProvider>
   );
 }

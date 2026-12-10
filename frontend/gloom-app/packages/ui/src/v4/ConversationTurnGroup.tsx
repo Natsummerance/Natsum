@@ -95,13 +95,10 @@ import { resolveWorkflowTurnDigests } from "@/v4/workflowTurnDigests.js";
 import { resolveWorkflowTurnCompletion } from "@/v4/workflowTurnCompletion.js";
 import {
   ConversationAssistantTextActions,
+  TurnUsageInline,
   type UserInputEditHandler,
 } from "@/v4/ConversationRowView.js";
-import { readAssistantFeedback } from "@/v4/ConversationRowView.js";
-import type {
-  AssistantFeedbackHandler,
-  EditWorkspaceRewindAvailability,
-} from "@/v4/ConversationRowView.js";
+import type { EditWorkspaceRewindAvailability } from "@/v4/ConversationRowView.js";
 import { type ConversationRowRenderContext } from "@/v4/conversationRowContext.js";
 import type {
   AssistantWorkRow,
@@ -123,7 +120,6 @@ interface ConversationTurnGroupProps {
   context: ConversationRowRenderContext;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
-  onFeedbackChange?: AssistantFeedbackHandler;
   onEdit?: UserInputEditHandler;
 }
 
@@ -793,7 +789,9 @@ function ConversationWorkSegmentFlow({
               context={context}
               onFork={item.latest && canForkLatestAssistant ? onFork : undefined}
               onRetry={item.latest && canRetryLatestAssistant ? onRetry : undefined}
-              hideAssistantActions={!item.latest}
+              // 动作栏统一由轮尾工具栏（group/assistant-turn 内）按轮渲染一次；
+              // 行内不再重复渲染，避免同一轮出现两行 复制/分叉/用量/时间。
+              hideAssistantActions={true}
               deferAssistantActions={item.latest}
               assistantCopyText={item.latest ? assistantCopyText : undefined}
               assistantPreviewCards={item.latest ? assistantPreviewCards : undefined}
@@ -949,7 +947,9 @@ function ConversationTurnFlow({
 
   const latestAssistantTextRow = unit.latestAssistantTextRow;
   const canRetryLatestAssistant = latestAssistantTextRow?.actions?.canRetry === true;
-  const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork === true;
+  // Natsum 行投影不写 actions.canFork（仅 Gloom 原生会写）；默认允许分支，
+  // 只有显式 canFork===false 才隐藏，避免本地会话永远没有分支入口。
+  const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork !== false;
 
   // 即使恢复了 guide 的 row 全序，也不能让所有 history chunk 共享同一个
   // Collapsible。accepted guide 现在由 CLI workSegments 定界，每段组件自行维护折叠状态。
@@ -1242,20 +1242,9 @@ function ConversationTurnGroupImpl({
   context,
   onFork,
   onRetry,
-  onFeedbackChange,
   onEdit,
 }: ConversationTurnGroupProps) {
   const isOfficeMode = useIsOfficeMode();
-  const natsum = useContext(NatsumIntegration);
-  const usage = unit.turnId ? natsum?.turnUsage?.[unit.turnId] : undefined;
-  const usageCandidates: Array<readonly [string, number | undefined]> = usage && natsum?.chatPresentation
-    ? ([
-        ...(natsum.chatPresentation.performanceUsage === "detailed" ? [["输入", usage.prompt_tokens] as const] : []),
-        ["输出", usage.completion_tokens] as const,
-        ...(natsum.chatPresentation.performanceUsage === "detailed" ? [["总计", usage.total_tokens] as const] : []),
-      ])
-    : [];
-  const usageFields = usageCandidates.filter((item): item is readonly [string, number] => typeof item[1] === "number" && Number.isFinite(item[1]) && item[1] >= 0);
   const { intl } = useGloomIntl();
   const visibleUserRows = useMemo(() => unit.visibleUserInputs, [unit.visibleUserInputs]);
   const sourceCommandId = unit.header?.sourceCommandId ?? visibleUserRows[0]?.sourceCommandId;
@@ -1452,7 +1441,9 @@ function ConversationTurnGroupImpl({
     !unit.isRunning &&
     unit.hookInvocations.some((row) => row.executions.some((execution) => execution.didExecute));
   const canRetryLatestAssistant = latestAssistantTextRow?.actions?.canRetry === true;
-  const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork === true;
+  // Natsum 行投影不写 actions.canFork（仅 Gloom 原生会写）；默认允许分支，
+  // 只有显式 canFork===false 才隐藏，避免本地会话永远没有分支入口。
+  const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork !== false;
   const backgroundResultTitle = resolveBackgroundResultTitle(unit);
   const showHighspeedOutputFooter =
     unit.showHighspeedOutputFooter === true && isHighspeed && !unit.timelineOnly && !unit.isRunning;
@@ -1595,11 +1586,6 @@ function ConversationTurnGroupImpl({
                 turnKey={unit.key}
               />
             )}
-            {usageFields.length > 0 ? (
-              <div data-natsum-turn-usage={natsum?.chatPresentation?.performanceUsage} className="text-ui-xs text-foreground-subtle" aria-label="本轮 token 用量">
-                {usageFields.map(([label, count]) => `${label} ${count.toLocaleString()} tokens`).join(" · ")}
-              </div>
-            ) : null}
             {/* 轮尾摘要：这一轮留下在跑的 run，排在完成卡之后、其余轮尾块之前。 */}
             <ConversationWorkflowDigests
               context={context}
@@ -1635,15 +1621,11 @@ function ConversationTurnGroupImpl({
                 text={assistantCopyText}
                 createdAt={latestAssistantTextRow.createdAt}
                 compactForRemoteControl={context.compactForRemoteControl}
-                feedback={readAssistantFeedback(latestAssistantTextRow)}
-                sessionId={context.sessionId}
                 onFork={canForkLatestAssistant ? onFork : undefined}
                 onRetry={canRetryLatestAssistant ? onRetry : undefined}
-                onFeedbackChange={onFeedbackChange}
                 hookInvocations={unit.hookInvocations}
                 turnId={unit.turnId}
                 sourceCommandIds={deliverySourceCommandIds}
-                sourceMessageId={unit.header?.sourceCommandId}
                 className={cn(
                   "flex items-center gap-1",
                   context.compactForRemoteControl
@@ -1664,6 +1646,8 @@ function ConversationTurnGroupImpl({
                 {hasHookActions ? (
                   <ConversationHookDetailsAction rows={unit.hookInvocations} turnId={unit.turnId} />
                 ) : null}
+                {/* 无正文轮的用量兜底：独立用量行已并入动作行，这里保持同一数据可见。 */}
+                <TurnUsageInline turnId={unit.turnId} />
                 <ConnectedBotGroupDeliveryAction
                   turnId={unit.turnId}
                   sourceCommandIds={deliverySourceCommandIds}

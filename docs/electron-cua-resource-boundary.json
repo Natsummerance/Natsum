@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "status": "physical-cua-helper-and-real-pip-client-not-integrated",
+  "originalSources": [
+    {
+      "path": "frontend/gloom-app/packages/gloom-cua/package.json",
+      "sha256": "7fb096695f66dc3adbaf86a60b55ac94f0143c3674a61c7d93a261fa5a8e1256"
+    },
+    {
+      "path": "frontend/gloom-app/packages/gloom-cua/pip-session-node.js",
+      "sha256": "92d7e8da74633f1d62b837f2ab17411e7ac11cc5949fdce28d5d64952f09cb6b"
+    },
+    {
+      "path": "frontend/gloom-app/packages/gloom-cua/index.js",
+      "sha256": "d93a5d161af8816e9de1a6914d89dc69a3f2464028106e05df7dab43c1309a00"
+    },
+    {
+      "path": "frontend/gloom-app/packages/gloom-cua/broker.js",
+      "sha256": "134642a574f980b64549be14efc6692a5336d789e01c94aa0a8d20af82f4cedc"
+    },
+    {
+      "path": "frontend/gloom-app/packages/services/src/cua-permission-broker/cuaPipSessionService.ts",
+      "sha256": "5147d9fff109a921cd5e179eab3c6c7c1bec9085c69af459bc11f7aee855f1a8"
+    }
+  ],
+  "originalPackage": {
+    "name": "@gloom/gloom-cua",
+    "version": "0.6.6",
+    "gloomCuaPlaceholder": true,
+    "license": "Apache-2.0",
+    "runtime": "Public original package explicitly reports Computer Use unavailable; original PiP client enabled=false and send applied=false."
+  },
+  "retainedOwner": "Original createCuaPipSessionService factory is retained; a disabled placeholder transport is not advertised as a working Host callback.",
+  "installedReference": {
+    "product": "ZCode",
+    "resource": "Contents/Resources/cua-helper/ZCode Computer Use.app",
+    "contains": [
+      "Mach-O helper",
+      "ax_native.node",
+      "sharp platform closure"
+    ],
+    "copiedIntoNatsum": false,
+    "executed": false,
+    "boundary": "An installed binary does not supply the missing public broker/PiP implementation or establish redistribution/source rights; no replacement client or helper engine was written."
+  },
+  "physicalHostAdvertisement": {
+    "appControl.openSession": "Only when original appControlNavigation.openSession exists",
+    "cuaState.report": "Only when original Host cuaOperationStateReporter.onStateChanged exists (original Windows owner)",
+    "cuaPip.lifecycle": "Only when actual original onCuaPipSessionLifecycle callback and owned Helper transport exist; not available in this Mac composition."
+  },
+  "browserBoundary": "Original in-app Browser engine/Playwright is independently wired and runtime verified; Browser proof is not OS Computer Use/PiP proof.",
+  "realDevicesOperated": false,
+  "newResourcesDownloaded": false
+}

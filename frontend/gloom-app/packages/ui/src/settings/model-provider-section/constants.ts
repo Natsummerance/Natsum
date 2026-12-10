@@ -34,12 +34,12 @@ export interface PresetProviderSpec {
 export const PRESET_PROVIDER_SPECS: PresetProviderSpec[] = [
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
-    displayName: "Gloom",
+    displayName: "Natsum",
     oauthProviderId: GLOOM_PROVIDER_ID,
   },
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
-    displayName: "GloomCn",
+    displayName: "NatsumCn",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
   },
 ];
@@ -78,29 +78,29 @@ export const CODING_PLAN_PROVIDER_SPECS: CodingPlanProviderSpec[] = [
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
     oauthProviderId: GLOOM_PROVIDER_ID,
-    label: "Gloom - Coding Plan",
-    providerName: "Gloom",
+    label: "Natsum - Coding Plan",
+    providerName: "Natsum",
     purchaseUrl: "https://gloom.ai/manage-apikey/subscription",
   },
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomIndividualCodingPlan,
     oauthProviderId: GLOOM_PROVIDER_ID,
-    label: "Gloom - Coding Plan",
-    providerName: "Gloom",
+    label: "Natsum - Coding Plan",
+    providerName: "Natsum",
     purchaseUrl: "https://gloom.ai/manage-apikey/subscription",
   },
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomcnIndividualCodingPlan,
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
-    label: "GloomCn - Coding Plan",
-    providerName: "GloomCn",
+    label: "NatsumCn - Coding Plan",
+    providerName: "NatsumCn",
     purchaseUrl: GLOOM_CN_CODING_PLAN_PERSONAL_MANAGE_URL,
   },
   {
     id: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     label: "GloomCn- Coding Plan",
-    providerName: "GloomCn",
+    providerName: "NatsumCn",
     purchaseUrl: GLOOM_CN_CODING_PLAN_PERSONAL_MANAGE_URL,
   },
 ];
@@ -118,7 +118,7 @@ export function resolveModelProviderDisplayName(
     provider.providerId === BUILTIN_MODEL_PROVIDER_IDS.gloomIndividualCodingPlan ||
     provider.providerId === BUILTIN_MODEL_PROVIDER_IDS.gloomTeamCodingPlan
   ) {
-    return "Gloom - Coding Plan";
+    return "Natsum - Coding Plan";
   }
 
   if (provider.providerId === BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan) {

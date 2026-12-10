@@ -1,0 +1,1042 @@
+{
+  "checks": [
+    "original TerminalPanel keyboard input reaches original node-pty shell and dynamic data event subscription",
+    "original directory browser adds real local directory through Gloom ProjectService and SQLite",
+    "opening project rebuilds controller; actual HTTP workspace and file requests use selected directory",
+    "project rename persists after real page reload",
+    "remove uses original soft deletion, returns to default workspace, preserves source and synthetic historical task"
+  ],
+  "pageErrors": [],
+  "requests": [
+    {
+      "path": "/natsum-files/v1/workspace/info"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/models"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "describe"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/modes"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/runs"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "state"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "subagents",
+      "method": "list"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "system",
+      "method": "info"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "git",
+      "method": "refresh"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/remote"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "create"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "resize"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "subscribe",
+      "event": "onDynamicData",
+      "eventOwner": "terminal"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "subscribe",
+      "event": "onDynamicExit",
+      "eventOwner": "terminal"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "commands",
+      "method": "list"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "skills",
+      "method": "list"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "write"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "resize"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "terminal",
+      "method": "resize"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readDirectory"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readDirectory"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "saveProject"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "prepareSession"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "events",
+      "method": "poll"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/models",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "describe",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/modes",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/runs",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "state",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "subagents",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "system",
+      "method": "info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "git",
+      "method": "refresh",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/remote",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "admit",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "commands",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "skills",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/files/readdir",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "saveProject",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/models",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "describe",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/modes",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/runs",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "state",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "subagents",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "system",
+      "method": "info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "git",
+      "method": "refresh",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/remote",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "admit",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "commands",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "skills",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/mcp",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "deleteProject",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Fother"
+    },
+    {
+      "path": "/natsum-files/v1/workspace/info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/models",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "describe",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/modes",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/runs",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "runtime",
+      "method": "state",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "subagents",
+      "method": "list",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "system",
+      "method": "info",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "git",
+      "method": "refresh",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/remote",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/settings",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/history",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "tasks",
+      "method": "listTaskMetas",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "admit",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "taskGroup",
+      "method": "read",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readTree"
+    },
+    {
+      "path": "/natsum-files/v1/natsum/gloom",
+      "service": "project",
+      "method": "readProjects",
+      "workspace": "%2Fprivate%2Fvar%2Ffolders%2F_w%2F6f4xhx8s1px7r522px17z8m00000gn%2FT%2Fnatsum-project-browser-y34y3lr5%2Flaunch"
+    }
+  ],
+  "external": [],
+  "ok": true,
+  "fixtureStderr": ""
+}

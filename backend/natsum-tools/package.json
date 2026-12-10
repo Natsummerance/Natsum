@@ -1,0 +1,10 @@
+{
+  "name": "natsum-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Natsum 内置工具：浏览器控制（playwright-mcp）与 Computer Use（macOS）",
+  "dependencies": {
+    "@playwright/mcp": "0.0.86"
+  }
+}

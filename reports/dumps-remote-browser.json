@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "original client-request, named args, dynamic endpoint and rpcId correlation",
+    "original multipart metadata and nested binary attachment decoder",
+    "original custom Connection upload retains binary bytes, query, status and cancel identity",
+    "original permission envelope and rpcId mismatch rejection",
+    "first frames before open ACK and binary stream values preserved",
+    "duplex uplink retains named values and waits each native consumption ACK",
+    "original stream failure and consumer detach only releases its subscription",
+    "unary abort forwards the original request id",
+    "session changes cannot retarget existing streams or unary cancellation",
+    "raw Blob upload preserves HttpOnly cookie, prefix/workspace/session/intent and streams the original response before completion",
+    "original Connection unary RPC uses the raw HTTP Response and never enters the JSON/base64 control carrier"
+  ],
+  "pageErrors": []
+}

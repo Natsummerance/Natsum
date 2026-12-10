@@ -20,11 +20,10 @@ import {
   CheckIcon,
   Clock,
   CopyIcon,
+  DatabaseIcon,
   FileIcon,
   InfoIcon,
   PencilIcon,
-  ThumbsDownIcon,
-  ThumbsUpIcon,
   TrendingUpDownIcon,
   XIcon,
 } from "lucide-react";
@@ -33,8 +32,6 @@ import {
   TID_V4_EDIT,
   TID_V4_EDIT_ATTACHMENT_REMOVE,
   TID_V4_EDIT_IN_COMPOSER_HINT,
-  TID_V4_FEEDBACK_DISLIKE,
-  TID_V4_FEEDBACK_LIKE,
   TID_V4_FORK,
   TID_V4_ROW,
   TID_V4_ROW_ATTACHMENTS,
@@ -97,8 +94,6 @@ import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { requestTaskNavigation } from "@/store/gloomSessionStoreNavigation.js";
 import { useOptionalProjectDirectory } from "@/project-sidebar/ProjectDirectoryProvider.js";
 import type { ProjectTask } from "@/project-sidebar/contract.js";
-import { useOptionalPlatform } from "@/hooks/usePlatform.js";
-import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
 import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { logger } from "@/logger.js";
 import { PluginUiModelContextChip, formatPluginDisplayName } from "@/plugin-ui/index.js";
@@ -318,10 +313,70 @@ const CopyRowAction = memo(function CopyRowAction({
   );
 });
 
+/** 轮 token 用量（DSH 风格：与复制/fork/时间同排的安静文本，不再单独占一行）。
+ *  数据来自宿主注入的 NatsumIntegration.turnUsage（按 turnId 索引）；文案规则与
+ *  旧轮尾独立用量行一致：performanceUsage=detailed 显示「输入/输出/总计」，
+ *  compact 只显示「输出」；缺席或非法数值按字段过滤，全空则不渲染。 */
+export const TurnUsageInline = memo(function TurnUsageInline({ turnId }: { turnId?: string }) {
+  const natsum = useContext(NatsumIntegration);
+  const usage = turnId ? natsum?.turnUsage?.[turnId] : undefined;
+  const presentation = natsum?.chatPresentation;
+  const fields: Array<[string, number | undefined]> = [];
+  if (usage && presentation) {
+    const detailed = presentation.performanceUsage === "detailed";
+    if (detailed) fields.push(["输入", usage.prompt_tokens]);
+    fields.push(["输出", usage.completion_tokens]);
+    if (detailed) fields.push(["总计", usage.total_tokens]);
+  }
+  const valid = fields.filter(
+    (item): item is [string, number] =>
+      typeof item[1] === "number" && Number.isFinite(item[1]) && item[1] >= 0,
+  );
+  if (valid.length === 0) return null;
+  return <TurnUsageIconDialog usage={valid} performanceUsage={presentation?.performanceUsage} />;
+});
+
+/** DSH 轮尾用量形态：数据库图标＋紧凑总量按钮，点击弹出明细对话框
+ *  （原 TurnUsagePanel 的 IconActions 版式；展开式文本读数改为图标入口）。 */
+const TurnUsageIconDialog = memo(function TurnUsageIconDialog({ usage, performanceUsage }: {
+  usage: Array<[string, number]>;
+  performanceUsage?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const total = usage.find(([label]) => label === "总计")?.[1] ?? usage[usage.length - 1]?.[1];
+  return (
+    <span className="relative inline-flex" data-natsum-turn-usage={performanceUsage}>
+      <button
+        type="button"
+        aria-label="本轮 token 用量"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+        className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-ui-xs text-foreground-subtle transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <DatabaseIcon className="size-3.5" />
+        {total !== undefined ? total.toLocaleString() : ""}
+      </button>
+      {open ? (
+        <span
+          role="dialog"
+          aria-label="本轮 token 用量明细"
+          className="absolute bottom-full left-0 z-50 mb-1 flex min-w-40 flex-col gap-1 rounded-lg border border-border bg-popover p-2 text-ui-xs text-popover-foreground shadow-lg"
+        >
+          {usage.map(([label, count]) => (
+            <span key={label} className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">{label}</span>
+              <span>{count.toLocaleString()}</span>
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+});
+
 /** 请求在底部 composer 编辑该 user 行（docs/ui/composer-edit-mode.md）；提交由 composer 完成。 */
 export type UserInputEditHandler = (target: ConversationRowTarget) => Promise<void> | void;
-
-type AssistantMessageFeedback = "like" | "dislike";
 
 function getAttachmentTypeLabel(filename: string, mimeType: string): string {
   const leaf = filename.split(/[\\/]/u).at(-1) ?? filename;
@@ -334,14 +389,8 @@ function getAttachmentTypeLabel(filename: string, mimeType: string): string {
 
 export type AssistantFeedbackHandler = (
   target: ConversationRowTarget,
-  feedback: AssistantMessageFeedback | null,
+  feedback: "like" | "dislike" | null,
 ) => Promise<boolean | void> | boolean | void;
-
-export function readAssistantFeedback(row: AssistantTextRow): AssistantMessageFeedback | null {
-  // feedback 是 additive V4 row 字段；兼容旧 CLI 的 row 时缺省为 null。
-  const feedback = row.feedback;
-  return feedback === "like" || feedback === "dislike" ? feedback : null;
-}
 
 export interface EditWorkspaceRewindAvailability {
   enabled: boolean;
@@ -354,8 +403,6 @@ export interface ConversationRowViewProps {
   context: ConversationRowRenderContext;
   /** 完成态 assistant 行的 fork 入口（forkAssistant command）。 */
   onFork?: (target: ConversationRowTarget) => void;
-  /** assistant entity 反馈 CAS；UI 先乐观更新，命令失败时回滚。 */
-  onFeedbackChange?: AssistantFeedbackHandler;
   /** 协议兼容：上层仍可提供 retryTurn capability，但产品 UI 不渲染普通重试入口。 */
   onRetry?: (target: ConversationRowTarget) => void;
   /** user 行的 edit 入口：进入底部 composer 编辑态，提交走 editUserQuery。 */
@@ -1369,14 +1416,10 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   text,
   createdAt,
   compactForRemoteControl = false,
-  feedback = null,
   hookInvocations,
-  sessionId,
   turnId,
   sourceCommandIds = EMPTY_SOURCE_COMMAND_IDS,
-  sourceMessageId,
   onFork,
-  onFeedbackChange,
   className,
 }: {
   rowId: number;
@@ -1384,88 +1427,20 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   text: string;
   createdAt: number;
   compactForRemoteControl?: boolean;
-  feedback?: AssistantMessageFeedback | null;
   hookInvocations?: readonly HookInvocationRow[];
-  sessionId?: string | null;
   turnId?: string;
   sourceCommandIds?: readonly string[];
-  /**
-   * 本轮发起命令（turnHeader.sourceCommandId），反馈埋点靠它关联到那一轮的 send_btn /
-   * message_completion。completion 取 CLI inputId，只有普通发送与编辑重发经 E2E 证实同值，
-   * 见 docs/monitoring/business-monitoring.md。拿不到（旧快照、轮头未投影）时上报空串。
-   */
-  sourceMessageId?: string;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
-  onFeedbackChange?: AssistantFeedbackHandler;
   className?: string;
 }) {
   const { intl, locale } = useGloomIntl();
-  const platform = useOptionalPlatform();
-  const [localFeedback, setLocalFeedback] = useState<AssistantMessageFeedback | null>(feedback);
   const copyLabel = intl.formatMessage({ id: "chat.message.copy" });
-  const likeLabel = intl.formatMessage({
-    id: localFeedback === "like" ? "chat.message.liked" : "chat.message.like",
-  });
-  const dislikeLabel = intl.formatMessage({
-    id: localFeedback === "dislike" ? "chat.message.disliked" : "chat.message.dislike",
-  });
   const forkLabel = intl.formatMessage({ id: "chat.message.fork" });
   const timeLabel = formatMessageTimeLabel(createdAt, locale, intl);
   const resolveTooltip = (label: string): string | undefined =>
     compactForRemoteControl ? undefined : label;
 
-  useEffect(() => {
-    setLocalFeedback(feedback);
-  }, [feedback]);
-
-  const handleFeedback = useCallback(
-    (nextFeedback: AssistantMessageFeedback) => {
-      const previousFeedback = localFeedback;
-      const resolvedFeedback = previousFeedback === nextFeedback ? null : nextFeedback;
-      setLocalFeedback(resolvedFeedback);
-      logger.info("[ConversationRowView] 用户反馈 assistant 消息", {
-        messageId: entityId ?? null,
-        reaction: resolvedFeedback ?? "none",
-      });
-      if (entityId) {
-        void Promise.resolve(onFeedbackChange?.({ rowId, entityId }, resolvedFeedback)).then(
-          (result) => {
-            if (result === false) setLocalFeedback(previousFeedback);
-          },
-          (error: unknown) => {
-            setLocalFeedback(previousFeedback);
-            // V4 初版只改 renderer local state，command 失败后会显示并不存在的反馈。
-            // 失败必须回滚到点击前投影值，等待后续权威 row 再校正。
-            logger.warn("[ConversationRowView] 持久化 assistant 反馈失败", {
-              error: error instanceof Error ? error.message : String(error),
-              messageId: entityId,
-            });
-          },
-        );
-      }
-      if (platform && entityId) {
-        void reportAppTelemetryEvent(
-          platform,
-          {
-            elementName: "assistant_message_feedback",
-            eventRegion: "chat",
-            eventType: "ck",
-            eventExtraDetail: {
-              reaction: resolvedFeedback ?? "none",
-              // message_id 是 assistant 行 entityId，和 completion 的 message_id 对不上；
-              // 数据侧按这个字段把反馈关联到所在轮（模型、版本、工具失败）。
-              source_message_id: sourceMessageId ?? "",
-            },
-            ...(sessionId ? { talkId: sessionId } : {}),
-            messageId: entityId,
-          },
-          "ConversationRowView",
-        );
-      }
-    },
-    [entityId, localFeedback, onFeedbackChange, platform, rowId, sessionId, sourceMessageId],
-  );
   const handleFork = useCallback(() => {
     if (entityId) {
       runUserAction({
@@ -1489,46 +1464,6 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
         label={copyLabel}
         tooltip={resolveTooltip(copyLabel)}
       />
-      {entityId && onFeedbackChange ? (
-        <>
-          <MessageAction
-            aria-label={likeLabel}
-            aria-pressed={localFeedback === "like"}
-            label={likeLabel}
-            tooltip={resolveTooltip(likeLabel)}
-            data-testid={testId(TID_V4_FEEDBACK_LIKE, String(rowId))}
-            className={localFeedback === "like" ? "!bg-success/10" : undefined}
-            onClick={() => handleFeedback("like")}
-          >
-            <span
-              className={cn(
-                "relative inline-flex",
-                localFeedback === "like" && "gloom-reaction-burst",
-              )}
-            >
-              <ThumbsUpIcon className="size-3.5" />
-            </span>
-          </MessageAction>
-          <MessageAction
-            aria-label={dislikeLabel}
-            aria-pressed={localFeedback === "dislike"}
-            label={dislikeLabel}
-            tooltip={resolveTooltip(dislikeLabel)}
-            data-testid={testId(TID_V4_FEEDBACK_DISLIKE, String(rowId))}
-            className={localFeedback === "dislike" ? "!bg-warning/10" : undefined}
-            onClick={() => handleFeedback("dislike")}
-          >
-            <span
-              className={cn(
-                "relative inline-flex",
-                localFeedback === "dislike" && "gloom-reaction-burst",
-              )}
-            >
-              <ThumbsDownIcon className="size-3.5" />
-            </span>
-          </MessageAction>
-        </>
-      ) : null}
       {onFork && entityId ? (
         forkToWorktree ? (
           <ForkDestinationMenu
@@ -1552,6 +1487,9 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
           </MessageAction>
         )
       ) : null}
+      {/* DSH 风格：本轮 token 用量与复制/fork/时间同排（原轮尾独立用量行已并入这里）；
+          点赞/点踩反馈已移除，turnUsage 缺席（旧快照）时用量自然不显示。 */}
+      <TurnUsageInline turnId={turnId} />
       {turnId && hookInvocations ? (
         <ConversationHookDetailsAction rows={hookInvocations} turnId={turnId} />
       ) : null}
@@ -1572,7 +1510,6 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
   context,
   onFork,
   onRetry,
-  onFeedbackChange,
   hideActions,
   deferActions,
   copyText,
@@ -1585,7 +1522,6 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
   context: ConversationRowRenderContext;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
-  onFeedbackChange?: AssistantFeedbackHandler;
   hideActions?: boolean;
   deferActions?: boolean;
   copyText?: string;
@@ -1714,18 +1650,18 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
       {/* 完成态动作行悬停显现（对齐旧 MessageActions）：复制 + fork（图标 ghost）。
           一轮对用户是一个回复：action 只在轮尾段（hideActions 由 TurnGroup 裁决），
           复制内容 = 整轮全部 text 段合并（copyText 覆盖）。 */}
-      {row.state === "complete" && !hideActions && !deferActions ? (
+      {/* defer 不再整体跳过动作行：组件内部已有 hover/focus 显现门，
+          整体跳过会让最新 assistant 行永远没有 复制/分支/用量/时间。 */}
+      {row.state === "complete" && !hideActions ? (
         <ConversationAssistantTextActions
           rowId={row.rowId}
           entityId={row.entityId}
           text={copyText ?? row.text}
           createdAt={row.createdAt}
           compactForRemoteControl={context.compactForRemoteControl}
-          feedback={readAssistantFeedback(row)}
-          sessionId={context.sessionId}
+          turnId={row.turnId}
           onFork={onFork}
           onRetry={onRetry}
-          onFeedbackChange={onFeedbackChange}
           className={cn(
             "mt-1",
             context.compactForRemoteControl
@@ -2063,7 +1999,6 @@ function ConversationRowViewImpl({
   context,
   onFork,
   onRetry,
-  onFeedbackChange,
   onEdit,
   editWorkspaceRewindAvailability,
   hideAssistantActions,
@@ -2094,7 +2029,6 @@ function ConversationRowViewImpl({
           context={context}
           onFork={onFork}
           onRetry={onRetry}
-          onFeedbackChange={onFeedbackChange}
           hideActions={hideAssistantActions}
           deferActions={deferAssistantActions}
           copyText={assistantCopyText}

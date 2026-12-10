@@ -10,6 +10,8 @@ import threading
 from pathlib import Path
 
 from omlx import ModelError
+import kernel_install
+from routing import task_kind, preference, model_choice
 from native import WORKERS, installed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,32 +21,52 @@ from design.router import Candidate, Request, select
 PI = ROOT / "backend/natsum-pi/dist/main.mjs"
 
 
+def capabilities(key):
+    path=ROOT/"backend"/("natsum-"+key)/"capabilities.json"
+    try:return json.loads(path.read_text())
+    except (OSError,ValueError):return {}
+
 def catalog():
-    return [{"id": "natsum", "name": "oMLX 直连", "ready": True},
-            {"id": "pi", "name": "Pi · Agent Loop", "ready": PI.is_file()},
-            *[{"id": key, "name": value[0], "ready": installed(key)} for key, value in WORKERS.items()]]
+    return [{"id": "pi", "name": "Pi · Agent Loop", "ready": installed("pi"),"capabilities":capabilities("pi")},
+            *[{"id": key, "name": value[0], "ready": installed(key), "installable": kernel_install.available(key),"capabilities":capabilities(key)} for key, value in WORKERS.items() if key != "pi"]]
 
 
-def route_for(params, model, task, preferences):
-    # A saved rule is a strict pin. Missing binaries must never switch models or resend the prompt.
-    if params.get("executor", "auto") == "auto":
-        for rule in preferences.get("routeRules", []):
-            if (rule["provider"], rule["model"], rule["task"]) == (model["provider"], model["id"], task):
-                params = {**params, "executor": rule["executor"]}
+def route_for(params, model, task, preferences, messages=(), bridge=None, requirements=()):
+    original_task = task
+    task = task_kind(task,messages)
+    selected = params.get("executor","auto")
+    manual = selected not in ("auto","model")
+    if selected == "auto":
+        for wanted in dict.fromkeys((task,original_task)):
+            rule = next((r for r in preferences.get("routeRules", [])
+                         if (r["provider"],r["model"],r["task"]) == (model["provider"],model["id"],wanted)),None)
+            if rule:
+                selected=rule["executor"]
                 break
-    preference = ["pi", "natsum"] if task in ("plan", "goal") else ["natsum", "pi"]
-    return choose(params, model, preference)
+    # Old direct-service pins now use the native Pi loop.
+    if selected == "natsum": selected = "pi"
+    if selected not in ("auto","model") and any(not capabilities(selected).get(key) for key in requirements):
+        if manual:
+            raise ModelError(409,"unsupported_capability","所选内核尚未适配本次任务需要的功能")
+        selected="auto"
+    if selected == "model":
+        if bridge is None: raise ModelError(409,"routing_unavailable","模型路由服务未连接")
+        selected=model_choice(bridge,model,messages,params.get("effort"),[e for e in catalog() if all(e["capabilities"].get(key) for key in requirements)],task)
+    order=preference(model,task,preferences.get("routingObjective","quality"))
+    return choose({**params,"executor":selected},model,order,requirements)
 
 
-def choose(params, model, preference):
+def choose(params, model, preference,requirements=()):
     executor = params.get("executor", "auto")
-    provider = params.get("provider", "oMLX")
+    provider = params.get("provider") or model["provider"]
     if not isinstance(executor, str) or not isinstance(provider, str):
         raise ModelError(400, "invalid_route", "执行器或供应商无效")
+    if kernel_install.available(executor) and not installed(executor):
+        kernel_install.prepare(executor)
     family, key = model["provider"], model["id"]
     candidates = [Candidate(x["id"], frozenset({(family, key)}), frozenset({"text"}),
                             frozenset(), x["ready"], False,
-                            frozenset((family, key, e) for e in model["efforts"])) for x in catalog()]
+                            frozenset((family, key, e) for e in model["efforts"])) for x in catalog() if all(x["capabilities"].get(key) for key in requirements)]
     request = Request(provider, key, frozenset({"text"}), frozenset(),
                       executor=None if executor == "auto" else executor, effort=params.get("effort"))
     chosen, _ = select(request, candidates, preference)
@@ -55,6 +77,10 @@ def choose(params, model, preference):
 
 def pi_stream(bridge, request_id, active, payload):
     """Run Pi in a per-turn process. Only the host receives model credentials."""
+    if getattr(active, "runtime_context", None) is not None:
+        from native import native_stream
+        yield from native_stream(bridge, request_id, active, payload)
+        return
     if getattr(active, "agent", None) is not None:
         from pi_tools import run_pi_tools
         yield from run_pi_tools(PI, bridge, active, payload)

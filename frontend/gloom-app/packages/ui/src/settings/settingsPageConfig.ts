@@ -26,6 +26,7 @@ import {
   FileSearch,
   RefreshCw,
   User,
+  UserRound,
 } from "lucide-react";
 import { isSettingsSectionEnabled, type SettingsSectionId } from "@/lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
@@ -186,6 +187,13 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     icon: RefreshCw,
     titleId: "remoteSync.title",
     contentTitleId: "remoteSync.title",
+    groupId: "dataAndStats",
+  },
+  // 账号管理：DeekSuck 账号的余额与套餐独立成分栏（task-6），不再混在使用统计里。
+  {
+    id: "account",
+    icon: UserRound,
+    titleId: "settings.accountTitle",
     groupId: "dataAndStats",
   },
   {

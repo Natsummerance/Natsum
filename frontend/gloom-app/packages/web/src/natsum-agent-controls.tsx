@@ -1,44 +1,13 @@
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { ComposerPermission } from "@natsum/dumps-plugins";
-import { Button } from "../../ui/src/components/ui/button.js";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/src/components/ui/dialog.js";
 import type { Runtime } from "./natsum-offline.js";
-import type { Approval } from "./natsum-chat.js";
 import { usePlugins } from "./natsum-plugins.js";
+import { kernelCapability } from "./natsum-capabilities.js";
 
-function ApprovalDialog({item}: {item: Approval}) {
-  const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState("");
-  const mcp = item.name.startsWith("mcp__");
-  const decide = async (allow: boolean) => {
-    if (waiting) return;
-    setWaiting(true);
-    try {
-      const response = await fetch("/natsum-files/v1/natsum/approval", {
-        method: "POST", redirect: "error", cache: "no-store", credentials: "omit",
-        headers: {"Content-Type": "application/json", "X-Natsum-Intent": "1"},
-        body: JSON.stringify({requestId: item.requestId, id: item.id, allow}), signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok) throw new Error((await response.json()).error?.message ?? "操作已过期");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "未确认本次操作");
-      setWaiting(false);
-    }
-  };
-  return <Dialog open onOpenChange={open => { if (!open) void decide(false); }}>
-    <DialogContent className="natsum-approval" data-testid="natsum-approval" onInteractOutside={e => e.preventDefault()}>
-      <DialogTitle>{mcp ? "允许此次 MCP 调用？" : "允许修改工作区？"}</DialogTitle>
-      <DialogDescription className="break-all">{item.summary} · {mcp ? "仅批准以下参数" : "仅应用本次变更"}</DialogDescription>
-      <pre className="overflow-auto rounded-lg border border-border bg-muted p-3 font-mono text-ui-sm select-text">{item.preview}</pre>
-      {error && <p role="alert">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" data-testid="natsum-deny" disabled={waiting} onClick={() => void decide(false)}>拒绝</Button>
-        <Button data-testid="natsum-allow" disabled={waiting} onClick={() => void decide(true)}>允许一次</Button>
-      </div>
-    </DialogContent>
-  </Dialog>;
-}
-
+// 权限请求与提问的原生 UI 已迁至 SessionPane 的时间线底部 dock
+// （ui/src/v4/NatsumInteractionDock.tsx，复用原生 PermissionDialog/ElicitationDialog），
+// 后台内核任务的确认轮询移入 natsum-chat.ts 的 createChat。本文件只保留
+// composer 权限预设入口与工具活动概览。
 
 export function AgentPermission({runtime}: {runtime: Runtime}) {
   const plugins = usePlugins(runtime);
@@ -53,15 +22,10 @@ export function AgentControls({runtime, onOpenActivity}: {runtime: Runtime; onOp
   const children = tools.filter(tool => tool.name === "subagent");
   const running = tools.filter(tool => tool.state === "running");
   return <div className="natsum-dumps-theme flex items-center gap-2 min-w-0" data-testid="natsum-tool-overview">
-    {state.mode.plan?.active && <span>计划 · 只读</span>}
+    {state.mode.plan?.active && kernelCapability(runtime,"planMode") && <span>计划 · 只读</span>}
     {tools.length > 0 && <button type="button" className="text-ui-sm truncate hover:text-foreground"
       data-testid="natsum-tool-activity" onClick={onOpenActivity}>
       {running.length ? running.length + " 项执行中" : tools.length + " 项操作"}{children.length > 0 && " · " + children.length + " 个子代理"}
     </button>}
   </div>;
-}
-
-export function CurrentApproval({runtime}: {runtime: Runtime}) {
-  const state = useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
-  return state.approval ? <ApprovalDialog key={state.approval.id} item={state.approval}/> : null;
 }

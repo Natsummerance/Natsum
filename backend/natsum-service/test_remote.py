@@ -1,0 +1,48 @@
+"""Account ownership and explicit remote lifecycle, without external connections."""
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from omlx import ModelError
+from remote import RemoteBinding
+
+
+class RemoteBindingTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(prefix='natsum-remote-binding-');self.addCleanup(self.temp.cleanup)
+        self.account=SimpleNamespace(_get=lambda token: {'user':{'id':1 if token=='one' else 2,'username':'fixture-'+token},'site_cookie':'fixture-site','csrf':'fixture-csrf'} if token in ('one','two') else None)
+        self.binding=RemoteBinding(SimpleNamespace(data_root=Path(self.temp.name),server_port=5198))
+
+    def test_same_owner_only_and_secret_is_not_in_status(self):
+        self.binding.owner={'id':1,'username':'fixture-one'}
+        self.binding.token='one'
+        self.binding.info.update(enabled=True,online=True,deviceId='fixture-device')
+        self.binding.registration=(self.account,{}, {'auth':'fixture-device:fixture-secret'})
+        self.assertEqual(self.binding.authorize('fixture-device:fixture-secret'),'one')
+        self.assertIsNone(self.binding.authorize('fixture-device:wrong'))
+        self.assertNotIn('fixture-secret',str(self.binding.state(self.account,'one')))
+        other=self.binding.state(self.account,'two')
+        self.assertNotIn('owner',other);self.assertNotIn('deviceId',other)
+        with self.assertRaises(ModelError):self.binding.call({'op':'disable'},self.account,'two')
+
+    def test_manual_disable_survives_selection_and_logout_releases_owner(self):
+        with patch.object(self.binding,'_connect') as connect:
+            self.binding.call({'op':'selection','provider':'DeekSuck','model':'fixture'},self.account,'one')
+            self.assertTrue(self.binding.info['enabled'])
+            self.binding.call({'op':'disable'},self.account,'one')
+            self.binding.call({'op':'selection','provider':'DeekSuck','model':'fixture'},self.account,'one')
+            self.assertFalse(self.binding.info['enabled'])
+            self.binding.call({'op':'enable','provider':'DeekSuck','model':'fixture'},self.account,'one')
+            self.assertTrue(self.binding.info['enabled'])
+            self.binding.logout('one')
+            self.assertIsNone(self.binding.owner)
+            self.binding.call({'op':'selection','provider':'DeekSuck','model':'fixture'},self.account,'two')
+            self.assertEqual(self.binding.owner['id'],2)
+
+    def test_install_identity_is_stable_private_and_not_machine_serial(self):
+        first=self.binding._install_id()
+        self.assertEqual(first,self.binding._install_id())
+        file=Path(self.temp.name)/'remote/install-id'
+        self.assertEqual(file.stat().st_mode&0o777,0o600)
+        self.assertGreaterEqual(len(first),24)

@@ -1,0 +1,21 @@
+{
+  "origin": "http://127.0.0.1:51937/natsum.html",
+  "externalRequestsBlocked": 0,
+  "apiRequestsBlocked": 0,
+  "websocketAttemptsBlocked": 0,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "checks": {
+    "startupLogoTransform": "matrix(0, 1, -1, 0, 0, 0)",
+    "gloomSidebarVisible": true,
+    "homeLogoRotation": "90deg",
+    "offlineStatusText": "Natsum 本地免登录 · 后端未连接，模型、任务与工作区状态不可用",
+    "inputPlaceholder": "向 Natsum 提问，使用 @ 添加上下文，使用 / 选择命令或能力",
+    "projectError": "项目服务未连接或不可用，无法读取项目。",
+    "dumpsInitiallyClosed": true,
+    "keyboardOpen": true,
+    "dumpsText": "Dumps 面板\n文件服务未连接。",
+    "keyboardClose": true
+  },
+  "success": true
+}

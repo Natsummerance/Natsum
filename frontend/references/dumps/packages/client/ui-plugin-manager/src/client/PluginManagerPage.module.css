@@ -384,6 +384,61 @@
   }
 }
 
+/* The Dumps plugins management bar: the group heading becomes a disclosure button over the official bundles,
+   with the same label metrics as .groupTitle and the count and chevron of the page's other toggles. */
+.groupToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* A solid ring: Chromium's `auto` ring keeps its contrast band even when pointer modality clears the ring color. */
+.groupToggle:focus-visible {
+  border-radius: var(--dsw-radius-xs);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.groupCount {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.groupChevron {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  transition: transform 160ms ease;
+}
+
+.groupToggle[aria-expanded='true'] .groupChevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .groupChevron {
+    transition: none;
+  }
+}
+
 .moreHead {
   align-items: center;
   gap: 8px;

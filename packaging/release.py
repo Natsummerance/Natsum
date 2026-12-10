@@ -17,7 +17,8 @@ from core import ROOT, OUT
 PKG=ROOT/"packaging"
 CACHE=OUT/"cache"
 RELEASE=OUT/"artifacts"
-VERSION="0.1.0"
+APP_VERSION=json.loads((ROOT/'backend/natsum-version.json').read_text())
+VERSION=APP_VERSION['version']
 NODE="24.22.3"
 
 def call(*args,cwd=None):
@@ -35,22 +36,34 @@ def runtime(dest, platform):
     with tarfile.open(path) as t:
         for src,out in [("bin/node","bin/node"),("LICENSE","LICENSE-Node")]:
             with (dest/out).open("wb") as f: shutil.copyfileobj(t.extractfile(name+"/"+src),f)
+        prefix = name+"/lib/node_modules/npm/"
+        for member in t:
+            if member.isfile() and member.name.startswith(prefix):
+                out = dest/member.name[len(name)+1:]
+                out.parent.mkdir(parents=True,exist_ok=True)
+                with out.open("wb") as f: shutil.copyfileobj(t.extractfile(member),f)
+    for source,name in [(f"kernels-{platform}.tgz","kernels.tgz"),(f"kernels-{platform}.sha256","kernels.sha256")]:
+        shutil.copy2(CACHE/source,dest/name)
     (dest/"bin/node").chmod(0o755)
     for n in ["core.zip","core.sha256"]: shutil.copy2(OUT/n,dest/n)
     for n in ["desktop.py"]: shutil.copy2(PKG/n,dest/n)
 
 def icon():
     source=ROOT/"frontend/gloom-app/packages/ui/src/assets/natsum-product-logo.svg"
+    call("node",PKG/"render-logo.mjs")
+    source=OUT/"logo-master.png"
     sizes=OUT/"Natsum.iconset"; sizes.mkdir(exist_ok=True)
     for size in (16,32,128,256,512):
         for scale in (1,2):
             suffix="@2x" if scale==2 else ""
-            call("magick","-background","none","-density","4096",source,"-resize",f"{size*scale}x{size*scale}",sizes/f"icon_{size}x{size}{suffix}.png")
+            call("magick","-background","none",source,"-resize",f"{size*scale}x{size*scale}",sizes/f"icon_{size}x{size}{suffix}.png")
     call("iconutil","-c","icns",sizes,"-o",OUT/"Natsum.icns")
     call("magick",sizes/"icon_256x256.png","-define","icon:auto-resize=256,64,48,32,16",OUT/"Natsum.ico")
 
 def mac(py):
     app=OUT/"Mac/Natsum.app"; c=app/"Contents"; res=c/"Resources"
+    if app.is_symlink():raise ValueError('Release app staging must not be a symlink')
+    if app.exists():shutil.rmtree(app)
     (c/"MacOS").mkdir(parents=True,exist_ok=True);runtime(res,"darwin-arm64")
     call("xcrun","swiftc","-O","-target","arm64-apple-macos13.0",PKG/"Mac.swift","-o",c/"MacOS/Natsum")
     py=Path(py).resolve()
@@ -61,7 +74,10 @@ def mac(py):
         if not link.exists():link.symlink_to("python3.13")
     shutil.copytree(py/"lib",dst/"lib",dirs_exist_ok=True,symlinks=True,ignore=shutil.ignore_patterns("site-packages","__pycache__","pkgconfig","test","tests","*.a"))
     shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
-    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion="1",LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
+    # 社区/反馈入口配置：Electron main 在 resourcesPath/config/default.json 读取。
+    (res/"config").mkdir(parents=True,exist_ok=True)
+    shutil.copy2(ROOT/"frontend/gloom-app/config/default.json",res/"config/default.json")
+    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion=APP_VERSION['build'],LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSMicrophoneUsageDescription="仅在你主动使用语音输入时访问麦克风。",NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
     call("codesign","--force","--deep","--sign","-",app)
     target=RELEASE/f"Natsum-{VERSION}-macOS-arm64.dmg"
     link=app.parent/"Applications"
@@ -106,6 +122,9 @@ if __name__=="__main__":
     if sys.argv[1]=="icons": icon()
     elif sys.argv[1]=="mac": mac(sys.argv[2])
     elif sys.argv[1]=="other":
-        shared=OUT/"linux-runtime";runtime(shared,"linux-x64")
+        shared=OUT/"linux-runtime"
+        if shared.is_symlink():raise ValueError('Release staging must not be a symlink')
+        if shared.exists():shutil.rmtree(shared)
+        runtime(shared,"linux-x64")
         linux(shared);windows(shared)
 

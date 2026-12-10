@@ -49,6 +49,8 @@ export const TaskList = memo(function TaskList({
   onArchiveTask,
   isArchived = false,
   onSetTaskUnread,
+  onDeleteTask,
+  onForkTask,
   mobileActiveTaskKey,
   readOnlyReason,
   onOpenFileTree,
@@ -78,6 +80,10 @@ export const TaskList = memo(function TaskList({
   onArchiveTask: (taskId: string) => Promise<GloomTaskMeta | null>;
   isArchived?: boolean;
   onSetTaskUnread: (taskId: string, unread: boolean) => Promise<GloomTaskMeta | null>;
+  /** 三点菜单：删除会话（确认流程 preview→execute/purge 由调用方实现）。 */
+  onDeleteTask?: (taskId: string) => void;
+  /** 三点菜单：分支会话（forkAssistant worktree port 由调用方实现）。 */
+  onForkTask?: (taskId: string) => void;
   mobileActiveTaskKey?: string | null;
   readOnlyReason?: string;
   onOpenFileTree?: () => void | Promise<void>;
@@ -391,6 +397,8 @@ export const TaskList = memo(function TaskList({
         onStartRenameTask={handleStartRenameTask}
         onArchiveTask={handleArchiveTask}
         onMarkTaskAsUnread={handleMarkTaskAsUnread}
+        onDeleteTask={onDeleteTask}
+        onForkTask={onForkTask}
         onOpenTaskContextMenu={handleOpenTaskContextMenu}
         onOpenFileTree={onOpenFileTree}
         actionsDisabled={Boolean(readOnlyReason)}

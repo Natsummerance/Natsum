@@ -22,6 +22,7 @@ import {
 } from "@/LexicalChatInput.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
+import type { NatsumComposerSessionAction } from "@/NatsumIntegration.js";
 import {
   hasWorkspaceFileDragPayload,
   readWorkspaceFileDragPayload,
@@ -65,6 +66,7 @@ export function ChatPromptEditor({
   inputLeadingContent,
   leadingActions,
   attachmentAction,
+  sessionActions,
   betweenCancelAndSubmitAction,
   submitControl,
   inputTestId,
@@ -129,6 +131,8 @@ export function ChatPromptEditor({
     testId?: string;
     menuItemTestId?: string;
   };
+  /** ＋菜单的会话级动作（计划模式等），由 Natsum 宿主经集成槽提供。 */
+  sessionActions?: readonly NatsumComposerSessionAction[];
   /** 行内编辑专用：固定插在取消与主提交之间的第二动作。 */
   betweenCancelAndSubmitAction?: ReactNode;
   submitControl?: ReactNode;
@@ -198,7 +202,8 @@ export function ChatPromptEditor({
   const workspaceFileDragHint = intl.formatMessage({
     id: "chat.composer.workspaceFileDragHint",
   });
-  const hasActionMenu = Boolean(attachmentAction) || showMentionButton || showSlashButton;
+  const hasActionMenu =
+    Boolean(attachmentAction) || (sessionActions?.length ?? 0) > 0 || showMentionButton || showSlashButton;
 
   useEffect(() => {
     if (!syncInitialValueOnMount) {
@@ -395,6 +400,7 @@ export function ChatPromptEditor({
         actionMenuTitle={actionMenuTitle}
         excludedSlashCommandNames={excludedSlashCommandNames}
         attachmentAction={attachmentAction}
+        sessionActions={sessionActions}
         disabled={disabled}
         disabledReason={disabledReason}
         inputApiRef={resolvedInputApiRef}

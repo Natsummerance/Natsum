@@ -1,0 +1,153 @@
+{
+ "wireVersion": 3,
+ "kind": "complete",
+ "deliveryKind": "online",
+ "logicalFrameId": "00ce4806-8a3d-476e-bf9c-130ff812d964",
+ "logicalFrameOrdinal": 2,
+ "topic": "conversation/conv-verify-2",
+ "subscriptionId": "0293f0c9ea59451c85665226ca188f38",
+ "frame": {
+  "topic": "conversation/conv-verify-2",
+  "subscriptionId": "0293f0c9ea59451c85665226ca188f38",
+  "fromSeq": 8,
+  "toSeq": 9,
+  "sentAt": 1796892690453,
+  "payload": {
+   "kind": "snapshot",
+   "snapshot": {
+    "protocolVersion": 1,
+    "sessionId": "conv-verify-2",
+    "logEpoch": "d04da5df4c7a40bda19a7d32602a00c7",
+    "seq": 118879,
+    "revision": 118879,
+    "control": {
+     "phase": "completedSuccess",
+     "sessionEnded": false,
+     "canStop": false,
+     "stopState": "idle",
+     "stopTargetKind": "unknown",
+     "activeWorks": [],
+     "lastError": null,
+     "apiRetry": null
+    },
+    "availability": {
+     "fork": {
+      "allowed": true
+     },
+     "compact": {
+      "allowed": true
+     },
+     "switchModelConfig": {
+      "allowed": true
+     },
+     "setFollowupMode": {
+      "allowed": true
+     },
+     "queueEdit": {
+      "allowed": true
+     },
+     "sendQueuedNow": {
+      "allowed": true
+     },
+     "pauseGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     },
+     "resumeGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     }
+    },
+    "inputRouting": {
+     "mode": "startNow"
+    },
+    "meta": {
+     "title": "Reply with exactly: PONG",
+     "titleSource": "default"
+    },
+    "config": {
+     "provider": "oMLX",
+     "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+     "thought": "high",
+     "thoughtLevels": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "followupMode": "queue",
+     "mode": "build"
+    },
+    "modelTransition": null,
+    "usage": {
+     "contextWindow": {
+      "usedTokens": 5011,
+      "maxTokens": 486400,
+      "autoCompactThresholdTokens": null
+     },
+     "cumulative": {
+      "inputTokens": 5011,
+      "outputTokens": 6,
+      "cacheReadTokens": 4992,
+      "cacheWriteTokens": 0
+     }
+    },
+    "queue": {
+     "items": [],
+     "autoDrain": true
+    },
+    "pendingInteractions": [],
+    "pendingCommands": [],
+    "backgroundWorks": [],
+    "goal": null,
+    "plan": null,
+    "workspaceHookAdmission": null,
+    "rows": {
+     "window": [
+      {
+       "rowId": 1,
+       "turnId": "d082a26be2eb4a10a342dc2d8538053c",
+       "createdAt": 1796892689248,
+       "createdAtSeq": 1,
+       "kind": "turnHeader",
+       "origin": "userInput",
+       "executionKind": "agent",
+       "state": "completedSuccess",
+       "startedAt": 1796892689248,
+       "endedAt": 1796892689437
+      },
+      {
+       "rowId": 2,
+       "turnId": "d082a26be2eb4a10a342dc2d8538053c",
+       "createdAt": 1796892689248,
+       "createdAtSeq": 2,
+       "kind": "userInput",
+       "text": "Reply with exactly: PONG",
+       "origin": "realUser"
+      },
+      {
+       "rowId": 3,
+       "turnId": "d082a26be2eb4a10a342dc2d8538053c",
+       "createdAt": 1796892689248,
+       "createdAtSeq": 3,
+       "kind": "reasoning",
+       "text": "PONG",
+       "state": "complete"
+      },
+      {
+       "rowId": 4,
+       "turnId": "d082a26be2eb4a10a342dc2d8538053c",
+       "createdAt": 1796892689248,
+       "createdAtSeq": 4,
+       "kind": "assistantText",
+       "text": "PONG",
+       "state": "complete",
+       "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL"
+      }
+     ],
+     "totalCount": 4,
+     "firstRowId": 1
+    }
+   }
+  }
+ }
+}

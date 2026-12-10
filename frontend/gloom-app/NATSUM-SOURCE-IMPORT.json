@@ -1,0 +1,57 @@
+{
+  "source": "/Users/summer/Public/program/Pi/Test/harness-gui/Gloom",
+  "destination": "/Users/summer/Public/program/codex/LLM/projects/Natsum/frontend/gloom-app",
+  "source_head": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+  "packages": [
+    "web",
+    "ui",
+    "desktop",
+    "client",
+    "shared",
+    "rpc",
+    "services",
+    "provider",
+    "provider-node",
+    "model-option-map",
+    "session-control",
+    "design-runtime",
+    "gloom-cua",
+    "server",
+    "e2e-report"
+  ],
+  "file_count_before_manifest": 10208,
+  "package_file_counts": {
+    "web": 1250,
+    "ui": 2438,
+    "desktop": 4744,
+    "client": 15,
+    "shared": 439,
+    "rpc": 23,
+    "services": 611,
+    "provider": 27,
+    "provider-node": 20,
+    "model-option-map": 11,
+    "session-control": 27,
+    "design-runtime": 14,
+    "gloom-cua": 31,
+    "server": 61,
+    "e2e-report": 28
+  },
+  "snapshot_compared_paths": [
+    "packages/ui/src",
+    "packages/web/src",
+    "packages/ui/package.json",
+    "packages/web/package.json",
+    "DESIGN.md",
+    "LICENSE",
+    "NOTICE.md",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "snapshot_sha256_mismatches": [],
+  "notes": [
+    "Current working tree copied, including uncommitted source changes.",
+    "Services/server and desktop host sources are retained only for dependency compatibility; no old backend was started.",
+    "No node_modules, env files, runtime data or package-level build outputs were copied. packages/desktop/build contains tracked source packaging assets and was retained.",
+    "Dependencies were not installed; Natsum service bridge and web/desktop backend decoupling are not implemented."
+  ]
+}

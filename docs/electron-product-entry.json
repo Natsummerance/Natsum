@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "runtimeLock": "docs/electron-runtime-lock.json",
+  "entry": "backend/natsum-electron/bootstrap.mjs",
+  "runtime": "runtime/deps/electron/darwin-arm64/Electron.app/Contents/MacOS/Electron",
+  "buildCommands": [
+    "node backend/natsum-core/build-services.mjs",
+    "node backend/natsum-electron/build-bootstrap.mjs",
+    "node backend/natsum-electron/build-renderer.mjs"
+  ],
+  "renderer": {
+    "source": "backend/natsum-electron/dist/renderer",
+    "distributionTarget": "frontend/gloom-app/natsum-web-dist/assets/electron",
+    "urlPath": "/assets/electron/natsum.html",
+    "buildEnvironment": {
+      "NATSUM_FILES_EMBEDDED": "1"
+    },
+    "csp": "connect-src self; actual runtime must connect before product acceptance"
+  },
+  "requiredTrees": [
+    "backend/natsum-electron/dist/main",
+    "backend/natsum-electron/dist/host",
+    "backend/natsum-electron/dist/preload",
+    "backend/natsum-electron/dist/extension-host",
+    "backend/natsum-electron/dist/preinstalled-tools",
+    "backend/natsum-electron/dist/plugin-sandbox",
+    "backend/natsum-electron/dist/sandbox-renderer"
+  ],
+  "requiredFiles": [
+    "backend/natsum-electron/bootstrap.mjs",
+    "backend/natsum-electron/original-runtime-ports.mjs",
+    "backend/natsum-electron/owner-transport.mjs",
+    "backend/natsum-electron/dependency-resolution.mjs",
+    "backend/natsum-electron/host-registry.mjs",
+    "backend/natsum-electron/host-ports.mjs",
+    "backend/natsum-electron/private-project-ports.mjs",
+    "backend/natsum-electron/private-setting-ports.mjs",
+    "backend/natsum-electron/private-repository-ports.mjs",
+    "backend/natsum-electron/service-registry.mjs",
+    "backend/natsum-electron/host-model-view.mjs",
+    "backend/natsum-electron/dist/upstream-host.mjs",
+    "backend/natsum-electron/dist/service-catalog.json",
+    "backend/natsum-electron/host-browser-executor.mjs"
+  ],
+  "externalNpmRoots": [
+    "@arms/rum-electron",
+    "@napi-rs/keyring",
+    "@opentelemetry/api",
+    "@opentelemetry/exporter-metrics-otlp-proto",
+    "@opentelemetry/exporter-trace-otlp-proto",
+    "@opentelemetry/resources",
+    "@opentelemetry/sdk-metrics",
+    "chokidar",
+    "croner",
+    "electron-updater",
+    "ignore",
+    "node-forge",
+    "pkijs",
+    "playwright-core",
+    "semver",
+    "smol-toml",
+    "ssh2",
+    "tar",
+    "undici",
+    "ws",
+    "yaml",
+    "yauzl",
+    "yazl",
+    "zod"
+  ],
+  "dependencyPolicy": "Retain transitive runtime dependencies and matching native optional platform packages; the Electron package is supplied by the separate official lock, not npm download",
+  "productLaunch": {
+    "backendLauncher": "packaging/desktop.py --json",
+    "backendPort": 5279,
+    "receipt": "<canonical-data-root>/features/source-owner.json",
+    "environment": "NATSUM_ELECTRON_OWNER_FILE",
+    "initialization": "runtime.describe creates the existing canonical worker and publishes its private receipt"
+  },
+  "ownership": {
+    "canonicalBackendSingleWriter": true,
+    "rendererReceivesLocalCapability": false,
+    "extensionHostReceivesAccountCookie": false,
+    "newTaskOrAccountDatabase": false
+  },
+  "macUrlType": {
+    "CFBundleURLName": "Natsum",
+    "CFBundleURLSchemes": [
+      "natsum"
+    ],
+    "CFBundleTypeRole": "Editor"
+  },
+  "remaining": [
+    "Original OS Computer Use/PiP Helper and real broker client",
+    "Complete canonical Natsum data_root migration owner",
+    "Optional additional preinstalled tool immutable Deek mirrors",
+    "Immutable remote SourceServer archives",
+    "Bundled Chrome extension resources",
+    "Original cloud business owners tracked separately in service-interface-remaining.json"
+  ],
+  "dynamicRuntimeDependencies": {
+    "playwright-core": {
+      "version": "1.59.1",
+      "source": "frontend/gloom-app/packages/desktop/package.json",
+      "reason": "Original Main Playwright injected script dynamically resolves package.json and lib/generated/injectedScriptSource.js"
+    }
+  },
+  "browserReverse": {
+    "hostTransport": "electronHost browser.register/poll/respond/unregister capability-only",
+    "originalExecutor": "Window Host browserControlMainBridge",
+    "nativeTransport": "NativeProtocolOwner correlated original request/response; original GloomProtocolClient and Agent factory",
+    "ownership": "unique physical Host for frozen account/workspace; duplicate Host ambiguity fails; account change revokes old lease",
+    "verification": "tests/test_electron_original_owners.py::test_original_native_browser_roundtrip_to_main"
+  },
+  "physicalHostCallbacks": {
+    "navigation": "appControl.openSession over same unique account/workspace Host lease; original local binding/assertCurrent and cancellation retained",
+    "cancellation": "host.cancel control aborts the original request signal while the same poll remains live",
+    "binaryPayloads": "Existing service-wire encode/decode preserves nested Uint8Array",
+    "cuaBoundary": "docs/electron-cua-resource-boundary.json"
+  }
+}

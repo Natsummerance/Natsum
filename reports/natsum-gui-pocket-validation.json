@@ -1,0 +1,95 @@
+{
+  "scope": "Natsum kernel-specific GUI, DeekSuck account refresh, native questions and DSH Pocket gateway adaptation",
+  "source_build": {
+    "frontend": true,
+    "pocket": true,
+    "frontend_seconds": 6.94
+  },
+  "typecheck": {
+    "gloom_full_workspace": {
+      "passed": false,
+      "diagnostics": 457,
+      "reason": "Existing missing Gloom CLI/server-cli/plugin-api and workspace package declarations prevent full workspace typecheck.",
+      "modified_natsum_web_diagnostics": []
+    },
+    "pocket_standalone": {
+      "passed": true,
+      "strict": true
+    }
+  },
+  "lint": {
+    "gloom_full_workspace": {
+      "passed": false,
+      "warnings": 508,
+      "errors": 0,
+      "reason": "Oxlint completed; subsequent check-document-libreoffice.mjs failed because imported Gloom CLI documents-plugin/scripts/libreoffice-profile is absent."
+    },
+    "natsum_web_modified_files": {
+      "passed": true,
+      "warnings": 0,
+      "errors": 0
+    },
+    "pocket_source_files": {
+      "passed": true,
+      "warnings": 0,
+      "errors": 0
+    }
+  },
+  "architecture": {
+    "passed": false,
+    "preexisting_unmanaged_web_files": 6,
+    "skill_file": "Specified .agents/skills/architecture-governance/SKILL.md is absent in this source import."
+  },
+  "browser": "kernel-ui-browser/result.json",
+  "pocket_gateway_contract": {
+    "passed": true,
+    "checks": [
+      "unpaired 401",
+      "pair navigation",
+      "cross-origin 403",
+      "single-use pairing",
+      "HttpOnly device cookie",
+      "private routes 404",
+      "Origin/Host rewrite",
+      "X-Natsum-Intent preserved",
+      "NDJSON forwarding",
+      "Natsum PWA transform/icons",
+      "device revocation"
+    ]
+  },
+  "models_invoked": 0,
+  "downloads": 0,
+  "browser_contracts": [
+    "kernel-specific controls",
+    "native question ids/multiple/free text",
+    "desktop HttpOnly account cookie on real requestLocal models/chat",
+    "390px Gloom existing mobile shell in light/dark",
+    "Pocket base prefix and paired cookie",
+    "two clients restore same server-owned run from sequence",
+    "page reload does not cancel or resubmit model",
+    "server-owned run does not append duplicate browser history",
+    "four DSH presets precise capabilities and persisted SQLite preset lock",
+    "settled native background tool state merged after main turn completion"
+  ],
+  "native_runtime_flags_rechecked": true,
+  "native_actor_owner": {
+    "source": "backend/natsum-service/native_actors.py",
+    "tests": "tests/test_native_actors.py",
+    "passed": true,
+    "tests_count": 7,
+    "model_requests": "synthetic only",
+    "checks": [
+      "same process across turns",
+      "background survives done",
+      "background origin retained",
+      "actor aggregate zero clears all related runs",
+      "cancel keeps actor",
+      "model/account/system instructions stable signature branches",
+      "SQLite preset lock checked before branch",
+      "owner close only its own processes",
+      "native compaction budget/effort preserved",
+      "aggregate background protects model relay and pending interactions"
+    ]
+  },
+  "9b_titles": "natsum-9b-title-pi-validation.json"
+}

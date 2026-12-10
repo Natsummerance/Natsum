@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-09",
+  "component": "Natsum native harness source adapters",
+  "status": "source-frozen-validation-passed",
+  "executionBoundary": {
+    "realModelInference": false,
+    "privateStandaloneChatsRead": false,
+    "installedUserHarnessModified": false,
+    "fixtures": "Temporary workspaces, owned native profiles, deterministic local HTTP model peer"
+  },
+  "interfaces": {
+    "codex": "official app-server JSON-RPC",
+    "claude": "official Agent SDK streaming Query, optional user-provided CLI",
+    "dsh": "official SDK JSON-RPC + official preset registry",
+    "loop": "official Runtime socket JSON-RPC",
+    "opencode": "official ACP",
+    "pi": "official coding-agent CLI RPC",
+    "zcode": "official native app-server machine protocol"
+  },
+  "changes": [
+    "Native tools retained; actual authorized workspace used as cwd.",
+    "Service-owned resident processes accept multiple turns and preserve native background jobs; explicit shutdown releases owned processes.",
+    "Native session IDs and native compaction remain kernel-owned.",
+    "Structured permissions preserve opaque option IDs and native permission update/modified-input responses.",
+    "Native user questions preserve single/multiple choices and free text.",
+    "Native MCP clients connect to activated host MCP tools and the existing local web MCP.",
+    "DSH standard/PTC/minimal/cordis use official declarations and registry.mount; preset lock is stored in SQLite after native turn/start.",
+    "Immutable model/account/permission configuration branches retain independent actors; visible user/assistant fingerprints fill cross-branch chat context without replaying reasoning or tool messages.",
+    "Actor-scoped background activity reaches server run ownership, including completion-to-zero after the foreground turn settles.",
+    "Reused native quality-compaction and DSH local-compactor integrations for explicit private 9B summary routing.",
+    "Pi request adapter uses physical context room while native compaction keeps the logical window; actual short mock requests retain 262144/129024 output budgets.",
+    "Backend generation defaults no longer act as adapter request ceilings; only explicit hard/owner caps clamp native requests.",
+    "Equivalent idle actor background snapshots are deduplicated without suppressing tool/question/text events."
+  ],
+  "validation": {
+    "nativeHarness": {
+      "command": "python3 -m unittest -v tests.test_native_harness",
+      "passed": 66,
+      "durationSeconds": 147.442,
+      "coverage": [
+        "official DSH four presets",
+        "seven kernels: text, session resume, native shell, MCP discovery, resident two turns, foreground cancel and continue, visible cross-branch context",
+        "five native user-question tools",
+        "native compact entry and too-small refusal",
+        "Claude native permission suggestions round-trip"
+      ],
+      "followupCombinedSuite": {
+        "command": "python3 -m unittest -v tests.test_native_harness tests.test_native_aux_compaction tests.test_native_actors tests.test_zcode_compact_terminal",
+        "passed": 82,
+        "durationSeconds": 171.774
+      }
+    },
+    "actorOwnership": {
+      "command": "python3 -m unittest -v tests.test_native_actors",
+      "passed": 8
+    },
+    "questionsAndPresetLock": {
+      "command": "python3 -m unittest discover -s backend/natsum-service -p test_native_questions.py -v",
+      "passed": 3
+    },
+    "nativeMcpLifetime": {
+      "command": "python3 -m unittest discover -s backend/natsum-service -p test_native_mcp_runtime.py -v",
+      "passed": 2
+    },
+    "legacyAgentTools": {
+      "command": "python3 -m unittest discover -s backend/natsum-service -p test_agent_tools.py -v",
+      "passed": 12
+    },
+    "hostIntegration": {
+      "command": "python3 -m unittest discover -s backend/natsum-service -p test_natsum_integrated.py -v",
+      "passed": 9
+    },
+    "directModelProtocol": {
+      "command": "python3 -m unittest discover -s backend/natsum-service -p test_omlx.py -v",
+      "passed": 5
+    },
+    "visibleCursorAdditional": "Repeated identical text retains unseen turns; tool/reasoning roles are excluded; only hashes are stored in cursor metadata.",
+    "nativeAuxiliaryCompaction": {
+      "command": "python3 -m unittest -v tests.test_native_aux_compaction",
+      "checkpointAndFailureCasesPassed": 6,
+      "budgetsPassed": 3,
+      "model": "qwen3.5-9b-abliterated-4bit",
+      "summaryMaxOutputTokens": 32768,
+      "pipelineContextTokens": 2097152,
+      "kernels": [
+        "pi",
+        "dsh",
+        "opencode"
+      ],
+      "proof": "Native checkpoints accepted on success; none accepted on auxiliary failure; compact requests never use primary model.",
+      "lastFocusedSuitePassed": 9,
+      "lastFocusedSuiteDurationSeconds": 26.767
+    },
+    "zcodeCompactTerminal": {
+      "command": "python3 -m unittest -v tests.test_zcode_compact_terminal",
+      "passed": 2,
+      "proof": "Native compact terminal releases an RPC even if its ack never arrives."
+    },
+    "adapterNativeProtocols": {
+      "project": "../deeksuck",
+      "command": "toolchains/envs/deeksuck/bin/python -m unittest discover -s adapter/tests -q",
+      "passed": 77,
+      "proof": "Original scheduler/receipt/auth guards retained; native Responses/Messages/counting payloads and SSE preserved; unsupported remote compact is explicit 501."
+    }
+  },
+  "limits": [
+    "Mock protocol/tool execution tests do not establish model quality, long-context compression quality, or complete upstream product parity.",
+    "Loop and Pi correctly refuse /compact on a fixture too small to compact; these tests do not claim a long-window compaction acceptance test.",
+    "Native clients do not all provide per-model-request origin headers. Model/provider/account authority is frozen at actor identity; opaque background requests can be attributed only to that actor.",
+    "Changing model/permission/effort/instruction configuration creates a separate native actor branch; visible chat context is carried across branches while native private state remains with its original branch.",
+    "GUI goals are hidden pending a complete native goal-domain projection; native commands such as DSH /goal remain available.",
+    "Host settings CRUD does not establish that every setting or plugin is implemented by every native kernel.",
+    "Native clients unsupported dynamic host requests fail explicitly; this is not a claim of every original TUI command or hosted/cloud feature being reproduced.",
+    "Runtime verification here was on macOS arm64. Platform packaging and optional native plugins have separate receipts.",
+    "Claude is an optional adapter for a user-provided authorized runtime; proprietary CLI redistribution and hosted DeekSuck usage are not established by this receipt.",
+    "9B routing/checkpoint tests use a deterministic local HTTP peer; no 9B model was started and no real summary/title quality was measured."
+  ]
+}

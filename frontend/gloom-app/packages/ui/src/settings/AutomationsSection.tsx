@@ -1,4 +1,6 @@
 import { useCodingPlanEntryGate } from "@/settings/CodingPlanEntryButton.js";
+import { useContext as useNatsumContext } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 /* eslint-disable max-lines -- 定时任务主视图集中维护列表、创建/编辑整页路由与启停/删除操作，集中更利于交互一致。 */
 import {
   useCallback,
@@ -613,7 +615,9 @@ export function AutomationsSection({
   // 动态工作流灰度：未命中就没有「工作流」标签，
   // 页面退回单一的「自动化」。快照未就绪时 enabled 为 false，宁可标题晚半拍长出切换，也不先闪
   // 一个标签再收起——中枢很少是用户进 app 后第一眼看的东西。
-  const { enabled: dynamicWorkflowEnabled } = useDynamicWorkflowAvailability();
+  const { enabled: configuredWorkflowEnabled } = useDynamicWorkflowAvailability();
+  const localWorkflow = useNatsumContext(NatsumIntegration)?.workflowSupported;
+  const dynamicWorkflowEnabled = localWorkflow ?? configuredWorkflowEnabled;
   // 顶级标签「自动化 / 工作流」：页标题即切换。中枢已是跨项目视图，记忆不再按项目分桶，用 app 级单 key。
   const [storedPageTab, setPageTabState] = useState<AutomationsPageTab>(() =>
     readAutomationsPageTab(),
@@ -727,7 +731,7 @@ export function AutomationsSection({
     // 后台关闭闲时灰度后，Idle tab 会被隐藏；旧状态若继续停在 idle，
     // 定时任务列表也会被 tab === "idle" 一并隐藏。回到 Scheduled，确保定时任务始终可访问。
     setTab(nextTab);
-  }, [offPeakVisible, tab]);
+  }, [offPeakVisible, setTab, tab]);
 
   useEffect(() => {
     if (!openAutomationTab) return;
@@ -769,6 +773,7 @@ export function AutomationsSection({
     openAutomationId,
     openAutomationTab,
     setPageTab,
+    setTab,
     tab,
     visibleTabs,
     workspaceIdentity,
@@ -837,7 +842,7 @@ export function AutomationsSection({
     if (currentWorkspaceIsRemote) return;
     setTab("idle");
     setView({ mode: "offpeak-create", draft });
-  }, [consumePendingCreateDraft, currentWorkspaceIsRemote]);
+  }, [consumePendingCreateDraft, currentWorkspaceIsRemote, setTab]);
 
   useEffect(() => {
     if (!currentWorkspaceIsRemote) return;
@@ -847,7 +852,7 @@ export function AutomationsSection({
         ? { mode: "list" }
         : current,
     );
-  }, [currentWorkspaceIsRemote]);
+  }, [currentWorkspaceIsRemote, setTab]);
 
   const handleOpenCodingPlanUpgrade = useCallback(() => {
     const providerId =
@@ -966,6 +971,7 @@ export function AutomationsSection({
     loadedWorkspaceKey,
     offPeakNavRefreshed,
     offPeakTasks,
+    setTab,
     onOpenAutomationConsumed,
     openAutomationId,
     workspaceIdentity,

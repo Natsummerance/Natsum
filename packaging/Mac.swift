@@ -1,11 +1,25 @@
 import AppKit
 import WebKit
+import AVFoundation
+import UserNotifications
+
+final class WorkspaceWebView: WKWebView {
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from:nil)
+        guard point.y > bounds.height - 42 else { super.mouseDown(with:event); return }
+        evaluateJavaScript("(() => { const e=document.elementFromPoint(\(point.x),\(bounds.height-point.y)); return !!e && !e.closest('button,a,input,textarea,select,[role=button],[role=tab],[contenteditable=true],[data-no-drag]'); })()") { [weak self] draggable,_ in
+            if draggable as? Bool == true { self?.window?.performDrag(with:event) }
+        }
+        super.mouseDown(with:event)
+    }
+}
 
 final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     var window: NSWindow!
     var view: WKWebView!
     var service: Int32?
     var origin: URL?
+    var nativePort: NativePlatformPort!
     let check = CommandLine.arguments.contains("--check-window")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -21,10 +35,25 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
         let editItem=NSMenuItem(); editItem.submenu=edit; menu.addItem(editItem)
         NSApp.mainMenu=menu
-        view=WKWebView(frame:.zero)
+        NSApp.applicationIconImage=NSImage(contentsOf:Bundle.main.resourceURL!.appendingPathComponent("Natsum.icns"))
+        let configuration = WKWebViewConfiguration()
+        nativePort=NativePlatformPort(self)
+        configuration.userContentController.addScriptMessageHandler(nativePort,contentWorld:.page,name:"natsumNative")
+        configuration.userContentController.addUserScript(WKUserScript(
+            source:nativePort.bootstrap,
+            injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        view=WorkspaceWebView(frame:.zero,configuration:configuration)
+        view.underPageBackgroundColor=NSColor(calibratedWhite:0.08,alpha:1)
         view.uiDelegate=self; view.navigationDelegate=self
-        window=NSWindow(contentRect:NSMakeRect(0,0,1280,830),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        window.title="Natsum"; window.contentView=view; window.center()
+        window=NSWindow(contentRect:NSMakeRect(0,0,1280,830),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        window.title="Natsum"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = false
+        window.toolbarStyle = .unified
+        window.backgroundColor = NSColor(calibratedWhite:0.08,alpha:1)
+        nativePort.observe()
+        window.contentView=view; window.center()
         window.setFrameAutosaveName("NatsumDesktop"); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         let assets=Bundle.main.resourceURL!
@@ -53,7 +82,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction, decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let u=action.request.url else {decisionHandler(.cancel);return}
         if action.shouldPerformDownload {decisionHandler(.download);return}
-        if action.targetFrame?.isMainFrame == false || ["about","blob","data"].contains(u.scheme ?? "") || (u.host==origin?.host && u.port==origin?.port && u.scheme=="http") {decisionHandler(.allow);return}
+        if ["about","blob","data"].contains(u.scheme ?? "") || (u.host==origin?.host && u.port==origin?.port && u.scheme=="http") {decisionHandler(.allow);return}
         if action.navigationType == .linkActivated && ["https","http"].contains(u.scheme ?? "") {NSWorkspace.shared.open(u)}
         decisionHandler(.cancel)
     }
@@ -70,6 +99,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         p.beginSheetModal(for:window){r in completionHandler(r == .alertFirstButtonReturn)}
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        nativePort.publishWindowState()
         if check { inspect(20) }
     }
     func inspect(_ tries:Int) {
@@ -81,6 +111,211 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
     }
 }
+
+// A bounded AppKit bridge for the existing IPlatformService contract. This is
+// available only to the local main document, never a Pocket or external page.
+final class NativePlatformPort: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
+    weak var desktop: Desktop?
+    var observers=[NSObjectProtocol]()
+    let deviceId: String
+    var workspacePaths=Set<String>()
+    var activeTaskSession:String?
+    init(_ owner:Desktop) {
+        desktop=owner
+        let defaults=UserDefaults.standard
+        if let saved=defaults.string(forKey:"NatsumDeviceId") { deviceId=saved }
+        else { deviceId=UUID().uuidString; defaults.set(deviceId,forKey:"NatsumDeviceId") }
+        super.init()
+        UNUserNotificationCenter.current().delegate=self
+    }
+    var bootstrap:String {
+        let id=encode(deviceId)
+        return """
+        window.__NATSUM_MAC_DESKTOP__=true;
+        window.__NATSUM_NATIVE_DEVICE_ID__=\(id);
+        window.__NATSUM_NATIVE_PORT__={invoke:(method,args=[])=>window.webkit.messageHandlers.natsumNative.postMessage({method,args})};
+        """
+    }
+    func encode(_ value:Any)->String {
+        guard let data=try? JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.sortedKeys]),let text=String(data:data,encoding:.utf8) else {return "null"}
+        return text
+    }
+    func emit(_ name:String,_ value:Any) {
+        desktop?.view?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('natsum:native-event',{detail:\(encode(["name":name,"value":value]))}))",completionHandler:nil)
+    }
+    func observe() {
+        for name in [NSWindow.didResizeNotification,NSWindow.didEnterFullScreenNotification,NSWindow.didExitFullScreenNotification,NSWindow.didMiniaturizeNotification,NSWindow.didDeminiaturizeNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName:name,object:desktop?.window,queue:.main){[weak self] note in
+                self?.publishWindowState()
+                if name == NSWindow.didEnterFullScreenNotification || name == NSWindow.didExitFullScreenNotification { self?.emit("onWindowFullscreenChanged",name == NSWindow.didEnterFullScreenNotification) }
+            })
+        }
+    }
+    deinit {for observer in observers {NotificationCenter.default.removeObserver(observer)}}
+    func chrome()->[String:Any] {
+        ["isMaximized":desktop?.window?.isZoomed ?? false,"isTransforming":false,"macOSMajorVersion":ProcessInfo.processInfo.operatingSystemVersion.majorVersion,"supportsNativeRoundedCorners":true]
+    }
+    func publishWindowState() {emit("onDesktopWindowChromeStateChanged",chrome());emit("onDesktopZoomLevelChanged",["zoomLevel":zoomLevel()]);emit("onWindowFullscreenChanged",desktop?.window?.styleMask.contains(.fullScreen) ?? false)}
+    func zoomLevel()->Double {log(desktop?.view?.pageZoom ?? 1)/log(1.2)}
+    func imageData(_ image:NSImage)->String? {
+        guard let tiff=image.tiffRepresentation,let bitmap=NSBitmapImageRep(data:tiff),let data=bitmap.representation(using:.png,properties:[:]) else {return nil}
+        return "data:image/png;base64,"+data.base64EncodedString()
+    }
+    func selectedPath(_ value:Any?)->URL? {
+        guard let raw=value as? String,raw.hasPrefix("/"),!raw.contains("\0") else {return nil}
+        return URL(fileURLWithPath:raw)
+    }
+    func userNotificationCenter(_ center:UNUserNotificationCenter,didReceive response:UNNotificationResponse,withCompletionHandler completionHandler:@escaping()->Void) {
+        if let task=response.notification.request.content.userInfo["taskId"] as? String {
+            DispatchQueue.main.async{[weak self] in self?.desktop?.window?.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);self?.emit("onTaskNotificationClick",task)}
+        }
+        completionHandler()
+    }
+    func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void) {
+        guard let owner=desktop,let origin=owner.origin,message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.protocol == origin.scheme,
+              message.frameInfo.securityOrigin.host == origin.host,
+              message.frameInfo.securityOrigin.port == origin.port,
+              let request=message.body as? [String:Any],Set(request.keys).isSubset(of:["method","args"]),
+              let method=request["method"] as? String,let args=request["args"] as? [Any],args.count<=4 else {
+            replyHandler(nil,"无效的本机平台请求");return
+        }
+        let first=args.first
+        let done:(Any)->Void={value in DispatchQueue.main.async{replyHandler(value,nil)}}
+        let reject:(String)->Void={message in DispatchQueue.main.async{replyHandler(nil,message)}}
+        switch method {
+        case "selectDirectory","selectDirectories","selectFile","selectFiles":
+            let panel=NSOpenPanel();panel.canChooseDirectories=method.hasPrefix("selectDirector");panel.canChooseFiles = !panel.canChooseDirectories
+            panel.allowsMultipleSelection=method=="selectDirectories" || method=="selectFiles"
+            panel.beginSheetModal(for:owner.window){response in
+                if panel.allowsMultipleSelection {done(response == .OK ? panel.urls.map(\.path):[])}
+                else {done(response == .OK ? panel.url?.path as Any? ?? NSNull():NSNull())}
+            }
+        case "saveFile":
+            guard let payload=first as? [String:Any],let encoded=payload["dataBase64"] as? String,encoded.utf8.count<=72*1024*1024,let data=Data(base64Encoded:encoded),data.count<=50*1024*1024,let suggested=payload["suggestedName"] as? String else {reject("无效或过大的另存内容");return}
+            let panel=NSSavePanel();panel.nameFieldStringValue=URL(fileURLWithPath:suggested).lastPathComponent
+            panel.beginSheetModal(for:owner.window){response in
+                guard response == .OK,let url=panel.url else {done(["success":false,"canceled":true]);return}
+                do {try data.write(to:url,options:.atomic);done(["success":true,"path":url.path])} catch {reject("文件保存失败："+error.localizedDescription)}
+            }
+        case "printPageToPdf":
+            owner.view.createPDF(configuration:WKPDFConfiguration()){result in
+                switch result {case .success(let data):done(["success":true,"dataBase64":data.base64EncodedString()]);case .failure:done(["success":false,"error":"print_failed"])}
+            }
+        case "captureWindowScreenshot":
+            owner.view.takeSnapshot(with:WKSnapshotConfiguration()){[weak self] image,error in
+                guard let image=image,let uri=self?.imageData(image),let data=Data(base64Encoded:String(uri.dropFirst("data:image/png;base64,".count))) else {reject("无法截取本窗口");return}
+                done(["dataBase64":data.base64EncodedString(),"filename":"Natsum-window.png","contentType":"image/png","size":data.count])
+            }
+        case "getDesktopWindowChromeState":done(chrome())
+        case "getDesktopZoomLevel":done(["zoomLevel":zoomLevel()])
+        case "getSystemLanguageTag":done(Locale.preferredLanguages.first as Any? ?? NSNull())
+        case "getSystemLocale":done(Locale.preferredLanguages.first ?? "en-US")
+        case "getApplicationIcon":
+            var identifiers=[String]()
+            if let id=first as? String {identifiers=[id]}
+            if let payload=first as? [String:Any],let locators=payload["locators"] as? [[String:Any]] {identifiers=locators.filter{$0["kind"] as? String == "darwin-bundle-id"}.compactMap{$0["value"] as? String}}
+            for identifier in identifiers {if let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:identifier),let icon=imageData(NSWorkspace.shared.icon(forFile:url.path)) {done(["iconDataUrl":icon]);return}}
+            done(NSNull())
+        case "getInstalledEditors":
+            let candidates=[("vscode","Visual Studio Code","com.microsoft.VSCode"),("vscode-insiders","Visual Studio Code Insiders","com.microsoft.VSCodeInsiders"),("zed","Zed","dev.zed.Zed"),("cursor","Cursor","com.todesktop.230313mzl4w4u92"),("terminal","Terminal","com.apple.Terminal")]
+            done(candidates.compactMap{(id,name,bundle)->[String:Any]? in
+                guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle),let icon=imageData(NSWorkspace.shared.icon(forFile:url.path)) else {return nil}
+                return ["id":id,"name":name,"iconDataUrl":icon]
+            })
+        case "getFileApplications":
+            guard let target=first as? [String:Any],target["remoteTarget"]==nil,let file=selectedPath(target["path"]) else {reject("只支持本机文件应用");return}
+            let preferred=NSWorkspace.shared.urlForApplication(toOpen:file)
+            done(NSWorkspace.shared.urlsForApplications(toOpen:file).compactMap{url->[String:Any]? in
+                guard let id=Bundle(url:url)?.bundleIdentifier else {return nil}
+                return ["id":id,"name":FileManager.default.displayName(atPath:url.path),"isDefault":url==preferred,"iconDataUrl":imageData(NSWorkspace.shared.icon(forFile:url.path)) as Any? ?? NSNull()]
+            })
+        case "openFileWithApplication","openInEditor":
+            guard args.count>=2,let id=first as? String else {reject("缺少应用标识");return}
+            let target=method=="openFileWithApplication" ? args[1] as? [String:Any]:["path":args[1]]
+            guard let target=target,target["remoteTarget"]==nil,let file=selectedPath(target["path"]) else {reject("只支持本机文件");return}
+            if args.count>2,let options=args[2] as? [String:Any],options["remoteTarget"] != nil {reject("本机桥不支持远程编辑器目标");return}
+            let editors=["vscode":"com.microsoft.VSCode","vscode-insiders":"com.microsoft.VSCodeInsiders","zed":"dev.zed.Zed","cursor":"com.todesktop.230313mzl4w4u92","terminal":"com.apple.Terminal"]
+            guard let application=NSWorkspace.shared.urlForApplication(withBundleIdentifier:editors[id] ?? id) else {done(["success":false,"error":"application_not_found"]);return}
+            NSWorkspace.shared.open([file],withApplicationAt:application,configuration:NSWorkspace.OpenConfiguration()){_,error in
+                if error == nil {done(["success":true])} else {done(["success":false,"error":"application_open_failed"])}
+            }
+        case "openInFileManager","openExternalFile":
+            guard let file=selectedPath(first) else {reject("无效的文件路径");return}
+            if method=="openInFileManager" {NSWorkspace.shared.activateFileViewerSelecting([file]);done(["success":true])}
+            else {done(["success":NSWorkspace.shared.open(file)])}
+        case "openExternal":
+            guard let raw=first as? String,let url=URL(string:raw),["http","https"].contains(url.scheme ?? ""),url.user==nil,url.password==nil else {reject("只支持无凭据的HTTP链接");return}
+            done(["success":NSWorkspace.shared.open(url)])
+        case "setTitleBarTheme":
+            guard let theme=first as? String,["dark","light","system"].contains(theme) else {reject("无效的窗口主题");return}
+            owner.window.appearance=theme=="system" ? nil:NSAppearance(named:theme=="dark" ? .darkAqua:.aqua);done(NSNull())
+        case "setApplicationLocale":
+            guard let locale=first as? String,["zh-CN","en-US","ja-JP","ko-KR","es-ES","pt-BR","ru-RU","id-ID","hi-IN","tr-TR"].contains(locale) else {reject("无效的界面语言");return}
+            UserDefaults.standard.set(locale,forKey:"NatsumApplicationLocale");emit("onApplicationLocaleChanged",locale);done(NSNull())
+        case "microphone.ensureAccess":
+            guard Bundle.main.object(forInfoDictionaryKey:"NSMicrophoneUsageDescription") != nil else {reject("当前应用包没有声明麦克风权限用途");return}
+            AVCaptureDevice.requestAccess(for:.audio){granted in DispatchQueue.main.async{done(granted ? "granted":"denied")}}
+        case "microphone.resetAccess":
+            guard let identifier=Bundle.main.bundleIdentifier,Bundle.main.object(forInfoDictionaryKey:"NSMicrophoneUsageDescription") != nil else {done("failed");return}
+            DispatchQueue.global().async {
+                let process=Process();process.executableURL=URL(fileURLWithPath:"/usr/bin/tccutil");process.arguments=["reset","Microphone",identifier]
+                process.standardOutput=FileHandle.nullDevice;process.standardError=FileHandle.nullDevice
+                do {try process.run();process.waitUntilExit()} catch {DispatchQueue.main.async{done("failed")};return}
+                guard process.terminationStatus==0 else {DispatchQueue.main.async{done("failed")};return}
+                AVCaptureDevice.requestAccess(for:.audio){granted in DispatchQueue.main.async{done(granted ? "granted":AVCaptureDevice.authorizationStatus(for:.audio) == .denied ? "restart-required":"denied")}}
+            }
+        case "showTaskNotification":
+            guard let payload=first as? [String:Any],let task=payload["taskId"] as? String,task.count<=256,let title=payload["title"] as? String,title.count<=512,let body=payload["body"] as? String,body.count<=4096 else {reject("无效的任务通知");return}
+            let center=UNUserNotificationCenter.current()
+            center.requestAuthorization(options:[.alert,.sound]){granted,error in
+                guard granted,error==nil else {DispatchQueue.main.async{reject("系统通知未授权")};return}
+                let content=UNMutableNotificationContent();content.title=title;content.body=body;content.userInfo=["taskId":task]
+                center.add(UNNotificationRequest(identifier:UUID().uuidString,content:content,trigger:nil)){error in
+                    DispatchQueue.main.async{if error==nil{done(NSNull())}else{reject("系统通知发送失败")}}
+                }
+            }
+        case "syncWindowTabs":
+            guard let paths=first as? [String],paths.count<=256,paths.allSatisfy({$0.hasPrefix("/") && !$0.contains("\0")}) else {reject("无效的工作区标签");return}
+            workspacePaths=Set(paths);done(NSNull())
+        case "syncActiveTaskSession":
+            guard first is NSNull || first is String else {reject("无效的活动会话");return}
+            activeTaskSession=first as? String;done(NSNull())
+        case "activateOrSetWorkspace":
+            guard let path=first as? String else {reject("无效的工作区");return}
+            let activated=workspacePaths.contains(path)
+            if activated {owner.window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);emit("onFocusTab",path)}
+            done(["activated":activated])
+        case "microphone.openSettings":
+            guard let target=first as? String,["privacy","sound"].contains(target),let url=URL(string:target=="privacy" ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone":"x-apple.systempreferences:com.apple.preference.sound?input") else {reject("无效的设置目标");return}
+            done(NSWorkspace.shared.open(url))
+        case "executeDesktopCommand":
+            guard let command=first as? String else {reject("无效的桌面命令");return}
+            switch command {
+            case "newTask":emit("onNewTask",NSNull())
+            case "openWorkspace":emit("onOpenWorkspace",NSNull())
+            case "closeActiveContext":emit("onCloseActiveContextRequest",NSNull())
+            case "closeWindow":owner.window.close()
+            case "minimizeWindow":owner.window.miniaturize(nil)
+            case "toggleMaximizeWindow":owner.window.zoom(nil)
+            case "toggleFullScreen":owner.window.toggleFullScreen(nil)
+            case "resetWindowSize":owner.window.setContentSize(NSSize(width:1280,height:830))
+            case "resetZoom","zoomIn","zoomOut":
+                let next=command=="resetZoom" ? 0:zoomLevel()+(command=="zoomIn" ? 1:-1)
+                owner.view.pageZoom=pow(1.2,max(-5,min(5,next)));publishWindowState()
+            case "showAbout":NSApp.orderFrontStandardAboutPanel(nil)
+            default:reject("此桌面命令没有在Natsum接入："+command);return
+            }
+            done(NSNull())
+        case "notifyRendererReady":publishWindowState();done(NSNull())
+        case "syncWindowUnreadCount":
+            guard let value=first as? Int,value>=0,value<1000000 else {reject("无效的未读数");return}
+            NSApp.dockTile.badgeLabel=value==0 ? nil:String(value);done(NSNull())
+        default:reject("此本机平台能力未接入："+method)
+        }
+    }
+}
+
 let app=NSApplication.shared
 let desktop=Desktop()
 app.setActivationPolicy(.regular)

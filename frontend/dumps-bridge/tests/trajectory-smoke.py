@@ -1,0 +1,29 @@
+"""Build and exercise the real trajectory components with test-only fixtures."""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+bridge = Path(__file__).resolve().parents[1]
+modules = Path(sys.argv[1]).resolve()
+ref = bridge.parent / 'references/dumps/packages/client/ui-trajectory/src/client'
+with tempfile.TemporaryDirectory(prefix='natsum-trajectory-vite-') as folder:
+    tmp = Path(folder)
+    (tmp / 'node_modules').symlink_to(modules)
+    (tmp / 'entry.tsx').write_text('''import React from 'react';import {createRoot} from 'react-dom/client';import {DumpsPluginSurface} from %s;import {projectTurns} from %s;import {deriveTrajectoryTimeline} from %s;
+const turns=[{turn:1,groups:[{title:'test',cells:[{index:1,kind:'message',text:'first',startedAt:1000,timeSeconds:1},{index:2,kind:'tool',text:'next',startedAt:4000,timeSeconds:1}]}]}] as any;
+const modes=['sequence','duration','time','actual'] as const;(window as any).models=Object.fromEntries(modes.map(mode=>[mode,deriveTrajectoryTimeline(turns,mode)]));
+const facts=[{id:'one',text:'user actual',answer:'answer actual',reasoning:'thought actual',model:'test-model',started:1000,ended:2000,state:'completedSuccess' as const},{id:'two',text:'more actual',answer:'partial actual',reasoning:'',model:'test-model',started:4000,state:'running' as const}];
+const projection=projectTurns(facts);(window as any).projectionFacts={events:projection.eventNodes.length,requests:projection.requests.length,running:projection.partial?.blocks.length,missingTime:Number.isNaN(projection.eventNodes[0].time)};
+const install=(ctx:any)=>{(window as any).testCtx=ctx;ctx.provide('sessions',{});ctx.provide('remote',{$on:()=>()=>{}});ctx.provide('remote.goals',{});ctx.provide('locale',{register:()=>()=>{}});ctx.provide('uiConversation',{events:{register:()=>()=>{}},userText:{register:()=>()=>{}}})};
+const status=(value:string)=>{(window as any).goalStatus=value};const modeSnapshot={connected:true,sessionId:'test-session',plan:{active:true,pending:false}};const mode={getSnapshot:()=>modeSnapshot,subscribe:()=>()=>{},exitPlan:async()=>null};
+const root=createRoot(document.getElementById('app')!);root.render(<DumpsPluginSurface connected={false}/>);(window as any).connect=()=>root.render(<DumpsPluginSurface connected sessionId="test-session" turns={facts} installServices={install} onNativeGoalStatus={status} modeAdapter={mode}/>);''' % (json.dumps(str(bridge / 'src/plugin-surface.tsx')), json.dumps(str(bridge / 'src/trajectory-turns.tsx')), json.dumps(str(ref / 'timeline.ts'))))
+    (tmp / 'index.html').write_text('<div id="app"></div><script type="module" src="/entry.tsx"></script>')
+    (tmp / 'vite.config.mjs').write_text('''import {createRequire} from 'node:module';import {dumpsTrajectoryAliases,dumpsTrajectoryResolver} from %s;const r=createRequire(import.meta.url);export default {resolve:{alias:dumpsTrajectoryAliases(r)},plugins:[dumpsTrajectoryResolver(r)],build:{minify:false}}''' % json.dumps((bridge / 'vite.mjs').as_uri()))
+    build = subprocess.run([str(modules / '.bin/vite'), 'build', '--config', str(tmp / 'vite.config.mjs')], cwd=tmp, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print('\n'.join(build.stdout.splitlines()[-35:]))
+    if build.returncode: raise SystemExit(build.returncode)
+    (tmp / 'test.cjs').write_text('''const {chromium}=require('playwright-core');const http=require('http'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+(async()=>{const base=path.resolve('dist');const server=http.createServer((req,res)=>{const file=path.resolve(base,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(file!==base&&!file.startsWith(base+path.sep)){res.writeHead(403).end();return}const target=file===base?path.join(base,'index.html'):file;fs.readFile(target,(err,data)=>{if(err){res.writeHead(404).end();return}res.setHeader('Content-Type',target.endsWith('.js')?'text/javascript':target.endsWith('.css')?'text/css':'text/html');res.end(data)})});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin=`http://127.0.0.1:${server.address().port}`;const browser=await chromium.launch({headless:true,executablePath:process.env.NATSUM_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--disable-background-networking','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());await page.goto(origin);await page.getByText('轨迹服务未连接').waitFor();await page.evaluate(()=>window.connect());const select=page.getByLabel('轨迹时间轴模式');await select.waitFor();await page.getByText('user actual',{exact:false}).first().waitFor();await page.getByRole('button',{name:'计划模式已开启，按下关闭'}).waitFor();assert.equal(await page.evaluate(()=>window.goalStatus),'active');assert.equal(await page.evaluate(()=>window.testCtx.get('slots').entries('conversation.input.dock').length),1);for(const mode of ['sequence','duration','time','actual']){await select.selectOption(mode);assert.equal(await page.locator('[data-natsum-trajectory]').getAttribute('data-timeline-mode'),mode)}const a=await page.evaluate(()=>window.models);const facts=await page.evaluate(()=>window.projectionFacts);assert.deepEqual(facts,{events:3,requests:0,running:1,missingTime:true});assert.equal(a.sequence.end,2);assert.equal(a.duration.end,3000);assert.equal(a.actual.end,5000);assert.ok(a.time);assert.deepEqual(errors,[]);console.log('Shared Cordis: original goal plugin active, mode controls and four trajectory modes rendered')}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});''')
+    subprocess.run(['node', 'test.cjs'], cwd=tmp, check=True)

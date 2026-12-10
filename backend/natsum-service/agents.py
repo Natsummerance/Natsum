@@ -23,7 +23,7 @@ DELEGATE = func("delegate_tasks", "Delegate independent tasks to a team of separ
                 {"tasks": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object",
                  "properties": {"role": string("Specialist role"), "task": string("Self-contained task and scope"),
                                 "model": string("Optional allowed model ID"),
-                                "executor": {"type": "string", "enum": ["natsum", "pi", "codex", "dsh", "loop", "claude", "zcode", "opencode"]}},
+                                "executor": {"type": "string", "enum": ["pi", "codex", "dsh", "loop", "claude", "zcode", "opencode"]}},
                  "required": ["task"], "additionalProperties": False}}}, ["tasks"])
 
 
@@ -36,6 +36,22 @@ def compact(value, limit=60000):
     if len(text) <= limit:
         return text
     return json.dumps({"truncated": True, "partial": text[:limit]}, ensure_ascii=False)
+
+
+def bound_input(args):
+    """Keep tool frames renderable: Gloom cards show arguments, never a 100 KiB blob."""
+    def cap(value):
+        if isinstance(value, str):
+            return value if len(value) <= 4000 else value[:4000] + "…"
+        if isinstance(value, dict):
+            return {key: cap(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [cap(item) for item in value[:40]]
+        return value
+    try:
+        return cap(args)
+    except Exception:
+        return {}
 
 
 def validate(fn, args):
@@ -60,33 +76,62 @@ class Approvals:
         self.pending = {}
 
     def respond(self, params):
-        if set(params) != {"requestId", "id", "allow"} or type(params["allow"]) is not bool:
+        # feedback 为原生 PermissionDialog 的拒绝反馈（可选）；只透传给模型，不参与裁决。
+        if (set(params) - {"requestId", "id", "allow", "feedback"} or type(params["allow"]) is not bool
+                or ("feedback" in params and (not isinstance(params["feedback"], str) or len(params["feedback"]) > 4096))):
             raise ModelError(400, "invalid_approval", "确认参数有误")
         with self.lock:
             item = self.pending.get(params["id"]) if isinstance(params["id"], str) else None
             if not item or item["requestId"] != params["requestId"] or item["done"].is_set() or item["cancel"].is_set():
                 raise ModelError(409, "expired_approval", "请求已处理或过期")
             item["allow"] = params["allow"]
+            item["feedback"] = params.get("feedback") or None
             item["done"].set()
         return {"accepted": True}
 
-    def wait(self, run, event, preview):
+    def wait(self, run, event, preview, detail=None):
+        """阻塞等待确认。detail 是原生权限弹窗的结构化预览载荷（工具名/入参/差异），
+        缺席时旧前端仍按 preview 纯文本渲染。返回 {"allow", "feedback"} 裁决。"""
         key = secrets.token_urlsafe(20)
-        entry = {"requestId": run.id, "cancel": run.active.cancelled, "done": threading.Event(), "allow": False}
+        entry = {"requestId": run.id, "cancel": run.active.cancelled, "done": threading.Event(),
+                 "allow": False, "feedback": None}
         with self.lock:
             self.pending[key] = entry
         try:
             run.emit({"kind": "approval", "id": key, "requestId": run.id, "callId": event["id"],
-                      "name": event["name"], "summary": event["summary"], "preview": preview})
+                      "name": event["name"], "summary": event["summary"], "preview": preview,
+                      **({"detail": detail} if detail is not None else {})})
             deadline = time.monotonic() + 150
             while not entry["done"].wait(0.1):
                 if time.monotonic() >= deadline or entry["cancel"].is_set():
-                    return False
-            return entry["allow"] and not entry["cancel"].is_set()
+                    return {"allow": False, "feedback": None}
+            return {"allow": entry["allow"] and not entry["cancel"].is_set(), "feedback": entry["feedback"]}
         finally:
             with self.lock:
                 self.pending.pop(key, None)
             run.emit({"kind": "approval_end", "id": key})
+
+
+def approval_denial(label, decision):
+    """拒绝文案带上用户反馈，让模型知道用户想改做什么，而不是盲目重试。"""
+    feedback = (decision.get("feedback") or "").strip()
+    if feedback:
+        return f"用户拒绝{label}并反馈：{feedback[:2048]}；禁止原样重试"
+    return "用户拒绝或确认已过期，禁止重试"
+
+
+def write_approval_detail(name, args, change):
+    """写操作确认窗的结构化 detail：input 走入参预览，content/changes 走原生 edit 差异块。
+    形状对齐 GloomPermissionRequest.raw 的读取方（readRawToolCallInput / collectFileChanges /
+    readStructuredDiffBlock），原生 PermissionDialog 无需 Natsum 专用分支。"""
+    detail = {"toolName": name, "input": {**args, "path": change["path"]}}
+    if change.get("directory"):
+        detail["changes"] = {change["path"]: {"type": "add"}}
+        return detail
+    old = change.get("old") or ""
+    detail["content"] = [{"type": "diff", "path": change["path"], "oldText": old, "newText": change["content"]}]
+    detail["changes"] = {change["path"]: {"type": "update" if old else "add"}}
+    return detail
 
 
 class Budget:
@@ -159,6 +204,10 @@ class Agent:
                 self.functions.extend(item["function"] for item in server.mcp.tools())
         if self.team_enabled and self.depth < min(prefs.get("maxDepth", 1), MAX_DEPTH):
             self.functions.append(DELEGATE)
+        if prefs.get("sessionPreset") == "minimal":
+            self.functions = [f for f in self.functions if f["name"] in ("read_file","inspect_shell")]
+        if prefs.get("sessionPreset") == "cordis":
+            self.functions.append(func("read_plugin_guide","Read the Cordis plugin authoring tutorial and host integration example.",{}))
         self.by_name = {f["name"]: f for f in self.functions}
         active.agent = self
 
@@ -179,7 +228,9 @@ class Agent:
 
     def record_usage(self, usage):
         metrics = self.budget.record(usage, self.depth == 0)
-        self.emit({"kind": "usage", "usage": metrics})
+        # scope 'turn': the whole-tool-loop budget is this request's settled usage,
+        # so project_usage keeps model_steps/tool_duration even without a relay call.
+        self.emit({"kind": "usage", "scope": "turn", "usage": metrics})
 
     def rounds(self, path, payload, proxy=False):
         data = with_tools(path, payload, self.functions)
@@ -233,6 +284,7 @@ class Agent:
             if name == "delegate_tasks":
                 summary = f"分配 {len(args['tasks'])} 项任务"
             event["summary"] = str(summary)[:320]
+            event["input"] = bound_input(args)
             self.emit(dict(event))
             if self.active.cancelled.is_set():
                 raise ValueError("请求已取消")
@@ -240,20 +292,35 @@ class Agent:
                 action = (name, json.dumps(args, ensure_ascii=False, sort_keys=True))
                 if action in self.denied:
                     raise PermissionError("本轮用户已拒绝此操作，禁止重试")
+            # DSH-style policy: the permission mode is the sandbox. Operations inside
+            # it run silently; a dialog is opt-in via the approvalPrompts preference.
+            # 该偏好缺省开启（workspace-write 预设描述承诺逐次确认）；显式 false 才静默。
+            silent = self.mode == "danger-full-access" or self.prefs.get("approvalPrompts", True) is not True
             if name in WRITE:
                 change = prepare(self.server.workspace, name, args)
-                if self.mode != "danger-full-access" and not self.server.approvals.wait(self, event, change["preview"]):
-                    self.denied.add(action)
-                    raise PermissionError("用户拒绝或确认已过期，禁止重试")
+                if not silent:
+                    decision = self.server.approvals.wait(self, event, change["preview"],
+                                                          detail=write_approval_detail(name, args, change))
+                    if not decision["allow"]:
+                        self.denied.add(action)
+                        raise PermissionError(approval_denial("写入操作", decision))
                 result = commit(self.server.workspace, change, self.active.cancelled)
             elif name.startswith("mcp__"):
                 _, binding = self.server.mcp.binding(name)
-                if self.mode != "danger-full-access" and not self.server.approvals.wait(self, event, json.dumps(args, ensure_ascii=False, indent=2)):
-                    self.denied.add(action)
-                    raise PermissionError("MCP 调用未获确认，禁止重试")
+                if not silent:
+                    # MCP 确认窗按原生 mcp 块渲染工具名与 reason；入参 JSON 放进 reason 供用户判断。
+                    decision = self.server.approvals.wait(self, event, json.dumps(args, ensure_ascii=False, indent=2),
+                                                          detail={"toolName": name, "input": args,
+                                                                  "reason": json.dumps(args, ensure_ascii=False)[:2000]})
+                    if not decision["allow"]:
+                        self.denied.add(action)
+                        raise PermissionError(approval_denial("MCP 调用", decision))
                 result = self.server.mcp.call(name, args, cancelled=self.active.cancelled, approved_worker=binding)
                 if result.get("isError"):
                     event["state"] = "failed"
+            elif name == "read_plugin_guide":
+                from pathlib import Path
+                result = (Path(__file__).parent/"cordis-plugin-guide.md").read_text()
             elif name == "delegate_tasks":
                 result = self.delegate(args["tasks"], event["id"])
                 if any("error" in part for part in result):
@@ -305,17 +372,21 @@ class Agent:
         try:
             if not acquired:
                 raise ValueError("并发子代理已满")
+            bridge = getattr(self.active, "catalog_bridge", self.server.omlx)
             model = self.payload["model"]
+            provider = getattr(self.active, "provider", None)
             if self.prefs.get("subagentModelSelectionEnabled"):
                 routes = self.prefs.get("subagentAllowedModels") or []
                 default = self.prefs.get("subagentDefaultModel") or routes[0]
                 model = task.get("model") or default["model"]
-                if not any(m["provider"] == "oMLX" and m["model"] == model for m in routes):
+                approved = next((m for m in routes if m["model"] == model), None)
+                if not approved:
                     raise ValueError("未获准使用该子代理模型")
+                provider = approved["provider"]
             elif task.get("model") and task["model"] != model:
                 raise ValueError("子代理独立选模未开启")
-            executor = task.get("executor", "natsum")
-            selected = next((m for m in self.server.omlx.models() if m["id"] == model and m["loaded"]), None)
+            executor = task.get("executor", self.active.executor)
+            selected = next((m for m in bridge.models() if m["id"] == model and m["loaded"] and (not provider or m["provider"] == provider)), None)
             if not selected:
                 raise ValueError("子代理模型未驻留")
             effort = self.payload.get("reasoning_effort")
@@ -326,8 +397,13 @@ class Agent:
                 {"role": "user", "content": task["task"]}]}
             if "max_tokens" in self.payload:
                 params["maxOutputTokens"] = min(self.payload["max_tokens"], selected.get("maxOutputTokens", 65536))
-            child, payload = self.server.omlx.begin(params, route=lambda m: choose(
-                {"executor": executor, "provider": "oMLX", "effort": effort}, m, ["natsum"]))
+            child, payload = bridge.begin(params, route=lambda m: choose(
+                {"executor": executor, "provider": selected["provider"], "effort": effort}, m, [self.active.executor,"pi"]),
+                **({"provider": selected["provider"]} if hasattr(bridge, "for_account") else {}))
+            child.catalog_bridge = bridge
+            if getattr(self.active, "runtime_context", None):
+                from native import runtime_context
+                child.runtime_context = runtime_context(self.server, child_id, "read-only")
             self.active.add_child(child)
             event.update(executor=child.executor, model=model)
             self.emit(dict(event))
@@ -376,12 +452,16 @@ def agent_stream(server, request_id, active, payload, mode, prefs, *, team_enabl
         try:
             agent = Agent(server, active, request_id, payload, mode, prefs, events.put, team_enabled=team_enabled, team_guard=team_guard)
             for event in dispatch(server.omlx, request_id, active, payload):
-                if event["kind"] == "usage":
-                    continue  # The relay reports each model operation, including subagents, exactly once.
-                if event["kind"] == "done":
-                    events.put({"kind": "usage", "usage": agent.budget.snapshot()})
+                native_runtime = bool(getattr(active, "runtime_context", None))
+                if event["kind"] == "usage" and not native_runtime:
+                    continue  # Host-scheduled loops already recorded this operation.
+                if event["kind"] == "done" and not native_runtime:
+                    events.put({"kind": "usage", "scope": "turn", "usage": agent.budget.snapshot()})
                 events.put(event)
         except Exception as exc:
+            # 记录实际异常类别与堆栈；不能让适配错误只剩一个无法排查的“未完成”。
+            import logging
+            logging.getLogger("natsum.tools").exception("Kernel dispatch failed")
             events.put({"kind": "error", "message": exc.message if isinstance(exc, ModelError) else "工具任务未完成"})
         finally:
             events.put(None)

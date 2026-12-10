@@ -1,0 +1,9 @@
+{
+  "checks": [
+    "original evaluator renders and calls its host under real HTTP / CSP, with original style cleanup",
+    "original evaluator renders and calls its host under real HTTP /assets/dumps/probe.html CSP, with original style cleanup",
+    "negative control removing only unsafe-eval really blocks the original evaluator"
+  ],
+  "models": 0,
+  "external": 0
+}

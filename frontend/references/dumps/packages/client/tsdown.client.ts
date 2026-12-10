@@ -110,7 +110,7 @@ function compiledClientStyle(
  * Everything else under @dumps/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@dumps-ai\/dumps-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@dumps-ai\/dumps-util-file-drag$|@dumps-ai\/dumps-token-meter\/client$|@dumps-ai\/dumps-commands\/builtin$|@dumps-ai\/dumps-native-command\/types$|@dumps-ai\/dumps-host-open-in-app\/shared$|@dumps-ai\/dumps-plugin-manager\/(?:grammar|registry)$|@dumps-ai\/dumps-plugin-market-index\/source$|@dumps-ai\/dumps-agent-preset-registry\/display$|@dumps-ai\/dumps-api-workspace-controller\/default-workspace$|@dumps-ai\/dumps-api-session-controller\/client\/directories$|@dumps-ai\/dumps-spill-policy\/notice$)/
+export const INLINE_SAFE = /^(?:@dumps(?:-ai)?\/dumps-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@dumps(?:-ai)?\/dumps-util-file-drag$|@dumps(?:-ai)?\/dumps-token-meter\/client$|@dumps(?:-ai)?\/dumps-commands\/builtin$|@dumps(?:-ai)?\/dumps-native-command\/types$|@dumps(?:-ai)?\/dumps-host-open-in-app\/shared$|@dumps(?:-ai)?\/dumps-plugin-manager\/(?:grammar|registry)$|@dumps(?:-ai)?\/dumps-plugin-market-index\/source$|@dumps(?:-ai)?\/dumps-agent-preset-registry\/display$|@dumps(?:-ai)?\/dumps-api-workspace-controller\/default-workspace$|@dumps(?:-ai)?\/dumps-api-session-controller\/client\/directories$|@dumps(?:-ai)?\/dumps-spill-policy\/notice$)/
 
 /**
  * Vendored framework libraries: rescoped into @dumps-ai, so the gate below
@@ -118,10 +118,10 @@ export const INLINE_SAFE = /^(?:@dumps-ai\/dumps-(?:file-reference|fs-patch|sess
  * identity to share — the framework itself is a requested module-table row
  * (external), while these are ordinary libraries a browser bundle inlines.
  */
-const VENDORED_LIBRARY = /^@dumps-ai\/(?:(?:cosmokit|schemastery)(?:\/|$)|cordis-plugin-timer$)/
+const VENDORED_LIBRARY = /^@dumps(?:-ai)?\/(?:(?:cosmokit|schemastery)(?:\/|$)|cordis-plugin-timer$)/
 
 /** Generated descriptor/codec contribution with no shared runtime identity. */
-const GENERATED_REMOTE = /^@dumps-ai\/dumps-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
+const GENERATED_REMOTE = /^@dumps(?:-ai)?\/dumps-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 
 /**
  * Workspace mode replaces an empty config array with the root defaults. A

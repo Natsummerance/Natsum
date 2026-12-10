@@ -1,0 +1,114 @@
+{
+  "name": "@dumps/dumps-experimental-claude-code-mods",
+  "description": "Experimental bridge: load Claude Code mods (hooks modules) and run their hook chains on Dumps extension points",
+  "version": "0.2.3-alpha.4",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dumps-ai/dumps.git",
+    "directory": "packages/experimental/claude-code-mods"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./testing": {
+      "types": "./lib/types/testing.d.ts",
+      "default": "./lib/types/testing.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./examples/*": "./examples/*",
+    "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "src"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@dumps/dumps-brand": "workspace:*",
+    "@dumps/dumps-util-crypto": "workspace:*",
+    "@dumps/dumps-util-values": "workspace:*",
+    "@dumps/schemastery": "workspace:~",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/dumps-agent": "workspace:*",
+    "@dumps/dumps-commands": "workspace:*",
+    "@dumps/dumps-fs": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-scope": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-storage-domain": "workspace:*",
+    "@dumps/dumps-subprocess": "workspace:*",
+    "@dumps/dumps-token-meter": "workspace:*",
+    "@dumps/dumps-tools": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/dumps-user-questions": "workspace:*",
+    "@dumps/dumps-working-directory": "workspace:*",
+    "@dumps/dumps-error": "workspace:*"
+  },
+  "devDependencies": {
+    "@dumps/cordis": "workspace:~",
+    "@dumps/cordis-plugin-include": "workspace:~",
+    "@dumps/cordis-plugin-loader": "workspace:~",
+    "@dumps/dumps-agent": "workspace:*",
+    "@dumps/dumps-agent-loop": "workspace:*",
+    "@dumps/dumps-agent-loop-testkit": "workspace:*",
+    "@dumps/dumps-attachment": "workspace:*",
+    "@dumps/dumps-commands": "workspace:*",
+    "@dumps/dumps-fs": "workspace:*",
+    "@dumps/dumps-fs-local": "workspace:*",
+    "@dumps/dumps-llm": "workspace:*",
+    "@dumps/dumps-scope": "workspace:*",
+    "@dumps/dumps-session": "workspace:*",
+    "@dumps/dumps-session-store": "workspace:*",
+    "@dumps/dumps-session-projection": "workspace:*",
+    "@dumps/dumps-storage": "workspace:*",
+    "@dumps/dumps-storage-domain": "workspace:*",
+    "@dumps/dumps-storage-json": "workspace:*",
+    "@dumps/dumps-subprocess": "workspace:*",
+    "@dumps/dumps-subprocess-local": "workspace:*",
+    "@dumps/dumps-system-prompt": "workspace:*",
+    "@dumps/dumps-token-meter": "workspace:*",
+    "@dumps/dumps-tool-registry-native": "workspace:*",
+    "@dumps/dumps-tool-testkit": "workspace:*",
+    "@dumps/dumps-tools": "workspace:*",
+    "@dumps/dumps-typert-protocol": "workspace:*",
+    "@dumps/dumps-user-questions": "workspace:*",
+    "@dumps/dumps-working-directory": "workspace:*",
+    "@dumps/dumps-session-persistence-jsonl": "workspace:*",
+    "@dumps/dumps-error": "workspace:*",
+    "@dumps/dumps-session-data-persisted": "workspace:*"
+  }
+}

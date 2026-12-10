@@ -1,4 +1,4 @@
-import { redactFeedbackText } from "@gloom/shared";
+import { redactFeedbackText, FEEDBACK_TICKET_MODULES } from "@gloom/shared";
 /* eslint-disable max-lines -- 反馈 HTTP 客户端集中维护新后端协议、鉴权头合并、OSS 表单直传和响应归一化。 */
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -36,9 +36,19 @@ import { resolveClientConfigPlatform } from "#src/runtime-tools/clientPlatform.j
 
 interface FeedbackHttpClientOptions {
   baseUrl: string;
+  resolveBaseUrl?: () => Promise<string>;
   apiClient: ApiClient;
   logger?: ServiceLogger;
+  uploadAttachment?: FeedbackAttachmentTransport;
 }
+
+export type FeedbackAttachmentTransport = (input: {
+  ticketId: string; kind: FeedbackAttachmentKind; filePath: string;
+  filename: string; contentType: string; size: number;
+  authHeaders: Record<string, string>; messageId?: string;
+  signal?: AbortSignal;
+  onUploadProgress?: (event: { uploadedBytes: number; totalBytes: number }) => void;
+}) => Promise<FeedbackAttachment>;
 
 interface FeedbackUploadProgressEvent {
   uploadedBytes: number;
@@ -70,6 +80,7 @@ interface FeedbackTicketSummaryResponse {
   status?: string | null;
   created_at?: number | string | null;
   updated_at?: number | string | null;
+  content?: {category?: string | null; function?: string | null; severity?: string | null} | null;
 }
 
 interface FeedbackTicketDetailResponse extends FeedbackTicketSummaryResponse {
@@ -91,6 +102,8 @@ interface FeedbackMessageResponse {
   content?: { text?: string | null } | null;
   attachments?: FeedbackAttachmentResponse[] | null;
   created_at?: number | string | null;
+  author_user_id?: string | null;
+  author_display_name?: string | null;
 }
 
 interface FeedbackAttachmentResponse {
@@ -103,6 +116,8 @@ interface FeedbackAttachmentResponse {
   download_url?: string | null;
   preview_url?: string | null;
   created_at?: number | string | null;
+  kind?: string | null;
+  sha256?: string | null;
 }
 
 interface FeedbackUploadCredentialResponse {
@@ -331,7 +346,8 @@ export class FeedbackHttpClient {
     authHeaders: Record<string, string>,
   ): Promise<T> {
     const headers = mergeFeedbackRequestHeaders(authHeaders, init?.headers);
-    const url = `${this.apiBaseUrl}${path}`;
+    const base=this.options.resolveBaseUrl ? (await this.options.resolveBaseUrl()).replace(/\/+$/, "") : this.apiBaseUrl;
+    const url = `${base}${path}`;
     const method = init?.method ?? "GET";
     const requestId = getHeaderValue(headers, "x-request-id");
     const logContext = {
@@ -486,7 +502,7 @@ export class FeedbackHttpClient {
     query: FeedbackListQuery,
     authHeaders: Record<string, string>,
   ): Promise<FeedbackListResult> {
-    const result = await this.request<{ items?: FeedbackTicketSummaryResponse[] }>(
+    const result = await this.request<{ items?: FeedbackTicketSummaryResponse[]; total?: number }>(
       buildFeedbackListPath(query),
       undefined,
       authHeaders,
@@ -499,7 +515,8 @@ export class FeedbackHttpClient {
     });
     return {
       items: filtered,
-      total: filtered.length,
+      total: typeof result.total === "number" && Number.isSafeInteger(result.total) && result.total >= 0
+        ? result.total : filtered.length,
     };
   }
 
@@ -547,6 +564,9 @@ export class FeedbackHttpClient {
       // 客户端先校验可以避免无意义请求，并给 UI 返回稳定错误。
       throw new Error(`Feedback attachment exceeds max size ${maxAttachmentBytes}`);
     }
+    if (this.options.uploadAttachment) {
+      return this.options.uploadAttachment({ticketId,kind,filePath,filename,contentType,size:fileStats.size,...options});
+    }
     const credential = await this.request<FeedbackUploadCredentialResponse>(
       "/feedback/attachment/upload-credential",
       {
@@ -585,6 +605,9 @@ export class FeedbackHttpClient {
 
 function buildFeedbackListPath(query: FeedbackListQuery): string {
   const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.type) params.set("type", query.type);
+  if (query.mine !== undefined) params.set("mine", String(query.mine));
   // 新反馈列表接口支持服务端 limit/offset；只在客户端 slice 会导致刷新列表总是拉全量。
   if (query.limit !== undefined && query.limit >= 0) {
     params.set("limit", String(query.limit));
@@ -675,13 +698,16 @@ function mapCreatedTicket(
 
 function mapTicketSummary(ticket: FeedbackTicketSummaryResponse): FeedbackTicketSummary {
   const createdAt = normalizeFeedbackTime(ticket.created_at);
+  const severity=parseFeedbackTicketSeverity(ticket.content?.severity);
+  const module=FEEDBACK_TICKET_MODULES.find(value=>value===ticket.content?.function);
   return {
     id: ticket.ticket_id,
     title: readString(ticket.title) ?? ticket.ticket_id,
-    type: "bug",
+    type: parseFeedbackTicketType(ticket.content?.category, "bug"),
     status: mapFeedbackStatus(ticket.status),
     created_at: createdAt,
     updated_at: normalizeFeedbackTime(ticket.updated_at, createdAt),
+    ...(severity ? {severity} : {}),...(module ? {module} : {}),
   };
 }
 
@@ -754,6 +780,8 @@ function mapMessageToComment(
     id: toStableNumericId(message.message_id, fallbackId),
     // 补充消息附件必须使用原始 message_id 请求上传凭证，数字展示 id 不能反推后端 ID。
     message_id: message.message_id,
+    author_user_id: readString(message.author_user_id) ?? null,
+    author_display_name: readString(message.author_display_name) ?? null,
     body: readString(message.content?.text) ?? "",
     is_staff: senderType === "staff" || senderType === "admin",
     attachments: (message.attachments ?? []).map((attachment, index) =>
@@ -772,10 +800,12 @@ function mapAttachment(
   const contentType = readString(attachment.content_type);
   return {
     id: toStableNumericId(attachment.attachment_id ?? attachment.id, fallbackId),
-    kind: inferAttachmentKind(filename, contentType),
+    kind: attachment.kind==='log'||attachment.kind==='image'||attachment.kind==='other'
+      ? attachment.kind : inferAttachmentKind(filename, contentType),
     filename,
     size: typeof attachment.size === "number" ? attachment.size : 0,
     redacted: false,
+    sha256: readString(attachment.sha256) ?? null,
     content_type: contentType ?? null,
     download_url: readString(attachment.download_url) ?? null,
     preview_url: readString(attachment.preview_url) ?? null,
@@ -816,6 +846,13 @@ function inferAttachmentKind(
 
 function mapFeedbackStatus(status: unknown): FeedbackTicketStatus {
   switch (readString(status)) {
+    case "信息不足": return "信息不足";
+    case "已采纳": return "已采纳";
+    case "答复关闭": return "答复关闭";
+    case "已拒绝": return "已拒绝";
+    case "开发中": return "开发中";
+    case "已解决": return "已解决";
+    case "已上线": return "已上线";
     case "closed":
     case "已归档":
       return "已归档";

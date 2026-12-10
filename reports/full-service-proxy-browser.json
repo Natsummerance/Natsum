@@ -1,0 +1,12 @@
+{
+  "transportOnly": true,
+  "slots": 62,
+  "methods": 689,
+  "events": 65,
+  "preserved": 1,
+  "eventErrors": 65,
+  "subscribeCalls": 65,
+  "businessCalls": 689,
+  "models": 0,
+  "external": 0
+}

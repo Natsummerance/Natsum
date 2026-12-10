@@ -1,7 +1,8 @@
-import { fileService } from "./natsum-files.js";
 import type { Runtime } from "./natsum-offline.js";
 import { dumpsChat } from "./natsum-dumps-chat-schema.js";
 import { schemas } from "./natsum-dumps-schemas.js";
+import {localValue} from "./natsum-chat.js";
+import {kernelCapability} from "./natsum-capabilities.js";
 
 export const permissionPresets = ["read-only", "workspace-write", "danger-full-access"] as const;
 export type PermissionPreset = typeof permissionPresets[number];
@@ -39,27 +40,8 @@ function namespace(runtime: Runtime, ns: Namespace) {
 }
 
 async function skills(runtime: Runtime) {
-  const result = new Map<string,{name:string; path:string; description:string; modelInvocable:boolean}>();
-  const {mode} = runtime.getView();
-  if (!["read-only","workspace-write","danger-full-access"].includes(mode.permissions?.currentValue ?? "")) return [];
-  const list = (path:string) => fileService.readdir({path,includeHidden:true});
-  const root = await list(runtime.info.root);
-  for (const location of [".agents","skills"]) {
-    const dir = root.find(e=>e.name === location && e.type === "directory");
-    if (!dir) continue;
-    const base = location === "skills" ? dir : (await list(dir.path)).find(e=>e.name==="skills" && e.type==="directory");
-    if (!base) continue;
-    for (const item of (await list(base.path)).slice(0,100)) {
-      if (item.type !== "directory" || !/^[\w-]{1,64}$/.test(item.name) || result.has(item.name)) continue;
-      const entry = (await list(item.path)).find(e=>e.name==="SKILL.md" && e.type==="file");
-      if (!entry) continue;
-      const first = await fileService.readTextFile({path:entry.path,length:4096});
-      if (first.isBinary || first.totalBytes > 128*1024) continue;
-      const description = /^description:\s*(.+)$/m.exec(first.content)?.[1]?.trim().slice(0,240) || item.name;
-      result.set(item.name,{name:item.name,path:entry.path,description,modelInvocable:false});
-    }
-  }
-  return [...result.values()];
+  const result=await localValue<{skills:{name:string;path:string;description:string;enabled:boolean}[]}>("gloom",{service:"skills",method:"list",args:[{workspacePath:runtime.info.root}]});
+  return result.skills.filter(skill=>skill.enabled).map(skill=>({...skill,modelInvocable:false}));
 }
 
 export async function dumpsSettingsRequest(runtime: Runtime, action: string, args: unknown[]) {
@@ -69,27 +51,31 @@ export async function dumpsSettingsRequest(runtime: Runtime, action: string, arg
   }
   if (action === "commands/list") {
     const {values} = adapter.getSnapshot();
-    return ok([{name:"plan",description:"切换计划模式，支持 on 和 off",plugin:"ui-plan"},
+    const local=await localValue<{commands:{name:string;description?:string;enabled:boolean}[]}>("gloom",{service:"commands",method:"list",args:[{workspacePath:runtime.info.root}]});
+    return ok([...local.commands.filter(c=>c.enabled).map(({name,description})=>({name:name.replace(/^\//,""),description})),...[{name:"plan",description:"切换计划模式，支持 on 和 off",plugin:"ui-plan",capability:"planMode"},
       {name:"permission",description:"切换本会话工作区权限",plugin:"ui-permission-presets"},
-      {name:"goal",description:"设定当前会话目标",plugin:"ui-goal"}]
-      .filter(command=>values["plugin."+command.plugin]!==false).map(({name,description})=>({name,description})));
+      {name:"goal",description:"设定当前会话目标",plugin:"ui-goal",capability:"goals"}]
+      .filter(command=>values["plugin."+command.plugin]!==false && (!command.capability || kernelCapability(runtime,command.capability))).map(({name,description})=>({name,description}))]);
   }
   // Local oMLX authentication is retained by the server. No credential references are exposed.
   if (action === "credentials/describe") return ok({});
   if (action === "skills/list") return ok({skills:await skills(runtime)});
   if (action === "commands/execute") {
-    const match = typeof args[1]==="string" && /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(args[1].trim());
+    const match = typeof args[1]==="string" && /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(args[1].trim());
     if (!match) return ok(undefined);
+    const listed=await localValue<{commands:{name:string;enabled:boolean}[]}>("gloom",{service:"commands",method:"list",args:[{workspacePath:runtime.info.root}]});
+    if(listed.commands.some(command=>command.enabled && command.name.replace(/^\//,"")===match[1])){
+      if(runtime.getView().sessionId!==args[0] || !runtime.getView().ready)return fail("请在当前空闲会话中执行命令");
+      return await runtime.chat.send(String(args[1]))==="sent" ? ok({commandId:crypto.randomUUID(),result:{kind:"success"}}) : fail("命令未发送");
+    }
     const skill = (await skills(runtime)).find(candidate=>candidate.name===match[1]);
     if (!skill) return ok(undefined);
     const state = runtime.getView();
     if (state.sessionId!==args[0] || !state.ready || state.selectedFile || (Array.isArray(args[2]) && args[2].length)) {
       return fail("请在当前空闲会话中单独使用工作区技能");
     }
-    runtime.attach(skill.path);
-    if (runtime.getView().selectedFile!==skill.path) return fail("工作区权限已变更");
-    const status = await runtime.chat.send("使用工作区技能 /"+skill.name+"，按所附文档完成以下任务。\n"+(match[2] ?? ""));
-    if (status!=="sent") { runtime.attach(); return fail("技能请求未发送"); }
+    const status = await runtime.chat.send("使用 $"+skill.name+" 完成以下任务。\n"+(match[2] ?? ""));
+    if (status!=="sent") return fail("技能请求未发送");
     return ok({commandId:crypto.randomUUID(),result:{kind:"success"}});
   }
   const [key,body,revision] = args;

@@ -1,0 +1,20 @@
+{
+  "checks": {
+    "stats": true,
+    "trace": true,
+    "nativeTeamBoard": true,
+    "soleComposerAndDraft": true,
+    "inlineWorkflow": true,
+    "inlineTerminal": true,
+    "native": 113,
+    "sharedPluginSettings": true,
+    "nativePermission": true,
+    "sharedHistory": true
+  },
+  "errors": [],
+  "external": [],
+  "approvals": [],
+  "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+  "engine": "splash",
+  "stats": "5.1秒\n1 轮 8 步·198 tok/s\n10.7K tok·缓存命中 69%\n0%"
+}

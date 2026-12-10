@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { AttachmentRef, ConversationRow, SessionPhase } from "@gloom/shared/gloom-protocol-v4";
+import type { AttachmentRef, ConversationRow, QueueState, SessionPhase } from "@gloom/shared/gloom-protocol-v4";
 import type { ConversationComposerSendOptions } from "./ConversationComposer.js";
 
 export interface LocalSnapshot {
@@ -7,7 +7,37 @@ export interface LocalSnapshot {
   rows: ConversationRow[];
   phase: SessionPhase;
   ready: boolean;
+  /** turn 运行期间仍允许提交：新消息进入服务端队列而不是被拒绝。 */
+  queueable?: boolean;
+  /** 当前会话的消息队列投影（原生 QueueState）；空队列时缺省。 */
+  queue?: QueueState;
+  /** 阻塞中的工具确认请求；与原生 pendingInteractions 的 permission 同位。 */
+  approval?: LocalApprovalRequest;
+  /** 阻塞中的内核提问请求；与原生 pendingInteractions 的 userInput 同位。 */
+  question?: LocalQuestionRequest;
   notice?: string;
+}
+/** 宿主 Approvals.wait 投出的确认帧；detail 是原生权限弹窗的结构化预览载荷。 */
+export interface LocalApprovalRequest {
+  requestId: string;
+  id: string;
+  callId: string;
+  name: string;
+  summary: string;
+  preview: string;
+  detail?: unknown;
+}
+/** 宿主 Questions.wait 投出的提问帧；questions 与原生 userInput payload 同构。 */
+export interface LocalQuestionRequest {
+  requestId: string;
+  id: string;
+  questions: {
+    id: string;
+    question: string;
+    options?: { id: string; label: string; description?: string }[];
+    multiple?: boolean;
+    allowFreeText?: boolean;
+  }[];
 }
 export interface NatsumTextFiles {
   put(sessionId:string,file:File,signal?:AbortSignal):Promise<AttachmentRef>;
@@ -21,6 +51,18 @@ export interface LocalConversation {
   send(text: string, options?: ConversationComposerSendOptions): Promise<"sent" | "blocked">;
   stop(): void;
   select(id?: string): void;
+  /** 撤回一条排队消息（原生 deleteQueueItem）。 */
+  deleteQueueItem?(queueItemId: string): Promise<void>;
+  /** 立即发送一条排队消息（原生 sendQueuedNow：停止当前轮并消费该项）。 */
+  sendQueueNow?(queueItemId: string): Promise<void>;
+  /** 拖拽排序（原生 reorderQueueItem）；beforeQueueItemId 为空即队尾。 */
+  moveQueueItem?(queueItemId: string, beforeQueueItemId: string | null): Promise<void>;
+  /** 恢复队列自动派发（原生 setAutoDrain(true)）。 */
+  resumeQueue?(): Promise<void>;
+  /** 应答工具确认（原生 resolveInteraction 的 permission 分支）。 */
+  respondApproval?(requestId: string, id: string, allow: boolean, feedback?: string): Promise<void>;
+  /** 应答内核提问（原生 resolveInteraction 的 userInput 分支）；cancelled 即「取消本次提问」。 */
+  respondQuestion?(requestId: string, id: string, answers: Record<string, string | string[]>, cancelled?: boolean): Promise<void>;
 }
 export const NatsumConversation = createContext<LocalConversation | null>(null);
 const idle = () => () => {};

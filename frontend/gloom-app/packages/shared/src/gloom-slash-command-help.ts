@@ -19,7 +19,7 @@ export const BUILTIN_GLOOM_SLASH_COMMAND_HELP_ENTRIES: readonly BuiltinGloomSlas
   {
     details: [
       "Opens a Coding Plan setup picker when called without arguments.",
-      "Gloom and GloomCn browser login poll for authorization, then securely save credentials and refresh available models.",
+      "Natsum and NatsumCn browser login poll for authorization, then securely save credentials and refresh available models.",
       "Manual API key variants accept the API key as an argument.",
     ],
     name: "login",

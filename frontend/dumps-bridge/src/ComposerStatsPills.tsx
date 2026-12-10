@@ -4,8 +4,7 @@ import { memo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular, IconClockOutlineRegular } from '../../references/dumps/packages/client/ui-primitives/src/client/icons/index.tsx'
 import { Tooltip } from '../../references/dumps/packages/client/ui-primitives/src/client/Tooltip.tsx'
-import type { projectPerformance } from './composer-metrics.ts'
-import type { zh } from '../../references/dumps/packages/client/ui-chat/src/client/locale.ts'
+import type { projectPerformance, lastContext } from './composer-metrics.ts'
 import { formatTokensPerSecond } from '../../references/dumps/packages/client/ui-chat/src/client/chat/message-chrome.ts'
 import { formatCacheHitPercent, formatExactTokens, formatTokens } from '../../references/dumps/packages/client/ui-chat/src/client/chat/token-format.ts'
 import { useStatDialog } from '../../references/dumps/packages/client/ui-chat/src/client/chat/stat-dialog.ts'
@@ -14,7 +13,10 @@ import dialogCss from '../../references/dumps/packages/client/ui-chat/src/client
 
 type WindowStats = ReturnType<typeof projectPerformance>['sessionStats']
 type TokenUsageProjection = ReturnType<typeof projectPerformance>['tokenUsage']
-type Translate = (key: keyof typeof zh, fields?: Record<string, string | number>) => string
+/** 最后一轮的上下文压力投影（pressureTokens / contextWindow），缺席时为 undefined。 */
+type ContextPressure = ReturnType<typeof lastContext>
+// 桥接层的 t() 接受任意键（缺失时回退键名）；聚合行的新增键由 composer-performance 补齐。
+type Translate = (key: string, fields?: Record<string, string | number>) => string
 interface StatPillProps {
   mode: 'compact' | 'detailed'
   t: Translate
@@ -98,7 +100,9 @@ const FULL_READING_TOOLTIP = { side: 'top', portal: true, delayMs: 200, onlyWhen
 /** A static reading: used when the pill has no dialog rows or the mode is Compact. */
 function PlainPill({ stat, icon, label, text }: PillContent) {
   return (
-    <span className={css.anchor} data-composer-stat={stat}>
+    // data-status-capsule 与 data-composer-stat 同身份：Gloom 状态行的宽度折叠机制与
+    // 既有选择器按 data-status-capsule 寻址胶囊；本 dock 在独立换行 footer 内，两者并存。
+    <span className={css.anchor} data-composer-stat={stat} data-status-capsule={stat}>
       {/* No dialog carries a static reading, so a tap also pins the full text. */}
       <Tooltip label={text} {...FULL_READING_TOOLTIP} openOnClick>
         <span className={css.pill}>
@@ -122,7 +126,7 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
 }) {
   const { open, setOpen, rootRef, panelRef, anchorName } = useStatDialog()
   return (
-    <span ref={rootRef} style={{ anchorName }} className={css.anchor} data-composer-stat={stat}>
+    <span ref={rootRef} style={{ anchorName }} className={css.anchor} data-composer-stat={stat} data-status-capsule={stat}>
       {/* The open dialog already shows every figure; a tooltip would cover it. */}
       <Tooltip label={text} {...FULL_READING_TOOLTIP} disabled={open}>
         <button
@@ -165,21 +169,42 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
 /**
  * Turn and step counts with whole-session speed, opening the time and speed
  * dialog; Compact keeps only the speed reading.
+ *
+ * DSH 分组：本胶囊是状态行唯一的可点按钮。弹窗在既有时间行之外补会话聚合
+ * （轮数、步数、总用量、缓存命中、上下文占用）；用量胶囊因此降级为纯文本。
  */
-export const ActivityPill = memo(function ActivityPill({ stats, mode, t }: StatPillProps & {stats: WindowStats}) {
+export const ActivityPill = memo(function ActivityPill({ stats, usage, contextPressure, mode, t }: StatPillProps & {
+  stats: WindowStats
+  usage?: TokenUsageProjection
+  contextPressure?: ContextPressure
+}) {
   const speed = stats.decodeMs > 0 ? decodeSpeed(stats, t) : null
   const icon = <IconGaugeOutlineRegular />
   if (mode === 'compact') return speed === null ? null : <PlainPill stat="activity" icon={icon} {...reading(speed, null)} />
   if (stats.steps === 0) return null
   const counts = t('stats.counts', { turns: stats.turns, steps: stats.steps })
   const content: PillContent = { stat: 'activity', icon, ...reading(counts, speed) }
-  // A window without one timed figure has no dialog rows to show, so the pill
+  // 会话聚合行：总用量 = 三个输入计费桶之和 + 输出（与 UsagePill 的 total 同口径）。
+  const totalTokens = usage === undefined ? null : billedInputTokens(usage) + usage.outputTokens
+  const hasTokenRows = totalTokens !== null && totalTokens > 0
+  const cacheHit = usage?.cacheKnown ? cacheHitPercent(usage) : null
+  // 与 ContextMeter 同口径：pressureTokens / contextWindow，封顶 100%（lastContext 投影
+  // 不带 projectedTokens，分子即 pressureTokens）。
+  const contextPercent = contextPressure !== undefined && contextPressure.contextWindow > 0
+    ? Math.min(100, Math.round((contextPressure.pressureTokens / contextPressure.contextWindow) * 100))
+    : null
+  // A window without one dialog row has nothing to show, so the pill
   // stays a plain reading instead of a button opening an empty dialog.
-  if (stats.llmMs <= 0 && stats.toolMs <= 0 && stats.ttftSteps <= 0 && speed === null) return <PlainPill {...content} />
+  if (stats.llmMs <= 0 && stats.toolMs <= 0 && stats.ttftSteps <= 0 && speed === null
+    && !hasTokenRows && contextPercent === null) return <PlainPill {...content} />
   return (
     // The counts head the dialog, so a cut-off reading stays complete once the dialog opens.
     <DialogPill {...content} title={t('stats.dialog.title')} titleValue={counts}>
       <dl className={dialogCss.details} data-session-stats-details>
+        <dt>{t('stats.dialog.turnCount')}</dt>
+        <dd>{stats.turns}</dd>
+        <dt>{t('stats.dialog.stepCount')}</dt>
+        <dd>{stats.steps}</dd>
         {stats.llmMs > 0 && (
           <>
             <dt>{t('stats.dialog.llmTime')}</dt>
@@ -204,6 +229,24 @@ export const ActivityPill = memo(function ActivityPill({ stats, mode, t }: StatP
             <dd>{speed}</dd>
           </>
         )}
+        {hasTokenRows && totalTokens !== null && (
+          <>
+            <dt>{t('stats.dialog.totalTokens')}</dt>
+            <dd>{exactCount(totalTokens, t)}</dd>
+          </>
+        )}
+        {cacheHit !== null && (
+          <>
+            <dt>{t('message.turnUsage.cacheHit')}</dt>
+            <dd>{`${cacheHit}%`}</dd>
+          </>
+        )}
+        {contextPercent !== null && (
+          <>
+            <dt>{t('stats.dialog.contextPercent')}</dt>
+            <dd>{`${contextPercent}%`}</dd>
+          </>
+        )}
       </dl>
     </DialogPill>
   )
@@ -223,38 +266,9 @@ export const UsagePill = memo(function UsagePill({ usage, mode, t }: StatPillPro
   // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
   const total = billedInputTokens(usage) + usage.outputTokens
   const totalText = (usage.partial ? '≥ ' : '') + t('message.turnUsage.count', { count: formatTokens(total, t) })
-  return (
-    <DialogPill
-      stat="usage"
-      icon={icon}
-      {...reading(totalText, cacheHitText)}
-      title={t('stats.dialog.usageTitle')}
-      titleValue={(usage.partial ? '≥ ' : '') + exactCount(total, t)}
-    >
-      <dl className={dialogCss.details} data-session-stats-usage>
-        {cacheHit !== null && (
-          <>
-            <dt>{t('message.turnUsage.cacheHit')}</dt>
-            <dd>{`${cacheHit}%`}</dd>
-          </>
-        )}
-        <dt>{usage.cacheKnown ? t('message.turnUsage.input') : '输入'}</dt>
-        <dd>{usage.inputKnown ? exactCount(usage.cacheKnown ? usage.uncachedInputTokens : billedInputTokens(usage), t) : '—'}</dd>
-        {usage.cacheKnown && <>
-          <dt>{t('message.turnUsage.cacheRead')}</dt>
-          <dd>{exactCount(usage.cacheReadTokens, t)}</dd>
-        </>}
-        {usage.cacheKnown && usage.cacheWriteTokens !== 0 && (
-          <>
-            <dt>{t('message.turnUsage.cacheWrite')}</dt>
-            <dd>{exactCount(usage.cacheWriteTokens, t)}</dd>
-          </>
-        )}
-        <dt>{t('message.turnUsage.output')}</dt>
-        <dd>{usage.outputKnown ? exactCount(usage.outputTokens, t) : '—'}</dd>
-      </dl>
-    </DialogPill>
-  )
+  // DSH 分组：总用量与缓存命中的聚合值已并入会话统计弹窗（ActivityPill），
+  // 本胶囊只保留纯文本读数，不再自带弹窗；逐轮明细见消息轮尾的用量行。
+  return <PlainPill stat="usage" icon={icon} {...reading(totalText, cacheHitText)} />
 })
 
 

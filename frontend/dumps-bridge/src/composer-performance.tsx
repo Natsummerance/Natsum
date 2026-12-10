@@ -12,7 +12,17 @@ import { ActivityPill, UsagePill, ElapsedPill } from './ComposerStatsPills.tsx'
 import './dumps-theme.css'
 import './composer-performance.css'
 
-const labels: Record<string, string> = { ...commonZh, ...conversationZh, ...chatZh }
+// 会话统计弹窗的聚合行（轮数/步数/总用量/上下文占用）在 Dumps locale 里没有现成键，
+// 由桥接层补齐；t() 对缺失键回退为键名本身，这里显式给中文文案。
+const labels: Record<string, string> = {
+  ...commonZh,
+  ...conversationZh,
+  ...chatZh,
+  'stats.dialog.turnCount': '轮数',
+  'stats.dialog.stepCount': '步数',
+  'stats.dialog.totalTokens': '总用量',
+  'stats.dialog.contextPercent': '上下文占用',
+}
 const t = (key: string, fields: Record<string, string | number> = {}) =>
   (labels[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name) =>
     fields[name] == null ? placeholder : String(fields[name]))
@@ -55,7 +65,9 @@ export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {
     <div key={view.sessionId} data-natsum-composer-stats data-composer-dock
       className="natsum-dumps-theme natsum-composer-stats">
       <LiveElapsed key={view.current.id} {...view.current} />
-      <ActivityPill stats={view.sessionStats} mode={mode} t={t} />
+      {/* DSH 分组：轮数/步数/速度胶囊可点开聚合弹窗，总用量、缓存命中与上下文占用
+          一并进入该弹窗；用量胶囊降级为纯文本读数（见 ComposerStatsPills）。 */}
+      <ActivityPill stats={view.sessionStats} usage={view.tokenUsage} contextPressure={view.contextPressure} mode={mode} t={t} />
       <UsagePill usage={view.tokenUsage} mode={mode} t={t} />
       <ContextMeter Portal={Portal} t={t}
         useProjection={(key: string) => key === 'contextPressure' ? view.contextPressure : undefined} />
@@ -64,3 +76,6 @@ export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {
 }
 
 export { projectPerformance, lastContext } from './composer-metrics.ts'
+// 轮尾用量复用 DSH 用量统计组件（ComposerStatsPills），与输入区胶囊同一版式。
+export { UsagePill, ActivityPill, ElapsedPill } from './ComposerStatsPills.tsx'
+export const dumpsStatsTranslate = t

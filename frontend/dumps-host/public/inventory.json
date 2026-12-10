@@ -3,7 +3,7 @@
     "version": "0.2.3-alpha.4",
     "commit": "f466e549889a12029b1c3be07fc6babab6ebf767"
   },
-  "rev": "fabd8fbd5d347e05ccd256be97bd8835768307779335e47e729db3fe6155fe09",
+  "rev": "2db6a027c97c209c3ad454dea97c69bd60546309cf706a8057b63600aa5e5db0",
   "entries": [
     {
       "id": "@dumps/dumps-api-gateway",
@@ -434,7 +434,7 @@
         "settings/update"
       ],
       "sha256": "8427f9186817cdf00a6b52cd6b724ff076486aa9c4e841be7e2fccfd3da30cfe",
-      "browserSha256": "9b5459666199a68c7f0f4d4854c2ade6b92f0245b7725d077eac82ac76d200ac",
+      "browserSha256": "7cd77ce5d20c39ec2f346b4a36b01e3ab31f1fe570084f786b3a218f3c3486bf",
       "inject": [
         "@dumps/dumps-api-session-controller",
         "@dumps/dumps-client-connection",
@@ -1045,8 +1045,8 @@
         "pluginManager/waitForInstall",
         "pluginRegistryProbe/fastest"
       ],
-      "sha256": "a604a041890aaa97a3dfe85cf7705302fe661960063e2ab3b6bcd2918199ea7b",
-      "browserSha256": "da1d745fa7e31ec87d964ae58e072714ef163b4f3680c4809634c67fd929b818",
+      "sha256": "a2b0090683a479579bdec118c2b58d1c6f1ef59999eab4468856f55bee275a0f",
+      "browserSha256": "d588936958690fb3e78568b68fbe19cb03c883d1a5c9eaf2d2e62147ed457aea",
       "inject": [
         "@dumps/dumps-api-remotes",
         "@dumps/dumps-client-locale",
@@ -1964,8 +1964,8 @@
       "remoteReferences": [
         "toolResults/watch"
       ],
-      "sha256": "46f52308fc26709c6242ce4963dad5bcf980e034689eb214fa14a43e4ebe19a7",
-      "browserSha256": "0c9c12b1ee0f89cbc53f9829925d63e222c27b105bcda629f964d61b78342a86",
+      "sha256": "cc12ba1728b11d153dfb391a7e7b32f3ed950ef34d3e3a593b715ba048758312",
+      "browserSha256": "cbf3c4a1f2289ec238855ee6c256bf7ec58e010d5b697ebd99022ee3f734fd19",
       "inject": [
         "@dumps/dumps-api-session-controller",
         "@dumps/dumps-client-locale",
@@ -2338,8 +2338,8 @@
       "description": "Per-turn and per-step context, timing, cache, and tool-cost table contributed as an experimental conversation View",
       "source": "packages/experimental/client-ui-stats/lib/client.js",
       "remoteReferences": [],
-      "sha256": "4f663e3a542aeb8d49241a51e91887cebb8c3f5847e65919290b422cbd5a225e",
-      "browserSha256": "a332312195143a0ba9d0dae4f817a76b66d2cd05bb908e6f08d609007546f087",
+      "sha256": "40787e71258ee95870112b9ee9f2eee8703b2a30d66ee4bd685eeb356113999a",
+      "browserSha256": "dd2f2c7c3ed4ca07e309cdd687940629de299737eabd3bef5eb91ee5ce78317e",
       "inject": [
         "@dumps/dumps-api-session-controller",
         "@dumps/dumps-client-locale",
@@ -2700,11 +2700,11 @@
     }
   ],
   "runtimeFiles": {
-    "environment.js": "62f4f908500a38415f7d89ab001088917ddea5f8908602d3a03506a10bbac93d",
-    "bootstrap.js": "4d1340755d2c2e7056dc50124b5e03ea447013409a77cbac3bdb3d5f93b31679",
+    "environment.js": "3301a0d220dab523f991fc42cea09c1ec578728b8816140a73a08a76c9cfa672",
+    "bootstrap.js": "e341aa4a6e79ff5682801e588d916312b4d0dc015e4e249cd4f717e9e0c03ae8",
     "kernel.js": "af699544b56efa4fa7d2994fd1034072025027fa9b2e0a1c0cdf8c4b5c6513b0",
-    "plugins.js": "864f18d776ae11f0f4feb548857a6e5eafb5d77b7d156337c1467d85f70c84f6",
-    "carriers.js": "2a64fa398f3974f9961508b60a51d5a93873a64681a20e12c94a64b98b78eb46",
-    "runtime.js": "38b6e66933d0e2dcd748524f94a53d0d3daa09dc2afae006394cbfda4cc59d97"
+    "plugins.js": "b6891b23d17150d79d048b4e03e341e1466cab49ae180b26305c7187a2704b30",
+    "carriers.js": "1407605d8ebdd7b290e3f0a4581bf9b65531ecea626ef996479fc28438c6238f",
+    "runtime.js": "dd49d86f5b6b5c79048cb5ca1465498e6097b65c6ed392faadd3d7f762e27a3b"
   }
 }

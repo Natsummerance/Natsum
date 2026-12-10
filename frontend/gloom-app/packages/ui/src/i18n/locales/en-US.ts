@@ -2,8 +2,8 @@ import { requestSecurityMessagesEnUS } from "@/request-security-edition/messages
 /** English translations */
 const enUS: Record<string, string> = {
   "natsum.projectServiceUnavailable": "The project service is disconnected or unavailable; projects cannot be read.",
-  "natsum.dumps.sidebarTitle": "Dumps panel",
-  "natsum.dumps.notConnected": "The Dumps panel is not connected yet.",
+  "natsum.dumps.sidebarTitle": "Natsum panel",
+  "natsum.dumps.notConnected": "The Natsum panel is not connected yet.",
   "natsum.dumps.previewDisconnected": "The file preview service is not connected yet.",
   "natsum.dumps.previewIdle": "Select a file.",
   "natsum.dumps.previewLoading": "Reading file…",
@@ -77,7 +77,7 @@ const enUS: Record<string, string> = {
   "preinstalledTools.autoInstallDescription":
     "Prepare tools in the background when Natsum starts. Turning this off stops future automatic downloads. Installed tools remain available.",
   "preinstalledTools.remoteNotice":
-    "A remote workspace is open. This dialog manages this computer and does not install tools on the remote device.",
+    "A remote workspace is open. This dialog manages this computer and does not install tools on the Deeksuck device.",
   "preinstalledTools.download": "Download",
   "preinstalledTools.cancel": "Cancel download",
   "preinstalledTools.retry": "Retry",
@@ -330,9 +330,9 @@ const enUS: Record<string, string> = {
   "projectManagement.confirm.restoreLocal":
     "Projects on this computer can be restored later from Removed projects on this page.",
   "projectManagement.confirm.restoreRemote":
-    "To bring back a remote project later, add it again from its device.",
-  "projectManagement.confirm.data.option": "Also delete their Gloom data",
-  "projectManagement.confirm.data.optionOne": "Also delete its Gloom data",
+    "To bring back a Deeksuck project later, add it again from its device.",
+  "projectManagement.confirm.data.option": "Also delete their Natsum data",
+  "projectManagement.confirm.data.optionOne": "Also delete its Natsum data",
   "projectManagement.confirm.data.note":
     "Sessions, session files, checkpoints and memory of the {count} projects on this computer.",
   "projectManagement.confirm.data.noteOne":
@@ -403,7 +403,7 @@ const enUS: Record<string, string> = {
   "project.connectAndBrowse": "Connect and choose folder",
   "project.hostRemoved": "This device was removed from the project list. Select a device again.",
   "project.connectionUnavailable": "This device is unavailable. Reconnect it in settings.",
-  "project.addRemoteDevice": "Add remote device…",
+  "project.addRemoteDevice": "Add Deeksuck device…",
   "project.deviceStatus.online": "Online",
   "project.deviceStatus.offline": "Offline",
   "project.deviceStatus.connecting": "Connecting",
@@ -415,13 +415,13 @@ const enUS: Record<string, string> = {
   "project.projectOrder": "Project order",
   "project.taskOrder": "Task order",
   "project.browseHint": "Natsum can read and edit these folders",
-  "project.connectAndBrowseHint": "Device status: {status}. Gloom connects first.",
-  "project.selectHost": "Choose a remote connection",
+  "project.connectAndBrowseHint": "Device status: {status}. Natsum connects first.",
+  "project.selectHost": "Choose a Deeksuck connection",
   "project.back": "Back",
   "project.next": "Next",
   "project.remoteDescription": "Choose folders on a connected computer",
   "project.localDescription": "Edit, run, and test files on your computer",
-  "project.remote": "Remote",
+  "project.remote": "Deeksuck",
   "project.local": "Local",
   "project.type": "Project type",
   "project.create": "Create project",
@@ -435,7 +435,7 @@ const enUS: Record<string, string> = {
   "project.existingOnDeviceAction": "Add to sidebar",
   "project.backToCreate": "Back to new project",
   "project.noExistingProjects": "No existing projects on this device",
-  "project.addRemoteProject": "Add remote project",
+  "project.addRemoteProject": "Add Deeksuck project",
   "project.connect": "Connect",
   "project.removeHost": "Remove connection",
   "project.addHost": "Add connection",
@@ -516,7 +516,7 @@ const enUS: Record<string, string> = {
   "git.managedWorktree.error.bucket-exhausted": "Couldn't allocate a worktree folder",
   "git.managedWorktree.error.worktree-dirty": "The worktree has uncommitted changes",
   "git.managedWorktree.error.worktree-in-use": "A task is using this worktree",
-  "git.managedWorktree.error.not-managed": "This folder isn't a worktree managed by Gloom",
+  "git.managedWorktree.error.not-managed": "This folder isn't a worktree managed by Natsum",
   "git.managedWorktree.error.source-offline":
     "The device that hosts this project isn't connected. Connect it and try again.",
   "git.managedWorktree.error.git-failed": "The Git operation failed",
@@ -557,7 +557,7 @@ const enUS: Record<string, string> = {
     "Couldn't confirm whether the task started. Nothing was deleted. Try again later.",
   "git.managedWorktree.error.removing": "This worktree is being deleted. Try again later.",
   "git.managedWorktree.manage.unsupportedDevice":
-    "This device's Gloom version can't manage worktrees. Update the remote service first.",
+    "This device's Natsum version can't manage worktrees. Update the Deeksuck service first.",
   "git.managedWorktree.manage.summary.one": "{count} worktree · about {size}",
   "git.managedWorktree.manage.summaryCount.one": "{count} worktree",
   "git.managedWorktree.manage.nav": "Worktrees",
@@ -599,7 +599,7 @@ const enUS: Record<string, string> = {
   "git.managedWorktree.manage.confirm.tasks":
     "Tasks that use it are kept, but they become read-only.",
   "git.managedWorktree.manage.confirm.discardChanges":
-    "Uncommitted changes and untracked files will be permanently deleted. Gloom cannot restore them.",
+    "Uncommitted changes and untracked files will be permanently deleted. Natsum cannot restore them.",
   "git.managedWorktree.manage.confirm.sourceMissing":
     "The source repository no longer exists, so uncommitted changes can't be checked. You can't undo this.",
   "git.managedWorktree.manage.confirm.removalLeftover":
@@ -623,7 +623,7 @@ const enUS: Record<string, string> = {
   "chat.message.fork.worktreeUnsupported": "Not supported by this Agent version",
   "taskList.managedWorktreeLabel": "Worktree task",
   "project.edit": "Edit project",
-  "project.deviceSettings": "Remote device settings",
+  "project.deviceSettings": "Deeksuck device settings",
   "project.description":
     "Group folders on the same host. Existing tasks keep their working directory.",
   "project.name": "Project name",
@@ -676,12 +676,12 @@ const enUS: Record<string, string> = {
   "remote.action.connect": "Connect",
   "remote.action.disconnect": "Disconnect",
   "remote.action.cancel": "Cancel connection",
-  "remote.action.update-server": "Update remote device",
+  "remote.action.update-server": "Update Deeksuck device",
   "remote.action.update-desktop": "Update desktop app",
   "remote.action.downgrade-server": "Switch remote to {version}",
   "remote.downgradeConfirmTitle": "Switch the remote to {version}?",
   "remote.downgradeConfirmDescription":
-    "The remote Gloom service will switch from {current} to {version}, the same version as this desktop app. Devices that still use the newer desktop app must update the remote again when they connect. The older version may not fully show content that the newer version wrote.",
+    "The remote Natsum service will switch from {current} to {version}, the same version as this desktop app. Devices that still use the newer desktop app must update the remote again when they connect. The older version may not fully show content that the newer version wrote.",
   "remote.downgradeConfirm": "Switch",
   "remote.downgradedHint":
     "An older desktop app switched this remote from {from} to the current version. The remote updates only after you confirm.",
@@ -709,9 +709,9 @@ const enUS: Record<string, string> = {
   "remote.error.hostKeyChanged.reason":
     "The device identity differs from the saved record. Verify it with your administrator before updating your known hosts.",
   "remote.error.sourceServerReleaseDnsFailed":
-    "Unable to resolve the remote service download address",
+    "Unable to resolve the Deeksuck service download address",
   "remote.error.sourceServerReleaseDnsFailed.reason":
-    "Check this device’s network or the Gloom proxy settings.",
+    "Check this device’s network or the Natsum proxy settings.",
   "remote.error.downloadFailed.reason":
     "The installation package could not be downloaded. Check your connection and retry.",
   "remote.error.uploadFailed.reason":
@@ -723,7 +723,7 @@ const enUS: Record<string, string> = {
   "remote.error.permissionDenied.reason":
     "The current user cannot write to the installation directory. Check its permissions.",
   "remote.error.platformUnsupported.reason":
-    "Remote connections support Linux and macOS on x64 and arm64. On Windows, connect through WSL or use a Linux device.",
+    "Deeksuck connections support Linux and macOS on x64 and arm64. On Windows, connect through WSL or use a Linux device.",
   "remote.error.connectionCanceled.reason":
     "The connection was canceled. You can reconnect at any time.",
   "remote.error.credentialsRequired.reason":
@@ -775,7 +775,7 @@ const enUS: Record<string, string> = {
   "remote.error.sourceServerRunningTasks.reason":
     "View details, follow the instructions, and retry.",
   "remote.error.sourceServerDowngradeUnconfirmed.reason":
-    "Reconnect to read the latest version of the remote device.",
+    "Reconnect to read the latest version of the Deeksuck device.",
   "remote.error.sourceServerUpdateInProgress.reason":
     "This connection was not started. Retry after the update finishes.",
   "remote.error.workspaceTaskIdentityConflict.reason":
@@ -787,13 +787,13 @@ const enUS: Record<string, string> = {
   "remote.error.workspaceDirectoryUnavailable.reason":
     "View details, follow the instructions, and retry.",
   "remote.error.workspaceDirectoryUnresponsive.reason":
-    "If the remote device is a Mac, check the Mac for a folder access prompt. If the folder is on a network or external drive, make sure the drive is available. Then retry.",
+    "If the Deeksuck device is a Mac, check the Mac for a folder access prompt. If the folder is on a network or external drive, make sure the drive is available. Then retry.",
   "remote.error.recoveryBudgetExhausted.reason":
     "View details, follow the instructions, and retry.",
   "remote.error.sourceServerStopFailed.reason":
-    "The remote service didn't exit cleanly. Try again later, or sign in to the device to check it.",
+    "The Deeksuck service didn't exit cleanly. Try again later, or sign in to the device to check it.",
   "remote.error.sourceServerControlUnresponsive.reason":
-    "The remote service didn't answer the request. Sign in to the device to check it, then try again.",
+    "The Deeksuck service didn't answer the request. Sign in to the device to check it, then try again.",
   "remote.error.workspaceMigrationPlanDiverged.reason":
     "View details, follow the instructions, and retry.",
   "remote.error.workspaceSessionGenerationChanged.reason":
@@ -895,7 +895,7 @@ const enUS: Record<string, string> = {
     "Show suggestions in new conversations. Click to fill the composer.",
   "occupationOnboarding.close": "Exit onboarding",
   "plugin.discovery.confirmTitle": "Official plugin recommendation",
-  "plugin.discovery.official": "Gloom official marketplace",
+  "plugin.discovery.official": "Natsum official marketplace",
   "plugin.discovery.workspaceEnable": "Enable this plugin in the current workspace.",
   "plugin.discovery.userInstall":
     "Installed plugins are saved for this user. Configuration or authorization may still be required.",
@@ -943,7 +943,7 @@ const enUS: Record<string, string> = {
   "startup.global.error.open_failed":
     "The database could not be opened. Check that the data directory exists and is accessible, then retry.",
   "startup.global.error.lock_timeout":
-    "Waiting for the database write lock timed out. Another Gloom or CLI process may be updating data. Retry after it finishes.",
+    "Waiting for the database write lock timed out. Another Natsum or CLI process may be updating data. Retry after it finishes.",
   "startup.global.error.sql_failed":
     "Preparation did not finish. Copy the diagnostics and check the logs. Resolve the issue, then retry manually. The app will not retry automatically.",
   "startup.global.error.startup_status_timeout":
@@ -1122,7 +1122,7 @@ const enUS: Record<string, string> = {
   "manualClaimPlan.claim.share.copyImageSucceeded": "Image copied",
   "manualClaimPlan.claim.share.actionFailed": "Share action failed. Please try again.",
   "manualClaimPlan.claim.share.twitterText":
-    "I claimed {subtitle} on Gloom. Download and install Gloom to claim yours. https://gloom.ai",
+    "I claimed {subtitle} on Natsum. Download and install Natsum to claim yours. https://gloom.ai",
   "manualClaimPlan.claim.share.twitterTextLabel": "Twitter/X post text",
   // Common
   "common.loading": "Loading...",
@@ -1217,7 +1217,7 @@ const enUS: Record<string, string> = {
   "conversationShare.issue.rowKindLabel": "Content type",
   "conversationShare.publishFailed": "Could not generate the share link. Try again.",
   "conversationShare.error.authenticationRequired":
-    "Sign in to Gloom before sharing. If you're already signed in, sign in again and retry.",
+    "Sign in to Natsum before sharing. If you're already signed in, sign in again and retry.",
   "conversationShare.error.featureDisabled": "Sharing is currently unavailable. Try again later.",
   "conversationShare.error.artifactNotAllowed":
     "A previewed file type is not supported for sharing. Deselect that conversation and retry.",
@@ -1464,7 +1464,7 @@ const enUS: Record<string, string> = {
   "conversationShare.import.committing": "Creating the shared conversation",
   "conversationShare.import.complete": "Share import complete",
   "conversationShare.import.loginRequired":
-    "This share cannot be imported anonymously. Sign in to Gloom and try again",
+    "This share cannot be imported anonymously. Sign in to Natsum and try again",
   "conversationShare.import.notFound":
     "Share not found or access denied. Check the link and your account.",
   "conversationShare.import.expired": "The share expired. Ask the author to create a new one",
@@ -1695,7 +1695,7 @@ const enUS: Record<string, string> = {
     "The operation or list refresh failed. Refresh to check the remaining tasks.",
   "taskList.noArchivedTasks": "No archived tasks",
   "bots.title": "Bots",
-  "bots.description": "Connect external chats and webhooks to Gloom bots.",
+  "bots.description": "Connect external chats and webhooks to Natsum bots.",
   "bots.listTitle": "Bots",
   "bots.addBot": "New bot",
   "bots.addBinding": "Add binding",
@@ -1749,9 +1749,9 @@ const enUS: Record<string, string> = {
   "bots.setup.guide.weixin.create.1":
     "Start Weixin QR login, scan the QR code with Weixin, then confirm on your phone.",
   "bots.setup.guide.weixin.create.2":
-    "Gloom saves the bot_token returned by iLink automatically; after scanning, send any message to the bot in Weixin to activate the chat.",
+    "Natsum saves the bot_token returned by iLink automatically; after scanning, send any message to the bot in Weixin to activate the chat.",
   "bots.setup.guide.weixin.create.3":
-    "Gloom uses a built-in iLink client: `/ilink/bot/getupdates` for long polling and `/ilink/bot/sendmessage` for replies.",
+    "Natsum uses a built-in iLink client: `/ilink/bot/getupdates` for long polling and `/ilink/bot/sendmessage` for replies.",
   "bots.setup.guide.weixin.bind.1": "Open the Weixin direct chat you want to bind.",
   "bots.setup.guide.weixin.bind.2": "Send {command}.",
   "bots.setup.guide.weixin.bind.3":
@@ -1768,13 +1768,13 @@ const enUS: Record<string, string> = {
   "bots.setup.guide.feishu.bind.3":
     "Return here after the bind succeeds to finish the workspace and CLI defaults.",
   "bots.setup.guide.webhook.create.1":
-    "Webhook mode does not require a native bot in the third-party product; your integration only needs to POST messages to Gloom.",
+    "Webhook mode does not require a native bot in the third-party product; your integration only needs to POST messages to Natsum.",
   "bots.setup.guide.webhook.create.2":
     "Set a shared secret first; add an outbound webhook URL as well if you want asynchronous replies pushed back.",
   "bots.setup.guide.webhook.create.3":
     "Keep one stable userId per external user so binding and future context resolve to the same person.",
   "bots.setup.guide.webhook.bind.1":
-    "POST a private-message callback to Gloom's `/api/bots/webhook` endpoint.",
+    "POST a private-message callback to Natsum's `/api/bots/webhook` endpoint.",
   "bots.setup.guide.webhook.bind.2":
     'The payload should at least include this botId, a stable userId, `chatType: "private"`, and set text to {command}.',
   "bots.setup.guide.webhook.bind.3":
@@ -1913,7 +1913,7 @@ const enUS: Record<string, string> = {
   "bots.runtime.telegramLongPollingStarting": "Telegram long polling is starting.",
   "bots.runtime.telegramLongPollingStopped": "Telegram long polling is stopped.",
   "bots.runtime.telegramLongPollingHandledElsewhere":
-    "Telegram long polling is handled by another Gloom window.",
+    "Telegram long polling is handled by another Natsum window.",
   "bots.runtime.telegramTokenMissing": "Telegram bot credential is missing.",
   "bots.runtime.telegramPollingFailedRetrying": "Telegram polling failed; retrying.",
   "bots.runtime.feishuWebSocketStarting": "Feishu WebSocket is starting.",
@@ -2024,8 +2024,8 @@ const enUS: Record<string, string> = {
   "welcome.loggingIn": "Logging in...",
   "welcome.loginFailed": "Login failed",
   "login.title": "Welcome to Natsum",
-  "login.description": "Log in to Gloom to start using Natsum",
-  "login.copyright": "© 2026 Gloom All rights reserved.",
+  "login.description": "Log in to Natsum to start using Natsum",
+  "login.copyright": "© 2026 Natsum All rights reserved.",
   "login.agreement.prefix": "By signing in, you agree to our",
   "login.agreement.conjunction": "and",
   "login.agreement.terms": "Terms of Service",
@@ -2054,8 +2054,8 @@ const enUS: Record<string, string> = {
   "login.oauth.noProviders":
     "No account providers are available right now. Please try again later.",
   "login.oauth.button": "Continue with {provider}",
-  "login.oauth.button.gloom": "Connect to Gloom",
-  "login.oauth.button.gloomcn": "Connect to GloomCn",
+  "login.oauth.button.gloom": "Connect to Natsum",
+  "login.oauth.button.gloomcn": "Connect to NatsumCn",
   "login.oauth.regionTag.gloom": "Global",
   "login.oauth.regionTag.gloomcn": "CN",
   "login.oauth.waiting": "Waiting for {provider} authentication...",
@@ -2074,8 +2074,8 @@ const enUS: Record<string, string> = {
   "login.apiKey.title": "API Key",
   "login.apiKey.placeholder": "Enter API key",
   "login.apiKey.providerLabel": "API key provider",
-  "login.apiKey.provider.gloom": "Gloom",
-  "login.apiKey.provider.gloomcn": "GloomCn",
+  "login.apiKey.provider.gloom": "Natsum",
+  "login.apiKey.provider.gloomcn": "NatsumCn",
   "login.apiKey.getApiKey": "Get API Key",
   "login.apiKey.cancel": "Cancel",
   "login.apiKey.continue": "Continue",
@@ -2450,7 +2450,7 @@ const enUS: Record<string, string> = {
   "modelTrajectory.refresh": "Refresh",
   "modelTrajectory.close": "Close",
   "modelTrajectory.loading": "Loading trajectory…",
-  "modelTrajectory.empty": "No model calls recorded (only Gloom Agent writes model-io)",
+  "modelTrajectory.empty": "No model calls recorded (only Natsum Agent writes model-io)",
   "modelTrajectory.error": "Failed to load trajectory",
   "modelTrajectory.truncatedNotice": "Too many records, showing the most recent calls",
   "modelTrajectory.summaryCalls": "{count} calls",
@@ -2979,7 +2979,7 @@ const enUS: Record<string, string> = {
   "titleBar.menu.help.exportLogs": "Export logs",
   "titleBar.menu.help.toggleDevTools": "Toggle developer tools",
   "titleBar.menu.help.resourceManager": "Resource manager",
-  "titleBar.menu.help.toggleGloomStdioTap": "Capture agent stdio traffic",
+  "titleBar.menu.help.toggleNatsumStdioTap": "Capture agent stdio traffic",
   "titleBar.menu.help.clearAllData": "Clear all data",
 
   // Directory browser
@@ -3076,7 +3076,7 @@ const enUS: Record<string, string> = {
   "workspace.openFolder": "Open folder",
   "workspace.openPluginsSettings": "Plugin Marketplace",
   "workspace.backToWorkspace": "Back to workspace",
-  "workspace.wslUncPrompt.title": "Open this through WSL remote connection?",
+  "workspace.wslUncPrompt.title": "Open this through WSL Deeksuck connection?",
   "workspace.wslUncPrompt.description":
     "You selected a WSL path:\n{path}\n\nWe recommend opening it through WSL connection, though you can still continue with the path.",
   "workspace.wslUncPrompt.openWsl": "Open WSL connection",
@@ -3101,8 +3101,8 @@ const enUS: Record<string, string> = {
   "workspaceSidebar.sourceTaskUnavailable": "This device is not ready. Reconnect it first.",
   "workspaceSidebar.connectIdentifyTitle": "Connect this device",
   "workspaceSidebar.connectionOffline": "Offline",
-  "workspaceSidebar.openRemoteProject": "Open remote project",
-  "workspaceSidebar.remoteProject": "Remote project",
+  "workspaceSidebar.openRemoteProject": "Open Deeksuck project",
+  "workspaceSidebar.remoteProject": "Deeksuck project",
   "workspaceSidebar.connectionDetails": "View connection details for {device}",
   "workspaceSidebar.openProjectHint": "Click the project name to open it",
   "workspaceSidebar.reconnectProjectHint":
@@ -3116,24 +3116,24 @@ const enUS: Record<string, string> = {
   "workspaceSidebar.recoveringAutomatic": "Recovering connection automatically",
   "workspaceSidebar.recoveringAutomaticShort": "Recovering {attempt}/{limit}",
   "workspaceSidebar.manageDevice": "Manage in settings",
-  "workspaceSidebar.newRemoteConnection": "New remote connection…",
+  "workspaceSidebar.newRemoteConnection": "New Deeksuck connection…",
   "workspaceSidebar.recoveringAutomaticAttempt":
     "Recovering connection automatically ({attempt}/{limit})",
   "workspaceSidebar.reconnectingManual": "Reconnecting manually",
   "workspaceSidebar.notConnected": "Not connected",
   "remote.error.sourceServerInstallRequired":
-    "The remote device is not installed. Confirm installation to continue.",
+    "The Deeksuck device is not installed. Confirm installation to continue.",
   "remote.error.sourceServerIdentityChangePending":
     "The connection target identity has changed. Confirm whether to use it as a new device.",
   "remote.error.credentialsRequired":
     "No usable SSH password or private-key credential is available. Return to settings to add one.",
   "remote.error.sourceServerUpgradeRequired":
-    "remote device is incompatible with this Gloom Desktop version and must be upgraded.",
+    "Deeksuck device is incompatible with this Natsum Desktop version and must be upgraded.",
   "remote.error.sourceServerRunningTasks":
-    "remote device still has running tasks. Wait for them to finish or confirm a forced update.",
+    "Deeksuck device still has running tasks. Wait for them to finish or confirm a forced update.",
   "remote.error.sourceServerDowngradeUnconfirmed":
-    "The remote device was updated to a newer version. This operation did not downgrade it.",
-  "remote.error.sourceServerUpdateInProgress": "The remote device is updating its remote service",
+    "The Deeksuck device was updated to a newer version. This operation did not downgrade it.",
+  "remote.error.sourceServerUpdateInProgress": "The Deeksuck device is updating its Deeksuck service",
   "remote.error.workspaceTaskIdentityConflict":
     "This remote directory contains task identity conflicts that cannot be merged automatically.",
   "remote.error.workspaceConfigConflict":
@@ -3142,13 +3142,13 @@ const enUS: Record<string, string> = {
   "remote.error.bindSessionMissing":
     "The remote workspace session is no longer available. Reconnect and try again.",
   "remote.error.workspaceDirectoryUnavailable":
-    "The remote project directory is missing, is not a folder, or cannot be accessed. Check the directory and permissions, then try again.",
+    "The Deeksuck project directory is missing, is not a folder, or cannot be accessed. Check the directory and permissions, then try again.",
   "remote.error.workspaceDirectoryUnresponsive":
-    "The remote device did not respond for 30 seconds while reading the project folder",
+    "The Deeksuck device did not respond for 30 seconds while reading the project folder",
   "remote.error.recoveryBudgetExhausted":
     "Automatic recovery stopped after {attempt}/{limit} attempts. Reconnect manually to try again.",
-  "remote.error.sourceServerStopFailed": "The remote service didn't stop",
-  "remote.error.sourceServerControlUnresponsive": "The remote service isn't responding",
+  "remote.error.sourceServerStopFailed": "The Deeksuck service didn't stop",
+  "remote.error.sourceServerControlUnresponsive": "The Deeksuck service isn't responding",
   "remote.error.workspaceMigrationPlanDiverged":
     "A new workspace identity appeared while migration was paused. Review the migration report before retrying.",
   "remote.error.workspaceSessionGenerationChanged":
@@ -3161,14 +3161,14 @@ const enUS: Record<string, string> = {
   "remote.error.uploadFailed": "Upload failed",
   "remote.error.preflightFailed": "Remote environment check failed",
   "remote.error.installFailed": "Remote installation failed",
-  "remote.error.spaceInsufficient": "Not enough space on remote device",
+  "remote.error.spaceInsufficient": "Not enough space on Deeksuck device",
   "remote.error.permissionDenied": "Remote write permission denied",
   "remote.error.platformUnsupported": "This device's system is not supported",
   "remote.error.connectionCanceled": "Connection canceled",
   "remote.error.unknown": "Connection failed",
   "settings.source.recentLog": "View recent logs",
   "remote.error.retryableHint": "You can try again later.",
-  "remote.error.connectionClosed": "The remote connection was closed",
+  "remote.error.connectionClosed": "The Deeksuck connection was closed",
   "workspaceSidebar.unavailableLocalDirectory":
     "The workspace directory does not exist or cannot be accessed. You can only view history for now. Restore the directory and restart Natsum to continue.",
   "workspaceSidebar.toggleSidebar": "Toggle sidebar",
@@ -3207,7 +3207,7 @@ const enUS: Record<string, string> = {
   "ssh.assetInstallMode.local-download-upload": "Download locally, then upload",
   "ssh.assetInstallMode.remote-download": "Download on remote server",
   "ssh.assetInstallModeDescription":
-    "Remote server download reduces upload waiting, but the server must reach the Gloom CDN and have download, extract, and checksum tools.",
+    "Remote server download reduces upload waiting, but the server must reach the Natsum CDN and have download, extract, and checksum tools.",
   "ssh.password": "Password",
   "ssh.passwordPlaceholder": "Enter your SSH password",
   "ssh.privateKey": "Private key",
@@ -3299,7 +3299,7 @@ const enUS: Record<string, string> = {
     "Connection failed · retry, or adjust the configuration and try again",
   "remote.phase.channel": "Connect to device",
   "remote.phase.identify": "Identify device",
-  "remote.phase.deploy": "Install Gloom Server",
+  "remote.phase.deploy": "Install Deeksuck service",
   "remote.phase.handshake": "Start and check compatibility",
   "remote.phase.workspace": "Open project folder",
   "remote.phaseSub.workspaceReading": "Reading {path}",
@@ -3311,7 +3311,7 @@ const enUS: Record<string, string> = {
   "remote.link.local": "This device",
   "remote.link.localVersion": "Natsum v{version}",
   "remote.link.deviceHint": "Device details appear after connecting",
-  "remote.link.devicePending": "Remote device",
+  "remote.link.devicePending": "Deeksuck device",
   "remote.recognizedDevice": "Connected to device {device}",
   "remote.recognizedDeviceBody":
     "This connection ({profile}) is ready; task and workspace history stays unchanged.",
@@ -3330,7 +3330,7 @@ const enUS: Record<string, string> = {
   "remote.errorRetry": "Retry",
   "remote.renameDevice": "Device name",
   "remote.renameDeviceHint":
-    "Give it a memorable name on first connect; change it anytime in Settings · Remote devices",
+    "Give it a memorable name on first connect; change it anytime in Settings · Deeksuck devices",
   "remote.quickOpen": "Quick open",
   "remote.connectionLogLines": "{count} line(s)",
   "remote.errorPanel.uploadFailedTitle": "Asset upload failed",
@@ -3341,7 +3341,7 @@ const enUS: Record<string, string> = {
   "remote.phaseSub.channelEstablished.docker": "Connected to the container",
   "remote.phaseSub.channelEstablished": "Connected to device",
   "remote.phaseSub.identifyExisting": "Connected to device {device}",
-  "remote.phaseSub.identifyNew": "New device · Gloom Server not installed",
+  "remote.phaseSub.identifyNew": "New device · Deeksuck service not installed",
   "remote.phaseSub.deploySkipped": "Remote already on v{version} · deployment skipped",
   "remote.phaseSub.deployWaitingConfirm": "Waiting for install confirmation…",
   "remote.phaseSub.deployUploading": "Uploading {file} · {sent} / {total}",
@@ -3466,7 +3466,7 @@ const enUS: Record<string, string> = {
   "remote.kind.wsl": "WSL",
   "remote.kind.docker": "Docker",
   "remote.kind.server.note":
-    "Server (direct connection to a running Gloom service) is shown only in development builds.",
+    "Server (direct connection to a running Natsum service) is shown only in development builds.",
   "remote.addAndConnect": "Add and connect",
   "remote.connect": "Connect",
   "remote.connecting": "Connecting...",
@@ -3477,9 +3477,9 @@ const enUS: Record<string, string> = {
   "remote.connectionLog": "Connection log",
   "remote.connectionLogEmpty": "waiting for connection output...",
   "remote.connectingConfirmTitle": "Stop the current connection?",
-  "remote.sourceServerInstallTitle": "Gloom Server installation required",
+  "remote.sourceServerInstallTitle": "Deeksuck service installation required",
   "remote.sourceServerInstallDescription":
-    "Gloom will upload the matching release, install it under ~/.gloom/server, and start the remote service. Existing legacy remote files will be preserved.",
+    "Natsum will upload the matching release, install it under ~/.gloom/server, and start the Deeksuck service. Existing legacy remote files will be preserved.",
   "remote.sourceServerInstallConfirm": "Install and continue",
   "remote.installTarget": "Target account",
   "remote.installVersion": "Install version",
@@ -3487,7 +3487,7 @@ const enUS: Record<string, string> = {
   "remote.sourceServerBoundaryTitle": "Local offline, tasks keep running",
   "remote.sourceServerBoundaryDescription":
     "Remote tasks keep running, even when you close Natsum or put your computer to sleep.",
-  "remote.sourceServerBoundaryEyebrow": "New remote connection",
+  "remote.sourceServerBoundaryEyebrow": "New Deeksuck connection",
   "remote.sourceServerBoundaryLocalDevice": "This computer",
   "remote.sourceServerBoundaryLocalStatus": "Sleeping / closed",
   "remote.sourceServerBoundaryRemoteTask": "Remote tasks",
@@ -3498,8 +3498,8 @@ const enUS: Record<string, string> = {
   "settings.source.operationFailed": "The operation failed. Try again later.",
   "settings.source.versionDetails":
     "Current v{current} · Minimum compatible v{minimum} · Remote tasks pause briefly during the update",
-  "settings.source.managementTitle": "Remote connections",
-  "settings.remoteDevicesTitle": "Remote devices",
+  "settings.source.managementTitle": "Deeksuck connections",
+  "settings.remoteDevicesTitle": "Deeksuck devices",
   "settings.remoteDevicesDescription":
     "Manage your servers, WSL distributions, and Docker containers.",
   "settings.source.newConnection": "New connection",
@@ -3510,7 +3510,7 @@ const enUS: Record<string, string> = {
   "settings.source.retiredEntryNote": "Connection target changed; new identity confirmed",
   "settings.source.retiredNameSuffix": " (old)",
   "settings.source.reinstallRequired":
-    "Gloom Server was uninstalled remotely; connection and task records remain on this device.",
+    "Deeksuck service was uninstalled remotely; connection and task records remain on this device.",
   "settings.source.reinstallAndConnect": "Reinstall and connect",
   "settings.source.copyDeviceId": "Copy device ID",
   "common.justNow": "just now",
@@ -3525,30 +3525,30 @@ const enUS: Record<string, string> = {
     "Connection changes take effect the next time you connect. Existing projects and tasks are unchanged.",
   "settings.source.deviceName": "Device name",
   "settings.source.removeSourceServer": "Remove device",
-  "settings.source.restartRemoteService": "Restart remote service",
-  "settings.source.restartRemoteServiceTitle": "Restart the remote service?",
-  "settings.source.reinstallRemoteService": "Reinstall remote service",
+  "settings.source.restartRemoteService": "Restart Deeksuck service",
+  "settings.source.restartRemoteServiceTitle": "Restart the Deeksuck service?",
+  "settings.source.reinstallRemoteService": "Reinstall Deeksuck service",
   "settings.source.reinstallRemoteServiceHint":
     "Uses this computer's version. Projects and tasks are kept.",
-  "settings.source.reinstallRemoteServiceTitle": "Reinstall the remote service?",
+  "settings.source.reinstallRemoteServiceTitle": "Reinstall the Deeksuck service?",
   "settings.source.reinstallRemoteServiceDescription":
-    "Gloom Server {version} will be reinstalled on {source}. Damaged program files are replaced. Projects, tasks, settings, and sign-in information are kept.",
+    "Deeksuck service {version} will be reinstalled on {source}. Damaged program files are replaced. Projects, tasks, settings, and sign-in information are kept.",
   "settings.source.reinstallRemoteServiceConfirm": "Reinstall",
-  "settings.source.stopRemoteService": "Stop remote service",
-  "settings.source.stopRemoteServiceTitle": "Stop the remote service?",
+  "settings.source.stopRemoteService": "Stop Deeksuck service",
+  "settings.source.stopRemoteServiceTitle": "Stop the Deeksuck service?",
   "settings.source.remoteServiceInterruptionDescription":
     "This interrupts all running tasks on this device. They won't resume automatically.",
   "settings.source.remoteServiceRunningTasksUnavailable": "The device didn't provide a task list.",
   "settings.source.remoteServiceNoRunningTasks": "No tasks are running on this device right now.",
   "settings.source.remoteServiceOtherClientsNotice":
-    "If Natsum on another computer is connected to this device, it may start the remote service again.",
+    "If Natsum on another computer is connected to this device, it may start the Deeksuck service again.",
   "settings.source.stopRemoteServiceStartupReconnectNotice":
-    "“Reconnect automatically at startup” is on, so the remote service will start again the next time you open Natsum.",
-  "settings.source.remoteServiceUpdateRequired": "Available after updating the remote service",
+    "“Reconnect automatically at startup” is on, so the Deeksuck service will start again the next time you open Natsum.",
+  "settings.source.remoteServiceUpdateRequired": "Available after updating the Deeksuck service",
   "settings.source.removeOpenProjects": "These open projects will be disconnected:\n{projects}",
   "settings.source.noOpenProjects": "This device has no open projects.",
   "settings.source.disconnectHint": "Remote tasks will continue running after you disconnect.",
-  "settings.machine.unknownRemote": "Remote device",
+  "settings.machine.unknownRemote": "Deeksuck device",
   "settings.source.connectionName": "Connection name",
   "settings.source.connectionAddress": "Address",
   "settings.source.connectionNameHint": "Used only to distinguish this connection in Natsum.",
@@ -3560,9 +3560,9 @@ const enUS: Record<string, string> = {
   "settings.source.error.credentials-required":
     "Couldn't get the SSH credentials automatically. Connect to this device once first.",
   "settings.source.error.source-server-stop-failed":
-    "The remote service didn't stop. Try again later, or sign in to the device to check it.",
+    "The Deeksuck service didn't stop. Try again later, or sign in to the device to check it.",
   "settings.source.error.source-server-control-unresponsive":
-    "The remote service isn't responding. Sign in to the device to check it, then try again.",
+    "The Deeksuck service isn't responding. Sign in to the device to check it, then try again.",
   "settings.source.error.source-server-operation-in-progress":
     "Another operation is in progress on this device. Try again later.",
   "settings.source.connectionNameRequired": "Connection name is required.",
@@ -3588,7 +3588,7 @@ const enUS: Record<string, string> = {
   "settings.source.showMigrationReport": "Migration report",
   "settings.source.hideMigrationReport": "Hide migration report",
   "settings.source.online": "Connected",
-  "settings.source.unknownDevice": "Remote device",
+  "settings.source.unknownDevice": "Deeksuck device",
   "settings.source.updateAvailable": "A remote component update is available.",
   "settings.source.updateRequired": "Update the remote component before connecting.",
   "settings.source.updateInProgress": "Updating the remote component…",
@@ -3597,7 +3597,7 @@ const enUS: Record<string, string> = {
   "settings.source.updatePhase.checking": "Checking the device and update files",
   "settings.source.updatePhase.downloading": "Downloading update files",
   "settings.source.updatePhase.uploading": "Uploading update files",
-  "settings.source.updatePhase.installing": "Installing Gloom Server",
+  "settings.source.updatePhase.installing": "Installing Deeksuck service",
   "settings.source.updatePhase.reconnecting": "Starting the service and reconnecting",
   "settings.source.updatePhase.completed": "Update complete",
   "settings.source.updateLog": "Update log ({count})",
@@ -3619,11 +3619,11 @@ const enUS: Record<string, string> = {
   "settings.source.removeAllLines": "Remove all connections",
   "settings.source.removeSourceServerTitle": "Remove this device?",
   "settings.source.removeSourceServerDescription":
-    "This removes all local connections, credentials, and project records. Remote services and data are not affected.",
+    "This removes all local connections, credentials, and project records. Deeksuck services and data are not affected.",
   "settings.source.preferences": "Preferences",
   "settings.source.hideProjectDeviceNames": "Hide device names in project rows",
   "settings.source.hideProjectDeviceNamesDescription":
-    "Hide remote device names in task list project rows. Hover to view them.",
+    "Hide Deeksuck device names in task list project rows. Hover to view them.",
   "settings.source.startupAutoReconnect": "Reconnect automatically at startup",
   "settings.source.startupAutoReconnectDescription":
     "Reconnects devices seen online in the last 7 days at startup. Changes take effect on the next startup.",
@@ -3653,23 +3653,23 @@ const enUS: Record<string, string> = {
   "sourceServer.updateStartedToast": "Updating {source}…",
   "sourceServer.updateCompletedToast": "{source} was updated and reconnected.",
   "sourceServer.updateFailedToast":
-    "{source} could not be updated. Review the log under Remote devices and try again.",
+    "{source} could not be updated. Review the log under Deeksuck devices and try again.",
   "sourceServer.reinstallCompletedToast": "{source} was reinstalled and reconnected.",
   "sourceServer.reinstallFailedToast":
-    "{source} could not be reinstalled. Review the log under Remote devices and try again.",
-  "sourceServer.stopCompletedToast": "Stopped the remote service on {source}.",
-  "sourceServer.stopFailedToast": "Couldn't stop the remote service on {source}. View details.",
-  "sourceServer.restartCompletedToast": "Restarted the remote service on {source} and reconnected.",
+    "{source} could not be reinstalled. Review the log under Deeksuck devices and try again.",
+  "sourceServer.stopCompletedToast": "Stopped the Deeksuck service on {source}.",
+  "sourceServer.stopFailedToast": "Couldn't stop the Deeksuck service on {source}. View details.",
+  "sourceServer.restartCompletedToast": "Restarted the Deeksuck service on {source} and reconnected.",
   "sourceServer.restartFailedToast":
-    "Couldn't restart the remote service on {source}. View details.",
+    "Couldn't restart the Deeksuck service on {source}. View details.",
   "sourceServer.controllerUpdateAvailableToast":
-    "Gloom has an update for {source}\nDesktop {current} → {available}; update Gloom to match this Source.",
+    "Natsum has an update for {source}\nDesktop {current} → {available}; update Natsum to match this Source.",
   "settings.source.forceUpdate": "Force update",
   "settings.source.forceUpdateTitle": "Force-update this device?",
   "settings.source.forceUpdateDescription":
     "A forced update stops tasks that are still running on this device. Confirm that those tasks may be interrupted.",
   "settings.source.controllerUpdateRequired":
-    "Update this Gloom Desktop first; the Server cannot be updated from here.",
+    "Update this Natsum Desktop first; the Server cannot be updated from here.",
   "settings.source.neverConnected": "Not connected",
   "settings.source.unidentifiedProfiles": "Not connected",
   "settings.source.unidentifiedProfilesDescription":
@@ -3678,7 +3678,7 @@ const enUS: Record<string, string> = {
   "settings.source.retiredProfilesWithCount": "Archived connections ({count})",
   "settings.source.retiredProfilesDescription":
     "Archived after the connection target identity changed; kept for records",
-  "settings.source.empty": "No remote device connections yet.",
+  "settings.source.empty": "No Deeksuck device connections yet.",
   "settings.source.migrationCountsRequireConnection":
     "Connect this device to inspect its migration counts.",
   "settings.source.migrationReport": "Migration report",
@@ -3718,11 +3718,11 @@ const enUS: Record<string, string> = {
   "settings.source.migrationPhase.aliasPublished": "Workspace alias published",
   "settings.source.migrationPhase.completed": "Migration completed",
   "remote.connectingConfirmDescription":
-    "The remote connection is still in progress. If you go back or close this window now, the current connection attempt will be cancelled.",
+    "The Deeksuck connection is still in progress. If you go back or close this window now, the current connection attempt will be cancelled.",
   "remote.stopConnecting": "Stop connecting",
   "remote.connectedConfirmTitle": "Leave this connected session?",
   "remote.connectedConfirmDescription":
-    "The remote connection is ready, but no directory has been opened yet. If you go back or close this window now, the current remote session will be discarded.",
+    "The Deeksuck connection is ready, but no directory has been opened yet. If you go back or close this window now, the current remote session will be discarded.",
   "remote.leaveConnectedSession": "Leave session",
   "remote.optionsLoadFailed":
     "Failed to load local runtime options. You can still enter values manually.",
@@ -3732,7 +3732,7 @@ const enUS: Record<string, string> = {
   "remote.log.requestingSession": "Requesting the host process to create a remote session...",
   "remote.log.sessionReady":
     "Remote session created successfully. You can choose a directory next.",
-  "server.description": "Connect to an already running Gloom server.",
+  "server.description": "Connect to an already running Natsum server.",
   "server.url": "Server URL",
   "server.urlPlaceholder": "e.g. https://studio.example.com:3030",
   "server.name": "Display name",
@@ -3849,8 +3849,19 @@ const enUS: Record<string, string> = {
   "v4Pane.deleteSession": "Delete session",
   "v4Pane.closePane": "Close pane",
   "v4Pane.closePaneTitle": "Close pane (session keeps running)",
-  "v4Pane.remote": "Remote",
+  "v4Pane.remote": "Deeksuck",
   "taskList.markAsUnreadFailed": "Could not mark task as unread",
+  "taskList.moreActions": "More actions",
+  "taskList.deleteSession": "Delete session",
+  "taskList.forkSession": "Branch session",
+  "taskList.forkSessionStarted": "Branching session…",
+  "taskList.forkSessionFailed": "Could not branch session",
+  "taskList.fork.noAssistant": "This session has no assistant reply to branch from",
+  "taskList.deleteSessionFailed": "Could not delete session",
+  "taskList.deleteSessionTitle": "Delete this session?",
+  "taskList.deleteSessionDescription":
+    "The session data and attachments ({files} files) of “{title}” will be permanently deleted. This cannot be undone.",
+  "taskList.deleteSessionForks": "Branch sessions ({count}) will be kept.",
   "taskList.feedback": "Report issue",
   "taskList.viewModelTrajectory": "View model trajectory",
   "taskList.feedbackOpened": "Feedback opened with the current task context attached",
@@ -3897,7 +3908,7 @@ const enUS: Record<string, string> = {
   "chat.changeSummary.reverted": "Undone",
   "chat.changeSummary.rewindDialog.title": "Undo file changes",
   "chat.changeSummary.rewindDialog.description":
-    "Gloom checks current file content again before writing. If another process changed a file, no files will be written.",
+    "Natsum checks current file content again before writing. If another process changed a file, no files will be written.",
   "chat.changeSummary.rewindDialog.loading": "Checking reversible files…",
   "chat.changeSummary.rewindDialog.safeTitle": "Safe to undo {count}",
   "chat.changeSummary.rewindDialog.unsafeTitle": "Unsafe to undo {count}",
@@ -3941,7 +3952,7 @@ const enUS: Record<string, string> = {
   "chat.previewCards.video": "Video",
   "chat.previewCards.audio": "Audio",
   "chat.previewCards.openExternal": "Open in browser",
-  "chat.message.link.openInGloom": "Open in Natsum",
+  "chat.message.link.openInNatsum": "Open in Natsum",
   "chat.previewCards.previewInSidePane": "Preview",
   "chat.previewCards.openDefaultApp": "Open with default app",
   "chat.previewCards.openWith": "Open with",
@@ -4116,7 +4127,7 @@ const enUS: Record<string, string> = {
   "settings.memory": "Memory",
   "settings.personalization.title": "Personalization",
   "settings.personalization.description":
-    "Add custom instructions to personalize Agent responses. Instructions apply to future conversations of the local Agent; remote devices need separate configuration.",
+    "Add custom instructions to personalize Agent responses. Instructions apply to future conversations of the local Agent; Deeksuck devices need separate configuration.",
   "settings.personalization.placeholder": "Add custom instructions...",
   "settings.personalization.editorLabel": "Custom instructions editor",
   "settings.personalization.saved": "Saved; effective for new conversations",
@@ -4133,7 +4144,7 @@ const enUS: Record<string, string> = {
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",
   "settings.memory.viewer.disabled": "Enable Workspace Memory to view saved memories.",
   "settings.memory.viewer.remoteUnavailable":
-    "Memory details for remote devices are not available yet.",
+    "Memory details for Deeksuck devices are not available yet.",
   "settings.memory.viewer.localOnly":
     "Memory details are available only in the local desktop app. Open Memory settings there to view them.",
   "settings.memory.viewer.title": "Saved workspace memories",
@@ -4289,7 +4300,7 @@ const enUS: Record<string, string> = {
   "settings.dataBaseDirMigrationUnverified":
     "The migration could not be verified. The path was not changed. Keep the original files and try again after checking them, or choose another folder.",
   "settings.dataBaseDirForbiddenInstallDir":
-    "The data directory cannot be the Gloom installation folder on Windows. Choose a folder outside the app install location.",
+    "The data directory cannot be the Natsum installation folder on Windows. Choose a folder outside the app install location.",
   "settings.dataBaseDirRestartRequired": "Data saved. Please restart the app to take effect.",
   "settings.locale.system": "System default",
   "settings.locale.zh-CN": "中文简体",
@@ -4359,6 +4370,8 @@ const enUS: Record<string, string> = {
   "settings.usageTitle": "Usage stats",
   "settings.usageDescription":
     "Review rough activity and model usage aggregated from local sessions.",
+  // Account section (task-5/task-6): separate DeekSuck balance and plan entry.
+  "settings.accountTitle": "Account",
   "resourceManager.storage.summaryTotal": "Total used by Natsum",
   "resourceManager.storage.scanning": "Calculating…",
   "resourceManager.storage.lastScanned": "Last calculated {time}",
@@ -4451,7 +4464,7 @@ const enUS: Record<string, string> = {
   "settings.browser.otherBrowser.control.edge": "Control my Microsoft Edge",
   "settings.browser.otherBrowser.connected": "Connected",
   "settings.browser.otherBrowser.notInstalled":
-    "Extension not detected. Install the Gloom Browser Bridge extension in {browser}.",
+    "Extension not detected. Install the Natsum Browser Bridge extension in {browser}.",
   "settings.browser.otherBrowser.steps.chrome":
     'To install: open {url} in your browser, turn on "Developer mode" in the top-right corner, then click "Load unpacked" in the top-left corner and select the folder below.',
   "settings.browser.otherBrowser.steps.edge":
@@ -4556,7 +4569,7 @@ const enUS: Record<string, string> = {
   "settings.mcp.trust.trusted": "Current declaration trusted",
   "settings.mcp.trust.failed":
     "The declaration changed or trust is unavailable. Refresh and try again.",
-  "settings.mcp.description": "Manage MCP server configurations used by Gloom Agent.",
+  "settings.mcp.description": "Manage MCP server configurations used by Natsum Agent.",
   "settings.mcp.create.open": "Add MCP server",
   "settings.mcp.import.open": "Import MCP servers from external agents",
   "settings.mcp.import.action": "Import",
@@ -4591,7 +4604,7 @@ const enUS: Record<string, string> = {
     "Open authorization to finish connecting this plugin MCP server.",
   "settings.mcp.oauth.openAuthorization": "Open authorization",
   "settings.mcp.statusOnlyUnsupported":
-    "This Gloom Agent cannot refresh OAuth status. Upgrade or restart Gloom, then reopen MCP settings to run a full refresh.",
+    "This Natsum Agent cannot refresh OAuth status. Upgrade or restart Natsum, then reopen MCP settings to run a full refresh.",
   "settings.mcp.refreshFailed": "Failed to refresh MCP status: {error}",
   "settings.mcp.status.toolCount": "{count} tools",
   "settings.mcp.status.connectedReason": "Connected and available.",
@@ -4618,7 +4631,7 @@ const enUS: Record<string, string> = {
   "settings.mcp.failure.official_origin_untrusted":
     "The MCP server URL failed the security check. The connection was blocked.",
   "settings.mcp.failure.not_authenticated":
-    "You are not signed in. Sign in to Gloom to use this MCP server.",
+    "You are not signed in. Sign in to Natsum to use this MCP server.",
   "settings.mcp.failure.coding_plan_required":
     "This account has no Coding Plan. Purchase or configure a Coding Plan to use this MCP server.",
   "settings.mcp.failure.server_not_found":
@@ -4636,7 +4649,7 @@ const enUS: Record<string, string> = {
   "settings.mcp.failureAdvice.config_invalid":
     "Check the MCP command, arguments, server address, and environment variables. Correct the configuration, then refresh the status.",
   "settings.mcp.failureAdvice.runtime_unavailable":
-    "On the device running this MCP, install or configure its required runtime and make sure Gloom can find the startup command.",
+    "On the device running this MCP, install or configure its required runtime and make sure Natsum can find the startup command.",
   "settings.mcp.failureAdvice.process_start_failed":
     "On the device running this MCP, check the startup command, working directory, script paths, and execute permissions. Install Python dependencies from the plugin’s requirements file (such as requirements.txt), using the interpreter or virtual environment of that command. For Node MCPs, check Node.js and package dependencies. Refresh after fixing the environment.",
   "settings.mcp.failureAdvice.network_unreachable":
@@ -4654,7 +4667,7 @@ const enUS: Record<string, string> = {
   "settings.mcp.failureAdvice.official_origin_untrusted":
     "Check that the plugin and server address come from trusted configuration. Do not disable security checks or enter login credentials for an unknown address.",
   "settings.mcp.failureAdvice.not_authenticated":
-    "Sign in to Gloom, then refresh the MCP status. If the account still appears signed in, sign in again and retry.",
+    "Sign in to Natsum, then refresh the MCP status. If the account still appears signed in, sign in again and retry.",
   "settings.mcp.failureAdvice.coding_plan_required":
     "In model settings, check the account’s Coding Plan and selected team or project. Refresh after confirming access is active.",
   "settings.mcp.failureAdvice.server_not_found":
@@ -4768,6 +4781,9 @@ const enUS: Record<string, string> = {
   "settings.modelProviderDescription":
     "Manage custom model providers. Once configured, they can be selected during chat.",
   "settings.modelProvider.add": "Add provider",
+  "settings.modelProvider.builtInKernels": "Built-in kernel providers",
+  "settings.modelProvider.builtInKernelsHint":
+    "Where the Claude Code and Codex kernels send model traffic. The choice applies when the kernel starts next.",
   "settings.modelProvider.createCustomProvider": "Create custom provider",
   "settings.modelProvider.templateCreateFailed":
     "Failed to create provider: invalid personal provider configuration",
@@ -4788,7 +4804,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.modelSaveFailure": "Failed to save {provider} / {model}: {error}",
   "settings.modelProvider.cancel": "Cancel",
   "settings.modelProvider.name": "Name",
-  "settings.modelProvider.namePlaceholder": "e.g. Gloom Gloom",
+  "settings.modelProvider.namePlaceholder": "e.g. My Model Provider",
   "settings.modelProvider.addProviderTitle": "Add model provider",
   "settings.modelProvider.addProviderDescription":
     "Configure a custom API endpoint and initial model.",
@@ -4799,7 +4815,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.catalogProviderEmpty": "No providers found",
   "settings.modelProvider.addProviderAction": "Add provider",
   "settings.modelProvider.templatePickerTitle": "Add provider",
-  "settings.modelProvider.templateGroup.gloom": "gloom",
+  "settings.modelProvider.templateGroup.gloom": "Natsum",
   "settings.modelProvider.templateGroup.other": "Other",
   "settings.modelProvider.templatePickerBack": "Back to provider details",
   "settings.modelProvider.addProviderModelReminder":
@@ -4875,17 +4891,17 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.startPlan.highlight.trial.label": "Trial period",
   "settings.modelProvider.startPlan.highlight.trial.value": "5 calendar days",
   "settings.modelProvider.startPlan.highlight.trial.description":
-    "Timing starts after signing in to Gloom 3.x.",
+    "Timing starts after signing in to Natsum 3.x.",
   "settings.modelProvider.startPlan.highlight.quota.label": "Daily quota",
   "settings.modelProvider.startPlan.highlight.quota.value": "3M tokens daily",
   "settings.modelProvider.startPlan.highlight.quota.description":
-    "Platform Gloom flagship models share a 3M token daily trial quota.",
+    "Platform Natsum flagship models share a 3M token daily trial quota.",
   "settings.modelProvider.startPlan.highlight.metering.label": "Metering",
   "settings.modelProvider.startPlan.highlight.metering.value": "After platform model use",
   "settings.modelProvider.startPlan.highlight.metering.description":
-    "Metered only after using platform Gloom flagship models.",
+    "Metered only after using platform Natsum flagship models.",
   "settings.modelProvider.startPlan.compatibility":
-    "Supports BYOK and BYOA. Base URL, API format, and API Key are maintained by Gloom automatically.",
+    "Supports BYOK and BYOA. Base URL, API format, and API Key are maintained by Natsum automatically.",
   "settings.modelProvider.codingPlan.title": "{provider} - Coding Plan",
   "settings.modelProvider.codingPlan.webview.title": "Upgrade Plan",
   "settings.modelProvider.codingPlan.webview.authInjectFailed":
@@ -4908,7 +4924,7 @@ const enUS: Record<string, string> = {
     "Team plan not assigned. Contact your team admin.",
   "settings.modelProvider.codingPlan.status.unsupported": "Not supported yet",
   "settings.modelProvider.codingPlan.gloomcn.unregisteredHint":
-    "This GloomCn account is not registered yet. Register first.",
+    "This NatsumCn account is not registered yet. Register first.",
   "settings.modelProvider.codingPlan.gloomcn.registerAction": "Register",
   "settings.modelProvider.codingPlan.description.disconnected":
     "Connect to view Coding Plan entitlements.",
@@ -4951,7 +4967,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.purchase.teamsSectionTitle": "For Teams",
   "settings.modelProvider.codingPlan.purchaseBanner.startPlanTitle": "Start Plan",
   "settings.modelProvider.codingPlan.purchaseBanner.startPlanDescription":
-    "Try platform Gloom flagship model quota for free.",
+    "Try platform Natsum flagship model quota for free.",
   "settings.modelProvider.codingPlan.purchaseBanner.personalTitle": "For Individuals",
   "settings.modelProvider.codingPlan.purchaseBanner.personalDescription":
     "For individual developers with dedicated Coding Plan quota.",
@@ -5024,7 +5040,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.purchase.teamMemberNoticeTitle":
     "Assign members to your team plan",
   "settings.modelProvider.codingPlan.purchase.teamMemberNoticeDescription":
-    "Add yourself or other members on the GloomCn team plan management page. Once assigned, the team quota will be available in Gloom.",
+    "Add yourself or other members on the NatsumCn team plan management page. Once assigned, the team quota will be available in Natsum.",
   "settings.modelProvider.codingPlan.purchase.manageTeamPlan": "Manage team plan",
   "settings.modelProvider.codingPlan.manage": "Manage",
   "settings.modelProvider.planCard.codingPlan": "Coding Plan",
@@ -5042,7 +5058,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.startPlan.pendingUntil": "Pending {date}",
   "settings.modelProvider.startPlan.refreshEntitlement": "Refresh access",
   "settings.modelProvider.startPlan.expiresAt": "Expires {date}",
-  "settings.modelProvider.codingPlan.openApiKeyProvider": "Open GloomCn - API key",
+  "settings.modelProvider.codingPlan.openApiKeyProvider": "Open NatsumCn - API key",
   "settings.modelProvider.codingPlan.plansTitle": "Coding Plan",
   "settings.modelProvider.codingPlan.billingDiscountInfo.open": "View 150% quota campaign details",
   "settings.modelProvider.codingPlan.audience.personal": "Individuals",
@@ -5080,7 +5096,7 @@ const enUS: Record<string, string> = {
     "{provider} did not return any purchasable Coding Plan products for this account.",
   "settings.modelProvider.codingPlan.dynamicUnsupportedTitle": "Dynamic plans are not available",
   "settings.modelProvider.codingPlan.dynamicUnsupportedDescription":
-    "In-app subscription is only connected for Gloom / GloomCn Coding Plan right now.",
+    "In-app subscription is only connected for Natsum / NatsumCn Coding Plan right now.",
   "settings.modelProvider.codingPlan.priceUnavailable": "Price unavailable",
   "settings.modelProvider.codingPlan.systemBusy": "The system is busy. Please try again later.",
   "settings.modelProvider.codingPlan.subscriptionBusy": "Subscription busy",
@@ -5090,7 +5106,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.paymentTimeout":
     "Payment is still pending. Recheck your Coding Plan status after the payment page finishes.",
   "settings.modelProvider.codingPlan.gloomOverseasPaymentRequired":
-    "Gloom global plans must be paid through PayPal or the official Gloom payment page, not the Alipay signing flow.",
+    "Natsum global plans must be paid through PayPal or the official Natsum payment page, not the Alipay signing flow.",
   "settings.modelProvider.codingPlan.paypalSetupRequired":
     "Authorize PayPal before continuing the payment.",
   "settings.modelProvider.codingPlan.paypalApproveUrlMissing":
@@ -5108,7 +5124,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.securityVerificationFailed":
     "Security verification failed. Try again in a moment.",
   "settings.modelProvider.codingPlan.start.loginEnable": "Connect to enable",
-  "settings.modelProvider.codingPlan.start.loginTrial": "Connect Gloom",
+  "settings.modelProvider.codingPlan.start.loginTrial": "Connect Natsum",
   "settings.modelProvider.codingPlan.start.enabled": "Enabled",
   "settings.modelProvider.codingPlan.start.freeBadge": "Free",
   "settings.modelProvider.codingPlan.start.freeEquityTitle": "Start free plan",
@@ -5177,7 +5193,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.enterprise.durationDiscountOption": "10% off",
   "settings.modelProvider.codingPlan.enterprise.calculating": "Calculating",
   "settings.modelProvider.codingPlan.enterprise.productsLoadingDescription":
-    "Loading team plan pricing from GloomCn.",
+    "Loading team plan pricing from NatsumCn.",
   "settings.modelProvider.codingPlan.enterprise.productsEmptyDescription":
     "No team plan products are currently available.",
   "settings.modelProvider.codingPlan.enterprise.productsError": "Could not load team plans",
@@ -5211,7 +5227,7 @@ const enUS: Record<string, string> = {
     "Payment amount will update after the order estimate is ready.",
   "settings.modelProvider.codingPlan.enterprise.paymentNotesTitle": "Payment notes",
   "settings.modelProvider.codingPlan.enterprise.paymentNotesDescription":
-    "Balance and gift deductions are estimated by GloomCn. Continuous subscriptions must keep at least the required third-party payment amount.",
+    "Balance and gift deductions are estimated by NatsumCn. Continuous subscriptions must keep at least the required third-party payment amount.",
   "settings.modelProvider.codingPlan.enterprise.amountDetails": "Amount details",
   "settings.modelProvider.codingPlan.enterprise.seatQuantity": "Seats",
   "settings.modelProvider.codingPlan.enterprise.seatCountValue": "{count} seats",
@@ -5239,7 +5255,7 @@ const enUS: Record<string, string> = {
     "The plan for this unpaid order was not found. Refresh plans and try again.",
   "settings.modelProvider.codingPlan.overseasPayment.title": "{product} global payment",
   "settings.modelProvider.codingPlan.overseasPayment.description":
-    "Amount due: {price}. Choose PayPal or continue on the official Gloom payment page.",
+    "Amount due: {price}. Choose PayPal or continue on the official Natsum payment page.",
   "settings.modelProvider.codingPlan.overseasPayment.paypal": "PayPal",
   "settings.modelProvider.codingPlan.overseasPayment.paypalDescription":
     "Open PayPal authorization, then return here to continue.",
@@ -5311,7 +5327,7 @@ const enUS: Record<string, string> = {
     "subscription setting",
   "settings.modelProvider.codingPlan.overseasPayment.renewalCancelSuffix": ".",
   "settings.modelProvider.codingPlan.overseasPayment.accountPolicyPrefix":
-    "The Gloom Coding Plan is strictly limited to use by the subscriber within ",
+    "The Natsum Coding Plan is strictly limited to use by the subscriber within ",
   "settings.modelProvider.codingPlan.overseasPayment.supportedProductsLink":
     "officially supported products",
   "settings.modelProvider.codingPlan.overseasPayment.accountPolicyAfterSupportedProducts":
@@ -5321,7 +5337,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.codingPlan.overseasPayment.policyLink": "Policy",
   "settings.modelProvider.codingPlan.overseasPayment.accountPolicySuffix": ".",
   "settings.modelProvider.codingPlan.overseasPayment.authorizationPrefix":
-    "You agree that Gloom will charge your card the above amount now and on a recurring basis according to your subscription plan until you cancel in accordance with our ",
+    "You agree that Natsum will charge your card the above amount now and on a recurring basis according to your subscription plan until you cancel in accordance with our ",
   "settings.modelProvider.codingPlan.overseasPayment.authorizationTermsLink": "terms",
   "settings.modelProvider.codingPlan.overseasPayment.authorizationSuffix": ".",
   "settings.modelProvider.codingPlan.paymentDialog.agreementPrefix":
@@ -5423,7 +5439,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.help.advanced":
     "**MFJS tool schema**: Enables Moonshot Flavored JSON Schema compatibility, commonly used by Moonshot's Kimi model API. Enable only when the model API requires this format.",
   "settings.modelProvider.help.followRecommendedConfig":
-    "Matches recommended configuration using the model ID, Base URL, and API format. Gloom continually updates recommendations and automatically syncs them to you.\nWhen you manually change a setting, that setting becomes manually managed and stops following recommendation updates; other settings remain managed by smart configuration.",
+    "Matches recommended configuration using the model ID, Base URL, and API format. Natsum continually updates recommendations and automatically syncs them to you.\nWhen you manually change a setting, that setting becomes manually managed and stops following recommendation updates; other settings remain managed by smart configuration.",
   "settings.modelProvider.modelDefaultsLoaded": "Smart configuration matched for this model",
   "settings.modelProvider.modelConfigIncomplete": "Model configuration is incomplete",
   "settings.modelProvider.models": "Model list",
@@ -5488,6 +5504,93 @@ const enUS: Record<string, string> = {
   "settings.usage.sectionDescription": "Built from local app session history.",
   "settings.usage.tab.appUsage": "App usage",
   "settings.usage.tab.codingPlan": "Individual Plan",
+  // Account management section (task-6): balance and plans split out of usage stats.
+  // settings.accountTitle is registered above by the settings-ui agent.
+  "settings.account.tabBalance": "Balance",
+  "settings.account.tabPlans": "Plans",
+  "settings.account.tabKeys": "API Keys",
+  "settings.account.keysSubtitle": "Used for app integration; keep secrets safe.",
+  "settings.account.keysCreate": "Create API Key",
+  "settings.account.keysEmpty": "No API keys yet",
+  "settings.account.keysQuotaAccount": "Account quota",
+  "settings.account.keysUsed": "Used {credits} Credits",
+  "settings.account.keysLongValid": "No expiry",
+  "settings.account.keysModelsAll": "All account-allowed models",
+  "settings.account.keysRevoke": "Revoke",
+  "settings.account.keysRevoked": "API key revoked",
+  "settings.account.keysRevokeTitle": "Revoke API key",
+  "settings.account.keysRevokeConfirm":
+    "Revoke \"{name}\"? Apps using this key can no longer send requests.",
+  "settings.account.keysViewUsage": "View usage by key",
+  "settings.account.keyCreateHint":
+    "Each key can have its own quota, model scope and expiry.",
+  "settings.account.keyName": "Name",
+  "settings.account.keyNamePlaceholder": "Enter a recognizable name",
+  "settings.account.keyNameError": "Enter a 1–50 character name.",
+  "settings.account.keyPersona": "Preloaded persona",
+  "settings.account.keyPersonaNone": "No persona",
+  "settings.account.personaBound": "Persona bound",
+  "settings.account.personaUnbound": "Persona unbound",
+  "settings.account.keyQuota": "Quota (Credits)",
+  "settings.account.keyUseAccountQuota": "Use account quota",
+  "settings.account.keyExpires": "Expiry (optional)",
+  "settings.account.keyModels": "Model scope",
+  "settings.account.keyModelsEmpty": "Select at least one model.",
+  "settings.account.keyNoModels": "No models available",
+  "settings.account.keyCreateSubmit": "Create",
+  "settings.account.keyCancel": "Cancel",
+  "settings.account.keyCreatedTitle": "API key created",
+  "settings.account.keyCreatedHint":
+    "Save it now; the full secret cannot be viewed again after closing.",
+  "settings.account.keySecretMissing":
+    "Key created but no displayable secret returned; refresh the list to verify.",
+  "settings.account.keyCopySecret": "Copy secret",
+  "settings.account.keyClose": "Close",
+  "settings.account.keyStatus.enabled": "Active",
+  "settings.account.keyStatus.disabled": "Disabled",
+  "settings.account.keyStatus.expired": "Expired",
+  "settings.account.keyStatus.exhausted": "Exhausted",
+  "settings.account.loginTitle": "Deeksuck not signed in",
+  "settings.account.loginDescription":
+    "Balance and plans require a Deeksuck account; signing in also binds the same-account Deeksuck remote control.",
+  "settings.account.loginAction": "Sign in to Deeksuck",
+  "settings.account.refresh": "Refresh",
+  "settings.account.loading": "Loading…",
+  "settings.account.loadingDescription": "Reading Deeksuck account data.",
+  "settings.account.creditsUnit": "Credits",
+  "settings.account.balanceAvailable": "Available balance",
+  "settings.account.balanceSpent": "Total spent",
+  "settings.account.balanceGift": "Gift balance",
+  "settings.account.balanceReserved": "Reserved",
+  "settings.account.balanceUpdated": "Updated",
+  "settings.account.tierLabel": "Current tier",
+  "settings.account.tierFree": "Free",
+  "settings.account.currentBalance": "Current balance",
+  "settings.account.personaUnlimited": "Unlimited personas",
+  "settings.account.personaCount": "{count} personas",
+  "settings.account.planSelect": "Select this plan",
+  "settings.account.planSelected": "Selected this week",
+  "settings.account.planClosed": "Recharge closed",
+  "settings.account.orderTitle": "This week's order",
+  "settings.account.orderCopy": "Copy order code",
+  "settings.account.qrAlt": "Deeksuck WeChat payment QR code",
+  "settings.account.transactionHint":
+    "Scan with WeChat, pick the same tier, and put the site order code into the WeChat note. After paying, copy the transaction reference from the WeChat bill and submit it here.",
+  "settings.account.transactionRef": "WeChat transaction reference",
+  "settings.account.transactionSubmit": "Submit payment reference",
+  "settings.account.referenceSubmitted": "Submitted, waiting for verification",
+  "settings.account.orderCopied": "Order code copied",
+  "settings.account.copyFailed": "Copy failed; select and copy manually.",
+  "settings.account.payOrder": "Submit paid reference",
+  "settings.account.apiAccess": "Start connecting",
+  "settings.account.copyBaseUrl": "Copy Base URL",
+  "settings.account.copied": "Copied",
+  "settings.account.historyTitle": "Recharge history",
+  "settings.account.historyEmpty": "No recharge records",
+  "settings.account.orderStatus.pending": "Pending",
+  "settings.account.orderStatus.submitted": "Submitted",
+  "settings.account.orderStatus.settling": "Settling",
+  "settings.account.orderStatus.credited": "Credited",
   "settings.usage.sectionDescriptionRemote":
     "Synced from the selected provider monitor API for real token and tool usage.",
   "settings.usage.remoteTokenHint": "From the selected provider model-usage API",
@@ -5568,7 +5671,7 @@ const enUS: Record<string, string> = {
   "settings.usage.entitlementFiveHourUsage": "5-hour remaining",
   "settings.usage.entitlementWeeklyUsage": "Weekly remaining",
   "settings.usage.entitlementMonthlyMcpUsage": "Tool calls",
-  "settings.usage.entitlementServerMcpUsage": "Gloom MCP",
+  "settings.usage.entitlementServerMcpUsage": "Natsum MCP",
   "settings.usage.entitlementResetAt": "Resets {time}",
   "settings.usage.entitlementUsageDetails": "Tool usage detail",
   "settings.usage.entitlementPromptCap": "5-hour prompt pool",
@@ -5581,7 +5684,7 @@ const enUS: Record<string, string> = {
     "Quota values follow the current usage guide and may change with platform policy.",
   "settings.usage.entitlementLoginRequired": "Login required",
   "settings.usage.entitlementNotConfigured":
-    "No connected Gloom or GloomCn Coding Plan account is available for quota lookup. Connect a Coding Plan account first.",
+    "No connected Natsum or NatsumCn Coding Plan account is available for quota lookup. Connect a Coding Plan account first.",
   "settings.usage.entitlementStatusActive": "Active",
   "settings.usage.entitlementStatusError": "Error",
   "settings.usage.entitlementStatusLoading": "Loading",
@@ -5626,9 +5729,9 @@ const enUS: Record<string, string> = {
   "sidebar.usage.plan.fiveHour": "5 hours",
   "sidebar.usage.plan.weekly": "Weekly",
   "sidebar.usage.plan.toolCalls": "Tool calls",
-  "sidebar.usage.plan.mcp": "Gloom MCP",
-  "sidebar.usage.plan.gloomMcp": "Gloom MCP",
-  "sidebar.usage.plan.gloomMcpDescription": "Daily aggregate quota for Gloom built-in plugin MCPs",
+  "sidebar.usage.plan.mcp": "Natsum MCP",
+  "sidebar.usage.plan.gloomMcp": "Natsum MCP",
+  "sidebar.usage.plan.gloomMcpDescription": "Daily aggregate quota for Natsum built-in plugin MCPs",
   "chat.planUsage.title": "Plan usage",
   "chat.planUsage.titleWithPlan": "{plan} Plan usage",
   "chat.planUsage.providerFallback": "Current provider",
@@ -5732,7 +5835,7 @@ const enUS: Record<string, string> = {
   "settings.usage.timesUnit": " times",
   "settings.usage.codingPlanNotConfiguredTitle": "Coding Plan is not connected",
   "settings.usage.codingPlanNotConfiguredDescription":
-    "Connect a Gloom or GloomCn Coding Plan provider in Model Settings to view plan quota, model usage, and tool usage.",
+    "Connect a Natsum or NatsumCn Coding Plan provider in Model Settings to view plan quota, model usage, and tool usage.",
   "settings.usage.codingPlanCurrentConnectionTitle": "Current connection is not using Coding Plan",
   "settings.usage.codingPlanCurrentConnectionDescription":
     "Switch the workspace model connection to an Individual Plan or Team Plan to view its quota and usage here.",
@@ -5752,7 +5855,7 @@ const enUS: Record<string, string> = {
   "settings.usage.dayLabel.wed": "Wed",
   "settings.usage.dayLabel.fri": "Fri",
   "settings.modelProvider.presetDescription":
-    "Built-in Gloom and GloomCn providers with OAuth-assisted configuration.",
+    "Built-in Natsum and NatsumCn providers with OAuth-assisted configuration.",
   "settings.modelProvider.presetEmpty": "Not synced yet. Complete OAuth login first.",
   "settings.modelProvider.customTitle": "Custom providers",
   "settings.modelProvider.refresh": "Refresh",
@@ -5813,7 +5916,7 @@ const enUS: Record<string, string> = {
   "settings.skills.delete.title": "Delete skill",
   "settings.skills.delete.description":
     'Delete "{name}"? This removes the skill folder from disk and cannot be undone.',
-  "settings.skills.agent.gloom": "Gloom Agent",
+  "settings.skills.agent.gloom": "Natsum Agent",
   "settings.skills.agent.unknown": "Unknown source",
   "settings.skills.create.open": "New skill",
   "settings.skills.create.taskCreateFailed":
@@ -5904,7 +6007,7 @@ const enUS: Record<string, string> = {
   "settings.skills.diagnostics.code.skill_not_found": "Skill not found",
   "settings.subagents.title": "Subagents",
   "settings.subagents.description":
-    "Manage user-level subagent Markdown files consumed by Gloom Agent.",
+    "Manage user-level subagent Markdown files consumed by Natsum Agent.",
   "settings.subagents.workspaceScopeUnsupported":
     "Workspace-level creation or editing is unsupported",
   "settings.subagents.searchPlaceholder": "Search subagents...",
@@ -5983,7 +6086,7 @@ const enUS: Record<string, string> = {
   "settings.subagents.model.inherit": "Inherit",
   "settings.subagents.model.defaultBuiltIn": "Default",
   "settings.subagents.model.defaultBuiltIn.tooltip":
-    "Uses Gloom-5.3-Flash when the session runs Gloom-5.4 / Gloom-5.3 on Coding Plan; otherwise follows the main model",
+    "Uses Natsum-5.3-Flash when the session runs Natsum-5.4 / Natsum-5.3 on Coding Plan; otherwise follows the main model",
   "settings.subagents.model.followMain": "Follow main model",
   "settings.subagents.model.defaultMain": "Inherit default",
   "settings.subagents.model.select": "Select model",
@@ -6320,9 +6423,9 @@ const enUS: Record<string, string> = {
   "settings.plugins.import.finish": "Done",
   "settings.commands.title": "Commands",
   "settings.commands.description":
-    "Manage Gloom Agent .md command files. Commands can be invoked with /command-name in chat.",
+    "Manage Natsum Agent .md command files. Commands can be invoked with /command-name in chat.",
   "settings.commands.sourceFilterLabel": "Source filter",
-  "settings.commands.source.gloomAgent": "Gloom Agent",
+  "settings.commands.source.gloomAgent": "Natsum Agent",
   "settings.commands.add": "New",
   "settings.commands.addNew": "New command",
   "settings.commands.addDescription":
@@ -6478,7 +6581,7 @@ const enUS: Record<string, string> = {
   "settings.hooks.customJson": "Custom fields JSON",
   "settings.hooks.customJsonObjectError": "Custom fields must be a JSON object.",
   "settings.hooks.customJsonParseError": "Custom fields JSON parsing failed.",
-  "settings.plugins.gloomOnly": "Gloom Agent only",
+  "settings.plugins.gloomOnly": "Natsum Agent only",
   "settingsSync.dialog.title": "Import Settings",
   "settingsSync.dialog.description":
     "Only missing items will be imported. Existing settings will be skipped automatically.",
@@ -6488,7 +6591,7 @@ const enUS: Record<string, string> = {
   "settingsSync.action.importSelected": "Import selected",
   "settingsSync.action.importing": "Importing...",
   "settingsSync.action.finish": "Start using Natsum",
-  "settingsSync.agent.gloom": "Gloom Agent",
+  "settingsSync.agent.gloom": "Natsum Agent",
   "settingsSync.agent.claudeCode": "Claude Code",
   "settingsSync.agent.codexCli": "Codex CLI",
   "settingsSync.agent.openCode": "OpenCode",
@@ -6582,7 +6685,7 @@ const enUS: Record<string, string> = {
   "onboarding.agentsFile.error": "Could not check AGENTS.md migration status: {error}",
   "onboarding.agentsFile.confirmTitle": "Overwrite default AGENTS.md?",
   "onboarding.agentsFile.confirmDescription":
-    "Gloom will copy {source} to {target}.\nIf the target file already exists, the Gloom default AGENTS configuration will be overwritten.",
+    "Natsum will copy {source} to {target}.\nIf the target file already exists, the Natsum default AGENTS configuration will be overwritten.",
   "onboarding.agentsFile.confirmAction": "Overwrite and migrate",
   "onboarding.finish.summary.label.imported": "Imported",
   "onboarding.finish.summary.label.skipped": "Skipped",
@@ -6648,7 +6751,7 @@ const enUS: Record<string, string> = {
   "chat.draft.suggestedPrompt.pluginFlow.installReturnedEmpty": "No installed plugin was returned",
   "chat.draft.suggestedPrompt.pluginFlow.enableSucceeded": "Plugin enabled successfully",
   "chat.draft.suggestedPrompt.pluginFlow.enableFailed": "Plugin enable failed",
-  "chat.empty.newRemoteConnection": "New remote connection…",
+  "chat.empty.newRemoteConnection": "New Deeksuck connection…",
   "chat.remoteFolder.restored": "Returned to {device} · {project}",
   "chat.remoteFolder.confirm": "Select folder",
   "chat.remoteFolder.unresolved":
@@ -6969,7 +7072,7 @@ const enUS: Record<string, string> = {
   "chat.compact.duplicateBlocked": "A compaction is already running or queued.",
   "chat.modelSwitch.contextWindowGuard.title": "Compress context before switching models",
   "chat.modelSwitch.contextWindowGuard.description":
-    "This conversation has used {used} tokens, which exceeds {modelName}'s available context of {target} tokens after reserving maximum output.\nCompress the current conversation with the current model first. If the compressed context fits, Gloom will continue switching models.",
+    "This conversation has used {used} tokens, which exceeds {modelName}'s available context of {target} tokens after reserving maximum output.\nCompress the current conversation with the current model first. If the compressed context fits, Natsum will continue switching models.",
   "chat.modelSwitch.contextWindowGuard.compress": "Compress",
   "chat.modelSwitch.contextWindowGuard.runningBlocked":
     "This conversation has used more context than the target model's available context after reserving maximum output. The conversation must be compressed before switching models, but the current task is still running and context compression cannot run now. Wait for the task to finish, then switch models again.",
@@ -7645,7 +7748,7 @@ const enUS: Record<string, string> = {
   // 「配置」弹层（docs/dynamic-workflow/presentation.md「The settings popover」）：改子代理模型与最大并发数，
   // 应用即一次 GUI 修订（新 run 接着跑，旧 run 停下，已完成的步骤作缓存带过去）。
   // 完成卡与 run 侧板上的「保存 / 再次运行」（docs/dynamic-workflow/transcript-and-notifications.md
-  // 「Saving the run, and running it again」）。两条路：交给 Gloom 提炼，或按原样直接写下去。
+  // 「Saving the run, and running it again」）。两条路：交给 Natsum 提炼，或按原样直接写下去。
   "chat.toolCall.workflow.saveRun.action": "Save",
   "chat.toolCall.workflow.saveRun.runAgain": "Run again",
   "chat.toolCall.workflow.saveRun.starting": "Starting…",
@@ -7665,7 +7768,7 @@ const enUS: Record<string, string> = {
   "chat.toolCall.workflow.saveRun.name.helper": "Letters, digits, - _ . ; 64 characters at most",
   "chat.toolCall.workflow.saveRun.name.invalid": "Only letters, digits and - _ .",
   "chat.toolCall.workflow.saveRun.scope.remoteOnly":
-    "A remote project can only save into the project.",
+    "A Deeksuck project can only save into the project.",
   "chat.toolCall.workflow.saveRun.description": "Description",
   "chat.toolCall.workflow.saveRun.description.helper":
     "When-to-use and arguments can be added later in the workflow hub.",
@@ -8040,12 +8143,12 @@ const enUS: Record<string, string> = {
   "chat.slash.subagents.title": "Agents",
   "chat.slash.subagents.empty": "No matching agents",
   "chat.slash.emptyUnavailable":
-    "No slash commands have been broadcast for the current Gloom Agent session",
+    "No slash commands have been broadcast for the current Natsum Agent session",
   "chat.slash.emptyResults": "No matching slash commands",
   // Errors
   "chat.error.connectionLost": "Connection to agent lost",
   "chat.error.runtimeRecycledReconnectFailed":
-    "The Gloom agent runtime was recycled and reconnecting failed",
+    "The Natsum agent runtime was recycled and reconnecting failed",
   "chat.error.processExited": "Agent process exited unexpectedly",
   "chat.error.dismiss": "Dismiss error",
   "chat.error.retry": "Retry",
@@ -8064,7 +8167,7 @@ const enUS: Record<string, string> = {
   "chat.error.feedbackOpened": "Feedback opened with the error context attached",
   "chat.error.noAvailableModel": "No model available. Upgrade or set a custom model.",
   "chat.error.remoteNoAvailableModel":
-    "This remote device has no available model yet. Configure models on this computer first; they will sync to the remote device automatically after you save.",
+    "This Deeksuck device has no available model yet. Configure models on this computer first; they will sync to the Deeksuck device automatically after you save.",
   "chat.error.sendFailed": "Failed to send. Try again later.",
   "chat.error.modelSettings": "Model settings",
   "chat.error.setModels": "Set",
@@ -8096,9 +8199,9 @@ const enUS: Record<string, string> = {
   "chat.quota.startPlan.concurrentLimit.switchModel":
     "The current model request concurrency limit has been reached. Switch models to continue your current task.",
   "chat.quota.mcp.quotaExhausted":
-    'Gloom MCP "{server}" has used up today\'s quota. It resets tomorrow.',
+    'Natsum MCP "{server}" has used up today\'s quota. It resets tomorrow.',
   "chat.quota.mcp.codingPlanRequired":
-    'No Gloom MCP "{server}" quota. Sign in or get a Coding Plan to use it.',
+    'No Natsum MCP "{server}" quota. Sign in or get a Coding Plan to use it.',
   "chat.quota.providerLimited":
     "The current account quota or plan limit has been reached. Upgrade or adjust the plan to continue.",
   "chat.quota.action.upgrade": "Upgrade",
@@ -8299,7 +8402,7 @@ const enUS: Record<string, string> = {
   "planTool.guidance.enterMode": "Entered plan mode",
   "chat.permission.switchMode.placeholder": "Implementation plan",
 
-  // Gloom Agent
+  // Natsum Agent
   "gloom.unavailable": "AI agent not available",
   "gloom.initFailed": "Failed to start AI agent",
   "gloom.error.TASK_OWNED_BY_OTHER_HOST": "This task is already running in another connected view.",
@@ -8550,7 +8653,7 @@ const enUS: Record<string, string> = {
   "feedback.submit.usage.sectionTitle": "Where are you stuck?",
   "feedback.submit.usage.titleLabel": "Question title",
   "feedback.submit.usage.titlePlaceholder":
-    "Example: Not sure how to configure a remote connection",
+    "Example: Not sure how to configure a Deeksuck connection",
   "feedback.submit.usage.descriptionLabel": "Blocked step",
   "feedback.submit.usage.descriptionPlaceholder":
     "Describe what you are trying to do, where you got stuck, what prompt you saw, and how you want us to explain or guide you.",
@@ -8637,7 +8740,7 @@ const enUS: Record<string, string> = {
   "feedback.submit.template.section.expectedResult": "Expected result",
   "feedback.submit.template.section.supplement": "Please describe:",
   "feedback.submit.template.section.remoteHeading":
-    "An error occurred during remote connection. Please help investigate.",
+    "An error occurred during Deeksuck connection. Please help investigate.",
   "feedback.submit.template.section.remoteLog": "Connection logs (last 30)",
   "feedback.submit.template.section.remoteEnvironment": "Environment I Was Connecting To",
   "feedback.submit.template.section.featureSource": "Source",
@@ -9035,9 +9138,9 @@ const enUS: Record<string, string> = {
   "automations.runs.nextPage": "Next",
   // CUA (Computer Use)
   "chat.cuaReadiness.toolsNotLoaded":
-    "Gloom Computer Use is still preparing — its tools aren't loaded yet ({count} loaded). Grant the permissions below; tools appear once the helper is ready.",
+    "Natsum Computer Use is still preparing — its tools aren't loaded yet ({count} loaded). Grant the permissions below; tools appear once the helper is ready.",
   "chat.cuaReadiness.toolsPreparing":
-    "Gloom Computer Use is still preparing — its tools aren't loaded yet. Grant the permissions below; tools appear once the helper is ready.",
+    "Natsum Computer Use is still preparing — its tools aren't loaded yet. Grant the permissions below; tools appear once the helper is ready.",
   "chat.toolCall.cua.requestAccess": "Check Computer Use access",
   "chat.toolCall.cua.appName": "Computer Use",
   "chat.toolCall.cua.listApps": "List running apps",
@@ -9176,7 +9279,7 @@ const enUS: Record<string, string> = {
   "cuaPermission.tools.agentUpdateRequired":
     "The connected Agent is too old for a safe readiness check. Update or restart it, then check again.",
   "cuaPermission.tools.untrustedRuntime":
-    "Computer Use tools were found, but they did not come from the verified Gloom plugin. Review the plugin installation, then check again.",
+    "Computer Use tools were found, but they did not come from the verified Natsum plugin. Review the plugin installation, then check again.",
   "cuaPermission.perm.accessibility": "Accessibility",
   "cuaPermission.perm.accessibility.purpose": "Read/drive UI elements + synthesize input",
   "cuaPermission.perm.screenRecording": "Screen Recording",
@@ -9238,24 +9341,24 @@ const enUS: Record<string, string> = {
   "globalNotice.highspeed.textCopied": "Share text copied",
   "globalNotice.highspeed.textCopyFailed": "Could not copy share text. Try again.",
   "globalNotice.highspeed.copyImage": "Copy image",
-  "globalNotice.highspeed.badge": "Gloom & Coding Plan Exclusive Benefits",
+  "globalNotice.highspeed.badge": "Natsum & Coding Plan Exclusive Benefits",
   "globalNotice.highspeed.standardTaskSpeed": "Standard generation speed",
   "globalNotice.highspeed.relativeTaskDuration": "Relative generation time",
   "globalNotice.highspeed.speedSummary": "HighSpeed · {duration}",
   "globalNotice.highspeed.lessWaiting": "{percent}% less waiting",
   "globalNotice.highspeed.copySummary":
-    "I used the Gloom Highspeed card and saved {duration}s. Give it a try. Download Gloom https://gloom.ai",
+    "I used the Natsum Highspeed card and saved {duration}s. Give it a try. Download Natsum https://gloom.ai",
   "globalNotice.highspeed.imageSummary": "{tokens} tokens · {duration}s saved",
   "globalNotice.highspeed.close": "Close Highspeed share card",
   "remoteSync.title": "Data sync",
-  "remoteSync.description": "Sync local configuration to remote devices.",
+  "remoteSync.description": "Sync local configuration to Deeksuck devices.",
   "remoteSync.rules.title": "Sync rules",
   "remoteSync.rules.description": "Only adds or updates items. Remote-only content is preserved.",
   "remoteSync.device.status.online": "Connected",
   "remoteSync.empty.title": "No connected devices",
   "remoteSync.empty.description":
     "Connect an SSH, WSL, or Docker device to push this device's configuration to its ~/.gloom directory.",
-  "remoteSync.empty.connect": "Connect remote device",
+  "remoteSync.empty.connect": "Connect Deeksuck device",
   "remoteSync.device.neverSynced": "Not synced yet",
   "remoteSync.device.lastSynced.today": "Synced today at {time}",
   "remoteSync.device.lastSynced": "Synced {time}",
@@ -9323,7 +9426,7 @@ const enUS: Record<string, string> = {
   "remoteSync.blocked.externalDirectory":
     "The remote plugin with the same name is outside ~/.gloom/plugins (for example a development checkout) and cannot be updated",
   "remoteSync.blocked.targetCompatConfig":
-    "The remote device uses the ~/.agents compatibility config; pushing would disable it",
+    "The Deeksuck device uses the ~/.agents compatibility config; pushing would disable it",
   "remoteSync.blocked.sourceRemoved": "The source was removed and cannot be synced",
   "remoteSync.blocked.remoteLatestMismatch":
     "The latest version from the remote source differs from the version on this device",
@@ -9366,16 +9469,16 @@ const enUS: Record<string, string> = {
   "remoteSync.providers.error.sourceReadFailed": "Could not read the local model configuration",
   "remoteSync.providers.error.targetCallFailed": "Could not reach the remote sync service",
   "remoteSync.providers.error.targetWriteFailed":
-    "The remote device could not write the configuration",
+    "The Deeksuck device could not write the configuration",
   "remoteSync.providers.error.targetRefreshFailed":
-    "The remote device could not reload the model configuration",
+    "The Deeksuck device could not reload the model configuration",
   "remoteSync.providers.error.targetCommitFailed":
-    "The remote device could not record the sync result",
+    "The Deeksuck device could not record the sync result",
   "remoteSync.providers.error.targetApplyFailed":
-    "The remote device could not apply the configuration",
+    "The Deeksuck device could not apply the configuration",
   "remoteSync.providers.error.capabilityUnavailable":
     "The remote version does not support model configuration sync",
-  "remoteSync.providers.error.sessionUnavailable": "The remote connection is no longer available",
+  "remoteSync.providers.error.sessionUnavailable": "The Deeksuck connection is no longer available",
   "remoteSync.providers.error.hostExecutionFailed": "The sync could not run on this device",
   "remoteSync.providers.error.unknown": "Unknown error",
   "voiceInput.button.start": "Voice input",

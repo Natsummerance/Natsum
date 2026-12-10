@@ -1,0 +1,38 @@
+{
+  "scope": "isolated source owners; not a complete product or seven-kernel parity claim",
+  "modelRequests": 0,
+  "privateDataRead": false,
+  "originalServiceMembers": 13,
+  "sourceOwnerTests": {
+    "command": "../../toolchains/envs/deeksuck/bin/python -m unittest backend.tests.test_harness_share -v",
+    "passed": 3,
+    "cases": [
+      "public projection and real artifact grant",
+      "private ownership and revoke/restore/delete",
+      "integrity/limits/account isolation/expiry"
+    ]
+  },
+  "originalFactoryAndBrowser": {
+    "command": "node --test tests/conversation-share.mjs",
+    "passed": 1,
+    "nativePorts": "typed synthetic rows/session fixture; real original service and actual website owner",
+    "browser": "Chrome original LandingLoader/ReadonlyTimeline; same-origin assets; no external requests; URL waits for listener and successful import"
+  },
+  "checks": {
+    "webTypecheck": "exit 0",
+    "servicesTypecheck": "exit 0",
+    "focusedLint": "0 errors; 1 existing no-new-array warning in original ShareService",
+    "publicPageBuild": "exit 0; chunk-size warning only"
+  },
+  "runtimeDescription": {
+    "localOwners": 53,
+    "advertisedMembers": 481,
+    "accessorMembers": 757,
+    "businessCompletenessClaim": false
+  },
+  "remaining": [
+    "OAuth/OffPeak/Highspeed have no equivalent Deek product owner",
+    "share original rows/attachments/sharedContext adapter currently ZCode; other six preserve adapter_missing",
+    "full original NativeAgent/Main and dataRoot migration remain separate active work"
+  ]
+}

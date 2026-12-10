@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-10",
+  "scope": "source-only isolated native projection/storage/controller/worktree/source-server adapters",
+  "tests": {
+    "native_projection": 10,
+    "native_storage": 7,
+    "worktree_http": 1,
+    "worktree_factories": 3,
+    "window_controller": 1,
+    "settings_clear_http": 1,
+    "source_supervisor_explicit_owner": 1,
+    "source_supervisor_default_managed_owner": 1
+  },
+  "modelRequests": 0,
+  "privateConversationsRead": false,
+  "releaseBuild": false,
+  "userDataDeleted": false,
+  "remainingNativePorts": "NativeServices original Task factory and executor-specific original control ports are still being completed; see machine matrix",
+  "fixtureIncident": {
+    "description": "A test initially set only one of two bundled path singletons and registered its own temporary repo in the default project registry. Exact owned registration was removed with original repository APIs; both singletons now receive isolated profile explicitly.",
+    "ownedRegistrationRemoved": true,
+    "otherUserDataReadOrRemoved": false
+  },
+  "matrix": "docs/service-interface-coverage.json",
+  "sourceSupervisor": {
+    "originalSourceLock": "docs/source-server-source-lock.json",
+    "reusesExistingOwnerWithoutStoppingIt": true,
+    "defaultUsesExistingNatsumLauncher": true,
+    "ownedIdleChildStopped": true,
+    "osServiceRegistration": false,
+    "remoteMachineConnections": 0,
+    "immutableRemoteArchiveProduced": false
+  }
+}

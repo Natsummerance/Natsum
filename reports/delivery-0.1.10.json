@@ -1,0 +1,33 @@
+{
+  "version": "0.1.10",
+  "build": 11,
+  "sourceCommit": "bc7dc91",
+  "sourceURL": "https://github.com/Natsummerance/Natsum/commit/bc7dc91",
+  "installed": "/Applications/Natsum.app",
+  "backendPid": 2972,
+  "backendPort": 5279,
+  "pocket": {
+    "pid": 4214,
+    "port": 7320,
+    "upstream": 5279,
+    "pairingStatePreserved": true
+  },
+  "upload": {
+    "pid": 4688,
+    "version": "0.1.10",
+    "commit": "bc7dc91",
+    "log": "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/release-v0.1.10/background-upload.log",
+    "maxAttempts": 3
+  },
+  "cleanupRemoved": [
+    "/Users/summer/Library/Application Support/Natsum/versions/ee351887d1fc47f4f3b1f2e1bbcdae93f6f450d2a9921b0118c96340ed288c57",
+    "/Applications/.Natsum-v0110-previous.app",
+    "/Users/summer/Library/Application Support/Natsum/versions/1191e443d19a63210601cd7e181a9456393f8d0f7b3e882ebfaed558725513fd",
+    "/Applications/.Natsum-v0110-final-previous.app",
+    "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/frontend-current",
+    "/Users/summer/Public/program/codex/LLM/projects/Natsum/.release/Electron"
+  ],
+  "userStatePreserved": true,
+  "fullBusinessCompletenessClaim": false,
+  "remainingBoundaryDocument": "docs/service-interface-coverage.md"
+}

@@ -1,0 +1,38 @@
+{
+  "mode": "fixture",
+  "route": [
+    [
+      200,
+      "natsum"
+    ],
+    [
+      200,
+      "natsum"
+    ]
+  ],
+  "steps": [
+    {
+      "actor": "reader",
+      "count": 2,
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "effort": "xhigh",
+      "promptHas37": true
+    },
+    {
+      "actor": "reviewer",
+      "count": 2,
+      "provider": "oMLX",
+      "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+      "effort": "xhigh",
+      "promptHas37": true
+    }
+  ],
+  "errors": [],
+  "stage": "完成",
+  "download": "total.md",
+  "result": "42",
+  "inline": true,
+  "refreshRetained": true,
+  "ok": true
+}

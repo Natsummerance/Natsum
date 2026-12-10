@@ -1,7 +1,8 @@
 import { stageV4ComposerDraftAttachments } from "@/v4/composer/composerDraftWorkspaceTransfer.js";
 import { readProjectSidebarView } from "@/project-sidebar/index.js";
 /* eslint-disable max-lines -- Root workspace action hook 集中编排项目、远程和 conversation 入口；合并期保持动作边界完整，后续按领域拆分。 */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {NatsumIntegration} from "@/NatsumIntegration.js";
 import {
   DesktopCommandIds,
   remoteHostIdFromWorkspaceIdentity,
@@ -41,7 +42,6 @@ import { type TabStore, type TabStoreState } from "@/store/tabStore.js";
 import type { RootProps } from "@/root/types.js";
 import {
   hadPersistedPaneLayoutAtModuleLoad,
-  INITIAL_PANE_LAYOUT,
   usePaneLayoutStore,
 } from "@/v4/paneLayoutStore.js";
 import { resolveWorkbenchNewTaskTarget } from "@/conversation-workspace-target/workbenchTarget.js";
@@ -142,6 +142,7 @@ export function useRootWorkspaceActions({
   openMobileProjectDraft?: (request: CreateTaskOptions) => Promise<void>;
   workbenchGroupClientMode?: GloomTaskClientMode;
 }) {
+  const natsumOpenWorkspace = useContext(NatsumIntegration)?.openWorkspace;
   const navigationSequence = useRef(0);
   const [workspaceActionError, setWorkspaceActionError] = useState<string | null>(null);
   const requestConfirmation = useConfirmDialog();
@@ -391,6 +392,21 @@ export function useRootWorkspaceActions({
             : {}),
         });
         if (!isCurrent()) return;
+        if ((!hostId || hostId === "local") && natsumOpenWorkspace) {
+          await natsumOpenWorkspace(target.workspacePath);
+          // Natsum 的导航是页面级的，但不能替代草稿归属初始化：目标目录与当前工作区
+          // 相同时页面不重载，只有这里的 store 更新能让项目胶囊与首发归属立即生效；
+          // 跨目录时 scope 由 startDraftInWorkspace 持久化，导航重载后由 Root 恢复。
+          // Bug 原因：早退曾跳过这一步，选择项目后胶囊一直停在「选择项目」。
+          startDraftInWorkspace(target.workspacePath, target.workspaceIdentity, {
+            ...(typeof request === "string" ? { provider: request } : request),
+            ...(pendingDraft ? { draftId: pendingDraft.draftId } : {}),
+            projectId: target.projectId,
+          });
+          if (typeof request === "object") request.onComplete?.();
+          setWorkspaceActionError(null);
+          return;
+        }
         if (hostId && hostId !== "local") {
           if (!target.workspaceIdentity || !openRemoteProjectWorkspace)
             throw new Error("project.remote-navigation-unavailable");
@@ -446,6 +462,7 @@ export function useRootWorkspaceActions({
     },
     [
       services.projectService,
+      services.taskGroupService,
       intl,
       composerClientNamespace,
       activeWorkspacePath,
@@ -453,6 +470,7 @@ export function useRootWorkspaceActions({
       tabStoreApi,
       addTab,
       openMobileProjectDraft,
+      natsumOpenWorkspace,
       workbenchGroupClientMode,
       startDraftInWorkspace,
     ],
@@ -554,7 +572,6 @@ export function useRootWorkspaceActions({
     onProviderFamilyDomainClearedAfterLogout,
     platform,
     services.oauthService,
-    services.modelSelectionService,
     services.settingService,
     setLogoutRelaunchPending,
     setOAuthError,
@@ -625,6 +642,14 @@ export function useRootWorkspaceActions({
           ).id;
         }
         if (!isCurrent()) return;
+        if (natsumOpenWorkspace) {
+          await natsumOpenWorkspace(path);
+          // 与 startNewTaskFromActiveWorkspace 同理：页面级导航不替代草稿初始化。
+          // 同目录时 store 更新立即生效；跨目录时持久化 scope 由 Root 重载后恢复。
+          startDraftInWorkspace(path, undefined, projectId ? { projectId } : undefined);
+          setWorkspaceActionError(null);
+          return;
+        }
         // 桌面端：检查是否已有其他窗口打开了该目录，如果是则激活该窗口对应 tab
         const result = activateOtherWindow
           ? await platform.activateOrSetWorkspace(path)
@@ -655,6 +680,7 @@ export function useRootWorkspaceActions({
       platform,
       requestConfirmation,
       services.projectService,
+      natsumOpenWorkspace,
       isDesktop,
       startDraftInWorkspace,
       tabStoreApi,

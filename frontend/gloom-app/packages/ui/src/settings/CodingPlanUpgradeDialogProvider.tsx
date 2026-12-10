@@ -1,3 +1,6 @@
+import {NatsumIntegration} from "@/NatsumIntegration.js";
+import {useTabStore} from "@/store/TabStoreProvider.js";
+import {setPendingSettingsSectionIntent} from "@/lib/settingsNavigation.js";
 import {
   createContext,
   useCallback,
@@ -33,6 +36,29 @@ const CodingPlanUpgradeDialogContext = createContext<CodingPlanUpgradeDialogCont
 );
 
 export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
+  const local=useContext(NatsumIntegration);
+  return local ? <NatsumPlanEntryProvider>{children}</NatsumPlanEntryProvider>
+    : <UpstreamCodingPlanUpgradeDialogProvider>{children}</UpstreamCodingPlanUpgradeDialogProvider>;
+}
+
+function NatsumPlanEntryProvider({children}:{children:ReactNode}) {
+  const openSettings=useTabStore(store=>store.openSettingsTab);
+  const openCodingPlanUpgrade=useCallback<CodingPlanUpgradeDialogContextValue["openCodingPlanUpgrade"]>((_target,observation)=>{
+    if(observation?.signal.aborted)return false;
+    sessionStorage.setItem("natsum:usage-tab","billing");
+    setPendingSettingsSectionIntent("usage");openSettings();
+    window.dispatchEvent(new Event("natsum:billing-open"));
+    observation?.onResult(true);return true;
+  },[openSettings]);
+  // Natsum 的入口是 DeekSuck 网站；不能用 Gloom 团队套餐查询结果阻止打开。
+  // 实际档位和请求错误由原网站充值页读取，不在此伪造已购套餐清单。
+  const value=useMemo<CodingPlanUpgradeDialogContextValue>(()=>({
+    inventory:{status:"ready",entryPlanList:"",retry:()=>{}},openCodingPlanUpgrade,
+  }),[openCodingPlanUpgrade]);
+  return <CodingPlanUpgradeDialogContext.Provider value={value}>{children}</CodingPlanUpgradeDialogContext.Provider>;
+}
+
+function UpstreamCodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
   const inventory = useCodingPlanEntryPlanList();
   const inventoryRef = useRef(inventory);

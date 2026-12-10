@@ -34,6 +34,29 @@ export default defineConfig(async (env) => {
     appType: "mpa",
     plugins: [
       dumpsTrajectoryResolver(createRequire(import.meta.url)),
+      // Dumps 运行时资产：dev 由中间件伺服，build 必须把 dumps-host/public
+      // 原样拷进 <outDir>/assets/dumps，否则 /assets/dumps/runtime.js 404，
+      // 所有 DumpsNativeSlot 挂载点为空。
+      (() => {
+        const req = createRequire(import.meta.url);
+        const nodePath = req("node:path");
+        const nodeFs = req("node:fs");
+        let outDir = "";
+        return {
+          name: "natsum-dumps-runtime-assets",
+          apply: "build" as const,
+          configResolved(config: { root?: string; build?: { outDir?: string } }) {
+            outDir = nodePath.resolve(config.root ?? process.cwd(), config.build?.outDir ?? "dist");
+          },
+          closeBundle() {
+            nodeFs.cpSync(
+              fileURLToPath(new URL("../../../dumps-host/public", import.meta.url)),
+              nodePath.join(outDir || "dist", "assets", "dumps"),
+              { recursive: true },
+            );
+          },
+        };
+      })(),
       ...(Array.isArray(resolved.plugins) ? resolved.plugins : [resolved.plugins].filter(Boolean)),
       {
         name: "natsum-isolated-entry",
@@ -62,7 +85,7 @@ export default defineConfig(async (env) => {
             if (path === "/") req.url = "/natsum.html";
             if (path === "/natsum-files" || path?.startsWith("/natsum-files/")) {
               const count = (name: string) => req.rawHeaders.filter((_, index) => index % 2 === 0 && req.rawHeaders[index]?.toLowerCase() === name).length;
-              const allowedPaths = new Set(["/natsum-files/v1/workspace/info", "/natsum-files/v1/files/readdir", "/natsum-files/v1/files/read-text", "/natsum-files/v1/natsum/models", "/natsum-files/v1/natsum/chat", "/natsum-files/v1/natsum/chat/cancel", ...["history", "modes", "settings", "workflow", "terminal", "mcp", "approval", "forge", "search-files", "auth/session", "auth/login", "auth/register", "auth/logout"].map(name => "/natsum-files/v1/natsum/" + name)]);
+              const allowedPaths = new Set(["/natsum-files/v1/workspace/info", "/natsum-files/v1/files/readdir", "/natsum-files/v1/files/read-text", "/natsum-files/v1/natsum/models", "/natsum-files/v1/natsum/chat", "/natsum-files/v1/natsum/chat/cancel", ...["gloom", "site", "services", "kernels", "cc-switch", "auth/setup", "history", "modes", "settings", "workflow", "terminal", "mcp", "approval", "question", "runs", "remote", "forge", "search-files", "auth/session", "auth/login", "auth/register", "auth/logout"].map(name => "/natsum-files/v1/natsum/" + name)]);
               if (!proxyEnabled || count("origin") !== 1 || count("host") !== 1 || req.headers.origin !== `http://127.0.0.1:${webPortValue}` || req.headers.host !== `127.0.0.1:${webPortValue}` || req.url !== path || !allowedPaths.has(path) || !["POST", "OPTIONS"].includes(req.method ?? "")) {
                 res.statusCode = 403;
                 res.end("Untrusted file service request");
@@ -75,9 +98,9 @@ export default defineConfig(async (env) => {
                 const value = req.headers[name];
                 if (typeof value === "string") headers[name] = value;
               }
-              if (["terminal", "mcp", "approval", "modes", "settings"].some(op => path === "/natsum-files/v1/natsum/" + op)
+              if (["gloom", "site", "services", "kernels", "cc-switch", "terminal", "mcp", "approval", "question", "remote", "modes", "settings"].some(op => path === "/natsum-files/v1/natsum/" + op)
                   && req.headers["x-natsum-intent"] === "1") headers["x-natsum-intent"] = "1";
-              if (path.startsWith("/natsum-files/v1/natsum/auth/")) {
+              if (path === "/natsum-files/v1/natsum/site" || path.startsWith("/natsum-files/v1/natsum/auth/")) {
                 if (req.headers["x-natsum-intent"] === "1") headers["x-natsum-intent"] = "1";
                 if (req.headers.cookie) headers.cookie = req.headers.cookie;
               }

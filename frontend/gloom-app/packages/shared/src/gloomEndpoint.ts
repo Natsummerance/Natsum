@@ -138,7 +138,7 @@ function readRuntimeGloomEnvScopedValue(
 export function normalizeGloomEndpointOrigin(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
-    throw new Error("Gloom endpoint origin is empty");
+    throw new Error("Natsum endpoint origin is empty");
   }
 
   const parsed = new URL(trimmed);

@@ -223,9 +223,9 @@ export class AgentPresetSeatController {
       return UNCHANGED
     }
     if (session === undefined) return { kind: 'staged' }
-    // A started session's history was produced under its own composition; the
-    // host refuses the swap, so the stage is no longer meaningful.
-    if (!session.blank || presetOf(session) === staged) {
+    // Natsum 在空闲会话中按下一轮选择工具模式；历史保持原样。
+    // 原版 blank 限制会让已有消息的会话无法切换，运行中仍由宿主拒绝。
+    if (presetOf(session) === staged) {
       this.clearStage()
       return UNCHANGED
     }

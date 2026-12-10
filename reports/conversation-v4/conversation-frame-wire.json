@@ -1,0 +1,129 @@
+{
+ "wireVersion": 3,
+ "kind": "complete",
+ "deliveryKind": "initial",
+ "logicalFrameId": "4aea3078-dd31-4eac-8e7a-9147f5ac2823",
+ "logicalFrameOrdinal": 1,
+ "topic": "conversation/uni-dsh-1",
+ "subscriptionId": "4068d82485164398aa2d610f41799139",
+ "frame": {
+  "topic": "conversation/uni-dsh-1",
+  "subscriptionId": "4068d82485164398aa2d610f41799139",
+  "fromSeq": 0,
+  "toSeq": 3,
+  "sentAt": 1796890215730,
+  "payload": {
+   "kind": "snapshot",
+   "snapshot": {
+    "protocolVersion": 1,
+    "sessionId": "uni-dsh-1",
+    "logEpoch": "6a9cf8fa8a454d159a6478fa0db8c9be",
+    "seq": 116548,
+    "revision": 116548,
+    "control": {
+     "phase": "completedSuccess",
+     "sessionEnded": false,
+     "canStop": false,
+     "stopState": "idle",
+     "stopTargetKind": "unknown",
+     "activeWorks": [],
+     "lastError": null,
+     "apiRetry": null
+    },
+    "availability": {
+     "fork": {
+      "allowed": true
+     },
+     "compact": {
+      "allowed": true
+     },
+     "switchModelConfig": {
+      "allowed": true
+     },
+     "setFollowupMode": {
+      "allowed": true
+     },
+     "queueEdit": {
+      "allowed": true
+     },
+     "sendQueuedNow": {
+      "allowed": true
+     },
+     "pauseGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     },
+     "resumeGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     }
+    },
+    "inputRouting": {
+     "mode": "startNow"
+    },
+    "meta": {
+     "title": "使用 compact 命令压缩文件",
+     "titleSource": "generated"
+    },
+    "config": {
+     "provider": "oMLX",
+     "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+     "thought": "high",
+     "thoughtLevels": [],
+     "followupMode": "queue",
+     "mode": "guarded"
+    },
+    "modelTransition": null,
+    "usage": {
+     "contextWindow": null,
+     "cumulative": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0
+     }
+    },
+    "queue": {
+     "items": [],
+     "autoDrain": true
+    },
+    "pendingInteractions": [],
+    "pendingCommands": [],
+    "backgroundWorks": [],
+    "goal": null,
+    "plan": null,
+    "workspaceHookAdmission": null,
+    "rows": {
+     "window": [
+      {
+       "rowId": 1,
+       "turnId": "48d55f4a50bb488fb035b134300eb774",
+       "createdAt": 1796888149026,
+       "createdAtSeq": 1,
+       "kind": "turnHeader",
+       "origin": "userInput",
+       "executionKind": "agent",
+       "state": "completedSuccess",
+       "startedAt": 1796888149026,
+       "endedAt": 1796888149074
+      },
+      {
+       "rowId": 2,
+       "turnId": "48d55f4a50bb488fb035b134300eb774",
+       "createdAt": 1796888149026,
+       "createdAtSeq": 2,
+       "kind": "timelineMarker",
+       "marker": {
+        "type": "compact",
+        "origin": "manual",
+        "status": "success"
+       }
+      }
+     ],
+     "totalCount": 2,
+     "firstRowId": 1
+    }
+   }
+  }
+ }
+}

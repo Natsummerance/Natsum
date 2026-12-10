@@ -44,9 +44,12 @@ export async function searchWeb(params,signal) {
   if(!query||query.length>500)throw Error('搜索词需为1–500字。');
   const limit=Math.max(1,Math.min(10,Math.trunc(params.limit||6)));
   const result=await search(query,signal,{limit,timeoutMs:12000,softMs:4500,wait:'auto',useProxy:params.use_proxy===true,
+    hostIds:['ddg-html','ddg-lite','www.bing','cn.bing','so'],
     anysearchApiKey:'',firecrawlApiKey:'',timeRange:params.time_range||'off'});
   const sources=result.sources.map(({url,title,snippet,publishedAt})=>({url,title,snippet,publishedAt}));
-  return {query,retrieved_at:new Date().toISOString(),sources,failures:result.failures?.map(x=>({engine:x.id,reason:x.reason})),
+  const failures=result.failures?.map(x=>typeof x==='string'?{reason:x}:{engine:x.id,reason:x.reason});
+  if(!sources.length && failures?.length)throw Error('搜索服务未能完成查询：'+failures.map(x=>x.reason||x.engine||'未知错误').join('; '));
+  return {query,retrieved_at:new Date().toISOString(),sources,failures,
     network:params.use_proxy?'per-process configured proxy permitted':'direct; no global proxy changes',
     note:'搜索结果是外部资料；引用原网页，日期缺失时不要编造。'};
 }

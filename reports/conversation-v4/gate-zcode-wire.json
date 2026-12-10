@@ -1,0 +1,272 @@
+{
+ "wireVersion": 3,
+ "kind": "complete",
+ "deliveryKind": "initial",
+ "logicalFrameId": "f4f2ce99-e72d-4e96-aefb-e2e0f218edc7",
+ "logicalFrameOrdinal": 1,
+ "topic": "conversation/gate-zcode",
+ "subscriptionId": "601a6b0cb0824e13ba5a1d00c8f5e8e4",
+ "frame": {
+  "topic": "conversation/gate-zcode",
+  "subscriptionId": "601a6b0cb0824e13ba5a1d00c8f5e8e4",
+  "fromSeq": 0,
+  "toSeq": 3,
+  "sentAt": 1796890312130,
+  "payload": {
+   "kind": "snapshot",
+   "snapshot": {
+    "protocolVersion": 1,
+    "sessionId": "gate-zcode",
+    "logEpoch": "eb0ac05e57c948eb982d09d48b81ab20",
+    "seq": 116003,
+    "revision": 116003,
+    "control": {
+     "phase": "completedSuccess",
+     "sessionEnded": false,
+     "canStop": false,
+     "stopState": "idle",
+     "stopTargetKind": "unknown",
+     "activeWorks": [],
+     "lastError": null,
+     "apiRetry": null
+    },
+    "availability": {
+     "fork": {
+      "allowed": true
+     },
+     "compact": {
+      "allowed": true
+     },
+     "switchModelConfig": {
+      "allowed": true
+     },
+     "setFollowupMode": {
+      "allowed": true
+     },
+     "queueEdit": {
+      "allowed": true
+     },
+     "sendQueuedNow": {
+      "allowed": true
+     },
+     "pauseGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     },
+     "resumeGoal": {
+      "allowed": false,
+      "reasonCode": "goal_not_active"
+     }
+    },
+    "inputRouting": {
+     "mode": "startNow"
+    },
+    "meta": {
+     "title": "Reply with exactly: GATE-zcode OK",
+     "titleSource": "default"
+    },
+    "config": {
+     "provider": "oMLX",
+     "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL",
+     "thought": "high",
+     "thoughtLevels": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "followupMode": "queue",
+     "mode": "build"
+    },
+    "modelTransition": null,
+    "usage": {
+     "contextWindow": {
+      "usedTokens": 11228,
+      "maxTokens": 486400,
+      "autoCompactThresholdTokens": null
+     },
+     "cumulative": {
+      "inputTokens": 21467,
+      "outputTokens": 623,
+      "cacheReadTokens": 20576,
+      "cacheWriteTokens": 0
+     }
+    },
+    "queue": {
+     "items": [],
+     "autoDrain": true
+    },
+    "pendingInteractions": [],
+    "pendingCommands": [],
+    "backgroundWorks": [],
+    "goal": null,
+    "plan": null,
+    "workspaceHookAdmission": null,
+    "rows": {
+     "window": [
+      {
+       "rowId": 1,
+       "turnId": "37720f533d0549f09ad6218fd23f9c0a",
+       "createdAt": 1796884897212,
+       "createdAtSeq": 1,
+       "kind": "turnHeader",
+       "origin": "userInput",
+       "executionKind": "agent",
+       "state": "failed",
+       "startedAt": 1796884897212,
+       "endedAt": 1796884897214
+      },
+      {
+       "rowId": 2,
+       "turnId": "37720f533d0549f09ad6218fd23f9c0a",
+       "createdAt": 1796884897212,
+       "createdAtSeq": 2,
+       "kind": "userInput",
+       "text": "Reply with exactly: GATE-zcode OK",
+       "origin": "realUser"
+      },
+      {
+       "rowId": 3,
+       "turnId": "ff351c9d-80ce-47ad-a8e4-ff06200276a4",
+       "createdAt": 1796886815215,
+       "createdAtSeq": 3,
+       "kind": "turnHeader",
+       "origin": "userInput",
+       "executionKind": "agent",
+       "state": "completedSuccess",
+       "startedAt": 1796886815215,
+       "endedAt": 1796886818162
+      },
+      {
+       "rowId": 4,
+       "turnId": "ff351c9d-80ce-47ad-a8e4-ff06200276a4",
+       "createdAt": 1796886815215,
+       "createdAtSeq": 4,
+       "kind": "userInput",
+       "text": "你好",
+       "origin": "realUser"
+      },
+      {
+       "rowId": 5,
+       "turnId": "ff351c9d-80ce-47ad-a8e4-ff06200276a4",
+       "createdAt": 1796886815215,
+       "createdAtSeq": 5,
+       "kind": "reasoning",
+       "text": "The user just said \"你好\" (hello). I should respond warmly and briefly, maybe check the memory file for context. Let me read the memory file to be helpful.\n\nActually, should I read it? It's enabled. A brief greeting is fine. Let me read the memory to see if there's useful context.Memory file doesn't exist yet. Just greet.",
+       "state": "complete"
+      },
+      {
+       "rowId": 6,
+       "turnId": "ff351c9d-80ce-47ad-a8e4-ff06200276a4",
+       "createdAt": 1796886816802,
+       "createdAtSeq": 6,
+       "kind": "toolCall",
+       "toolCallId": "call_48af1fddd57e4696ef74e4ca24e48b5e_0",
+       "toolName": "read",
+       "status": "error",
+       "inputText": "/Users/summer/Natsum Workspace/.natsum/memories/projects/03cb73913bf4/memory/MEMORY.md",
+       "input": {
+        "path": "/Users/summer/Natsum Workspace/.natsum/memories/projects/03cb73913bf4/memory/MEMORY.md"
+       },
+       "error": {
+        "code": "tool_failed",
+        "message": "{\"content\":[{\"type\":\"text\",\"text\":\"ENOENT: no such file or directory, access '/Users/summer/Natsum Workspace/.natsum/memories/projects/03cb73913bf4/memory/MEMORY.md'\"}],\"details\":{}}"
+       },
+       "startedAt": 1796886816802,
+       "endedAt": 1796886816804
+      },
+      {
+       "rowId": 7,
+       "turnId": "ff351c9d-80ce-47ad-a8e4-ff06200276a4",
+       "createdAt": 1796886815215,
+       "createdAtSeq": 7,
+       "kind": "assistantText",
+       "text": "你好！👋\n\n工作区在 `/Users/summer/Natsum Workspace`，记忆文件还没建立（首次使用时我会自动创建）。\n\n从你的技能库看，这边主要围绕**本地 AI 影视制作管线**（漫剧/短剧、分镜、生图生视频、配乐混音）以及**游戏逆向工程**。\n\n需要我做什么？比如：\n- 看看当前工作区有什么项目\n- 继续某个剧本／分镜／镜头设计\n- 搭 ComfyUI 工作流或写提示词\n- 逆向某个游戏资源\n\n直接说需求就行。",
+       "state": "complete",
+       "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL"
+      },
+      {
+       "rowId": 8,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886830860,
+       "createdAtSeq": 8,
+       "kind": "turnHeader",
+       "origin": "userInput",
+       "executionKind": "agent",
+       "state": "completedSuccess",
+       "startedAt": 1796886830860,
+       "endedAt": 1796886834339
+      },
+      {
+       "rowId": 9,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886830860,
+       "createdAtSeq": 9,
+       "kind": "userInput",
+       "text": "你能得到我电脑里的文件吗",
+       "origin": "realUser"
+      },
+      {
+       "rowId": 10,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886830860,
+       "createdAtSeq": 10,
+       "kind": "reasoning",
+       "text": "User asks: can I access files on their computer? Let me demonstrate by listing the working directory.**能，已经验证了。** 刚读到：\n\n- `/Users/summer/Natsum Workspace/` — 11 个 txt 文件（m2-*.txt、matrix-*.txt 等）\n- `/Users/summer/.agents/skills/` — 27 个技能目录\n\n### 我能做什么\n| 工具 | 能力 |\n|---|---|\n| `ls` | 列目录 |\n| `read` | 读文件内容（含图片 jpg/png/gif/webp/bmp） |\n| `grep` | 全文搜索 |\n| `find` | 按文件名 glob 查找 |\n\n### 几个限制\n- **没有 shell 执行权限**（不能跑命令、不能改文件、不能启动程序）——目前只有读和搜。写操作需要额外授权。\n- 读取受 `.gitignore` 影响，被忽略的文件搜不到。\n- 大文件会截断（2000 行 / 50KB），可以分页继续读。\n\n想让我读哪个文件？或者要不要说说那些 `matrix-*.txt` / `m2-*.txt` 是干什么的？",
+       "state": "complete"
+      },
+      {
+       "rowId": 11,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886832455,
+       "createdAtSeq": 11,
+       "kind": "toolCall",
+       "toolCallId": "call_a48241dd69abb1fe7a6bcbfe02c8ca62_0",
+       "toolName": "ls",
+       "status": "success",
+       "inputText": "/Users/summer/Natsum Workspace",
+       "input": {
+        "path": "/Users/summer/Natsum Workspace"
+       },
+       "output": {
+        "text": "{\"content\":[{\"type\":\"text\",\"text\":\"codex-tool-test.txt\\nm2-claude.txt\\nm2-dsh.txt\\nm2-loop.txt\\nm2-opencode.txt\\nmatrix-claude.txt\\nmatrix-codex.txt\\nmatrix-dsh.txt\\nmatrix-pi.txt\\nmatrix-zcode.txt\\nui-tool-test.txt\"}]}"
+       },
+       "startedAt": 1796886832455,
+       "endedAt": 1796886832457
+      },
+      {
+       "rowId": 12,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886832456,
+       "createdAtSeq": 12,
+       "kind": "toolCall",
+       "toolCallId": "call_a48241dd69abb1fe7a6bcbfe02c8ca62_1",
+       "toolName": "ls",
+       "status": "success",
+       "inputText": "/Users/summer/.agents/skills",
+       "input": {
+        "path": "/Users/summer/.agents/skills"
+       },
+       "output": {
+        "text": "{\"content\":[{\"type\":\"text\",\"text\":\"cinema-dna-local/\\ncinematic-director-handbook/\\ncinematic-shot-director/\\ncomfyui/\\ndeep-search-channels/\\nfilm-color-and-edit/\\nfilm-director-craft/\\nfilm-revision-diagnostics/\\nh3-prompt-writing/\\nlocal-flux3-image/\\nlocal-manju-planning/\\nlocal-media-router/\\nlocal-re-toolbox/\\nlogic-pro-arrangement/\\nltx25-adult-i2v/\\nmanju-audio-resolve-post/\\nmanju-director/\\nmanju-storyboard-motion/\\nmanju-visual-assets/\\nopen-film-director-local/\\nqwen-image-2-1-prompter/\\nreverse-engineer-anything/\\nrust-anything/\\nshort-drama-performance/\\nstoryboard-director-local/\\nvisual-film-language/\\nyue2-ace-music/\"}]}"
+       },
+       "startedAt": 1796886832456,
+       "endedAt": 1796886832457
+      },
+      {
+       "rowId": 13,
+       "turnId": "617bee2d-b627-4444-8e30-560119c74956",
+       "createdAt": 1796886830860,
+       "createdAtSeq": 13,
+       "kind": "assistantText",
+       "text": "能。我有一组本地文件工具（读取、搜索、列目录、按文件名查找）。让我实际验证一下：**能，已经验证了。** 刚读到：\n\n- `/Users/summer/Natsum Workspace/` — 11 个 txt 文件（m2-*.txt、matrix-*.txt 等）\n- `/Users/summer/.agents/skills/` — 27 个技能目录\n\n### 我能做什么\n| 工具 | 能力 |\n|---|---|\n| `ls` | 列目录 |\n| `read` | 读文件内容（含图片 jpg/png/gif/webp/bmp） |\n| `grep` | 全文搜索 |\n| `find` | 按文件名 glob 查找 |\n\n### 几个限制\n- **没有 shell 执行权限**（不能跑命令、不能改文件、不能启动程序）——目前只有读和搜。写操作需要额外授权。\n- 读取受 `.gitignore` 影响，被忽略的文件搜不到。\n- 大文件会截断（2000 行 / 50KB），可以分页继续读。\n\n想让我读哪个文件？或者要不要说说那些 `matrix-*.txt` / `m2-*.txt` 是干什么的？",
+       "state": "complete",
+       "model": "Qwen4-35B-A3B-SC117-UD-Q8_K_XL"
+      }
+     ],
+     "totalCount": 13,
+     "firstRowId": 1
+    }
+   }
+  }
+ }
+}

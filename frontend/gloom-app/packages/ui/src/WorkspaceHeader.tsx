@@ -8,10 +8,11 @@ import type {
   RemoteTarget,
   UserInfo,
 } from "@gloom/shared";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { TID_WORKSPACE_HEADER } from "@gloom/shared/test-ids";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
 import { cn } from "@/components/lib/utils.js";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import {
   WorkspaceHeaderActionSection,
   type WorkspaceHeaderState,
@@ -149,6 +150,9 @@ export function WorkspaceHeader({
   allowOpenWorkspace?: boolean;
 }) {
   const [selectedEditor, setSelectedEditor] = useState<EditorInfo | null>(null);
+  // DSH 式顶行视图切换（对话/轨迹/统计）由 Natsum 宿主经集成槽注入，与右端面板图标共用同一行。
+  const natsum = useContext(NatsumIntegration);
+  const conversationViewTabs = natsum?.conversationViewTabs ?? null;
   // Linux 与 Windows 共用内联窗控，不再预留旧悬浮窗控的标题栏区域。
   const usesInlineWindowControls = Boolean(isWindowsDesktop || (isDesktop && !isMacDesktop));
   const headerWindowControlsPaddingClass = resolveTopOverlayLeadingPaddingClass({
@@ -184,6 +188,11 @@ export function WorkspaceHeader({
           headerWindowControlsPaddingClass,
         )}
       >
+        {conversationViewTabs ? (
+          <div data-testid="natsum-conversation-view-tabs" className="flex shrink-0 items-center gap-1 [app-region:no-drag]">
+            {conversationViewTabs}
+          </div>
+        ) : null}
         {variant === "task" || remoteTarget || workspaceIdentity || remoteSessionId ? (
           <WorkspaceHeaderTitleSection
             variant={variant}
