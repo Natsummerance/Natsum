@@ -796,7 +796,8 @@ class NativeProjection:
         with self._reader() as db:
             if self._table(db,'history_sessions'):
                 for r in db.execute('SELECT session_id,title,created_at,updated_at FROM history_sessions WHERE workspace=?',(self.workspace,)):
-                    rows[r['session_id']]=r
+                    # sqlite3.Row 没有 .get；与 _thin_facts 同口径转 dict。
+                    rows[r['session_id']]=dict(r)
         out=[]
         for sid in ids:
             r=rows.get(sid) or {}
