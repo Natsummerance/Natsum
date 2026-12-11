@@ -768,7 +768,7 @@ class NativeServices:
             actors=list(pool.actors.values()) if pool is not None else []
             return {'generation':self.runtime_generation,'identity':self.epoch,'workspaceKey':self.server.workspace.root,
                     **({'processId':actors[-1].resources.process.pid} if actors else {})}
-        if method in ('listSessions',):return self.projection.session_infos()[:params.get('limit',1000)]
+        if method in ('listSessions',):return self.projection.session_summaries(params.get('limit',1000))
         if method=='listSessionSubagents':return self.projection.list_session_subagents(self._sid(params),params.get('endedLimit',20),params.get('endedCursor'))
         if method=='listTaskList':return self.projection.list_task_list(params)
         if method in ('listTasks','listPinnedTasks','listArchivedTasks','listPinnedTaskIds','listDeletedTaskIds','listPermanentlyDeletedTaskIds','listActiveTaskIds'):

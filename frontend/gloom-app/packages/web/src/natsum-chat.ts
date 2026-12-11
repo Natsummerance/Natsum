@@ -264,7 +264,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       ready: models.canSend() && !active && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
       queueable: models.canSend() && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
       phase,
-      notice: notice || mode.error || last?.error || (selectedFile ? "已附加 " + selectedFile.split("/").pop() : undefined) };
+      notice: notice || mode.error || (selectedFile ? "已附加 " + selectedFile.split("/").pop() : undefined) };
   }
   let view = snapshot();
   function publish() {

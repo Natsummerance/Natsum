@@ -789,6 +789,22 @@ class NativeProjection:
         config,_,turns,_=self._facts(sid)
         return self._messages(sid,config,turns)
 
+    def session_summaries(self,limit=1000):
+        """轻量会话摘要：运行目录挂载只需 sessionId 在场；逐会话全量快照可挂很久。"""
+        ids=self.session_ids()[:limit]
+        rows={}
+        with self._reader() as db:
+            if self._table(db,'history_sessions'):
+                for r in db.execute('SELECT session_id,title,created_at,updated_at FROM history_sessions WHERE workspace=?',(self.workspace,)):
+                    rows[r['session_id']]=r
+        out=[]
+        for sid in ids:
+            r=rows.get(sid) or {}
+            out.append({'sessionId':sid,'title':r.get('title') or sid,
+                        'createdAt':timestamp(r.get('created_at')),'updatedAt':timestamp(r.get('updated_at')),
+                        'status':'idle'})
+        return out
+
     def session_snapshot(self,sid,*,configuration=None):
         config,meta,turns,rows=self._facts(sid,configuration)
         if config.get('nativeImported') or config.get('nativeWorktree'):

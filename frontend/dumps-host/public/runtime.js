@@ -79,8 +79,8 @@ export function createDumpsRuntime(port,options={}) {
     if(!ctx.sessions.list.getSnapshot().byId[id]){
       const listing=await ctx.remote.session.list({})
       if(disposed || version!==sessionVersion)return
-      const summary=listing.ok && listing.value.items.find(row=>row.sessionId===id)
-      if(!summary)throw Error('当前工作区的会话没有进入插件目录')
+      // 宿主目录缺席不应挡住挂载：主视图按 id 挂载本会话，目录只是确认位。
+      const summary=(listing.ok && listing.value?.items?.find(row=>row.sessionId===id)) || {sessionId:id}
       ctx.sessions.handleSessionAdded(summary)
     }
     const old=reference

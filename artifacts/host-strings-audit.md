@@ -190,3 +190,25 @@ nohup 的 service.py，绕过该链；process.json 残留 pid 12241 使 desktop.
   2×404 nativeFetch（浏览器面的宿主桥接探测，应用壳内走原生端口不请求）。
 - 发布：v0.2.3（build 15）tag＋release＋四资产上传完毕；应用从 0.2.3 staging 重装，
   版本目录 5eeedd09，服务 pid 80274。
+
+## 批次 8：窗口判定（2026-12-11 21:38 +08:00）
+
+用户裁决：要能拖动，但只有顶部；其他地方不能随便拖动窗口。
+
+事实链（逐层探针实证）：
+- WKWebView 内部 content view 先吞 mouseDown，WorkspaceWebView 子类覆写进不了
+  事件路径；此前"成功拖动"实为原生标题栏（顶 28px）在起作用。
+- 改本地事件监视器（addLocalMonitorForEvents）在吞事件之前拦截。
+- 判定缓存：DOM 交互元素矩形（button/a/input/role=button/role=tab/contenteditable/
+  data-no-drag）与顶栏 42px 相交者缓存；5s 拍刷新（didFinish+0.5s 一次太早，
+  React 未挂载 rows=0）；tick 刷新曾依赖 service 存活，attach 路径 owner=false
+  使 service=nil、缓存永空——已解耦。
+- WKWebView 为 flipped 坐标系：convert 结果 top-origin，判定改与 DOM rect 同向。
+- performDrag 在本窗口即刻返回不跟手；改手动拖动：down 记起点、dragged 逐帧
+  setFrameOrigin、up 结束。仅顶部判定区非交互点接管；中部/其余透传。
+
+实测：顶栏拖动 837→747、686→656 精确跟随；中部拖动窗口不动；
+顶部 tab 点击切换正常（监视器不吞交互元素）。
+
+发布：v0.2.4（build 16）tag＋release＋四资产；应用重装自 0.2.4 staging，
+版本目录 80961b05，服务 pid 94079。
