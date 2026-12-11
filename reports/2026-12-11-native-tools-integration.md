@@ -57,7 +57,20 @@ natsum_host 两个 HTTP MCP，未接 natsum_browser / natsum_computer。
 
 ## 二、Zcode 子智能体工作流（task-7 第 6 条）——本轮打通
 
-**症状链**（重启前后对照）：
+### 内核工具 ListProjects/ListSessions/CronList（task-7 第 5 条）
+
+旧症状「No unique original Host owner is connected」来自 forward_request 无存活
+host owner 行时的 reject 路径；forward_request 加固（_forward_with_fallback +
+prepare_original_host force）已随 00:01 重启部署。本轮实跑验证（探针
+`/tmp/probe-zcode-hosttools.sh`，会话 zcode-hosttools-1796923056）：
+
+- ListProjects ✅ succeeded（返回 1 个项目：Natsum Workspace）
+- ListSessions ✅ succeeded（返回约 42 个会话，含本会话）
+- CronList ✅ succeeded（`{"automations":[]}`，当前无定时任务）
+- ReadSession 未单列探针（与上述三工具同一 host-owner 反向请求路径；
+  HOST-OWNER 诊断日志显示反向请求均投递存活行，无 reject）。
+
+### 子智能体症状链（重启前后对照）
 1. 旧：Agent 工具派生后子智能体 step-start 停滞，完全无模型调用（无 TCP 到 relay）。
 2. 中：子智能体发出模型请求，但服务侧 502（attribution 抛
    `native_identity_unavailable`），运行时指数退避重试 7 次（85s）无首 token 后取消，
