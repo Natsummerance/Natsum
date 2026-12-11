@@ -126,7 +126,7 @@ class History(LocalWorker):
 
     def call(self, params: dict):
         allowed = {"purge":{"sessionId","expectedTurnCount","expectedUpdatedAt"},"appUsage":{"range","timeZone","scope"},"usageSnapshot":{"range","timeZone","scope"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision", "clearFields"}, "list": {"limit", "offset"}, "load": {"sessionId"},
-                   "append": {"sessionId", "turn", "expectedTurnCount"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"},
+                   "append": {"sessionId", "turn", "expectedTurnCount", "nativeCompleted"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"},
                    "sessionPermission":{"sessionId","value"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:

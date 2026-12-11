@@ -52,7 +52,7 @@ try {
         request = JSON.parse(line)
         if (!request || typeof request !== 'object' || typeof request.id !== 'string' || !request.id.trim() || request.id.length > 256) throw Object.assign(new Error('id is required'), { code: 'INVALID_INPUT' })
         let value
-        if (request.op === 'append') value = history.append({workspace:request.workspace,sessionId:request.sessionId,turn:request.turn,expectedTurnCount:request.expectedTurnCount})
+        if (request.op === 'append') value = history.append({workspace:request.workspace,sessionId:request.sessionId,turn:request.turn,expectedTurnCount:request.expectedTurnCount,nativeCompleted:request.nativeCompleted === true})
         else if(request.op==='purge')value=history.purge(request)
         else if(request.op==='purgeOwned')value=history.purge({...request,beforeDelete:()=>removeOwnedProfile(request)})
         else if (request.op === 'search') value = history.search(request)

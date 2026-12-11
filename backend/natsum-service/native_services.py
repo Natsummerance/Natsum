@@ -1333,7 +1333,9 @@ class NativeServices:
         count=0
         for turn in turns:
             if not isinstance(turn,dict) or not turn.get('id'):continue
-            self.server.history.call({'op':'append','sessionId':child,'turn':turn,'expectedTurnCount':count})
+            # 复制的轮次在原会话里已按 owner 权威落盘（含空答案的成功轮）；
+            # 分叉重放沿用同一 nativeCompleted 口径，否则空答案成功轮过不了校验。
+            self.server.history.call({'op':'append','sessionId':child,'turn':turn,'expectedTurnCount':count,'nativeCompleted':True})
             count+=1
             if entity and turn.get('id')==entity:break
         return {'type':'forkAssistant','sessionId':child}

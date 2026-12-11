@@ -75,6 +75,15 @@ export interface LocalConversation {
   respondApproval?(requestId: string, id: string, allow: boolean, feedback?: string): Promise<void>;
   /** 应答内核提问（原生 resolveInteraction 的 userInput 分支）；cancelled 即「取消本次提问」。 */
   respondQuestion?(requestId: string, id: string, answers: Record<string, string | string[]>, cancelled?: boolean): Promise<void>;
+  /** 通用原生命令桥（宿主实现）：把 V4 命令信封发给本机服务；无实现时渲染层回退 V4 直连。 */
+  command?(params: {
+    type: string;
+    payload: Record<string, unknown>;
+    sessionId: string | null;
+    commandId: string;
+    baseRevision?: number;
+    baseLogEpoch?: string;
+  }): Promise<Record<string, unknown> | null>;
 }
 export const NatsumConversation = createContext<LocalConversation | null>(null);
 const idle = () => () => {};

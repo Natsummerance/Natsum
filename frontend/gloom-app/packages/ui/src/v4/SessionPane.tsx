@@ -4541,15 +4541,48 @@ export function SessionPane({
     (target: ConversationRowTarget) => {
       const current = snapshotRef.current;
       // 侧栏打开历史会话时 sessionId prop 可能为空；以快照会话号兜底。
-      const activeSessionId = sessionId || current?.sessionId || null;
-      if (!activeSessionId || current === null) return;
-      // forkAssistant 是 CAS 命令：baseRevision 取当前投影 revision。
+      // Natsum 宿主注入的会话走本地投影：snapshot 为空，以宿主会话号兜底；
+      // forkAssistant 后端不校验 baseRevision，缺省即可派发。
+      const activeSessionId = sessionId || current?.sessionId || localSessionId;
+      if (!activeSessionId) return;
+      // Natsum 宿主没有 V4 直连：命令走宿主原生命令桥（sendConversationCommandV4），
+      // 失败 ACK 与拒绝沿用同一 toast 语义。
+      const hostCommand = local?.controller.command;
+      if (hostCommand) {
+        const commandId = typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID() : String(Date.now());
+        void hostCommand({
+          type: "forkAssistant",
+          payload: { target },
+          sessionId: activeSessionId,
+          commandId,
+          // 行指向命令过 CAS 存在性校验；宿主无 V4 快照时给占位基线，
+          // forkAssistant 后端分支不做 stale 比较，只复制账本到目标轮。
+          baseRevision: current?.revision ?? 0,
+          baseLogEpoch: current?.logEpoch ?? "natsum-host",
+        })
+          .then((ack) => {
+            const status = (ack as { status?: string } | null)?.status;
+            if (!ack || (status !== "accepted" && status !== "duplicate")) {
+              logger.lifecycle.warn("[v4-pane] fork 被拒绝（宿主桥）", { sessionId: activeSessionId, ack });
+              toast(intl.formatMessage({ id: "chat.message.fork.failed" }));
+              return;
+            }
+            const result = (ack as { result?: { type?: string; sessionId?: string } }).result;
+            if (result?.type === "forkAssistant" && result.sessionId) onSessionCreated?.(result.sessionId);
+          })
+          .catch((error: unknown) => {
+            logger.lifecycle.warn("[v4-pane] fork 请求失败（宿主桥）", { sessionId: activeSessionId, error });
+            toast(intl.formatMessage({ id: "chat.message.fork.failed" }));
+          });
+        return;
+      }
       void dispatchCommand(
         "forkAssistant",
         { target },
         activeSessionId,
-        current.revision,
-        current.logEpoch,
+        current?.revision,
+        current?.logEpoch,
       ).then(
         (ack) => {
           if (ack.status !== "accepted" && ack.status !== "duplicate") {
@@ -4573,7 +4606,7 @@ export function SessionPane({
         },
       );
     },
-    [dispatchCommand, intl, onSessionCreated, sessionId],
+    [dispatchCommand, intl, local, onSessionCreated, sessionId],
   );
   const handleForkToWorktree = useCallback(
     (target: ConversationRowTarget) => {
@@ -5759,7 +5792,7 @@ export function SessionPane({
     !readOnly &&
     !selectionSideChat &&
     // 侧栏打开历史会话时 sessionId prop 可能为空；以快照的会话号为准。
-    Boolean(sessionId || snapshot?.sessionId) &&
+    Boolean(sessionId || snapshot?.sessionId || localSessionId) &&
     // 历史加载的原生会话 runtime 可能永不 ready；分叉只依赖快照与 CAS 命令，
     // 故放宽为「runtime 就绪或会话已订阅出快照」。
     (runtimeReady || snapshot !== null) &&

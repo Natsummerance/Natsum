@@ -585,6 +585,23 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     getSnapshot: () => view,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     select(id) { void openSession(id); },
+    async command({ type, payload, sessionId, commandId, baseRevision, baseLogEpoch }) {
+      const res = await requestLocal("gloom", {
+        service: "agent",
+        method: "sendConversationCommandV4",
+        args: [{
+          sessionId,
+          envelope: {
+            sessionId, type, payload, commandId,
+            ...(baseRevision !== undefined ? { baseRevision } : {}),
+            ...(baseLogEpoch !== undefined ? { baseLogEpoch } : {}),
+          },
+        }],
+      });
+      const body = await res.json().catch(() => null) as { value?: Record<string, unknown>; error?: Record<string, unknown> } | null;
+      if (!res.ok) return body?.error ?? null;
+      return body?.value ?? null;
+    },
     async beginWorkflowTurn(prompt, input) {
       if (!view.ready || active || !prompt.trim()) throw new Error("当前会话尚未就绪或已有任务在进行");
       if (input.messages.at(-1)?.role !== "user" || input.messages.at(-1)?.content!==prompt) {

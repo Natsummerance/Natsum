@@ -905,6 +905,13 @@ class NativeProjection:
         result=read(sid) if callable(read) else None
         if not isinstance(result,dict) or not isinstance(result.get('rows'),list):
             raise ModelError(503,'native_ledger_rows_unavailable','原生会话的原始行投影尚未就绪')
+        # DSH 内核的行投影不写 entityId，而轮尾分支入口以 onFork && entityId 为门：
+        # 不回补则分支按钮永远被吞。与 _conversation_rows 同约定：entityId 取轮身份。
+        for row in result['rows']:
+            if not isinstance(row,dict) or row.get('entityId'):continue
+            if row.get('kind')!='assistantText':continue
+            turn_id=row.get('turnId')
+            if isinstance(turn_id,str) and turn_id:row['entityId']=turn_id
         # Original identities and rich fields remain in their strict row schema.
         return {**metadata,**{key:copy.deepcopy(result[key]) for key in ('rows','atSeq','atRevision','atLogEpoch','hasMore','coveredRequestIds','observedHistoryRevision') if key in result}}
 
