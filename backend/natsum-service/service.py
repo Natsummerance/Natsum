@@ -1182,6 +1182,11 @@ def main() -> int:
         server = Server(args.port, workspace, args.origin, frontend, bridge, account)
         server.data_root=os.environ.get("NATSUM_DATA_ROOT") or str(Path(args.history_db).parent if args.history_db else Path(__file__).resolve().parents[2]/"runtime")
         try:
+            from update_agent import ensure_update_agent
+            ensure_update_agent(server.data_root)
+        except Exception:
+            pass
+        try:
             if bridge and frontend:
                 server.mcp = McpBridge(workspace.root, config_path=args.mcp_config)
             if args.history_db:
