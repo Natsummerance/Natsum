@@ -990,7 +990,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.terminals and patch and patch.get("plugin.ui-sidebar-terminal") is False:
                     self.server.terminals.close_all()
             elif self.api_path == "/v1/natsum/history":
-                if params.get("op") not in ("list", "load", "append", "search", "appUsage","purge","title"):
+                if params.get("op") not in ("list", "load", "append", "search", "appUsage","usageSnapshot","purge","title"):
                     raise RequestError(400, "invalid_request", "不支持此会话操作")
                 if params.get("op")=="title" and (params.get("source")!="custom" or self._header("X-Natsum-Intent")!="1"):
                     raise RequestError(403,"intent_required","会话改名需要明确确认")

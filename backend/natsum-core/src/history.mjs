@@ -1,4 +1,4 @@
-import {usageSnapshot} from "./usage.mjs"
+import {usageSnapshot,usageStatsSnapshot} from "./usage.mjs"
 import { createHash } from 'node:crypto'
 import { NatsumStore, StoreError } from './index.mjs'
 
@@ -96,6 +96,7 @@ export class ConversationHistory {
     })
   }
   appUsage(params) {return usageSnapshot(this.store.db,params)}
+  usageStats(params) {return usageStatsSnapshot(this.store.db,params)}
   usage({workspace}) {
     text(workspace,'workspace')
     return this.store.db.prepare("SELECT session_id, turn_id, json_extract(turn_json,'$.model') AS model, json_extract(turn_json,'$.started') AS started, json_extract(turn_json,'$.ended') AS ended, json_extract(turn_json,'$.state') AS state, json_extract(turn_json,'$.usage') AS usage, json_extract(turn_json,'$.tools') AS tools FROM history_turns WHERE workspace=? ORDER BY ordinal").all(workspace).map(row=>({...row,usage:row.usage?JSON.parse(row.usage):{},tools:row.tools?JSON.parse(row.tools):[]}))

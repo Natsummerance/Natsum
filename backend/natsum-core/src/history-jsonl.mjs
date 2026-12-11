@@ -58,6 +58,7 @@ try {
         else if (request.op === 'search') value = history.search(request)
         else if (request.op === 'list') value = history.list(request)
         else if (request.op === 'appUsage') value = await history.appUsage(request)
+        else if (request.op === 'usageSnapshot') value = await history.usageStats(request)
         else if (request.op === 'usage') value = history.usage(request)
         else if (request.op === 'sessionPreset') value = history.sessionPreset(request)
         else if (request.op === 'sessionPresetLock') value = history.sessionPresetLock(request)
