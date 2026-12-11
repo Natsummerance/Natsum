@@ -790,20 +790,24 @@ class NativeProjection:
         return self._messages(sid,config,turns)
 
     def session_summaries(self,limit=1000):
-        """轻量会话摘要：运行目录挂载只需 sessionId 在场；逐会话全量快照可挂很久。"""
-        ids=self.session_ids()[:limit]
-        rows={}
-        with self._reader() as db:
-            if self._table(db,'history_sessions'):
-                for r in db.execute('SELECT session_id,title,created_at,updated_at FROM history_sessions WHERE workspace=?',(self.workspace,)):
-                    # sqlite3.Row 没有 .get；与 _thin_facts 同口径转 dict。
-                    rows[r['session_id']]=dict(r)
+        """会话摘要：sessions-index schema 要求 workspaceId/phase/sessionEnded/
+        hasBackgroundWork/lastActivityAt/createdAt，取薄事实投影（_summary）；
+        逐会话全量快照才有内核往返，薄事实只走 sqlite。"""
         out=[]
-        for sid in ids:
-            r=rows.get(sid) or {}
-            out.append({'sessionId':sid,'title':r.get('title') or sid,
-                        'createdAt':timestamp(r.get('created_at')),'updatedAt':timestamp(r.get('updated_at')),
-                        'status':'idle'})
+        for sid in self.session_ids()[:limit]:
+            try:
+                facts=self._thin_facts(sid)
+            except ModelError as error:
+                if error.status!=404:raise
+                continue
+            config,meta,turns,rows=facts
+            # 启动预热的空草稿不进会话索引：无标题、无轮次、未置顶/归档。
+            if not meta['title'] and not turns and not rows and not config.get('pinned') \
+               and not config.get('archived'):
+                continue
+            summary=self._summary(sid,*facts)
+            summary['updatedAt']=timestamp(meta['updated_at'])
+            out.append(summary)
         return out
 
     def session_snapshot(self,sid,*,configuration=None):
