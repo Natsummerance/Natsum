@@ -212,3 +212,20 @@ nohup 的 service.py，绕过该链；process.json 残留 pid 12241 使 desktop.
 
 发布：v0.2.4（build 16）tag＋release＋四资产；应用重装自 0.2.4 staging，
 版本目录 80961b05，服务 pid 94079。
+
+## 批次 9：状态行占位与轨迹目录垃圾话（2026-12-11 21:56 +08:00）
+
+用户裁决：中断行组件直接删；「当前工作区的会话没有进入插件目录」要么做好要么说清楚。
+
+- 「原生任务中断，未自动重发操作」来自 runs.py 的 terminal error → turn.error →
+  natsum-chat.ts notice 回落链（last?.error），霸占输入框上方状态行（胶囊位）。
+  修复：notice 回落去掉 last?.error；状态行只留给胶囊与真实瞬态提示。
+- 「当前工作区的会话没有进入插件目录」来自 dumps 运行时（frontend/dumps-host/public/
+  runtime.js）：主视图挂载会话时宿主 session.list 目录缺席即抛错。宿主 listSessions
+  走逐会话全量快照路径（session_infos→session_snapshot→_facts），实测可挂 >150s。
+  修复两层：运行时目录缺席回退 {sessionId:id}（主视图按 id 挂载本会话，目录只是确认位）；
+  后端 listSessions 改 session_summaries 轻量摘要（history_sessions 表单查询）。
+- 活体验证（21-trajectory-fixed.png）：状态行空、中断行消失；轨迹 tab 渲染真实会话内容，
+  垃圾话消失。
+- 发布：v0.2.5（build 17）tag＋release＋四资产；应用重装自 0.2.5 staging，
+  版本目录 abbe3470，服务 pid 2283。
