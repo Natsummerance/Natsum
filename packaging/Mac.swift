@@ -105,25 +105,40 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     }
     // 本地事件监视器在 WKWebView 内部视图吞事件之前拦截顶部判定区的拖动。
     // performDrag 在本窗口即刻返回不跟手，改手动：down 记起点、dragged 逐帧 setFrameOrigin。
+    // 起点必须记屏幕坐标（NSEvent.mouseLocation）：locationInWindow 是窗口相对坐标，
+    // 窗口每动一次它自己也在变，逐帧校正会重复计入位移，多帧拖动最终只走一半距离。
     private var dragMonitor: Any?
     private var dragState: (origin: NSPoint, point: NSPoint)?
+    /// 红绿灯是原生窗口按钮，不在 DOM 判定缓存里；不让行会被拖动判定吞掉 mouseDown，三键全失灵。
+    /// convert(_:to: nil) 得到的是窗口基坐标，须与 event.locationInWindow 同空间比较。
+    private func trafficLightHit(_ window: NSWindow, windowPoint: NSPoint) -> Bool {
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(kind), let superview = button.superview else { continue }
+            let rect = superview.convert(button.frame, to: nil)
+            if rect.insetBy(dx: -6, dy: -6).contains(windowPoint) { return true }
+        }
+        return false
+    }
     private func installDragMonitor() {
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
             guard let self, let window = self.window, let web = self.view as? WorkspaceWebView else { return event }
             switch event.type {
             case .leftMouseDown:
+                let screen = NSEvent.mouseLocation
                 let point = web.convert(event.locationInWindow, from: nil)
                 guard window.contentView?.frame.contains(point) == true else { return event }
+                if trafficLightHit(window, windowPoint: event.locationInWindow) { return event }
                 if web.dragAt(point) {
-                    self.dragState = (window.frame.origin, event.locationInWindow)
+                    self.dragState = (window.frame.origin, screen)
                     return nil
                 }
                 return event
             case .leftMouseDragged:
                 guard let state = self.dragState else { return event }
+                let screen = NSEvent.mouseLocation
                 window.setFrameOrigin(NSPoint(
-                    x: state.origin.x + event.locationInWindow.x - state.point.x,
-                    y: state.origin.y + event.locationInWindow.y - state.point.y))
+                    x: state.origin.x + screen.x - state.point.x,
+                    y: state.origin.y + screen.y - state.point.y))
                 return nil
             case .leftMouseUp:
                 guard self.dragState != nil else { return event }
