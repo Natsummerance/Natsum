@@ -109,6 +109,23 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     // 窗口每动一次它自己也在变，逐帧校正会重复计入位移，多帧拖动最终只走一半距离。
     private var dragMonitor: Any?
     private var dragState: (origin: NSPoint, point: NSPoint)?
+    /// fullSizeContentView 让 WebView 铺满整窗，主题框的缩放环收不到 mouseDown，
+    /// 四边与四角缩放全部失灵。监视器手动接管：down 记起始 frame 与屏幕坐标，
+    /// dragged 逐帧 setFrame；入边时切对应缩放光标，WKWebView 的 mouseMoved 会自行还原。
+    private var resizeState: (frame: NSRect, point: NSPoint, left: Bool, right: Bool, top: Bool, bottom: Bool)?
+    private static let edgeInset: CGFloat = 6
+    private static let minFrame = NSSize(width: 900, height: 600)
+
+    private func resizeEdges(at windowPoint: NSPoint, size: NSSize) -> (left: Bool, right: Bool, top: Bool, bottom: Bool)? {
+        let e = Self.edgeInset
+        let left = windowPoint.x < e
+        let right = windowPoint.x > size.width - e
+        let bottom = windowPoint.y < e
+        let top = windowPoint.y > size.height - e
+        if !left && !right && !top && !bottom { return nil }
+        return (left, right, top, bottom)
+    }
+
     /// 红绿灯是原生窗口按钮，不在 DOM 判定缓存里；不让行会被拖动判定吞掉 mouseDown，三键全失灵。
     /// convert(_:to: nil) 得到的是窗口基坐标，须与 event.locationInWindow 同空间比较。
     private func trafficLightHit(_ window: NSWindow, windowPoint: NSPoint) -> Bool {
@@ -128,21 +145,49 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
                 let point = web.convert(event.locationInWindow, from: nil)
                 guard window.contentView?.frame.contains(point) == true else { return event }
                 if trafficLightHit(window, windowPoint: event.locationInWindow) { return event }
+                if let edges = resizeEdges(at: event.locationInWindow, size: window.frame.size) {
+                    self.resizeState = (window.frame, screen, edges.left, edges.right, edges.top, edges.bottom)
+                    if edges.left || edges.right { NSCursor.resizeLeftRight.set() }
+                    else if edges.top || edges.bottom { NSCursor.resizeUpDown.set() }
+                    return nil
+                }
                 if web.dragAt(point) {
                     self.dragState = (window.frame.origin, screen)
                     return nil
                 }
                 return event
             case .leftMouseDragged:
-                guard let state = self.dragState else { return event }
                 let screen = NSEvent.mouseLocation
+                if let state = self.resizeState {
+                    let dx = screen.x - state.point.x
+                    let dy = screen.y - state.point.y
+                    var frame = state.frame
+                    if state.left { frame.origin.x = state.frame.origin.x + dx; frame.size.width = state.frame.width - dx }
+                    if state.right { frame.size.width = state.frame.width + dx }
+                    // 窗口基坐标 dy 向上为正：顶边（max Y）上移应加高、底边固定；
+                    // 底边（min Y）下移（dy 负）应加高且底边跟手，故 origin.y 同步加 dy。
+                    if state.top { frame.size.height = state.frame.height + dy }
+                    if state.bottom { frame.origin.y = state.frame.origin.y + dy; frame.size.height = state.frame.height - dy }
+                    if frame.size.width < Self.minFrame.width {
+                        frame.size.width = Self.minFrame.width
+                        if state.left { frame.origin.x = state.frame.origin.x + state.frame.width - Self.minFrame.width }
+                    }
+                    if frame.size.height < Self.minFrame.height {
+                        frame.size.height = Self.minFrame.height
+                        if state.bottom { frame.origin.y = state.frame.origin.y + state.frame.height - Self.minFrame.height }
+                    }
+                    window.setFrame(frame, display: true, animate: false)
+                    return nil
+                }
+                guard let state = self.dragState else { return event }
                 window.setFrameOrigin(NSPoint(
                     x: state.origin.x + screen.x - state.point.x,
                     y: state.origin.y + screen.y - state.point.y))
                 return nil
             case .leftMouseUp:
-                guard self.dragState != nil else { return event }
+                guard self.dragState != nil || self.resizeState != nil else { return event }
                 self.dragState = nil
+                self.resizeState = nil
                 return nil
             default:
                 return event
