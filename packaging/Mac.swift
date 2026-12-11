@@ -56,8 +56,16 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         window.contentView=view; window.center()
         window.setFrameAutosaveName("NatsumDesktop"); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
+        launchDesktop(reload:false)
+    }
+
+    // 应用自有运行时监督：服务意外退出即重启并刷新窗口，
+    // 「服务未连接」对用户不可见——前后端是同一个应用的整体。
+    private var supervising=false
+    private func launchDesktop(reload: Bool) {
         let assets=Bundle.main.resourceURL!
-        DispatchQueue.global().async {
+        DispatchQueue.global().async { [weak self] in
+            guard let self else { return }
             do {
                 let child=Process(), pipe=Pipe(), errors=Pipe()
                 child.executableURL=assets.appendingPathComponent("python/bin/python3.13")
@@ -72,9 +80,21 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
                 DispatchQueue.main.async {
                     if result["owner"] as? Bool == true { self.service=(result["pid"] as? NSNumber)?.int32Value }
                     self.origin=URL(string:result["url"] as! String)
-                    self.view.load(URLRequest(url:self.origin!))
+                    if reload { self.view.reload() } else { self.view.load(URLRequest(url:self.origin!)) }
+                    self.startSupervision()
                 }
-            } catch { DispatchQueue.main.async { let alert=NSAlert(error:error); alert.runModal(); NSApp.terminate(nil) } }
+            } catch {
+                guard !reload else { return }
+                DispatchQueue.main.async { let alert=NSAlert(error:error); alert.runModal(); NSApp.terminate(nil) }
+            }
+        }
+    }
+    private func startSupervision() {
+        guard !supervising else { return }
+        supervising=true
+        Timer.scheduledTimer(withTimeInterval:5, repeats:true) { [weak self] _ in
+            guard let self, let pid=self.service, pid>0 else { return }
+            if kill(pid,0) != 0 { self.launchDesktop(reload:true) }
         }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }

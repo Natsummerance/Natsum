@@ -8,7 +8,7 @@ import { AgentPermission } from "./natsum-agent-controls.js";
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
-import { useCallback, useSyncExternalStore, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type {IPlatformService,WebRemoteControlWorkspaceListResult,WebRemoteControlWorkspaceSwitchOptions} from "@gloom/shared";
 import { AppErrorBoundary, GloomIntlProvider, Root, useGloomIntl } from "@gloom/ui";
@@ -300,6 +300,7 @@ function NatsumApp() {
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",
   );
   const [boot, setBoot] = useState(0);
+  const bootAttempts = useRef(0);
   const fileRevision = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, () => runtime?.getView().fileRevision ?? 0);
   useEffect(() => subscribeFileServiceDisconnect(() => {
     setRoot(undefined);
@@ -343,10 +344,18 @@ function NatsumApp() {
         if (sessionId) await live.openSharedSession(sessionId);
       } catch {
         live?.dispose();
-        if (!controller.signal.aborted) setConnection("failed");
+        if (!controller.signal.aborted) {
+          setConnection("failed");
+          // 全有或全无启动失败：自动重试（与应用监督周期同拍），耗尽才露原生失败面。
+          bootAttempts.current += 1;
+          if (bootAttempts.current <= 5) {
+            window.setTimeout(() => {setConnection("connecting");setBoot(value => value + 1);}, 3000);
+          }
+        }
         return;
       }
       if (controller.signal.aborted) { live?.dispose(); return; }
+      bootAttempts.current = 0;
       setAccountEnabled(info.deeksuckEnabled === true);
       setRuntime(live);
       setRoot(info.root);
@@ -445,7 +454,7 @@ function NatsumApp() {
     }}>
     {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser} onChanged={accountChanged} runtime={runtime}/>}
     {(connection === "failed" || connection === "disconnected") &&
-      <OfflineStatus connection={connection} onRetry={() => {setConnection("connecting");setBoot(value => value + 1);}}/>}
+      <OfflineStatus connection={connection} onRetry={() => {bootAttempts.current = 0;setConnection("connecting");setBoot(value => value + 1);}}/>}
     <div data-testid="natsum-gloom-page" className="natsum-offline-root">
       <NatsumConversation.Provider value={runtime?.chat ?? null}><Root {...rootProps}/></NatsumConversation.Provider>
     </div>
