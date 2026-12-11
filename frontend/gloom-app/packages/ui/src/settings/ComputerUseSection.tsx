@@ -104,12 +104,12 @@ export function ComputerUseSection({
   // （仅 denied/stale 可操作）能走到授权分支，而不是永远停在「暂时无法确认」。
   const probedOnceRef = useRef(false);
   useEffect(() => {
-    if (probedOnceRef.current || !settled || !status) return;
-    if (status.screenRecording === "unknown") {
+    if (probedOnceRef.current || !settled || !availableStatus) return;
+    if (availableStatus.screenRecording === "unknown") {
       probedOnceRef.current = true;
       refresh({ includeFunctionalProbes: true });
     }
-  }, [settled, status, refresh]);
+  }, [settled, availableStatus, refresh]);
 
   // macOS 版本门槛：低版本系统上 Helper 被 LaunchServices -10825 拒启，表象是授权反复无响应。
   // 查询一次主进程判定（GetCuaOsSupport），低于地板时渲染提示卡并隐藏授权操作区。

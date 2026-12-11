@@ -6541,9 +6541,11 @@ export function SessionPane({
   const localPlanView = (() => {
     const plan = local?.state.mode?.plan;
     if (!plan) return null;
-    const items = Array.isArray(plan.items) ? plan.items : [];
+    // 内核 plan 状态可能只带 {active, pending}（无 items/updatedAt）；缺失按空列表与零时间处理。
+    const rawItems = (plan as { items?: unknown }).items;
+    const items = Array.isArray(rawItems) ? (rawItems as PlanState["items"]) : [];
     if (!items.length && !plan.active) return null;
-    return { items, updatedAt: plan.updatedAt ?? 0 } as PlanState;
+    return { items, updatedAt: (plan as { updatedAt?: number }).updatedAt ?? 0 } as PlanState;
   })();
   const statusCapsules = !isDraft || localGoalView || localPlanView ? (
     <ConversationStatusPanel
