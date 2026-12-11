@@ -4,13 +4,26 @@ import AVFoundation
 import UserNotifications
 
 final class WorkspaceWebView: WKWebView {
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from:nil)
-        guard point.y > bounds.height - 42 else { super.mouseDown(with:event); return }
-        evaluateJavaScript("(() => { const e=document.elementFromPoint(\(point.x),\(bounds.height-point.y)); return !!e && !e.closest('button,a,input,textarea,select,[role=button],[role=tab],[contenteditable=true],[data-no-drag]'); })()") { [weak self] draggable,_ in
-            if draggable as? Bool == true { self?.window?.performDrag(with:event) }
+    // 顶部 42px 是窗口判定区（与原生 app-region 同语义）：落在非交互元素上即拖动窗口。
+    // WKWebView 内部 content view 会吞掉 mouseDown，子类覆写进不了事件路径，
+    // 故判定缓存在此、拦截在 Desktop 的本地事件监视器。
+    var dragStripRects: [[Double]] = []
+
+    func refreshDragStrip() {
+        let js = "(() => { const sel='button,a,input,textarea,select,[role=button],[role=tab],[contenteditable=true],[data-no-drag]'; const out=[]; for (const e of document.querySelectorAll(sel)) { const r=e.getBoundingClientRect(); if (r.top < 42 && r.bottom > 0 && r.width > 0 && r.height > 0) out.push([r.left,r.top,r.right,r.bottom]); } return out; })()"
+        evaluateJavaScript(js) { [weak self] value,_ in
+            guard let self else { return }
+            self.dragStripRects = (value as? [[Double]]) ?? []
         }
-        super.mouseDown(with:event)
+    }
+
+    /// 该点是否应接管为窗口拖动：仅顶部判定区（42px）内的非交互元素。
+    /// WKWebView 为 flipped 坐标系：convert 结果为 top-origin，与 DOM rect 同向。
+    func dragAt(_ point: NSPoint) -> Bool {
+        guard point.y < 42, !dragStripRects.isEmpty else { return false }
+        return !dragStripRects.contains {
+            $0[0] <= point.x && point.x <= $0[2] && $0[1] <= point.y && point.y <= $0[3]
+        }
     }
 }
 
@@ -53,6 +66,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         window.toolbarStyle = .unified
         window.backgroundColor = NSColor(calibratedWhite:0.08,alpha:1)
         nativePort.observe()
+        installDragMonitor()
         window.contentView=view; window.center()
         window.setFrameAutosaveName("NatsumDesktop"); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
@@ -78,7 +92,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
                 }
                 let result=try JSONSerialization.jsonObject(with:pipe.fileHandleForReading.readDataToEndOfFile()) as! [String:Any]
                 DispatchQueue.main.async {
-                    if result["owner"] as? Bool == true { self.service=(result["pid"] as? NSNumber)?.int32Value }
+                    self.service=(result["pid"] as? NSNumber)?.int32Value
                     self.origin=URL(string:result["url"] as! String)
                     if reload { self.view.reload() } else { self.view.load(URLRequest(url:self.origin!)) }
                     self.startSupervision()
@@ -89,11 +103,45 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             }
         }
     }
+    // 本地事件监视器在 WKWebView 内部视图吞事件之前拦截顶部判定区的拖动。
+    // performDrag 在本窗口即刻返回不跟手，改手动：down 记起点、dragged 逐帧 setFrameOrigin。
+    private var dragMonitor: Any?
+    private var dragState: (origin: NSPoint, point: NSPoint)?
+    private func installDragMonitor() {
+        dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            guard let self, let window = self.window, let web = self.view as? WorkspaceWebView else { return event }
+            switch event.type {
+            case .leftMouseDown:
+                let point = web.convert(event.locationInWindow, from: nil)
+                guard window.contentView?.frame.contains(point) == true else { return event }
+                if web.dragAt(point) {
+                    self.dragState = (window.frame.origin, event.locationInWindow)
+                    return nil
+                }
+                return event
+            case .leftMouseDragged:
+                guard let state = self.dragState else { return event }
+                window.setFrameOrigin(NSPoint(
+                    x: state.origin.x + event.locationInWindow.x - state.point.x,
+                    y: state.origin.y + event.locationInWindow.y - state.point.y))
+                return nil
+            case .leftMouseUp:
+                guard self.dragState != nil else { return event }
+                self.dragState = nil
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
     private func startSupervision() {
         guard !supervising else { return }
         supervising=true
         Timer.scheduledTimer(withTimeInterval:5, repeats:true) { [weak self] _ in
-            guard let self, let pid=self.service, pid>0 else { return }
+            guard let self else { return }
+            (self.view as? WorkspaceWebView)?.refreshDragStrip()
+            guard let pid=self.service, pid>0 else { return }
             if kill(pid,0) != 0 { self.launchDesktop(reload:true) }
         }
     }
@@ -120,6 +168,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
         nativePort.publishWindowState()
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
+            (webView as? WorkspaceWebView)?.refreshDragStrip()
+        }
         if check { inspect(20) }
     }
     func inspect(_ tries:Int) {

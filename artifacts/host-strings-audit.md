@@ -168,3 +168,25 @@ nohup 的 service.py，绕过该链；process.json 残留 pid 12241 使 desktop.
   即走已验证的附着链接入 62213。
 - 进程边界物理上仍存在（desktop.py 拥有的 Python 服务 + node 内核）；
   「把服务收进单一宿主进程」的更深处手术仍为可选项。
+
+## 批次 7：前后端一体（2026-12-11 21:07 +08:00）
+
+用户裁决：前后端绑定在一起，和 ZCode 一样，完全不会出现"服务未连接"。
+
+- **应用壳监督**（packaging/Mac.swift）：Desktop 增加 5s 拍监督循环；服务进程死亡即
+  重启 desktop.py 并 view.reload()，「服务未连接」对用户不可见；仅首次启动失败才
+  弹原生错误框退出。实测：杀服务 9s 内自愈（78361→78779），describe 200。
+- **启动全有或全无**（natsum-offline.tsx）：工作区信息/模型目录/偏好/运行时目录任一
+  失败即整体失败；自动重试 5 次（3s 拍，与监督周期同拍）；耗尽才露原生失败面
+  （chat.error.connectionLost「与代理的连接已断开」＋common.retry「重试」）。
+  删除部分状态条「文件服务已连接，模型与任务未连接」/「本机工作区服务未就绪」。
+- **worker 回归修复**（应用自有服务继承 launchd PATH 无 node 所致）：
+  service.py 启动 pin 捆绑 node 目录；history.py LocalWorker 优先捆绑 node；
+  upstream-window-controller.mjs 补导出 conversationSnapshotSchema/TopicFrame/TopicWireFrame
+  （native-projection.mjs 链接失败使 worker 启动即死）；services-jsonl.mjs ownedPath
+  与 local_features.py NATSUM_EXTRA_OWNED_ROOTS 回补仓库（段 19 修复只打在 f123 版本目录）。
+- 复验（artifacts/verification/20-integrated-boot-023.png）：无状态条、无模型加载失败
+  提示、模型 Qwen4-35B-A3B 装载、任务列表 7 条。残留控制台：2×409 设置修订冲突、
+  2×404 nativeFetch（浏览器面的宿主桥接探测，应用壳内走原生端口不请求）。
+- 发布：v0.2.3（build 15）tag＋release＋四资产上传完毕；应用从 0.2.3 staging 重装，
+  版本目录 5eeedd09，服务 pid 80274。
