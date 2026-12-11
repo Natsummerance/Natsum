@@ -247,7 +247,14 @@ async function ownedPath(item,hostService=false){
  const registered=projectRepository.readTree({includeDeleted:true,includeTasks:false}).projects
   .filter(project=>!project.hostId||project.hostId==='local')
   .flatMap(project=>project.roots.map(root=>root.rootPath));
- const roots=(await Promise.all([workspace,profile,...registered].map(path=>realpath(path).catch(()=>null)))).filter(Boolean);
+ const extraOwned=(process.env.NATSUM_EXTRA_OWNED_ROOTS||'').split('\n').filter(Boolean);
+ const roots=(await Promise.all([workspace,profile,...registered,...extraOwned].map(async path=>{
+  try{return await realpath(path);}catch{return resolve(path);}  // 已删除的注册根也保留为根，否则历史工作区整批 400。
+ }))).filter(Boolean);
+ // 先做直接成员判定：scope 路径即使目录已删除也按注册根字符串认领，
+ // 不走下面的爬升循环（爬升会把不存在的目录改判成祖先路径）。
+ const resolvedTarget=resolve(item);
+ if(roots.some(root=>{const child=relative(root,resolvedTarget);return child===""||(!child.startsWith("..")&&!isAbsolute(child));}))return;
  let current=resolve(item),suffix=[];
  for(;;){
   try{current=join(await realpath(current),...suffix.reverse());break;}

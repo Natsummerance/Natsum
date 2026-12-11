@@ -17,6 +17,17 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit,parse_qs
+
+def _pin_bundled_runtime():
+    # The app-owned service inherits launchd's PATH, which carries no node;
+    # the application bundles node beside its portable python. Pin that
+    # directory ahead of every shutil.which("node") consumer below.
+    node_dir = Path(sys.executable).resolve().parent.parent.parent / "bin"
+    if (node_dir / "node").is_file():
+        os.environ["PATH"] = str(node_dir) + os.pathsep + os.environ.get("PATH", "")
+
+_pin_bundled_runtime()
+
 from modes import Modes
 from preferences import Preferences, valid_rules
 from executors import catalog, route_for

@@ -11,7 +11,7 @@ import "core-js/stable/object/group-by";
 import { useCallback, useSyncExternalStore, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type {IPlatformService,WebRemoteControlWorkspaceListResult,WebRemoteControlWorkspaceSwitchOptions} from "@gloom/shared";
-import { AppErrorBoundary, GloomIntlProvider, Root } from "@gloom/ui";
+import { AppErrorBoundary, GloomIntlProvider, Root, useGloomIntl } from "@gloom/ui";
 import { DumpsWorkspaceTree } from "@natsum/dumps-workspace";
 import { NatsumIntegration } from "../../ui/src/NatsumIntegration.js";
 import { DumpsComposerStats, UsagePill, dumpsStatsTranslate } from "@natsum/dumps-performance";
@@ -217,6 +217,18 @@ function turnUsageProjection(usage: Record<string, unknown>) {
   };
 }
 
+// 全有或全无启动的失败面：原生词汇（代理进程退出/连接断开＋重试），无逐服务部分状态。
+function OfflineStatus({connection, onRetry}: {connection: "failed" | "disconnected"; onRetry: () => void}) {
+  const {intl} = useGloomIntl();
+  return <div className="natsum-offline-status" role="status">
+    <span className="natsum-offline-dot"/>
+    {connection === "disconnected"
+      ? intl.formatMessage({id: "chat.error.processExited"})
+      : intl.formatMessage({id: "chat.error.connectionLost"})}
+    <button type="button" className="natsum-offline-retry" onClick={onRetry}>{intl.formatMessage({id: "common.retry"})}</button>
+  </div>;
+}
+
 function NatsumApp() {
   const [user, setUser] = useState<DeekSuckUser>();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -284,9 +296,10 @@ function NatsumApp() {
     return ()=>window.removeEventListener("natsum:platform-error",failed);
   },[]);
   const [root, setRoot] = useState<string>();
-  const [connection, setConnection] = useState<"disconnected" | "connecting" | "ready">(
+  const [connection, setConnection] = useState<"disconnected" | "connecting" | "ready" | "failed">(
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",
   );
+  const [boot, setBoot] = useState(0);
   const fileRevision = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, () => runtime?.getView().fileRevision ?? 0);
   useEffect(() => subscribeFileServiceDisconnect(() => {
     setRoot(undefined);
@@ -296,23 +309,42 @@ function NatsumApp() {
   useEffect(() => {
     if (!import.meta.env.VITE_NATSUM_FILES_ENABLED) return;
     const controller = new AbortController();
+    // 全有或全无：工作区信息、模型目录、偏好、运行时目录任一失败即整体失败，
+    // 不渲染部分连接状态（原生应用不存在"半连接"态）。
     void getWorkspaceInfo(controller.signal).then(async info => {
       let live: Runtime | undefined;
-      if (info.omlxEnabled) {
-        const [catalog, settings, features] = await Promise.allSettled([
-          requestLocal("models", {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(async response => {
-            if (!response.ok) return [];
-            return (await response.json()).value.models as Model[];
-          }),
+      try {
+        const requests: Promise<unknown>[] = [
           localValue<Preferences>("settings", {}),
           localValue<Record<string,string[]>>("gloom",{service:"runtime",method:"describe"}),
-        ]);
+        ];
+        const modelsRequest = info.omlxEnabled
+          ? requestLocal("models", {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(async response => {
+              if (!response.ok) throw new Error("模型目录请求失败");
+              return (await response.json()).value.models as Model[];
+            })
+          : undefined;
+        const settled = await Promise.allSettled([...requests, ...(modelsRequest ? [modelsRequest] : [])]);
         if (controller.signal.aborted) return;
-        if (settings.status === "fulfilled" && features.status === "fulfilled") {
-          live = connectRuntime(info, catalog.status === "fulfilled" ? catalog.value : [], settings.value,features.value);
-          const sessionId = new URL(window.location.href).searchParams.get("session");
-          if (sessionId) await live.openSharedSession(sessionId);
+        const [settings, features, catalogSettled] = settled as [
+          PromiseSettledResult<Preferences>,
+          PromiseSettledResult<Record<string,string[]>>,
+          PromiseSettledResult<Model[]> | undefined,
+        ];
+        if (settings.status !== "fulfilled" || features.status !== "fulfilled") throw new Error("偏好或运行时目录未就绪");
+        let catalog: Model[] = [];
+        if (catalogSettled) {
+          if (catalogSettled.status !== "fulfilled") throw new Error("模型目录未就绪");
+          catalog = catalogSettled.value;
+          if (info.omlxEnabled && catalog.length === 0) throw new Error("模型目录为空");
         }
+        live = connectRuntime(info, catalog, settings.value, features.value);
+        const sessionId = new URL(window.location.href).searchParams.get("session");
+        if (sessionId) await live.openSharedSession(sessionId);
+      } catch {
+        live?.dispose();
+        if (!controller.signal.aborted) setConnection("failed");
+        return;
       }
       if (controller.signal.aborted) { live?.dispose(); return; }
       setAccountEnabled(info.deeksuckEnabled === true);
@@ -323,7 +355,7 @@ function NatsumApp() {
       if (!controller.signal.aborted) setConnection("disconnected");
     });
     return () => { controller.abort(); };
-  }, []);
+  }, [boot]);
 
   const openWorkspace = useCallback(async (workspace:string, taskId?:string) => {
     if (!runtime) throw new Error("本机工作区尚未连接");
@@ -412,9 +444,8 @@ function NatsumApp() {
       localModelProviders: runtime ? <LocalModels runtime={runtime}/> : undefined,
     }}>
     {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser} onChanged={accountChanged} runtime={runtime}/>}
-    {!runtime && <div className="natsum-offline-status" role="status">
-      <span className="natsum-offline-dot"/>{connection==="ready"?"文件服务已连接，模型与任务未连接":"本机工作区服务未就绪"}
-    </div>}
+    {(connection === "failed" || connection === "disconnected") &&
+      <OfflineStatus connection={connection} onRetry={() => {setConnection("connecting");setBoot(value => value + 1);}}/>}
     <div data-testid="natsum-gloom-page" className="natsum-offline-root">
       <NatsumConversation.Provider value={runtime?.chat ?? null}><Root {...rootProps}/></NatsumConversation.Provider>
     </div>

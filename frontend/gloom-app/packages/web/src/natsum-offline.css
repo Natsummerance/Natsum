@@ -39,3 +39,5 @@
 :root.platform-mac-desktop .natsum-offline-root [data-workspace-sidebar-panel="true"] {
   background-color:var(--color-sidebar);
 }
+
+.natsum-offline-retry { border: 0; background: transparent; color: #e6caa9; font: 12px system-ui, sans-serif; cursor: pointer; text-decoration: underline; padding: 0; }

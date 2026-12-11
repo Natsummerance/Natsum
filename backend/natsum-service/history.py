@@ -5,6 +5,7 @@ import json
 import os
 import selectors
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from uuid import uuid4
@@ -22,9 +23,21 @@ class LocalWorker:
         self.stopped = False
         self.process = self._spawn()
 
+    def _node_executable(self):
+        # The app-owned service inherits launchd's PATH, which has no node; the
+        # application bundles node beside its portable python. Prefer an explicit
+        # override, then the bundled binary, then PATH for developer launches.
+        override = os.environ.get("NATSUM_NODE")
+        if override:
+            return override
+        candidate = Path(sys.executable).resolve().parent.parent.parent / "bin" / "node"
+        if candidate.is_file():
+            return str(candidate)
+        return "node"
+
     def _spawn(self):
         return subprocess.Popen(
-            ["node", str(self.worker), *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [self._node_executable(), str(self.worker), *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, encoding="utf-8", bufsize=1, env=self.env)
 
     def _respawn(self):

@@ -15,6 +15,20 @@ class LocalFeatures(ServiceWorker):
         profile.mkdir(parents=True,exist_ok=True,mode=0o700)
         env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","TMPDIR","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","WSL_DISTRO_NAME","NATSUM_VOICE_STUDIO_ORIGIN","SSH_AUTH_SOCK","GIT_SSH","GIT_SSH_COMMAND","GNUPGHOME")}
         env.update(NATSUM_AUX_ROOT=str(profile),GLOOM_DATA_BASE_DIR=str(profile),NATSUM_WORKSPACE_ROOT=workspace,NATSUM_SYSTEM_HOME=str(Path.home()))
+        # 任务列表/分组 RPC 会带历史工作区路径；ownedPath 默认只认活动工作区＋profile＋
+        # 已注册项目，历史工作区会整批 400。把 history 库里有会话的工作区一并交给 worker。
+        import sqlite3 as _sqlite3
+        _extra=[]
+        _db=Path(profile).parent/'natsum.sqlite'
+        if _db.is_file():
+            try:
+                _conn=_sqlite3.connect('file:'+str(_db)+'?mode=ro',uri=True,timeout=5)
+                _extra=[row[0] for row in _conn.execute('SELECT DISTINCT workspace FROM sessions WHERE workspace IS NOT NULL') if row[0]]
+                _conn.close()
+            except Exception:
+                _extra=[]
+        if _extra:
+            env['NATSUM_EXTRA_OWNED_ROOTS']='\n'.join(_extra)
         env['NATSUM_APP_VERSION']=json.loads((root/'backend/natsum-version.json').read_text())['version']
         env['GIT_CONFIG_GLOBAL']=os.environ.get('GIT_CONFIG_GLOBAL',str(Path.home()/'.gitconfig'))
         if origin:env["NATSUM_LOCAL_ORIGIN"]=origin
