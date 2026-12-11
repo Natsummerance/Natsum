@@ -66,11 +66,13 @@ export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {
       className="natsum-dumps-theme natsum-composer-stats">
       <LiveElapsed key={view.current.id} {...view.current} />
       {/* DSH 分组：轮数/步数/速度胶囊可点开聚合弹窗，总用量、缓存命中与上下文占用
-          一并进入该弹窗；用量胶囊降级为纯文本读数（见 ComposerStatsPills）。 */}
+          一并进入该弹窗；用量胶囊自带同款弹窗（总量进标题、计费桶进正文），
+          输入框下与消息轮尾的用量胶囊都可点开（见 ComposerStatsPills）。 */}
       <ActivityPill stats={view.sessionStats} usage={view.tokenUsage} contextPressure={view.contextPressure} mode={mode} t={t} />
       <UsagePill usage={view.tokenUsage} mode={mode} t={t} />
       <ContextMeter Portal={Portal} t={t}
-        useProjection={(key: string) => key === 'contextPressure' ? view.contextPressure : undefined} />
+        useProjection={(key: string) => key === 'contextPressure' ? view.contextPressure
+          : key === 'contextBreakdown' ? view.contextBreakdown : undefined} />
     </div>
   )
 }

@@ -6,7 +6,7 @@ import {sdk} from '../natsum-mcp/sdk.mjs'
 const {Server} = sdk('server/index')
 const {StreamableHTTPServerTransport} = sdk('server/streamableHttp')
 const {ListToolsRequestSchema,CallToolRequestSchema} = sdk('types')
-const {computerScreenshot,computerClick,computerMove,computerScroll,computerType,computerKey} = await import('./computer-use.mjs')
+const {computerScreenshot,computerClick,computerMove,computerScroll,computerType,computerKey,computerElements,computerAct} = await import('./computer-use.mjs')
 
 const SCREENSHOT_DESCRIPTION='截取主屏并返回图片与像素/点尺寸。后续 computer_click 等工具的坐标使用本截图的像素坐标。'
 const TOOLS=[
@@ -53,6 +53,27 @@ const TOOLS=[
   },
   annotations:{title:'按键',readOnlyHint:false,destructiveHint:true,openWorldHint:false},
   async execute(args){return {content:[{type:'text',text:JSON.stringify(await computerKey(args))}]}}},
+ {name:'computer_elements',description:'直读目标应用的辅助功能（AX）元素树：窗口→控件，含 role/title/value/全局点坐标/可执行动作；返回的 i 是元素索引，供 computer_click_element 与 computer_set_value 使用。app 为进程名，默认最前应用。比截图像素坐标循环更稳。',
+  inputSchema:{type:'object',additionalProperties:false,properties:{
+   app:{type:'string',minLength:1,maxLength:64,description:'目标进程名，默认最前应用'}},
+  },
+  annotations:{title:'读 AX 元素',readOnlyHint:true,destructiveHint:false,openWorldHint:false},
+  async execute(args){return {content:[{type:'text',text:JSON.stringify(await computerElements(args))}]}}},
+ {name:'computer_click_element',description:'按 computer_elements 返回的索引操作元素：优先 AXPress；元素无可执行动作时回退为元素中心 CGEvent 点击。',
+  inputSchema:{type:'object',additionalProperties:false,required:['id'],properties:{
+   id:{type:'integer',minimum:0,description:'computer_elements 返回的元素索引 i'},
+   app:{type:'string',minLength:1,maxLength:64,description:'目标进程名，默认最前应用'}},
+  },
+  annotations:{title:'点击元素',readOnlyHint:false,destructiveHint:true,openWorldHint:false},
+  async execute(args){return {content:[{type:'text',text:JSON.stringify(await computerAct({...args,action:'press'}))}]}}},
+ {name:'computer_set_value',description:'按 computer_elements 返回的索引给元素直接写值（AXSetValue），例如文本框填字，避免逐字键入。',
+  inputSchema:{type:'object',additionalProperties:false,required:['id','value'],properties:{
+   id:{type:'integer',minimum:0,description:'computer_elements 返回的元素索引 i'},
+   value:{type:'string',maxLength:4000,description:'要写入的值'},
+   app:{type:'string',minLength:1,maxLength:64,description:'目标进程名，默认最前应用'}},
+  },
+  annotations:{title:'写元素值',readOnlyHint:false,destructiveHint:true,openWorldHint:false},
+  async execute(args){return {content:[{type:'text',text:JSON.stringify(await computerAct({...args,action:'set'}))}]}}},
 ]
 
 function computerMcpServer(){

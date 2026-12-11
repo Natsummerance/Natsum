@@ -5,7 +5,7 @@ import { createTextAttachments, inputWithAttachments, type TextAttachment } from
 import { createModes } from "./natsum-modes.js";
 import type { WorkspaceInfo } from "./natsum-files.js";
 import type { LocalConversation, LocalSnapshot } from "../../ui/src/v4/NatsumConversation.js";
-import type { ConversationRow, QueueState } from "@gloom/shared/gloom-protocol-v4";
+import type { ConversationRow, QueueState, WorkflowRunState } from "@gloom/shared/gloom-protocol-v4";
 import type { createNatsumModelService } from "./natsum-model-service.js";
 import {createNatsumProjects, type NatsumProjectService} from "./natsum-projects.js";
 import {workspaceHeaders} from "./natsum-workspace.js";
@@ -225,6 +225,23 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   };
   let notice = "";
   let active: { controller: AbortController; turn: LocalTurn } | undefined;
+  // 工作流运行投影由服务侧 conversationWorkflowRunsV4 提供（events 表归约）；
+  // 本地会话没有 v4 快照，运行卡与目录从这里取数。
+  let workflowRuns: { runs: WorkflowRunState[]; revision: number } | undefined;
+  async function refreshWorkflowRuns() {
+    try {
+      const value = await localValue<{ runs: WorkflowRunState[]; revision: number }>("gloom", {
+        service: "agent", method: "conversationWorkflowRunsV4", args: [{ sessionId: current.id }],
+      });
+      const next = value && Array.isArray(value.runs) ? value : undefined;
+      if (Boolean(next) !== Boolean(workflowRuns) || JSON.stringify(next) !== JSON.stringify(workflowRuns)) {
+        workflowRuns = next;
+        publish();
+      }
+    } catch {
+      // 投影未就绪或会话不支持：保持上一次投影，不打断对话。
+    }
+  }
   const refreshProjects = () => {
     taskListRevision++;
     for (const fn of projectListeners) fn({ channel: "state:projects" });
@@ -242,6 +259,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const queueItems = queueState?.items.filter(item => (item as {sessionId?: string}).sessionId === current.id) ?? [];
     return { sessionId: current.id, mode, executor, selectedFile, approval, question, fileRevision, turns: [...current.turns], rows: sessionRows(current),
       ...(queueItems.length ? {queue: {...queueState!, items: queueItems}} : {}),
+      ...(workflowRuns ? {workflowRuns} : {}),
       // queueable：turn 运行期间仍允许提交（新消息入队）；与 ready 的差别只在 active 锁。
       ready: models.canSend() && !active && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
       queueable: models.canSend() && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
@@ -366,7 +384,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         void execute(session,turn,controller,false,undefined,run.sequence);
       }
       refreshProjects();
-    }catch{if(!disposed&&version===generation)notice="暂时无法恢复服务端运行，请刷新后重试。";}
+    }catch(error){console.error("[natsum-restore]",error);}
     finally{restoringRun=false;if(!disposed&&version===generation){if(initial)opening=false;publish();}}
   }
   async function sharedSession(id: string): Promise<Session | undefined> {
@@ -422,7 +440,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       if (version === generation) notice = error instanceof Error ? error.message : "会话打开失败";
       return false;
     } finally {
-      if (version === generation) { opening = false; publish(); }
+      if (version === generation) { opening = false; publish(); void refreshWorkflowRuns(); }
     }
   }
   async function* reconnectableEvents(response:Response,turn:LocalTurn,controller:AbortController,serverOwned:boolean,initialSequence=0){
@@ -444,7 +462,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         if(!serverOwned||controller.signal.aborted||disposed)throw error;
         let delay=400;
         for(;;){
-          notice="连接已中断，正在恢复同一个服务端任务…";publish();
+          notice="与代理的连接已断开";publish();
           await pause(delay);controller.signal.throwIfAborted();
           if(disposed)return;
           try{
@@ -489,6 +507,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
           if (i < 0) turn.tools.push(event);
           else turn.tools[i] = event;
           if (event.state === "succeeded" && ["write_file","edit_file","make_directory"].includes(event.name)) fileRevision++;
+          if (event.name === "workflow" && (event.state === "succeeded" || event.state === "failed")) void refreshWorkflowRuns();
         }
         if (event.kind === "approval" && event.requestId === turn.id) approval = event;
         if (event.kind === "approval_end" && approval?.id === event.id) approval = undefined;
@@ -514,7 +533,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     } catch (error) {
       if(!disposed){
         if(turn.state==="running")turn.state = controller.signal.aborted ? "completedInterrupted" : "failed";
-        turn.error ??= controller.signal.aborted ? "已请求停止，服务端状态待确认" : String(error instanceof Error ? error.message : error);
+        turn.error ??= controller.signal.aborted ? "已请求停止，状态待确认" : String(error instanceof Error ? error.message : error);
       }
     } finally {
       if(!disposed){

@@ -14,7 +14,7 @@
   "parallelTools": true,
   "dumpsModes": true,
   "planMode": true,
-  "goals": false,
+  "goals": true,
   "runRecords": true,
   "nativePlan": true,
   "featureScope": "native-runtime",
@@ -39,7 +39,7 @@
   "presetCapabilities": {
     "standard": {
       "planMode": true,
-      "goals": false,
+      "goals": true,
       "teams": true,
       "workflow": true,
       "skills": true
@@ -60,7 +60,7 @@
     },
     "cordis": {
       "planMode": true,
-      "goals": false,
+      "goals": true,
       "teams": true,
       "workflow": true,
       "skills": true

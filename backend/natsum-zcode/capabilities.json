@@ -16,7 +16,7 @@
   "parallelTools": true,
   "dumpsModes": false,
   "planMode": true,
-  "goals": false,
+  "goals": true,
   "runRecords": true,
   "nativePlan": true,
   "featureScope": "native-runtime",

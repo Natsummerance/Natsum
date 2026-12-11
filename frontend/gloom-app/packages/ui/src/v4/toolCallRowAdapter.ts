@@ -79,6 +79,29 @@ function resolveV4ToolErrorText(row: ToolCallRow): string | undefined {
   return readNonEmptyString(row.error?.code);
 }
 
+const AGENT_TOOL_NAMES = new Set(["Agent", "Task", "subagent"]);
+
+/**
+ * Agent 家族的 input 允许是 JSON 字符串：DSH 内核与 runs JSONL 桥都把工具参数
+ * 序列化成字符串投影（zcode 等内核给对象）。不解析时 Agent renderer 的
+ * isPlainRecord(input) 读不到 description/subagent_type，卡片标题只能落空。
+ */
+function resolveAgentToolInput(row: ToolCallRow, previewed: unknown): unknown {
+  if (!AGENT_TOOL_NAMES.has(row.toolName) || typeof previewed !== "string") {
+    return previewed;
+  }
+  const trimmed = previewed.trim();
+  if (!trimmed.startsWith("{")) {
+    return previewed;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : previewed;
+  } catch {
+    return previewed;
+  }
+}
+
 export function toolCallRowToLegacyNode(row: ToolCallRow): TaskChatToolCallTreeNode {
   const legacyStatus = STATUS_MAP[row.status];
   const errorText = resolveV4ToolErrorText(row);
@@ -95,13 +118,13 @@ export function toolCallRowToLegacyNode(row: ToolCallRow): TaskChatToolCallTreeN
       toolName: row.toolName,
       // kind 兼容旧聚合分类：v4 下没有旧 Gloom Agent 快照形态，直接用固定工具名。
       kind: row.toolName,
-      input: inputPreview.input,
+      input: resolveAgentToolInput(row, inputPreview.input),
       status: legacyStatus,
       output: row.output?.text,
       // V4 ToolCallRow 没有 legacy taskNotification raw；background Agent
       // 的终态摘要只落在 output。Agent renderer 读取 content 展示活动结果，因此在
-      // Agent/Task 行显式桥接，避免失败详情虽已投影却仍只显示一张空卡。
-      ...((row.toolName === "Agent" || row.toolName === "Task") && row.output?.text
+      // Agent/Task/subagent 行显式桥接，避免失败详情虽已投影却仍只显示一张空卡。
+      ...(AGENT_TOOL_NAMES.has(row.toolName) && row.output?.text
         ? { content: row.output.text }
         : {}),
       // v4 row 是自包含投影，部分 provider 只把工具失败正文塞进 output，

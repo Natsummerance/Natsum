@@ -157,3 +157,199 @@ export async function computerKey({key}={}){
  }`);
  return {key:name,at:new Date().toISOString()};
 }
+
+// ── Accessibility（AX）元素层 ──
+// 真正的 computer use：直连 macOS 辅助功能 API 读取元素树并按元素操作
+// （AXPress / AXSetValue），截图像素坐标循环降级为兜底。授权口径与上面一致：
+// 调用进程链继承 Natsum.app 的「辅助功能」授权。JXA 在 System Events 的
+// record/point 取值上不稳定，这里改用 AppleScript 输出制表行、node 解析。
+const AX_AS_BASE=`
+on clean(s)
+ set o to ""
+ repeat with ch in (characters of s)
+  set c to ch as text
+  if c is tab or c is linefeed or c is return then
+   set o to o & " "
+  else
+   set o to o & c
+  end if
+ end repeat
+ return o
+end clean
+on walk(el, depth, out, maxN)
+  tell application "System Events"
+ if (count of out) ≥ maxN then return out
+ if depth > 4 then return out
+ set roleName to ""
+ try
+  set roleName to my clean((role of el) as text)
+ on error
+  return out
+ end try
+ set ttl to ""
+ try
+  set ttl to my clean((title of el) as text)
+ end try
+ set dsc to ""
+ try
+  set dsc to my clean((description of el) as text)
+ end try
+ set val to ""
+ try
+  set val to my clean(((value of el) as text))
+  if (length of val) > 120 then set val to text 1 thru 120 of val
+ end try
+ set posX to 0
+ set posY to 0
+ set szW to 0
+ set szH to 0
+ try
+  set p to position of el
+  set posX to item 1 of p as integer
+  set posY to item 2 of p as integer
+  set s to size of el
+  set szW to item 1 of s as integer
+  set szH to item 2 of s as integer
+ end try
+ set acts to ""
+ try
+  repeat with a in (actions of el)
+   if acts is not "" then set acts to acts & ","
+   set acts to acts & (a as text)
+  end repeat
+ end try
+ set end of out to roleName & tab & ttl & tab & dsc & tab & val & tab & posX & tab & posY & tab & szW & tab & szH & tab & acts
+ try
+  repeat with k in (UI elements of el)
+   set out to my walk(k, depth + 1, out, maxN)
+  end repeat
+ end try
+ return out
+  end tell
+end walk
+on collect(el, depth, flat, maxN)
+  tell application "System Events"
+ if (count of flat) ≥ maxN then return flat
+ if depth > 4 then return flat
+ try
+  set end of flat to el
+ on error
+  return flat
+ end try
+ try
+  repeat with k in (UI elements of el)
+   set flat to my collect(k, depth + 1, flat, maxN)
+  end repeat
+ end try
+ return flat
+  end tell
+end collect
+on findProcess(appName)
+ tell application "System Events"
+  if appName is "" then
+   return first process whose frontmost is true
+  else
+   return first process whose name is appName
+  end if
+ end tell
+end findProcess
+`;
+
+const AX_WALK_AS=(app)=>AX_AS_BASE+`
+on run argv
+ set appName to item 1 of argv
+ set proc to my findProcess(appName)
+ set out to {}
+ tell application "System Events"
+  repeat with w in (windows of proc)
+   set out to my walk(w, 0, out, 400)
+  end repeat
+ end tell
+ set acc to ""
+ repeat with row in out
+  if acc is not "" then set acc to acc & linefeed
+  set acc to acc & row
+ end repeat
+ return acc
+end run
+`;
+
+const AX_ACT_AS=(app)=>AX_AS_BASE+`
+on run argv
+ set appName to item 1 of argv
+ set targetId to (item 2 of argv) as integer
+ set actionName to item 3 of argv
+ set setValue to item 4 of argv
+ set proc to my findProcess(appName)
+ set flat to {}
+ tell application "System Events"
+  repeat with w in (windows of proc)
+   set flat to my collect(w, 0, flat, 400)
+  end repeat
+ end tell
+ if (count of flat) ≤ targetId then return "ERR element-not-found count=" & (count of flat)
+ set el to item (targetId + 1) of flat
+ if actionName is "set" then
+  try
+   tell application "System Events" to set value of el to setValue
+   return "OK AXSetValue"
+  on error e
+   return "ERR " & e
+  end try
+ end if
+ try
+  tell application "System Events" to perform action "AXPress" of el
+  return "OK AXPress"
+ end try
+ try
+  set p to position of el
+  set s to size of el
+  set cx to (item 1 of p) + ((item 1 of s) / 2)
+  set cy to (item 2 of p) + ((item 2 of s) / 2)
+  return "CLICK " & (cx as integer) & " " & (cy as integer)
+ on error e
+  return "ERR " & e
+ end try
+end run
+`;
+
+export async function computerElements({app}={}){
+ const raw=await run('/usr/bin/osascript',['-e',AX_WALK_AS(String(app??'')),String(app??'')]);
+ const rows=String(raw).split('\n').filter(row=>row.trim());
+ const elements=rows.map((row,index)=>{
+  const [role,title,desc,value,x,y,w,h,actions]=row.split('\t');
+  return {i:index,role:role??'',title:title??'',desc:desc??'',value:value??'',
+   x:Number(x)||0,y:Number(y)||0,w:Number(w)||0,h:Number(h)||0,
+   actions:(actions||'').split(',').filter(Boolean)};
+ });
+ if(!elements.length)throw Error('AX 元素树为空：目标应用可能没有窗口或无辅助功能授权。');
+ return {app:String(app??'frontmost'),elements,at:new Date().toISOString(),
+  note:'i 为元素索引，供 computer_click_element / computer_set_value 使用；坐标为全局点坐标。'};
+}
+
+/** 全局点坐标点击（AX 元素中心兜底；不做截图像素换算）。 */
+export async function computerClickPoints({x,y}={}){
+ const pointX=Number(x),pointY=Number(y);
+ if(!Number.isFinite(pointX)||!Number.isFinite(pointY))throw Error('坐标无效。');
+ await jxa(`ObjC.import('CoreGraphics');
+  const point=$.CGPointMake(${pointX},${pointY});
+  $.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,1,point,0));
+  $.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,2,point,0));
+  'clicked';`);
+ return {x:pointX,y:pointY,at:new Date().toISOString()};
+}
+
+export async function computerAct({id,action='press',value='',app}={}){
+ const index=Number(id);
+ if(!Number.isSafeInteger(index)||index<0)throw Error('computer_act 需要非负整数 id（来自 computer_elements）。');
+ const raw=await run('/usr/bin/osascript',['-e',AX_ACT_AS(String(app??'')),
+  String(app??''),String(index),String(action),String(value??'')]);
+ const text=String(raw).trim();
+ if(text.startsWith('ERR'))throw Error('AX 操作失败：'+text.slice(4));
+ if(text.startsWith('CLICK ')){
+  const [,cx,cy]=text.split(' ');
+  const result=await computerClickPoints({x:cx,y:cy});
+  return {id:index,action,via:'CGEvent-center',...result};
+ }
+ return {id:index,action,via:text.replace('OK ',''),at:new Date().toISOString()};
+}

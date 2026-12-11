@@ -60,6 +60,8 @@ import type {
   CommandType,
   ConversationSnapshot,
   ConversationRowTarget,
+  GoalState,
+  PlanState,
   SessionErrorInfo,
   SessionModelTransition,
   V4ConversationFileChangesResult,
@@ -2898,6 +2900,14 @@ export function SessionPane({
   // - 深度取 run 目录页的同一个常量，否则页脚行的计数与页面上的行会是两套口径；
   // - 触发器取**同一个派生函数**（run 数 + 已结算数），所以页脚行与它开出来的目录页新鲜度一致；
   //   接投影的 `revision` 则会把一次分页读变成一条跟着节点事件走的流。
+  const isDraft = sessionId === null;
+  const localHost = useNatsumConversation();
+  const local = isDraft && !selectionSideChat ? localHost : null;
+  const localFiles = local?.controller.textFiles;
+  const localSessionId = local?.state.sessionId;
+  const localHasRows = Boolean(local?.state.rows.length);
+  // 工作流运行态：v4 快照优先，本地会话回落到宿主投影（conversationWorkflowRunsV4）。
+  const workflowRunsView = snapshot?.workflowRuns ?? local?.state.workflowRuns ?? null;
   const workflowRunJournalSummaries = useWorkflowRunJournalSummaries({
     sessionId,
     // Bug 根因（2026-08-24 实测）：嵌套只读 transcript（dwf actor / subagent）也是 SessionPane，
@@ -2907,21 +2917,21 @@ export function SessionPane({
     enabled: !readOnly && runtimeReady,
     live: state.status === "live" && runtimeReady,
     limit: WORKFLOW_RUN_DIRECTORY_LIMIT,
-    refreshKey: workflowRunDirectoryRefreshKey(snapshot?.workflowRuns?.runs),
+    refreshKey: workflowRunDirectoryRefreshKey(workflowRunsView?.runs),
   });
   const endedWorkflowRunCount = useMemo(
     () => countEndedWorkflowRuns(workflowRunJournalSummaries ?? null),
     [workflowRunJournalSummaries],
   );
   const workflowRunByToolCallId = useMemo(
-    () => buildWorkflowRunByToolCallId(snapshot?.workflowRuns?.runs),
-    [snapshot?.workflowRuns],
+    () => buildWorkflowRunByToolCallId(workflowRunsView?.runs),
+    [workflowRunsView],
   );
   // runId 键的同源表：ResumeWorkflowRun 工具行的联接入口（display 带 runId，投影的
   // toolCallId 跨 resume 沿用原始 CreateWorkflow 行，resume 行按 toolCallId 查不到）。
   const workflowRunByRunId = useMemo(
-    () => buildWorkflowRunByRunId(snapshot?.workflowRuns?.runs),
-    [snapshot?.workflowRuns],
+    () => buildWorkflowRunByRunId(workflowRunsView?.runs),
+    [workflowRunsView],
   );
   // 发起 toolCallId → 静态图：图是 run 的属性，
   // 三种来源的轮尾 run 卡都到这一张表取图。行窗口一遍建成，随窗口重建。
@@ -2951,8 +2961,8 @@ export function SessionPane({
   );
   // Workflow 通知 manifest 的升级条目 Waiting→Answered 联查表（runId → 停驻 qid 集合）。
   const workflowRunPendingQuestionsByRunId = useMemo(
-    () => buildWorkflowRunPendingQuestionsByRunId(snapshot?.workflowRuns?.runs),
-    [snapshot?.workflowRuns],
+    () => buildWorkflowRunPendingQuestionsByRunId(workflowRunsView?.runs),
+    [workflowRunsView],
   );
   // 详情页入口（面板 Workflows 分区的行）。行只把「打开哪个 run」交出来（runId + toolCallId），
   // 会话与 workspace 身份照旧由这里补齐——与工具卡走的是同一个 handler，不存在第二条打开路径。
@@ -5742,6 +5752,7 @@ export function SessionPane({
   // retry 的产品裁决属于行级权威投影。这里仅提供命令能力，入口是否展示
   // 完全读取 row.actions.canRetry，禁止再用 pane phase 形成第二套 guard。
   const retryActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
+  const natsum = useContext(NatsumIntegration);
   // fork 可用性由行级 row.actions.canFork（CLI stable resolver 投影）与 session 锁
   // availability.fork（compact）共同裁决；pane 只在锁关闭时提供命令回调。
   const forkActionsEnabled =
@@ -5752,7 +5763,10 @@ export function SessionPane({
     // 历史加载的原生会话 runtime 可能永不 ready；分叉只依赖快照与 CAS 命令，
     // 故放宽为「runtime 就绪或会话已订阅出快照」。
     (runtimeReady || snapshot !== null) &&
-    snapshot?.availability.fork.allowed !== false;
+    // Natsum 宿主内核未接原生 fork 适配器，快照 availability.fork 恒为 false；
+    // 与行级「显式 canFork===false 才隐藏」同约定保留分支入口，命令路径失败
+    // 由 toast 原样上报，避免本地会话永远没有分支入口。
+    (natsum !== undefined || snapshot?.availability.fork.allowed !== false);
   const forkToWorktreeSupport = useWorktreeSupport(
     workspacePath,
     workspaceIdentity,
@@ -5781,16 +5795,9 @@ export function SessionPane({
   // editUserQuery 已由 command 层防御 latest real user query，并在 running
   // 提交时先 stop barrier 再 rewind/rerun；UI 不应再用 completed gate 把入口整轮隐藏。
   const editActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
-  const isDraft = sessionId === null;
-  const natsum = useContext(NatsumIntegration);
-  const localHost = useNatsumConversation();
-  const local = isDraft && !selectionSideChat ? localHost : null;
-  const localFiles = local?.controller.textFiles;
-  const localSessionId = local?.state.sessionId;
   const timelineRowContext = useMemo(() => localFiles && localSessionId
     ? {...rowContext, sessionId:localSessionId, readAttachment:localFiles.read, onOpenAttachmentPreview:undefined}
     : rowContext, [localFiles, localSessionId, rowContext]);
-  const localHasRows = Boolean(local?.state.rows.length);
   // 滚动恢复必须使用与 sessionId 匹配的 lease projection。切换 session 的 render 与
   // passive effect 不在同一时刻，旧 lease 的 rows 若提前交给 timeline，会让新记忆按旧
   // 内容高度 clamp，后续目标 rows 到达时也无法区分这次临时落点。
@@ -6508,22 +6515,52 @@ export function SessionPane({
     quotaBanner.state.visible &&
     !quotaBanner.dismissed &&
     (!projectedComposerError || quotaBanner.takesOverError || quotaBanner.state.blocksSubmit);
-  const statusCapsules = !isDraft ? (
+  // 本地会话（natsum 入口）没有 v4 快照：目标/计划从宿主 modes 投影取数，
+  // 映射成原生 GoalState/PlanState 词表后喂给同一组原生状态组件，
+  // 使对话框内的目标胶囊与计划卡与原生 UI 逐字一致。
+  const localGoalView = (() => {
+    const goal = local?.state.mode?.goal;
+    if (!goal?.objective) return null;
+    const status =
+      goal.phase === "paused" ? "paused"
+      : goal.phase === "complete" ? "verified"
+      : goal.phase === "blocked" ? "paused"
+      : "active";
+    return {
+      targetId: "",
+      objective: goal.objective,
+      summaryTitle: null,
+      timeUsedSeconds: 0,
+      activeRunStartedAtMs: null,
+      status,
+      iteration: goal.revision ?? 1,
+      verifications: [],
+      iterations: [],
+    } as GoalState;
+  })();
+  const localPlanView = (() => {
+    const plan = local?.state.mode?.plan;
+    if (!plan) return null;
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    if (!items.length && !plan.active) return null;
+    return { items, updatedAt: plan.updatedAt ?? 0 } as PlanState;
+  })();
+  const statusCapsules = !isDraft || localGoalView || localPlanView ? (
     <ConversationStatusPanel
       latestFileChanges={snapshot?.latestFileChanges}
       fileChangesContext={rowContext}
       worktreeRoot={sessionWorktreeRoot}
       workspacePath={workspacePath}
       workspaceIdentity={workspaceIdentity}
-      goal={selectionSideChat ? null : (snapshot?.goal ?? null)}
-      plan={snapshot?.plan ?? null}
+      goal={selectionSideChat ? null : (snapshot?.goal ?? localGoalView)}
+      plan={snapshot?.plan ?? localPlanView}
       backgroundWorks={snapshot?.backgroundWorks ?? []}
       runningSubagents={subagents.running}
       endedSubagents={subagents.ended}
       completedActivityCount={snapshot?.completedActivityCount}
       activitySummaryDismissed={snapshot?.activitySummaryDismissed}
       activityAvatarDismissed={snapshot?.activityAvatarDismissed}
-      workflowRuns={snapshot?.workflowRuns?.runs ?? []}
+      workflowRuns={workflowRunsView?.runs ?? []}
       endedSubagentCount={subagents.endedTotal}
       rootSessionId={rootSessionId ?? sessionId ?? undefined}
       parentSessionId={sessionId ?? undefined}
@@ -6605,7 +6642,11 @@ export function SessionPane({
   const composerNode = readOnly ? null : (
     <ConversationComposer
       // 浮窗复用同一会话，只隐藏状态栏投影，不清理快照。
-      statusContent={local ? (local.state.notice ? <div role="status" className="px-3 py-1 text-ui-sm text-muted-foreground">{local.state.notice}</div> : null) : showQuotaBanner || isFloatingPresentation ? null : statusCapsules}
+      statusContent={showQuotaBanner || isFloatingPresentation ? null : (local?.state.notice ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <div role="status" className="px-3 py-1 text-ui-sm text-muted-foreground">{local.state.notice}</div>
+        </div>
+      ) : statusCapsules)}
       localRunning={local?.state.phase === "running"}
       queueContent={blockingInteractionId ? null : queueNode}
       key="conversation-composer"
@@ -6643,7 +6684,9 @@ export function SessionPane({
       createSubmissionFromComposer={local ? undefined : createSubmissionFromComposer}
       telemetryDraftConfig={telemetryDraftConfig}
       // 完整视图浮窗默认是一条输入框：草稿项目栏不进入浮窗，切到对话 tab 再选择项目。
-      contextHeader={isDraft && !isFloatingPresentation ? draftComposerHeader : undefined}
+      // 原生规则：对话开始后（非草稿）项目栏消失；宿主注入的本地会话同样以
+      // localHasRows 判定「已开始」，避免草稿项目栏残留在输入框上方。
+      contextHeader={isDraft && !localHasRows && !isFloatingPresentation ? draftComposerHeader : undefined}
       centered={isDraft && !localHasRows}
       layout={isFloatingPresentation ? "inline" : "stacked"}
       workingDurationMs={
@@ -6818,6 +6861,8 @@ export function SessionPane({
     </>
   ) : (
     <>
+      {/* 状态胶囊回归原生位置：ConversationComposer 的 statusContent（输入框上方），
+          不再在底部 dock 重复挂一条 ComposerStatusRow。 */}
       {/* 购买完成刷新会令额度横幅消失；容器需继续挂载，避免连带销毁用户正在查看的支付结果。 */}
       <ConversationQuotaBanner
         visible={showQuotaBanner}

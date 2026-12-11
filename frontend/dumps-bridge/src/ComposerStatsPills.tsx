@@ -266,9 +266,38 @@ export const UsagePill = memo(function UsagePill({ usage, mode, t }: StatPillPro
   // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
   const total = billedInputTokens(usage) + usage.outputTokens
   const totalText = (usage.partial ? '≥ ' : '') + t('message.turnUsage.count', { count: formatTokens(total, t) })
-  // DSH 分组：总用量与缓存命中的聚合值已并入会话统计弹窗（ActivityPill），
-  // 本胶囊只保留纯文本读数，不再自带弹窗；逐轮明细见消息轮尾的用量行。
-  return <PlainPill stat="usage" icon={icon} {...reading(totalText, cacheHitText)} />
+  // 恢复 DSH 用量胶囊弹窗：总量进标题，正文按上游 StatsPills 列出计费桶；
+  // 输入框下的用量胶囊与消息轮尾同版式胶囊共用本弹窗。
+  return (
+    <DialogPill
+      stat="usage"
+      icon={icon}
+      {...reading(totalText, cacheHitText)}
+      title={t('stats.dialog.usageTitle')}
+      titleValue={exactCount(total, t)}
+    >
+      <dl className={dialogCss.details} data-session-stats-usage>
+        {cacheHit !== null && (
+          <>
+            <dt>{t('message.turnUsage.cacheHit')}</dt>
+            <dd>{`${cacheHit}%`}</dd>
+          </>
+        )}
+        <dt>{t('message.turnUsage.input')}</dt>
+        <dd>{exactCount(usage.uncachedInputTokens, t)}</dd>
+        <dt>{t('message.turnUsage.cacheRead')}</dt>
+        <dd>{exactCount(usage.cacheReadTokens, t)}</dd>
+        {usage.cacheWriteTokens !== 0 && (
+          <>
+            <dt>{t('message.turnUsage.cacheWrite')}</dt>
+            <dd>{exactCount(usage.cacheWriteTokens, t)}</dd>
+          </>
+        )}
+        <dt>{t('message.turnUsage.output')}</dt>
+        <dd>{exactCount(usage.outputTokens, t)}</dd>
+      </dl>
+    </DialogPill>
+  )
 })
 
 

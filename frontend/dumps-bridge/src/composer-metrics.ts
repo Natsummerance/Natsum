@@ -8,6 +8,10 @@ export interface TurnReading {
   ended?: number
   state: string
   usage?: Record<string, unknown>
+  text?: string
+  answer?: string
+  reasoning?: string
+  tools?: readonly { name?: string; input?: unknown; result?: unknown; summary?: string; inputText?: string }[]
 }
 interface Snapshot { sessionId: string; turns: readonly TurnReading[] }
 export interface StatsChat {
@@ -81,12 +85,63 @@ export function lastContext(turn: TurnReading | undefined, catalog: ModelCatalog
   return {pressureTokens: prompt + output, contextWindow: capacity}
 }
 
+/** DSH 上下文面板的启发式口径（面板自带 ~ 前缀）：CJK 约 1 token/字，其余约 4 字符/token。 */
+function textOf(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return ''
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return ''
+  }
+}
+
+export function estimateContextTokens(value: unknown): number {
+  const text = textOf(value)
+  if (!text) return 0
+  let cjk = 0
+  for (const ch of text) {
+    if (/[㐀-䶿一-鿿豈-﫿＀-￯]/.test(ch)) cjk++
+  }
+  return Math.round(cjk + (text.length - cjk) / 4)
+}
+
+/**
+ * DSH 原生 ContextMeter 的 contextBreakdown 投影：系统提示词 / 工具定义 / 对话消息。
+ * 内核不上报拆分，这里按 DSH 面板同口径估算：消息与会话文本逐字估算，工具定义按
+ * 去重工具数 × 中位 schema 尺寸，系统提示词取「末轮总输入 − 其余两项」的余量，
+ * 保证三项之和与 provider 锚定的 prompt tokens 自洽。
+ */
+export function contextBreakdownOf(turns: readonly TurnReading[]) {
+  const last = turns.at(-1)
+  const usage = last?.usage
+  if (!last || !usage) return undefined
+  const steps = count(usage.model_steps) ?? 1
+  const prompt = count(usage.last_prompt_tokens) ?? (steps === 1 ? count(usage.prompt_tokens) : undefined)
+  if (prompt === undefined) return undefined
+  const messageTokens = turns.reduce((sum, turn) =>
+    sum + estimateContextTokens(turn.text) + estimateContextTokens(turn.answer) + estimateContextTokens(turn.reasoning)
+      + (turn.tools ?? []).reduce((inner, tool) =>
+        inner + estimateContextTokens(tool.input) + estimateContextTokens(tool.result)
+          + estimateContextTokens(tool.summary) + estimateContextTokens(tool.inputText), 0), 0)
+  const toolNames = new Set<string>()
+  for (const turn of turns) {
+    for (const tool of turn.tools ?? []) {
+      if (tool.name) toolNames.add(tool.name)
+    }
+  }
+  const toolsTokens = Math.min(prompt, toolNames.size * 400)
+  const systemTokens = Math.max(0, prompt - messageTokens - toolsTokens)
+  return {systemTokens, toolsTokens, messageTokens}
+}
+
 /** Stable identity while text streams. Only changed measurements invalidate these read-only projections. */
 export function selectPerformance(chat: StatsChat, catalog: ModelCatalog) {
   function read(view: Snapshot) {
     const last = view.turns.at(-1)
     return {sessionId: view.sessionId, current: last && {id: last.id, started: last.started, ended: last.ended,
-      running: last.state === 'running'}, ...projectPerformance(view.turns), contextPressure: lastContext(last, catalog)}
+      running: last.state === 'running'}, ...projectPerformance(view.turns), contextPressure: lastContext(last, catalog),
+      contextBreakdown: contextBreakdownOf(view.turns)}
   }
   let signature: string | undefined
   let previous: ReturnType<typeof read>
@@ -94,7 +149,7 @@ export function selectPerformance(chat: StatsChat, catalog: ModelCatalog) {
     const view = chat.getSnapshot()
     const last = view.turns.at(-1)
     const key = JSON.stringify([view.sessionId, view.turns.length, last?.id, last?.state, last?.ended,
-      last?.usage, lastContext(last, catalog)?.contextWindow])
+      last?.usage, lastContext(last, catalog)?.contextWindow, last?.text?.length, last?.answer?.length])
     if (key !== signature) {
       signature = key
       previous = read(view)

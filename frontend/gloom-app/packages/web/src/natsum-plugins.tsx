@@ -27,7 +27,7 @@ function SessionToolsContent({runtime, view}: {runtime: Runtime; view: ReturnTyp
   const mode = view.mode;
   const locked = !mode.connected || mode.locked;
   return <section className="natsum-plugins min-w-0" style={{width:"100%", height:"auto"}}
-    aria-label="会话模式与轨迹" data-testid="natsum-dumps-plugins">
+    data-testid="natsum-dumps-plugins">
       <div className="natsum-plugin-actions">
         {enabled["ui-plan"] && !mode.plan?.active && <Button variant="outline" disabled={locked}
           onClick={() => void runtime.modes.change("plan", {active: true})}>开启计划模式</Button>}
@@ -35,7 +35,7 @@ function SessionToolsContent({runtime, view}: {runtime: Runtime; view: ReturnTyp
           event.preventDefault();
           if (objective.trim() && !await runtime.modes.change("create", {objective})) setObjective("");
         }}>
-          <Input aria-label="会话目标" value={objective} maxLength={2048} placeholder="设定本次会话的目标" onChange={event => setObjective(event.target.value)}/>
+          <Input aria-label="会话目标" value={objective} maxLength={2048} onChange={event => setObjective(event.target.value)}/>
           <Button type="submit" variant="outline" disabled={locked || !objective.trim()}>设定目标</Button>
         </form>}
         {mode.error && <p role="alert">{mode.error}</p>}
@@ -72,5 +72,5 @@ export function AttachText({runtime, path}: {runtime: Runtime; path: string}) {
       if (view.selectedFile === path) { runtime.attach(); return; }
       if (runtime.getView().sessionId !== view.sessionId) return;
       runtime.attach(path);
-    }}>{view.selectedFile === path ? "移除引用" : "加入下一轮"}</Button>;
+    }}>{view.selectedFile === path ? "移除附件" : "添加到当前任务"}</Button>;
 }

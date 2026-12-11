@@ -3,9 +3,7 @@ import {withNatsumShareImportPlatform,completeNatsumShareImport} from "./natsum-
 import {localFeatureServices} from "./natsum-local-features.js";
 import {kernelCapability,kernelCapabilityAny} from "./natsum-capabilities.js";
 import {updateSettingsAndRefreshSnapshot} from "../../ui/src/hooks/useSettingService.js";
-import {NatsumWorkflowPanel} from "./natsum-workflow-panel.js";
-import { GoalIcon, LightbulbIcon, Workflow } from "lucide-react";
-import { SessionControls, SessionInline, type InlineTool } from "./natsum-session-controls.js";
+import { SessionControls } from "./natsum-session-controls.js";
 import { AgentPermission } from "./natsum-agent-controls.js";
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
@@ -53,6 +51,11 @@ const servicesWithFiles = new Proxy(services, {
     return property === "fileService" ? fileServices : Reflect.get(target, property, receiver);
   },
 });
+// Web 入口没有 Electron preload：__NATSUM_MAC_DESKTOP__ 缺失时按 UA 推断。
+// 否则设置页电脑控制的 availability 落到 local-linux，mac 上误报不支持。
+if (window.__NATSUM_MAC_DESKTOP__ === undefined) {
+  window.__NATSUM_MAC_DESKTOP__ = /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+}
 document.documentElement.classList.toggle("platform-mac-desktop",window.__NATSUM_MAC_DESKTOP__ === true);
 const web = createWebPlatform();
 const platform = {
@@ -135,6 +138,10 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
     openExternal:url=>{void localValue("gloom",{service:"platform",method:"openExternal",args:[url]}).catch(()=>{});},
     openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),
     openExternalFile:path=>localValue("gloom",{service:"platform",method:"openExternalFile",args:[path]}),
+    // CUA 权限引导：macOS 系统设置对应面板由后端打开；缺这两个方法时
+    // supportsLocalMacCuaPermissionOnboarding 为假，电脑控制入口与设置页降级。
+    openCuaPermissionOnboarding:async(options)=>localValue("gloom",{service:"cuaPermission",method:"openOnboarding",args:[options||{}]}),
+    cancelCuaPermissionOnboarding:operationId=>{void localValue("gloom",{service:"cuaPermission",method:"cancelOnboarding",args:[operationId]}).catch(()=>{});},
     setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})}));
   // 复用 Gloom 现有手机 Home/Chat/抽屉布局；导航仍操作同一个 Natsum controller，不另建会话。
   const mobileWorkspaceSwitcher:PocketWorkspaceSwitcher={
@@ -171,7 +178,7 @@ async function navigateNatsumWorkspace(runtime:Pick<Runtime,"info"|"getView"|"op
   }
   // 目录必须先经 Host 验证；旧页面离开只 detach，后台运行仍归服务端所有。
   const info = await getWorkspaceInfo(AbortSignal.timeout(10000), workspace);
-  if (info.root !== workspace) throw new Error("服务端未切换到所选项目目录");
+  if (info.root !== workspace) throw new Error("工作区未切换到所选目录");
   window.location.assign(workspaceNavigationUrl(workspace, taskId));
 }
 const remoteChanges=new WeakMap<Runtime,Promise<void>>();
@@ -237,11 +244,9 @@ function NatsumApp() {
     return (explicit ?? last?.executor ?? "auto")==="dsh";
   });
   useEffect(()=>{if(!dshKernel)setConversationView("conversation");},[dshKernel]);
-  const [tool,setTool] = useState<InlineTool>(null);
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
-  useEffect(()=>{setConversationView("conversation");setTool(null);},[sessionId]);
+  useEffect(()=>{setConversationView("conversation");},[sessionId]);
   // ＋菜单计划项与模型下拉协作项的勾选态来自真实模式投影；顶行与 footer 不再显示计划标识。
-  const planActive = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().mode.plan?.active === true);
   const teamEnabled = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().mode.teamEnabled === true);
   const saved = useSyncExternalStore(runtime?.preferences.adapter.subscribe ?? noEvents,
     runtime?.preferences.adapter.getSnapshot ?? emptyPreferences);
@@ -361,25 +366,6 @@ function NatsumApp() {
         {label}
       </button>)}
   </div>;
-  // ＋菜单会话级动作：计划模式开关（标识只随 composer 内 ConversationBadges 显示）；
-  // 会话目标/工作流沿用 SessionInline 的既有面板。
-  const composerSessionActions = runtime && (kernelCapabilityAny(runtime,"planMode") || kernelCapability(runtime,"goals") || kernelCapabilityAny(runtime,"workflow")) ? [
-    ...(kernelCapabilityAny(runtime,"planMode") ? [{
-      id:"plan", label:"计划模式", checked:planActive,
-      icon:<LightbulbIcon className="size-4 shrink-0"/>,
-      onSelect:()=>{void runtime.modes.change("plan",{active:!planActive});},
-    }] : []),
-    ...(kernelCapability(runtime,"goals") ? [{
-      id:"goal", label:"会话目标", checked:tool==="goal",
-      icon:<GoalIcon className="size-4 shrink-0"/>,
-      onSelect:()=>setTool(current=>current==="goal"?null:"goal"),
-    }] : []),
-    ...(kernelCapabilityAny(runtime,"workflow") ? [{
-      id:"workflow", label:"工作流", checked:tool==="workflow",
-      icon:<Workflow className="size-4 shrink-0"/>,
-      onSelect:()=>setTool(current=>current==="workflow"?null:"workflow"),
-    }] : []),
-  ] : undefined;
   // 多智能体协作参考 DSH 放进模型选择下拉（footer 选项），不放会话 footer。
   const modelSelectionFooterActions = runtime && kernelCapability(runtime,"teams") ? [{
     key:"agent-team", label:"多智能体协作",
@@ -390,8 +376,13 @@ function NatsumApp() {
   const shell=<NatsumIntegration.Provider value={{
       username: user?.username,
       nativeGloomPlugins:runtime ? kernelCapability(runtime,"nativePluginManagement") : false,
-      workflowSupported:runtime ? kernelCapability(runtime,"workflow") : false,
-      savedWorkflows:runtime && kernelCapability(runtime,"workflow") ? <NatsumWorkflowPanel chat={runtime.chat} workspace={runtime.info.root} selection={runtime.models.getSelection()} executor={runtime.getView().executor}/> : undefined,
+      // 自动路由下 kernelCapability 取候选内核交集，个别候选内核没有 workflow 就会把
+      // 设置页「工作流」标签误关；中枢能否打开看任一候选内核支持即可（运行时由实际
+      // 执行的内核决定是否真跑），与＋菜单 composerSessionActions 同口径。
+      workflowSupported:runtime ? kernelCapabilityAny(runtime,"workflow") : false,
+      // 已保存工作流中枢不再由宿主注入自定义面板：让原生 SavedWorkflowsSection
+      // 走 ZCode 自己的 25 个组件（settings/saved-workflows/*），数据经 agent
+      // 服务 workflows/* 协议方法落到 <workspace>/.gloom/workflows/。
       settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl")&&typeof runtime.platform.browserViewAttachGuest==="function"&&typeof runtime.platform.onBrowserViewReady==="function",computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,
         shares:["listManagedShares","revokeManagedShare","restoreManagedShare","deleteManagedShare"].every(method=>runtime.featureMethods.conversationShare?.includes(method)),
         worktrees:["listWorktrees","measureWorktree","removeWorktree","pruneWorktrees","onDidChangeWorktrees"].every(method=>runtime.featureMethods.managedWorktreeInventory?.includes(method))} : undefined,
@@ -401,9 +392,7 @@ function NatsumApp() {
       providerSettingsNative:runtime?.providerSettingsNative,
       conversationPage,
       conversationViewTabs,
-      composerSessionActions,
       modelSelectionFooterActions,
-      conversationInline:runtime ? <SessionInline key={sessionId} runtime={runtime} tool={tool} close={()=>setTool(null)}/> : undefined,
       terminal:runtime?.info.terminalEnabled && !runtime.featureMethods.terminal?.includes("create") ? <WorkspaceTerminal runtime={runtime}/> : undefined,
       changes:runtime && !runtime.featureMethods.git?.includes("getChanges") ? <DumpsNativeSlot kind="changes" onOpenFile={path=>openFile({path,type:"file"})}/> : undefined,
       composerPermission: runtime ? <AgentPermission runtime={runtime}/> : undefined,

@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { AttachmentRef, ConversationRow, QueueState, SessionPhase } from "@gloom/shared/gloom-protocol-v4";
+import type { AttachmentRef, ConversationRow, QueueState, SessionPhase, WorkflowRunState } from "@gloom/shared/gloom-protocol-v4";
 import type { ConversationComposerSendOptions } from "./ConversationComposer.js";
 
 export interface LocalSnapshot {
@@ -15,6 +15,18 @@ export interface LocalSnapshot {
   approval?: LocalApprovalRequest;
   /** 阻塞中的内核提问请求；与原生 pendingInteractions 的 userInput 同位。 */
   question?: LocalQuestionRequest;
+  /**
+   * 宿主 modes 适配器投影（计划/目标/权限）。本地会话没有 v4 快照，
+   * 对话框内的目标胶囊、计划卡与权限状态从这里取数，与原生 SessionPane
+   * 读取 snapshot.goal/plan 同位；宿主未提供时缺省。
+   */
+  mode?: {
+    plan?: { active: boolean; pending: boolean };
+    goal?: { objective: string; phase: string; revision?: number; id?: string } | null;
+    permissions?: { currentValue?: string };
+  };
+  /** 工作流运行投影（原生 workflowRuns）；本地会话由宿主从服务侧投影取数。 */
+  workflowRuns?: { runs: WorkflowRunState[]; revision: number };
   notice?: string;
 }
 /** 宿主 Approvals.wait 投出的确认帧；detail 是原生权限弹窗的结构化预览载荷。 */

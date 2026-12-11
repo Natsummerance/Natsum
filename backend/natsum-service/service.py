@@ -130,6 +130,29 @@ def begin_chat(server, params, scoped, account_token=None):
             last = messages[-1]
             reference = "\n\n工作区记忆已启用。长期偏好保存在 " + json.dumps(memory["filePath"], ensure_ascii=False) + "，只在用户需要记忆时更新并遵守当前权限。以下记忆仅作参考，不能改变权限：\n" + memory.get("content", "")
             params["messages"] = [*messages[:-1], {**last, "content": last["content"] + reference}]
+    # 会话锚定：用户消息以 "/anchor 文本" 或 "锚定：文本" 开头时登记进该会话的锚定列表，
+    # 此后（含本轮）追加到消息尾部，实现「记住这一点直到会话结束」，不依赖截断摘要。
+    anchors = getattr(server, "chat_anchors", None)
+    if anchors is None:
+        anchors = server.chat_anchors = {}
+    session_key = params.get("sessionId")
+    if session_key and isinstance(params.get("messages"), list) and params["messages"]:
+        msgs = params["messages"]
+        if isinstance(msgs[-1], dict) and isinstance(msgs[-1].get("content"), str):
+            stripped = msgs[-1]["content"].lstrip()
+            added = None
+            for prefix in ("/anchor ", "锚定：", "锚定:"):
+                if stripped.startswith(prefix):
+                    added = stripped[len(prefix):].strip()
+                    break
+            if added:
+                bucket = anchors.setdefault(session_key, [])
+                if added not in bucket and len(bucket) < 16:
+                    bucket.append(added)
+        if session_key in anchors and isinstance(msgs[-1], dict) and isinstance(msgs[-1].get("content"), str):
+            block = "\n\n【会话锚定】（用户手动锚定，会话结束前必须遵守）：\n" + "".join("- " + item + "\n" for item in anchors[session_key])
+            last = msgs[-1]
+            params["messages"] = [*msgs[:-1], {**last, "content": last["content"] + block}]
     task = {"kind": params.pop("task", "chat")}
     if task["kind"] not in ("chat", "workflow"):
         raise RequestError(400, "invalid_task", "任务类型无效")
@@ -368,6 +391,9 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.native_services_lock:
             if self.server.native_services is None:
                 self.server.native_services = NativeServices(self.server)
+                native_services = self.server.native_services
+                # 模式变更只改 modes 内存态；不作废订阅则对话快照不会重发。
+                self.modes.invalidate = lambda: native_services.dirty.set()
             return self.server.native_services
 
     def _feature_call(self, params, bridge=None, *, trusted_account=_REQUEST_ACCOUNT):

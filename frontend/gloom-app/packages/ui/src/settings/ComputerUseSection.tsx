@@ -99,6 +99,17 @@ export function ComputerUseSection({
   // 在「验证中…」与终态之间切换、宽度随之跳变。
   const { status, settled, refresh } = useCuaPermissionStatus(path ?? null, workspaceIdentity);
   const availableStatus = status && isCuaPermissionStatusAvailable(status) ? status : null;
+  // 移植 ZCode Helper「设置页打开即读真值」的语义：Natsum 无 Helper，screenRecording 的
+  // 真值只能来自功能探针（screencapture 实测）。unknown 时挂载排一次探针，让行按钮门
+  // （仅 denied/stale 可操作）能走到授权分支，而不是永远停在「暂时无法确认」。
+  const probedOnceRef = useRef(false);
+  useEffect(() => {
+    if (probedOnceRef.current || !settled || !status) return;
+    if (status.screenRecording === "unknown") {
+      probedOnceRef.current = true;
+      refresh({ includeFunctionalProbes: true });
+    }
+  }, [settled, status, refresh]);
 
   // macOS 版本门槛：低版本系统上 Helper 被 LaunchServices -10825 拒启，表象是授权反复无响应。
   // 查询一次主进程判定（GetCuaOsSupport），低于地板时渲染提示卡并隐藏授权操作区。
@@ -127,9 +138,11 @@ export function ComputerUseSection({
   const setPluginEnabled = usePluginManagementStore((state) => state.setEnabled);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
   const togglingPluginId = usePluginManagementStore((state) => state.togglingPluginId);
-  const cuaPlugin = plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID);
+  const cuaPlugin = plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID || plugin.id.startsWith("computer-use@"));
+  // 目录市场 id 在 Natsum 为 zcode-plugins-official；按 computer-use@ 前缀解析真实 id。
+  const cuaPluginId = cuaPlugin?.id ?? GLOOM_CUA_OFFICIAL_PLUGIN_ID;
   const cuaEnabled = cuaPlugin?.enabled ?? false;
-  const cuaToggling = togglingPluginId === GLOOM_CUA_OFFICIAL_PLUGIN_ID;
+  const cuaToggling = togglingPluginId === cuaPluginId;
 
   const initRef = useRef(false);
   useEffect(() => {
@@ -331,7 +344,7 @@ export function ComputerUseSection({
       const operationContextKey = pluginToggleContextKey;
       // 切换 gloom-cua 插件 = 同步其 MCP server + skill 一起启用/禁用。
       const completed = await runAfterSuccessfulPluginEnabledChange({
-        submit: () => setPluginEnabled(GLOOM_CUA_OFFICIAL_PLUGIN_ID, next, pluginManagementService),
+        submit: () => setPluginEnabled(cuaPluginId, next, pluginManagementService),
         isCurrent: () =>
           mountedRef.current &&
           pluginToggleGenerationRef.current === operationGeneration &&

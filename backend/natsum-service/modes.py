@@ -25,6 +25,9 @@ class Modes:
     def __init__(self, history_source=None, preferences_source=None):
         self.history_source = history_source
         self.preferences_source = preferences_source
+        # 宿主注入：模式变更（目标/计划/团队/权限）后作废会话订阅，
+        # 使 v4 对话快照立即重发，对话框内的目标横幅/计划卡无需等内核事件。
+        self.invalidate = None
         self.lock = threading.Lock()
         self.sessions = {}
 
@@ -169,6 +172,8 @@ class Modes:
                 goal["updatedAt"] = now
             if op != "get":
                 state["revision"] += 1
+                if self.invalidate is not None:
+                    self.invalidate()
             return {**deepcopy(state), "teamAvailable": team_available,
                     "teamEnabled": state["teamEnabled"] and team_available, "permissionCatalog": {
                 "options": PRESETS, "defaultOptions": PRESETS, "defaultPreset": default}}

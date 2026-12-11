@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import sqlite3
 import time
@@ -27,6 +28,8 @@ ROW_TURN_STATES = {'running':'running','completedSuccess':'completedSuccess','co
 ROW_COMPACT_STATES = {'running':'running','completedSuccess':'success','completedInterrupted':'cancelled','failed':'failed'}
 ROW_TOOL_STATES = {'running':'running','succeeded':'success','failed':'error','denied':'cancelled','cancelled':'cancelled'}
 ROW_TEXT_STATES = {'running':'streaming','failed':'failed','completedInterrupted':'interrupted'}
+ROW_SUBAGENT_STATES = {'running':'running','succeeded':'success','failed':'failed','denied':'cancelled','cancelled':'cancelled'}
+SUBAGENT_NAMES = frozenset({'Agent','Task','subagent'})
 CONVERSATION_ROW_WINDOW = 400
 
 
@@ -354,6 +357,17 @@ class NativeProjection:
                 if status=='error':entry['error']={'code':'tool_failed','message':str(tool.get('result') or tool.get('state') or 'tool failed')[:4000]}
                 if finish is not None:entry['endedAt']=finish
                 result.append(entry)
+                if str(tool.get('name') or '') in SUBAGENT_NAMES:
+                    current=next_id()
+                    sub_entry={'rowId':current,'turnId':identifier,'kind':'subagent',
+                        'parentToolCallId':str(tool['id']),'subagentType':self._subagent_type(tool),
+                        'status':ROW_SUBAGENT_STATES.get(tool.get('state'),'running'),
+                        'summaryText':self._subagent_summary(tool),
+                        'startedAt':begin,'createdAt':begin,'createdAtSeq':current}
+                    child=self._subagent_child_id(tool)
+                    if child:sub_entry['childSessionId']=child
+                    if finish is not None:sub_entry['endedAt']=finish
+                    result.append(sub_entry)
             answer=turn.get('answer') or ''
             if answer:
                 current=next_id()
@@ -363,6 +377,278 @@ class NativeProjection:
                 if turn.get('model'):entry['model']=turn['model']
                 result.append(entry)
         return result
+
+    @staticmethod
+    def _subagent_type(tool):
+        payload=tool.get('input') if isinstance(tool.get('input'),dict) else {}
+        return str(tool.get('role') or payload.get('subagent_type') or payload.get('role') or 'assistant')[:100] or 'assistant'
+
+    @staticmethod
+    def _subagent_summary(tool):
+        payload=tool.get('input') if isinstance(tool.get('input'),dict) else {}
+        return str(tool.get('summary') or payload.get('description') or payload.get('task') or '')[:400]
+
+    @staticmethod
+    def _subagent_child_id(tool):
+        payload=tool.get('input') if isinstance(tool.get('input'),dict) else {}
+        for source in (payload,tool):
+            for key in ('childSessionId','child_session_id','sessionId','agentId','childAgentId'):
+                value=source.get(key)
+                if isinstance(value,str) and value:
+                    return value[:200]
+        result=tool.get('result')
+        if isinstance(result,str):
+            match=re.search(r'(ses_[0-9a-fA-F-]{8,}|agent-[0-9a-zA-Z_-]{1,64})',result)
+            if match:return match.group(1)[:200]
+        return None
+
+    def _subagent_entries(self,turns):
+        running=[];ended=[];child_ids=[]
+        for turn in turns:
+            for tool in turn.get('tools') or []:
+                if not isinstance(tool,dict) or str(tool.get('name') or '') not in SUBAGENT_NAMES:continue
+                child=self._subagent_child_id(tool) or str(tool.get('id') or '')
+                child_ids.append(child)
+                base={'childSessionId':child,'toolCallId':str(tool.get('id') or ''),
+                      'subagentType':self._subagent_type(tool),'title':self._subagent_summary(tool) or '子任务',
+                      'startedAt':timestamp(tool.get('started'))}
+                state=tool.get('state')
+                ended_at=timestamp(tool.get('ended')) if tool.get('ended') is not None else None
+                if state=='succeeded':
+                    ended.append({**base,'status':'success','endedAt':ended_at})
+                elif state in ('failed','denied','cancelled'):
+                    ended.append({**base,'status':'failed' if state=='failed' else 'cancelled','endedAt':ended_at})
+                else:
+                    running.append({**base,'status':'running'})
+        return running,ended,child_ids
+
+    def list_session_subagents(self,sid,ended_limit=20,ended_cursor=None):
+        _config,_meta,turns,_rows=self._facts(sid)
+        running,ended,child_ids=self._subagent_entries(turns)
+        limit=max(1,integer(ended_limit,20))
+        return {'revision':1,'childSessionIds':child_ids,'running':running,
+                'ended':{'total':len(ended),'items':ended[-limit:]}}
+
+    def _subagents_projection_state(self,turns):
+        running,ended,child_ids=self._subagent_entries(turns)
+        return {'revision':1,'childSessionIds':child_ids,'running':running,
+                'endedTotal':len(ended),'ended':ended[-20:]}
+
+    WORKFLOW_RUN_STOP_STATUSES = {'completed': 'completed', 'cancelled': 'stopped', 'error': 'errored', 'failed': 'errored'}
+
+    def _workflow_runs_state(self, sid):
+        """DSH tool-workflow session events -> native workflowRuns projection.
+
+        The events table is the sole source: runner.mjs forwards every SDK session
+        notification raw, so tool-workflow/run-start|agent-start|agent-end|run-end
+        arrive as session.event frames without any bridge change.
+        """
+        runs = {}
+        order = []
+        tool_frames = []
+        for row in self._event_rows(sid):
+            try:
+                _frame = json.loads(row['event_json']).get('data', {}).get('frame') or {}
+            except (ValueError, TypeError):
+                _frame = {}
+            if _frame.get('kind') == 'tool' and _frame.get('name') == 'workflow':
+                _result = _frame.get('result')
+                tool_frames.append((str(_frame.get('id') or ''), _result if isinstance(_result, str) else ''))
+        for row in self._event_rows(sid):
+            try:
+                frame = json.loads(row['event_json']).get('data', {}).get('frame') or {}
+            except (ValueError, TypeError):
+                continue
+            if frame.get('kind') != 'native' or frame.get('method') != 'session.event':
+                continue
+            event = (frame.get('params') or {}).get('event') or {}
+            etype = str(event.get('type') or '')
+            if not etype.startswith('tool-workflow/'):
+                continue
+            data = event.get('data') if isinstance(event.get('data'), dict) else {}
+            run_id = str(data.get('runId') or '')[:128]
+            if not run_id:
+                continue
+            if etype == 'tool-workflow/run-start':
+                if run_id not in runs:
+                    name = str(data.get('name') or '')[:128]
+                    run = {'runId': run_id, 'name': name, 'status': 'running', 'lastEventSequence': 0,
+                           'usage': {'spentTokens': 0, 'nodesUsed': 0}, 'actors': [], 'nodes': []}
+                    # 工具卡 → 详情页联接键：run-start 不携带 toolCallId，用 workflow
+                    # 工具结果里的 run 名字回连发起它的工具行。
+                    if name:
+                        # 结果串是 JSON 编码文本，run 名字在其中的引号被转义；
+                        # 用名字本身回连（工作流名足够特异，不会误配）。
+                        tool_call_id = next((tid for tid, text in tool_frames if name in text), None)
+                        if tool_call_id:
+                            run['toolCallId'] = tool_call_id[:128]
+                    runs[run_id] = run
+                    order.append(run_id)
+                continue
+            run = runs.get(run_id)
+            if run is None:
+                continue
+            event_seq = integer(event.get('seq'), 0)
+            if event_seq > integer(run.get('lastEventSequence'), 0):
+                run['lastEventSequence'] = event_seq
+            seq = integer(data.get('seq'), 0)
+            site = 'dwf-dsh:%d' % seq
+            if etype == 'tool-workflow/agent-start':
+                label = str(data.get('label') or 'agent-%d' % seq)[:128]
+                child = str(data.get('childId') or '')[:256]
+                run['nodes'] = [n for n in run['nodes'] if not (n.get('siteId') == site and n.get('ordinal') == seq)]
+                run['nodes'].append({'siteId': site, 'ordinal': seq, 'kind': 'ask', 'phase': 'executing',
+                                     'actorSiteId': site, 'actorOrdinal': seq, 'instructionsHead': label[:240]})
+                actor = {'siteId': site, 'ordinal': seq, 'name': label, 'status': 'running'}
+                if child:
+                    actor['sessionId'] = child
+                run['actors'] = [a for a in run['actors'] if not (a.get('siteId') == site and a.get('ordinal') == seq)]
+                run['actors'].append(actor)
+                run['usage']['nodesUsed'] = len(run['nodes'])
+            elif etype == 'tool-workflow/agent-end':
+                outcome = str(data.get('outcome') or '')
+                node_outcome = {'completed': 'ok', 'cancelled': 'cancelled', 'failed': 'failed'}.get(outcome)
+                run['nodes'] = [n for n in run['nodes'] if not (n.get('siteId') == site and n.get('ordinal') == seq)]
+                node = {'siteId': site, 'ordinal': seq, 'kind': 'ask', 'phase': 'settled',
+                        'actorSiteId': site, 'actorOrdinal': seq}
+                if node_outcome:
+                    node['outcome'] = node_outcome
+                run['nodes'].append(node)
+                prior = next((a for a in run['actors'] if a.get('siteId') == site and a.get('ordinal') == seq), None)
+                run['actors'] = [a for a in run['actors'] if not (a.get('siteId') == site and a.get('ordinal') == seq)]
+                run['actors'].append({'siteId': site, 'ordinal': seq,
+                                      'name': (prior or {}).get('name') or 'agent-%d' % seq, 'status': 'completed'})
+            elif etype == 'tool-workflow/run-end':
+                stop = str(data.get('stopReason') or '')
+                run['status'] = self.WORKFLOW_RUN_STOP_STATUSES.get(stop, 'stopped' if stop else 'completed')
+                if run['status'] == 'stopped':
+                    run['stopReason'] = stop if stop in ('user', 'model', 'provider', 'interrupted', 'superseded') else 'interrupted'
+                for node in run['nodes']:
+                    if node.get('phase') != 'settled':
+                        node['phase'] = 'settled'
+                        node.setdefault('outcome', 'cancelled')
+                for actor in run['actors']:
+                    if actor.get('status') != 'completed':
+                        actor['status'] = 'completed'
+        kept = order[-8:]
+        if not kept:
+            return None
+        return {'runs': [runs[key] for key in kept], 'revision': len(kept)}
+
+    def _plan_state(self, sid):
+        """DSH todo/write session events -> native PlanState.
+
+        The native projection fills plan from the TodoWrite family only; DSH's
+        equivalent is the durable todo/write session event, so fold the latest
+        one and map its vocabulary onto PlanItem statuses.
+        """
+        latest = None
+        for row in self._event_rows(sid):
+            try:
+                frame = json.loads(row['event_json']).get('data', {}).get('frame') or {}
+            except (ValueError, TypeError):
+                continue
+            if frame.get('kind') != 'native' or frame.get('method') != 'session.event':
+                continue
+            event = (frame.get('params') or {}).get('event') or {}
+            if str(event.get('type') or '') != 'todo/write':
+                continue
+            data = event.get('data') if isinstance(event.get('data'), dict) else {}
+            todos = data.get('todos')
+            if isinstance(todos, list):
+                latest = (todos, event.get('time'))
+        if not latest or not latest[0]:
+            return None
+        statuses = {'in_progress': 'inProgress', 'inProgress': 'inProgress',
+                    'done': 'completed', 'completed': 'completed', 'pending': 'pending'}
+        items = []
+        for todo in latest[0]:
+            if not isinstance(todo, dict):
+                continue
+            items.append({'id': str(todo.get('id') or todo.get('content') or '')[:64],
+                          'content': str(todo.get('content') or '')[:500],
+                          'status': statuses.get(str(todo.get('status') or 'pending'), 'pending')})
+        if not items:
+            return None
+        return {'items': items, 'updatedAt': int(latest[1] or 0)}
+
+
+    def _dsh_goal_state(self, sid):
+        """Fold DSH goal/change events when the host modes service holds no goal.
+
+        The model-facing goal tool writes durable goal/change session events; the
+        plus-menu goal lives in modes state and wins when present.
+        """
+        state = None
+        for row in self._event_rows(sid):
+            try:
+                frame = json.loads(row['event_json']).get('data', {}).get('frame') or {}
+            except (ValueError, TypeError):
+                continue
+            if frame.get('kind') != 'native' or frame.get('method') != 'session.event':
+                continue
+            event = (frame.get('params') or {}).get('event') or {}
+            if str(event.get('type') or '') != 'goal/change':
+                continue
+            data = event.get('data') if isinstance(event.get('data'), dict) else {}
+            operation = str(data.get('operation') or data.get('op') or '')
+            objective = str(data.get('objective') or '')
+            revision = integer(data.get('revision'), 0) or ((state or {}).get('iteration', 0) + 1)
+            if operation == 'create':
+                state = {'objective': objective, 'status': 'active', 'iteration': revision,
+                         'verifications': [], 'iterations': []}
+            elif operation == 'edit' and state is not None:
+                state = {**state, 'objective': objective or state['objective'], 'iteration': revision}
+            elif operation == 'pause' and state is not None:
+                state = {**state, 'status': 'paused'}
+            elif operation == 'resume' and state is not None:
+                state = {**state, 'status': 'active'}
+            elif operation == 'complete' and state is not None:
+                state = {**state, 'status': 'verified'}
+            elif operation == 'block' and state is not None:
+                state = {**state, 'status': 'paused'}
+            elif operation == 'clear':
+                state = None
+        if not state or not state.get('objective'):
+            return None
+        return state
+
+    def _goal_state(self,sid):
+        modes=getattr(self.server,'modes',None)
+        if modes is None:return None
+        with modes.lock:
+            state=copy.deepcopy(modes.sessions.get(sid,{}) or {})
+        goal=state.get('goal') if isinstance(state,dict) else None
+        if not isinstance(goal,dict) or not goal.get('objective'):
+            fallback=self._dsh_goal_state(sid)
+            if fallback:return fallback
+            return None
+        phase=str(goal.get('phase') or 'active')
+        status={'active':'active','paused':'paused','verifying':'verifying','verified':'verified',
+                'notSatisfied':'notSatisfied','failed':'failed'}.get(phase,'active')
+        return {'objective':str(goal.get('objective')),'status':status,
+                'iteration':integer(goal.get('revision'),1),
+                'verifications':goal.get('verifications') or [],'iterations':goal.get('iterations') or []}
+
+    def conversation_rows_range(self,sid,limit=200,before_row_id=None,epoch=None):
+        config,meta,turns,rows=self._facts(sid)
+        ledger=None
+        try:
+            view=self.native_conversation_view(sid)
+            if isinstance(view,dict) and isinstance(view.get('rows'),list) and view['rows']:ledger=view['rows']
+        except ModelError:
+            ledger=None
+        all_rows=ledger if ledger is not None else self._conversation_rows(sid,turns)
+        all_rows.sort(key=lambda row:integer(row.get('rowId'),0))
+        total=len(all_rows)
+        cut=integer(before_row_id,total+1) if before_row_id is not None else total+1
+        eligible=[row for row in all_rows if integer(row.get('rowId'),0)<cut]
+        window=eligible[-max(1,integer(limit,200)):]
+        return {'rows':window,'atSeq':self._event_seq(sid),'atRevision':integer(config.get('revision'),total),
+                'atLogEpoch':epoch or '0','hasMore':len(eligible)>len(window)}
+
+    def conversation_plans(self,sid):
+        return {'plans':[]}
 
     def conversation_snapshot(self,sid,epoch):
         """The v4 conversation topic snapshot for one session; read-only, every kernel."""
@@ -432,12 +718,16 @@ class NativeProjection:
             rows_state={'window':window_rows,'totalCount':len(all_rows),
                         'firstRowId':window_rows[0]['rowId'] if window_rows else None}
         seq=self._event_seq(sid)
-        return {'protocolVersion':1,'sessionId':sid,'logEpoch':epoch,'seq':seq,'revision':integer(config.get('revision'),seq),
+        result={'protocolVersion':1,'sessionId':sid,'logEpoch':epoch,'seq':seq,'revision':integer(config.get('revision'),seq),
             'control':control,'availability':availability,'inputRouting':{'mode':'startNow'},
             'meta':{'title':meta['title'] or '','titleSource':source},
             'config':config_state,'usage':usage_state,'queue':{'items':[],'autoDrain':True},
             'pendingInteractions':self._conversation_interactions(self._pending(rows)),'pendingCommands':[],
-            'backgroundWorks':works,'goal':None,'plan':None,'rows':rows_state}
+            'backgroundWorks':works,'goal':self._goal_state(sid),'plan':self._plan_state(sid),
+            'subagents':self._subagents_projection_state(turns),'rows':rows_state}
+        runs=self._workflow_runs_state(sid)
+        if runs:result['workflowRuns']=runs
+        return result
 
     def session_infos(self):
         return [self.session_snapshot(sid)['session'] for sid in self.session_ids()]

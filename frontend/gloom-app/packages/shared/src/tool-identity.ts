@@ -26,6 +26,13 @@ export const GLOOM_KNOWN_TOOL_NAMES = [
   "mcp__node_repl__js_add_node_module_dir",
   "Agent",
   "Task",
+  // DSH 原生内核的子代理工具名（小写）。与 Agent/Task 同属 agent family：
+  // 未登记时 subagent 工具行 identity 退回 unknown，子代理卡片会掉进
+  // raw fallback renderer，只显示"工具调用已执行"。
+  "subagent",
+  // DSH agent-team 的消息工具（wire 名小写带下划线）。未登记时团队消息
+  // 行会掉进 raw fallback；登记进 message family 后复用消息卡片。
+  "send_message",
   "Skill",
   "CreateWorkflow",
   // 修订入口：登记进 workflow family 让确认窗
@@ -101,6 +108,10 @@ const TOOL_FAMILY_BY_NAME: Record<GloomKnownToolName, GloomToolFamily> = {
   mcp__node_repl__js_add_node_module_dir: "node-repl",
   Agent: "agent",
   Task: "agent",
+  // DSH 原生内核的子代理工具名，与 Agent/Task 同族；见 GLOOM_KNOWN_TOOL_NAMES 注释。
+  subagent: "agent",
+  // DSH agent-team 消息工具，与 SendMessage/RespondToCoordinator 同族。
+  send_message: "message",
   Skill: "skill",
   CreateWorkflow: "workflow",
   AmendWorkflow: "workflow",

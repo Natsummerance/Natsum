@@ -125,9 +125,9 @@ class NativeServices:
                   'setModel','setThoughtLevel','setMode']
         return {'nativeRemote':['describe','invoke','fetch','stream/open','stream/push','stream/end','stream/cancel','cancel','onDynamicFrame'],
                 'session':['initializeWorkspace',*common,'closeDeferredDraftSession'],
-                'agent':[*sorted(AUTOMATION_METHODS),*([*sorted((set(PLUGIN_PROTOCOL)|ORIGINAL_PROTOCOL_METHODS|ORIGINAL_AGENT_METHODS)-{'getPluginReferenceCatalog'}),'onDynamicPluginOperationProgress'] if executor=='zcode' else []),'getPluginReferenceCatalog','initialize','syncAppRuntimePreferences',*common,'ensureSessionReady','getSessionLifecycle','stopSessionRuntime',
+                'agent':[*sorted(AUTOMATION_METHODS),*([*sorted((set(PLUGIN_PROTOCOL)|ORIGINAL_PROTOCOL_METHODS|ORIGINAL_AGENT_METHODS)-{'getPluginReferenceCatalog'}),'onDynamicPluginOperationProgress'] if executor=='zcode' else []),'getPluginReferenceCatalog','initialize','syncAppRuntimePreferences',*common,'listSessionSubagents','ensureSessionReady','getSessionLifecycle','stopSessionRuntime',
                          'restartSessionRuntime','sendPrompt','compactSession','generateWorkspaceText','testModelConnectivity','previewSessionDeletion','previewSessionDeletions','executeSessionDeletion','measureSessionData','purgeSessionData','releaseSessionsUnderDirectory','respondProviderRuntimeHeaders','getAppUsageStats','getTaskTokenUsage','getTaskUsageDiagnostics','supportsWorktreeCwd','queryCommandResult','listMcpServerStatuses','setWorkspaceMcpTrust',
-                         'helloConversationV4','initializeConversationV4','sendConversationCommandV4','queryConversationCommandsV4','disposeWorkspace','onDynamicSessionEvent',
+                         'helloConversationV4','initializeConversationV4','sendConversationCommandV4','queryConversationCommandsV4','conversationRowsRangeV4','conversationPlansV4','conversationWorkflowRunsV4','disposeWorkspace','onDynamicSessionEvent',
                          'subscribeWorkspaceConfigV4','resyncWorkspaceConfigV4','unsubscribeWorkspaceConfigV4','onDynamicWorkspaceConfigFrame',
                          'onDynamicSessionLifecycle','onDynamicConversationTelemetryFact','subscribeSessionsIndexV4','resyncSessionsIndexV4',
                          'unsubscribeSessionsIndexV4','reconcileSessionsIndexV4','onDynamicSessionsIndexFrame',
@@ -730,6 +730,14 @@ class NativeServices:
                 aliases={'prompt_tokens':'inputTokens','completion_tokens':'outputTokens','total_tokens':'totalTokens','cached_tokens':'cacheReadTokens','cache_creation_input_tokens':'cacheWriteTokens','reasoning_tokens':'reasoningTokens'}
                 result['usage']={aliases[key]:value for key,value in result['usage'].items() if key in aliases}
             return self._local('nativeProtocol','validateWorkspaceTextResult',[result])
+        if service=='agent' and executor!='zcode' and method=='conversationRowsRangeV4':
+            return self.projection.conversation_rows_range(self._sid(params),params.get('limit',200),
+                params.get('beforeRowId'),self.epoch)
+        if service=='agent' and executor!='zcode' and method=='conversationWorkflowRunsV4':
+            runs=self.projection._workflow_runs_state(self._sid(params))
+            return runs or {'runs':[],'revision':0}
+        if service=='agent' and executor!='zcode' and method=='conversationPlansV4':
+            return self.projection.conversation_plans(self._sid(params))
         if service=='agent' and method in ORIGINAL_PROTOCOL_METHODS:return self._original_protocol(method,{**params,'trustedClientMode':request.get('trustedClientMode')},bridge,executor)
         if service=='agent' and method=='getPluginReferenceCatalog':return self._plugin_reference_catalog(params,bridge,executor)
         if service=='agent' and method in PLUGIN_PROTOCOL:return self._plugin(method,params,bridge,executor)
@@ -761,6 +769,7 @@ class NativeServices:
             return {'generation':self.runtime_generation,'identity':self.epoch,'workspaceKey':self.server.workspace.root,
                     **({'processId':actors[-1].resources.process.pid} if actors else {})}
         if method in ('listSessions',):return self.projection.session_infos()[:params.get('limit',1000)]
+        if method=='listSessionSubagents':return self.projection.list_session_subagents(self._sid(params),params.get('endedLimit',20),params.get('endedCursor'))
         if method=='listTaskList':return self.projection.list_task_list(params)
         if method in ('listTasks','listPinnedTasks','listArchivedTasks','listPinnedTaskIds','listDeletedTaskIds','listPermanentlyDeletedTaskIds','listActiveTaskIds'):
             rows=self.projection.task_metas()

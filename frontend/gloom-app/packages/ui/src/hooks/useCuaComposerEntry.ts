@@ -77,7 +77,7 @@ export function useCuaComposerEntry({
   // 归属由 store 的 lastFailedPluginId 记录。
   const lastFailedPluginId = usePluginManagementStore((state) => state.lastFailedPluginId);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
-  const cuaPlugin = plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID);
+  const cuaPlugin = plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID || plugin.id.startsWith("computer-use@"));
   const pluginEnabled = cuaPlugin?.enabled === true;
 
   const pluginManagementService = services.pluginManagementService;
@@ -140,9 +140,9 @@ export function useCuaComposerEntry({
         hiddenBySettings,
         permissionServiceAvailable: Boolean(services.cuaPermissionService),
         pluginEnabled,
-        pluginToggling: togglingPluginId === GLOOM_CUA_OFFICIAL_PLUGIN_ID,
+        pluginToggling: togglingPluginId === (cuaPlugin?.id ?? GLOOM_CUA_OFFICIAL_PLUGIN_ID),
         pluginError:
-          Boolean(pluginStoreError) && lastFailedPluginId === GLOOM_CUA_OFFICIAL_PLUGIN_ID,
+          Boolean(pluginStoreError) && lastFailedPluginId === (cuaPlugin?.id ?? GLOOM_CUA_OFFICIAL_PLUGIN_ID),
         permissionStatus: permissionStatus ?? null,
         sessionBusy,
       }),
