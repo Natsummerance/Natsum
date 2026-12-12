@@ -45,7 +45,7 @@ function LiveElapsed({ running, started, ended }: { running: boolean; started: n
     return () => window.clearInterval(id)
   }, [running])
   if (!Number.isFinite(started) || (!running && !Number.isFinite(ended))) return null
-  return <ElapsedPill elapsed={Math.max(0, (ended ?? now) - started)} t={t} />
+  return <ElapsedPill started={started} ended={ended} elapsed={Math.max(0, (ended ?? now) - started)} t={t} />
 }
 
 export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {

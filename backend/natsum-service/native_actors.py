@@ -35,7 +35,7 @@ def identity(bridge, active, payload):
         "instructions": [message.get("content") for message in payload.get("messages", []) if message.get("role") == "system"],
         "hooks": getattr(active, "native_hooks", {}),
         "permission": context.get("permission"), "preset": context.get("preset"),
-        "planMode": context.get("planMode"),
+        "planMode": context.get("planMode"), "teamEnabled":context.get("teamEnabled"),
     }
     signature = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"),
                                           ensure_ascii=False).encode()).hexdigest()
@@ -65,7 +65,7 @@ class NativeActors:
         modes = getattr(self.owner, "modes", None)
         if modes is not None:
             method = modes.lock_preset if freeze else modes.check_preset
-            method(context["sessionId"], context.get("preset", "standard"))
+            method(context.get("parentWorkflowSession") or context["sessionId"], context.get("preset", "standard"))
 
     def stream(self, bridge, request_id, active, payload):
         try:

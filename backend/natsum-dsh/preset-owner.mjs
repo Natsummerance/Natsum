@@ -23,6 +23,10 @@ function presetOwner(ctx){
   const plan=registry.serviceFor(agent,'planMode'),active=process.env.NATSUM_DSH_PLAN==='1';
   if(active&&!plan)throw Error('The native '+preset+' preset has no plan mode.');
   if(plan)plan.set(agent,active);
+  const teams=registry.serviceFor(agent,'agentTeams');
+  if(teams && agent.session.header.origin!=='subagent'){
+   await teams.setEnabled(agent,process.env.NATSUM_DSH_TEAM!=='0');
+  }
   process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'natsum/plan',params:{active,preset}})+'\n');
  });
 }

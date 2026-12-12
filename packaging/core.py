@@ -54,6 +54,17 @@ def main():
     tree(ROOT/"backend/native-runtime.mjs")
     tree(ROOT/"backend/native-cc-switch.mjs")
     tree(ROOT/"backend/natsum-version.json")
+    # 浏览器和电脑控制由同一原生入口启动。使用工具包自己的锁文件，不能混用前端的 Playwright 版本。
+    tools=ROOT/"backend/natsum-tools"
+    tree(tools)
+    for folder,entry in json.loads((tools/"package-lock.json").read_text())["packages"].items():
+        if not folder:continue
+        package=tools/folder
+        if (not folder.startswith("node_modules/") or not package.resolve().is_relative_to((tools/"node_modules").resolve())
+                or not (package/"package.json").is_file()
+                or json.loads((package/"package.json").read_text())["version"]!=entry["version"]):
+            raise ValueError("Missing or mismatched locked browser dependency: "+folder)
+        tree(package)
     tree(ROOT/"backend/natsum-electron")
     tree(ROOT/'backend/natsum-core/public-share')
     for part in ("natsum-service","natsum-core/src","natsum-mcp","natsum-pi/dist","natsum-workflow","natsum-zcode",
@@ -92,7 +103,11 @@ def main():
     for p in [ROOT/"LICENSE",ROOT/"NOTICE.md",WEB/"LICENSE",WEB/"NOTICE.md",WEB/"THIRD-PARTY-NOTICES.md",ROOT/"backend/natsum-workflow/ZCODE-LICENSE", ROOT/"frontend/dumps-host/public/LICENSE-Dumps.txt", ROOT/"backend/natsum-pi/upstream/LICENSE"]:
         if p.is_file(): tree(p,Path("licenses")/p.relative_to(ROOT))
     assert (WEB/"natsum-web-dist/natsum.html").is_file() and (ROOT/"backend/natsum-pi/dist/main.mjs").is_file()
-    required = ['backend/native-runtime.mjs', 'backend/native-cc-switch.mjs', 'backend/natsum-pi/native-runner.mjs',
+    required = ['backend/natsum-tools/native-server.mjs','backend/natsum-tools/browser-server.mjs',
+                'backend/natsum-tools/computer-server.mjs','backend/natsum-tools/computer-use.mjs',
+                'backend/natsum-tools/node_modules/@playwright/mcp/package.json',
+                'backend/natsum-mcp/pi-web/server.mjs','backend/natsum-mcp/pi-web/native-server.mjs',
+                'backend/native-runtime.mjs', 'backend/native-cc-switch.mjs', 'backend/natsum-pi/native-runner.mjs',
                 'backend/natsum-service/auxiliary.py', 'backend/natsum-service/pi_config.py',
                 'backend/natsum-service/cc_switch.py',
                 'backend/natsum-service/titles.py', 'backend/natsum-pi/quality-compaction.ts',
@@ -118,7 +133,7 @@ def main():
     # 进入 required——任何过滤规则或目录调整把它们排除时，打包立刻报错而不是
     # 在升级重打包后静默丢失热修。
     required += ['backend/natsum-service/native_history.py', 'backend/natsum-service/native_services.py',
-                 'backend/natsum-service/native_projection.py', 'backend/natsum-service/remote.py',
+                 'backend/natsum-service/native_projection.py', 'backend/natsum-service/remote.py', 'backend/natsum-service/native_attachments.py', 'backend/natsum-service/idle_tasks.py','backend/natsum-service/saved_workflows.py','backend/natsum-service/native_details.py',
                  'backend/natsum-core/src/service-events.mjs', 'backend/natsum-core/src/services-jsonl.mjs']
     if '--electron' in sys.argv:
         required+=product['requiredFiles']+['frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']

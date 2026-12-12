@@ -124,6 +124,15 @@ class History(LocalWorker):
             self.close()
             raise
 
+    def objectives(self,sid,*,value=None):
+        # Internal mode owner only. No unvalidated goal/permission writes by RPC.
+        return self.exchange({'op':'sessionObjectives','workspace':self.root,'id':str(uuid4()),
+                              'sessionId':sid,**({'value':value} if value is not None else {})})
+
+    def fork(self, parent, turn, child):
+        return self.exchange({'op':'fork','workspace':self.root,'id':str(uuid4()),
+                              'parent':parent,'turnId':turn,'sessionId':child})
+
     def call(self, params: dict):
         allowed = {"purge":{"sessionId","expectedTurnCount","expectedUpdatedAt"},"appUsage":{"range","timeZone","scope"},"usageSnapshot":{"range","timeZone","scope"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision", "clearFields"}, "list": {"limit", "offset"}, "load": {"sessionId"},
                    "append": {"sessionId", "turn", "expectedTurnCount", "nativeCompleted"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"},

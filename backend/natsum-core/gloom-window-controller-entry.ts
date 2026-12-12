@@ -8,4 +8,4 @@ export {Emitter,ProxyChannel} from "../../frontend/gloom-app/packages/rpc/src/in
 export {mapOriginalTaskMessage,contextUsageFromProjection,sessionTodosToPlanSteps,sessionGoalStatsToRuntime,sessionTodoGroupsToRuntime,pendingPermissionToStreamEvent} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomTaskServiceAdapter.js";
 export {settingsToConfigOptions} from "../../frontend/gloom-app/packages/services/src/gloom-agent/gloomConfigOptions.js";
 export {gloomSessionFileSchema,gloomTaskMetaSchema,getGloomUserVisibleMessages,coalesceConsecutiveGloomAssistants,gloomTaskTokenUsageResultSchema} from "../../frontend/gloom-app/packages/shared/src/index.js";
-export {displayConversationRowSchema} from "../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/index.js";
+export {displayConversationRowSchema,conversationSnapshotSchema,conversationTopicFrameSchema,conversationTopicWireFrameSchema} from "../../frontend/gloom-app/packages/shared/src/gloom-protocol-v4/index.js";

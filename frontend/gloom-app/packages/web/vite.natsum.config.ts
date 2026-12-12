@@ -18,6 +18,8 @@ export default defineConfig(async (env) => {
   const filesEnabled = proxyEnabled || embeddedBuild;
   return {
     ...resolved,
+    // The same build loads at the desktop root and per-device Pocket URLs.
+    ...(embeddedBuild ? { base: "./" } : {}),
     resolve: {
       ...resolved.resolve,
       alias: [

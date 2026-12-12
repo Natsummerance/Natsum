@@ -90,7 +90,7 @@ export function createOriginalLocalServices({profile,workspace,fileService,readP
    }},
   credential:credentials,
   plugins:createPluginsService({isDesktopRuntime:true}),
-  onboardingRecord:createOnboardingRecordService({loadUserId:async()=>runtimeState.account?.userId??null,hasExistingLocalTask:async()=>readProjectTree().tasks.length>0}),
+  onboardingRecord:createOnboardingRecordService({loadUserId:async()=>runtimeState.account?.userId==null?null:String(runtimeState.account.userId),hasExistingLocalTask:async()=>readProjectTree().tasks.length>0}),
   // All desktop/Pocket tabs attach to this same worker, so the original local
   // emitter and claim authority are shared without an Electron parent relay.
   broadcast:createBroadcastService(null),

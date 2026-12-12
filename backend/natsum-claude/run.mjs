@@ -1,4 +1,4 @@
-import {nativePermission} from './permissions.mjs';
+import {nativePermission,sdkPermissions} from './permissions.mjs';
 // Official Claude Agent SDK: native tools, persisted sessions, compaction and approval callbacks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
 import {fileURLToPath} from 'node:url';
@@ -29,7 +29,6 @@ try{
  const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
   cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{}),
   settings:data.nativeHooks&&Object.keys(data.nativeHooks).length?{hooks:data.nativeHooks}:undefined,
-  permissionMode:runtime.planMode||runtime.permission==='read-only'?'plan':runtime.permission==='danger-full-access'?'bypassPermissions':runtime.approvalPrompts?'default':'acceptEdits',
   allowDangerouslySkipPermissions:runtime.permission==='danger-full-access',
   canUseTool:async(name,args,context)=>{
    if(name==='AskUserQuestion'){
@@ -42,7 +41,7 @@ try{
   model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),
   hooks:{PreCompact:[{hooks:[async()=>{await auxiliaryPhase(true);return {}; }]}],PostCompact:[{hooks:[async()=>{await auxiliaryPhase(false);return {}; }]}]},
   systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},
-  mcpServers:mcpServers(),disallowedTools:['WebSearch'],
+  mcpServers:mcpServers(),...sdkPermissions(runtime),disallowedTools:['WebSearch',...(runtime.teamEnabled===false?['Agent','Task','TeamCreate','TeamDelete','SendMessage']:[])],
   enableFileCheckpointing:true,includePartialMessages:true,abortController:controller,
   env:{...process.env,...providerEnv,CLAUDE_CONFIG_DIR:runtime.profile,
    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',

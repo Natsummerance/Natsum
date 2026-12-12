@@ -1209,7 +1209,7 @@ function ConversationBackgroundResultWork({
           key={`${latestAssistantTextRow.rowId}:${latestAssistantTextRow.entityId ?? ""}`}
           row={latestAssistantTextRow}
           context={context}
-          onFork={latestAssistantTextRow.actions?.canFork === true ? onFork : undefined}
+          onFork={latestAssistantTextRow.actions?.canFork !== false ? onFork : undefined}
           onRetry={latestAssistantTextRow.actions?.canRetry === true ? onRetry : undefined}
           deferAssistantActions
           assistantCopyText={assistantCopyText}
@@ -1443,6 +1443,7 @@ function ConversationTurnGroupImpl({
   const canRetryLatestAssistant = latestAssistantTextRow?.actions?.canRetry === true;
   // Natsum 行投影不写 actions.canFork（仅 Gloom 原生会写）；默认允许分支，
   // 只有显式 canFork===false 才隐藏，避免本地会话永远没有分支入口。
+  const hostActions = !!useContext(NatsumIntegration);
   const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork !== false;
   const backgroundResultTitle = resolveBackgroundResultTitle(unit);
   const showHighspeedOutputFooter =
@@ -1628,7 +1629,7 @@ function ConversationTurnGroupImpl({
                 sourceCommandIds={deliverySourceCommandIds}
                 className={cn(
                   "flex items-center gap-1",
-                  context.compactForRemoteControl
+                  hostActions || context.compactForRemoteControl
                     ? "opacity-100"
                     : "opacity-0 transition-opacity group-hover/assistant-turn:opacity-100 focus-within:opacity-100 has-[[data-bot-group-delivery]]:opacity-100",
                 )}
@@ -1638,7 +1639,7 @@ function ConversationTurnGroupImpl({
               // Highspeed 无正文轮又丢失入口；它只与普通操作栏互斥，页脚独立渲染。
               <MessageActions
                 className={cn(
-                  context.compactForRemoteControl
+                  hostActions || context.compactForRemoteControl
                     ? "opacity-100"
                     : "opacity-0 transition-opacity group-hover/assistant-turn:opacity-100 focus-within:opacity-100 has-[[data-bot-group-delivery]]:opacity-100",
                 )}

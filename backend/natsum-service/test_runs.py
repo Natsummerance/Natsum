@@ -29,6 +29,35 @@ class RunOwnershipTest(unittest.TestCase):
         self.owner.start(name,session,active,{'model':'fixture','messages':[{'role':'user','content':'synthetic task'}]},stream,'oMLX','chat')
         return active
 
+    def test_model_observations_replay_last_context_without_republishing(self):
+        from native_usage import context_measurements
+        observations=[]
+        self.server.native_services=SimpleNamespace(publish_model_observation=lambda *pair:observations.append(pair))
+        weights,chars=context_measurements({'system':'hidden','tools':[{'name':'read'}],
+                                            'messages':[{'role':'user','content':'private-prompt'}]})
+        def call(name,tokens,state='completed'):
+            return {'kind':'usage','scope':'model-call','source':'model-relay','callId':name,'callState':state,
+                    'durationMs':123,'measuredAt':500,'contextWindow':1024,'contextWeights':weights,'contextChars':chars,
+                    'usage':{'prompt_tokens':tokens,'completion_tokens':3,'cached_tokens':2}}
+        self.start('observe',iter([call('a',10),call('b',9),call('c',0,'failed'),
+                                   {'kind':'text','text':'done'},{'kind':'done'}]))
+        list(self.owner.events('observe'))
+        self.assertEqual(len(observations),3)
+        first,second,failed=observations
+        self.assertLess(first[1]['revision'],second[1]['revision'])
+        self.assertEqual(second[1]['providerContextTokens'],12)
+        self.assertEqual(second[1]['freeTokens'],1012)
+        self.assertEqual(second[0]['cacheReadTokens'],2)
+        self.assertEqual(second[1]['categories'][0]['chars'],6)
+        self.assertNotIn('private-prompt',json.dumps(observations))
+        self.assertIsNone(failed[1])
+        self.owner.close()
+        recovered=Runs(self.server,self.path)
+        try:
+            self.assertEqual(recovered.rows['observe']['composition'],second[1])
+            self.assertEqual(len(observations),3)
+        finally:recovered.close()
+
     def test_native_tool_and_command_terminals_persist_without_invented_answer(self):
         for name, frames in (('tools-only', [
             {'kind':'tool','id':'native-proof','name':'native_fixture_tool','state':'succeeded','result':'fixture completion'},
@@ -61,7 +90,7 @@ class RunOwnershipTest(unittest.TestCase):
         def check():
             turn=self.owner.snapshot()['runs'][0]
             self.assertEqual(turn['usage'], {'prompt_tokens':35,'completion_tokens':7,'total_tokens':42,
-                'modelRequestCount':2,'modelErrorCount':0})
+                'modelRequestCount':2,'modelErrorCount':0,'last_prompt_tokens':20,'last_completion_tokens':4})
             self.assertEqual(turn['usageDiagnostics']['source'],'model-relay')
             self.assertIn('reasoning_tokens',turn['usageDiagnostics']['incompleteCounters'])
         check()
@@ -320,6 +349,47 @@ class QueueDeliveryTest(unittest.TestCase):
         return self.owner.enqueue(session,{'requestId':request_id,'text':text,'model':'fixture',**extra})
 
     # ── tests ────────────────────────────────────────────────────────────────
+    def test_recovered_queue_requires_same_owner_and_never_stores_credentials(self):
+        secret='private-in-memory-test-value'
+        account=SimpleNamespace(_get=lambda token: {'origin':'https://site.example','user':{'id':2 if token=='different' else 1}} if token else None)
+        self.server.deeksuck=account
+        self.owner.paused['s']='stopped'
+        item={'requestId':'q1','text':'queued','model':'fixture','provider':'DeekSuck'}
+        self.owner.enqueue('s',item,account_token=secret)
+        saved=self.owner._call('readQueue',workspace=self.owner.workspace)
+        self.assertEqual(len(saved),1)
+        self.assertNotIn(secret,json.dumps(saved))
+        self.assertNotIn('principal',self.owner.queue_state()['items'][0])
+        self.assertTrue(self.owner.close())
+        self.owner=Runs(self.server,self.path);self.addCleanup(self.owner.close)
+        self.assertFalse(self.owner.queue_state('s')['autoDrain'])
+        self.assertEqual(self.queued_ids(),['q1'])
+        with self.assertRaises(ModelError):self.owner.resume('s',account_token='different')
+        self.assertEqual(self.dispatched,[])
+        self.releases['q1']=threading.Event()
+        self.releases['q1'].set()
+        self.owner.resume('s',account_token='renewed')
+        self.wait_state('q1','completedSuccess')
+        self.assertEqual(self.dispatched,['q1'])
+        self.assertEqual(self.owner._call('readQueue',workspace=self.owner.workspace),[])
+
+    def test_v4_queue_is_session_scoped_and_stale_drag_is_non_destructive(self):
+        self.owner.queue_command('s','setAutoDrain',{'autoDrain':False})
+        self.enqueue('one','first')
+        self.enqueue('two','second')
+        before=self.owner.conversation_queue('s')
+        self.assertNotIn('sessionId',before['items'][0])
+        key=before['items'][0]['queueItemId']
+        with self.assertRaises(ModelError):
+            self.owner.queue_command('other','deleteQueueItem',{'queueItemId':key})
+        with self.assertRaises(ModelError):
+            self.owner.queue_command('s','reorderQueueItem',{'queueItemId':key,'beforeQueueItemId':'missing'})
+        self.assertEqual(before,self.owner.conversation_queue('s'))
+        self.owner.queue_command('s','reorderQueueItem',{'queueItemId':key,'beforeQueueItemId':None})
+        self.assertEqual(self.queued_ids(),['two','one'])
+        self.owner.queue_command('s','deleteQueueItem',{'queueItemId':key})
+        self.assertEqual(self.queued_ids(),['two'])
+
     def test_busy_enqueue_queues_wire_fields_and_drains_fifo(self):
         self.start_run('r3')
         self.enqueue('r5','fifth',textAttachments=[{'ref':'att-1','fileName':'note.txt','mime':'text/plain','bytes':4,'text':'note','dataBase64':'bm90ZQ=='}])

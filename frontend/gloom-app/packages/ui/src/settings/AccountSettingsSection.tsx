@@ -89,7 +89,7 @@ type RechargeOrder = {
   week_start?: string;
   plan?: string;
 };
-type RechargeValue = {
+export type RechargeValue = {
   enabled: boolean;
   week_start: string;
   tier_label?: string;
@@ -891,6 +891,7 @@ function PayOrderBox({
 }
 
 function PlansPanel({ intl, locale }: { intl: IntlLike; locale: string }) {
+  const billing = useContext(NatsumIntegration)?.siteBilling;
   const [data, setData] = useState<RechargeValue | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -905,7 +906,7 @@ function PlansPanel({ intl, locale }: { intl: IntlLike; locale: string }) {
     setLoading(true);
     setError("");
     const [recharge, overview] = await Promise.allSettled([
-      siteCall<RechargeValue>("/api/recharge"),
+      billing ? billing.catalog() : siteCall<RechargeValue>("/api/recharge"),
       siteCall<OverviewValue>("/api/overview"),
     ]);
     if (version !== revision.current) return;
@@ -919,7 +920,7 @@ function PlansPanel({ intl, locale }: { intl: IntlLike; locale: string }) {
       );
     }
     setLoading(false);
-  }, []);
+  }, [billing]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -928,7 +929,8 @@ function PlansPanel({ intl, locale }: { intl: IntlLike; locale: string }) {
     setBusyPlan(plan.id);
     setError("");
     try {
-      await siteCall("/api/recharge/orders", { method: "POST", body: { plan: plan.id } });
+      if (billing) await billing.checkout(plan.id);
+      else await siteCall("/api/recharge/orders", { method: "POST", body: { plan: plan.id } });
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "订单创建失败");
@@ -940,7 +942,8 @@ function PlansPanel({ intl, locale }: { intl: IntlLike; locale: string }) {
     setBusyOrder(order.id);
     setError("");
     try {
-      await siteCall(`/api/recharge/orders/${encodeURIComponent(order.id)}/submit`, {
+      if (billing) await billing.submit(order.id, reference.trim());
+      else await siteCall(`/api/recharge/orders/${encodeURIComponent(order.id)}/submit`, {
         method: "POST",
         body: { transaction_ref: reference.trim() },
       });

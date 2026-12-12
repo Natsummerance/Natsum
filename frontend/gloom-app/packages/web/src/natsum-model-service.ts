@@ -1,9 +1,9 @@
 import type { Root } from "@gloom/ui";
 type RootServices = Parameters<typeof Root>[0]["services"];
 type IModelSelectionService = RootServices["modelSelectionService"];
-type IProviderSettingsService = RootServices["providerSettingsService"];
+
 type ModelSelectionView = Awaited<ReturnType<IModelSelectionService["getView"]>>;
-type ProviderSettingsView = Awaited<ReturnType<IProviderSettingsService["getView"]>>;
+
 type ModelSelection = NonNullable<NonNullable<Parameters<IModelSelectionService["getView"]>[0]>["selection"]>;
 
 /** `/v1/natsum/models` 的真实目录项；不得把失败请求映射为空目录。 */
@@ -26,7 +26,7 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
   const selectionListeners = new Set<Listener<NatsumSelection | null>>();
   const externalListeners = new Set<Listener<ModelSelection>>();
   const modelListeners = new Set<Listener<ModelSelectionView>>();
-  const settingsListeners = new Set<Listener<ProviderSettingsView>>();
+
 
   function validate(input: readonly NatsumModel[]): NatsumModel[] {
     if (!Array.isArray(input)) throw new Error("模型目录格式无效");
@@ -85,11 +85,6 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
       ...(initial ? { preferredSelection: initial } : {}),
       ...(input ? { effectiveSelection, ...(input.selection && !valid ? { selectionIssue: "reasoning-level-missing" as const } : {}) } : {}) };
   }
-  function settingsView(): ProviderSettingsView {
-    return { revision, providerTemplates: [], providerOrder: [...new Set(models.map((model) => model.provider))],
-      providers: providers().map((p) => ({ providerId: p.providerId, providerName: p.providerName,
-        effectiveConfig: {}, models: [] })) as unknown as ProviderSettingsView["providers"] };
-  }
   function publish(value: ModelSelection | null) {
     const next = convert(value);
     if (JSON.stringify(next) === JSON.stringify(selection)) return;
@@ -103,8 +98,8 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
       ...(selection.effort ? { options: { reasoningLevel: selection.effort } } : {}) })) publish(null);
     const next = view();
     for (const listener of modelListeners) listener(next);
-    const settings = settingsView();
-    for (const listener of settingsListeners) listener(settings);
+
+
   }
   models = validate(initialModels);
   const modelSelectionService: IModelSelectionService & {
@@ -132,19 +127,12 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     },
     getNatsumDefaultEffort: (provider, id) => find(provider, id)?.defaultEffort ?? undefined,
   };
-  const unsupported = async () => { throw new Error("Natsum 当前只提供模型目录，配置修改尚未接入"); };
-  const providerSettingsService = {
-    getView: async () => settingsView(), refresh: async () => settingsView(),
-    onDidChange: (listener: Listener<ProviderSettingsView>) => { settingsListeners.add(listener); return { dispose: () => { settingsListeners.delete(listener); } }; },
-    createPersonalProvider: unsupported, resolveModelConfig: unsupported, savePersonalProviderOverlay: unsupported,
-    deletePersonalProvider: unsupported, reorderPersonalProviders: unsupported, reorderPersonalModels: unsupported,
-    addPersonalModel: unsupported, renamePersonalModel: unsupported, deletePersonalModel: unsupported,
-    savePersonalModelDraft: unsupported, setPersonalModelEnabled: unsupported, testModelConnectivity: unsupported,
-  } as unknown as IProviderSettingsService;
   return {
-    modelSelectionService, providerSettingsService, updateModels,
+    modelSelectionService, updateModels,
     canSend: () => !!selection && find(selection.provider, selection.id)?.loaded === true,
     getSelection: () => selection && { ...selection },
+    // 离开聊天页时原生输入框会释放草稿。中枢只使用仍可用的选项或模型服务的首选项。
+    getWorkflowSelection: () => selection ? { ...selection } : convert(preferred() ?? null),
     subscribeSelection: (listener: Listener<NatsumSelection | null>) => { selectionListeners.add(listener); return () => { selectionListeners.delete(listener); }; },
   };
 }

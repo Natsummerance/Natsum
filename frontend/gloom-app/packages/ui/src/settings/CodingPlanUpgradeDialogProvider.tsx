@@ -45,8 +45,8 @@ function NatsumPlanEntryProvider({children}:{children:ReactNode}) {
   const openSettings=useTabStore(store=>store.openSettingsTab);
   const openCodingPlanUpgrade=useCallback<CodingPlanUpgradeDialogContextValue["openCodingPlanUpgrade"]>((_target,observation)=>{
     if(observation?.signal.aborted)return false;
-    sessionStorage.setItem("natsum:usage-tab","billing");
-    setPendingSettingsSectionIntent("usage");openSettings();
+    sessionStorage.setItem("natsum:account-tab","billing");
+    setPendingSettingsSectionIntent("account");openSettings();
     window.dispatchEvent(new Event("natsum:billing-open"));
     observation?.onResult(true);return true;
   },[openSettings]);

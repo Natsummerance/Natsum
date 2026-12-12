@@ -53,6 +53,7 @@ try {
         if (!request || typeof request !== 'object' || typeof request.id !== 'string' || !request.id.trim() || request.id.length > 256) throw Object.assign(new Error('id is required'), { code: 'INVALID_INPUT' })
         let value
         if (request.op === 'append') value = history.append({workspace:request.workspace,sessionId:request.sessionId,turn:request.turn,expectedTurnCount:request.expectedTurnCount,nativeCompleted:request.nativeCompleted === true})
+        else if(request.op==='fork')value=history.fork(request)
         else if(request.op==='purge')value=history.purge(request)
         else if(request.op==='purgeOwned')value=history.purge({...request,beforeDelete:()=>removeOwnedProfile(request)})
         else if (request.op === 'search') value = history.search(request)
@@ -64,6 +65,7 @@ try {
         else if (request.op === 'sessionPresetLock') value = history.sessionPresetLock(request)
         else if (request.op === 'title') value = history.title(request)
         else if (request.op === 'sessionTeam') value = history.sessionTeam(request)
+        else if (request.op === 'sessionObjectives') value = history.sessionObjectives(request)
         else if (request.op === 'sessionPermission') value = history.sessionPermission(request)
         else if (request.op === 'preferences') value = history.preferences(request)
         else if (request.op === 'load') value = history.load(request)

@@ -204,7 +204,7 @@ class DeekSuckBridge:
         site_path=parsed.path
         allowed_site=(method=="GET" and site_path in ("/api/overview","/api/usage","/api/keys","/api/recharge","/api/harness/models"))
         allowed_site=allowed_site or (method=="POST" and re.fullmatch(r"/api/recharge/orders(?:/[a-zA-Z0-9_-]+/(?:submit|cancel))?",site_path) is not None)
-        allowed_site=allowed_site or (method=='GET' and site_path=='/api/harness/devices')
+        allowed_site=allowed_site or (method=='GET' and site_path in ('/api/harness/devices','/api/harness/desktop-status'))
         # API Key 管理（账号管理分栏 › API Keys）：列表/创建/撤销/人设绑定与角色、模型目录读取。
         allowed_site=allowed_site or (method=='GET' and site_path in ('/api/personas','/api/models'))
         allowed_site=allowed_site or (method=='POST' and site_path=='/api/keys')

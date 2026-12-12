@@ -1,0 +1,164 @@
+{
+  "version": "0.2.11",
+  "date": "2026-12-12",
+  "kernels": [
+    "zcode",
+    "pi",
+    "codex",
+    "opencode",
+    "claude",
+    "loop",
+    "dsh"
+  ],
+  "agentMethodsPerKernel": 172,
+  "previous22Registered": 22,
+  "scope": "本机安装包 runtime.describe 与原 Gloom 合同的同名方法差异。包含已移到桌面 IPC、客户端及已停用的功能。注册与绑定不代表逐项业务实测。",
+  "nonAgentDifferences": 103,
+  "counts": {
+    "Electron 原生宿主": 52,
+    "本地会话和模型事件": 3,
+    "Deeksuck 与本机统计、调度": 16,
+    "已移除的原站商业功能": 32
+  },
+  "groups": {
+    "Electron 原生宿主": {
+      "extensionsService": [
+        "onDynamicContributions",
+        "onDynamicHostStatus",
+        "executeCommand",
+        "provideMentionItems",
+        "reload",
+        "reportWorkbench",
+        "reportEnv",
+        "getLogs",
+        "onDynamicLogs"
+      ],
+      "extensionViewsService": [
+        "prepareView",
+        "viewRequest",
+        "closeView",
+        "onDynamicViewNotifications",
+        "onDynamicViewOpenRequests",
+        "ackViewOpen",
+        "onDynamicDraftRequests",
+        "ackDraftRequest",
+        "onDynamicNotificationRequests",
+        "ackNotificationRequest"
+      ],
+      "extensionGrantsService": [
+        "onDynamicGrants",
+        "grant",
+        "revoke",
+        "describeEnable",
+        "getRecentActions",
+        "decideActivation",
+        "setNotificationsEnabled",
+        "onDynamicGrantRequests",
+        "ackGrantRequest"
+      ],
+      "genUiService": [
+        "readDocument",
+        "prepareSandbox",
+        "getState",
+        "setState",
+        "listState",
+        "onStateChanged"
+      ],
+      "pluginUiBridgeService": [
+        "validateInstance",
+        "recycleInstance",
+        "closeInstance",
+        "prepareSandbox",
+        "callTool",
+        "cancelToolCall",
+        "readResource",
+        "listResources",
+        "listResourceTemplates",
+        "subscribeResource",
+        "unsubscribeResource",
+        "listSurfaces"
+      ],
+      "pluginUiSamplingService": [
+        "sample",
+        "cancelSampling"
+      ],
+      "pluginUiAppToolsService": [
+        "registerAppTools",
+        "unregisterAppTools",
+        "claimAppToolCall",
+        "resolveAppToolCall"
+      ]
+    },
+    "本地会话和模型事件": {
+      "oauthService": [
+        "onDidChangeSession"
+      ],
+      "modelSelectionService": [
+        "onDidChange",
+        "getView"
+      ]
+    },
+    "Deeksuck 与本机统计、调度": {
+      "usageStatsService": [
+        "getCodingPlanCredits",
+        "getAppUsageSnapshot",
+        "getCodingPlanUsageSnapshot",
+        "getSnapshot",
+        "getEntitlementSnapshot"
+      ],
+      "codingPlanSubscriptionService": [
+        "batchPreview",
+        "getStaticProducts",
+        "getOffPeakClientConfig",
+        "getDynamicWorkflowClientConfig",
+        "getModelContextBudgetStrategy",
+        "productInfo",
+        "preview",
+        "createSign",
+        "updateSign",
+        "checkPayment",
+        "checkPendingOrders"
+      ]
+    },
+    "已移除的原站商业功能": {
+      "usageStatsService": [
+        "getCodingPlanRegularTps",
+        "getCodingPlanResetStatus",
+        "requestCodingPlanResetOpportunity",
+        "useCodingPlanReset",
+        "markCodingPlanResetHistoryRead"
+      ],
+      "codingPlanSubscriptionService": [
+        "getStaticTeamProducts",
+        "getStartPlanPreview",
+        "getManualClaimPlanPreviews",
+        "claimManualPlan",
+        "getBillingDiscount",
+        "getRequestVerificationConfig",
+        "getForceUpdateConfig",
+        "queryStripeCards",
+        "bindStripeCard",
+        "unbindStripeCard",
+        "payStripe",
+        "checkPaypalSupport",
+        "createPaypalSetupToken",
+        "subscribePaypal",
+        "getEnterprisePricing",
+        "getEnterpriseBalance",
+        "calculateEnterpriseOrder",
+        "createEnterpriseOrder",
+        "getEnterprisePendingOrders",
+        "cancelEnterpriseOrder",
+        "continueEnterpriseOrderPayment",
+        "checkEnterpriseOrderStatus"
+      ],
+      "highspeedCardService": [
+        "prepareTurn",
+        "getSnapshot",
+        "invalidateCard",
+        "getCurrentOwnerKey",
+        "healthy"
+      ]
+    }
+  }
+}

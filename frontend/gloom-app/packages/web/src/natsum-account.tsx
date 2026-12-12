@@ -10,15 +10,60 @@ import { Button } from "../../ui/src/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/src/components/ui/dialog.js";
 import { Input } from "../../ui/src/components/ui/input.js";
 import { Label } from "../../ui/src/components/ui/label.js";
-import { SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { localValue, natsumPath } from "./natsum-chat.js";
+import type { Root } from "@gloom/ui";
 import type { Runtime } from "./natsum-offline.js";
 
-type RemoteState={enabled:boolean;online:boolean;owner?:{id:number;username:string};deviceName:string;deviceId?:string;reason?:string|null};
+type RemoteState={direct?:boolean;pocketUrl?:string;enabled:boolean;online:boolean;owner?:{id:number;username:string};deviceName:string;deviceId?:string;reason?:string|null};
 
 // Deeksuck 用户投影：与后端 deeksuck_auth.public_user 契约一致（id/username/role）。
 // 原类型声明在 deeksuck/login.d.ts；该文件随 mountLogin 死代码清理后收敛到本文件。
 export type DeekSuckUser={id:string|number;username:string;role:string};
+// Only public identity enters the renderer. Cookies and the site login stay in
+// the same HttpOnly session used by model selection and Pocket.
+export function createDeekSuckSession(enabled:boolean){
+  type Service=Parameters<typeof Root>[0]["services"]["oauthService"];
+  type User=Awaited<ReturnType<Service["restoreSession"]>>;
+  let user:User=null,revision=0;
+  const listeners=new Set<(state:"signed-in"|"signed-out")=>void>();
+  const set=(next?:DeekSuckUser)=>{
+    if((next?String(next.id):null)===(user?.id??null)&&next?.username===user?.username)return;
+    user=next?{id:String(next.id),username:next.username,displayName:next.username}:null;
+    revision++;
+    for(const listener of listeners)listener(user?"signed-in":"signed-out");
+  };
+  const update=async()=>{
+    if(!enabled)return null;
+    const before=revision,session=await account("session");
+    if(before===revision)set(session.authenticated?session.user:undefined);
+    return user;
+  };
+  const projection=()=>({loginProvider:user?"DeekSuck":null,userId:user?.id??null,sessionRevision:user?String(revision):null,families:[]});
+  const logout=async()=>{
+    if(window.__NATSUM_POCKET__)throw Error("请在 DeekSuck 网站退出账号");
+    await account("logout");set();window.dispatchEvent(new Event("natsum:account-logout"));
+  };
+  const interactive=async():Promise<never>=>{
+    window.dispatchEvent(new Event("natsum:open-account"));
+    throw Error("请在 DeekSuck 账号窗口登录");
+  };
+  const service:Service={
+    onDidChangeSession:listener=>{listeners.add(listener);return {dispose:()=>{listeners.delete(listener);}};},
+    getActiveProvider:async()=>projection().loginProvider,
+    getProviders:async()=>enabled?[{id:"DeekSuck",displayName:"DeekSuck",enabled:true,order:0}]:[],
+    getAccountAvailability:async()=>projection(),
+    refreshAccountProfile:async()=>{await update();return projection();},
+    restoreCachedSession:async()=>user,
+    restoreCachedSessionState:async()=>user?{status:"authenticated",userInfo:user}:{status:"signed-out"},
+    restoreSession:update,refreshToken:async()=>{await update();},
+    logout,logoutAll:logout,
+    startOAuth:interactive,startOAuthWithPolling:interactive,
+    // Password login has no browser redirect or bearer-token handoff.
+    getWebsiteSession:async()=>null,handleCallback:async()=>null,pollPendingOAuth:async()=>null,
+    cancelPending:async()=>{window.dispatchEvent(new Event("natsum:close-account"));},
+  };
+  return {service,set,dispose:()=>listeners.clear()};
+}
 async function remoteState(params:object):Promise<RemoteState> {
   const state=await localValue<RemoteState>("remote",params);
   if(typeof state?.enabled!=="boolean"||typeof state.online!=="boolean"||typeof state.deviceName!=="string")throw Error("Deeksuck 远控返回了无效状态");
@@ -47,30 +92,26 @@ function RemoteStatus({open,runtime,signedIn}:{open:boolean;runtime?:Runtime;sig
   },[open]);
   async function change(op:"enable"|"disable") {
     const selection=runtime?.models.getSelection();
-    // 启用时优先使用当前选中的 Deeksuck 模型；没有则取目录中第一个 Deeksuck 模型。
-    // 远控绑定只要求账号，模型仅作为目录校验参数，不再强制用户先切换模型。
-    const model=selection?.provider==="DeekSuck"?selection.id:(runtime?.catalog??[]).find(item=>item.provider==="DeekSuck")?.id;
-    if(op==="enable"&&!model){setError("暂无可用的 Deeksuck 模型。请在模型设置中刷新目录后重试。");return;}
+    const model=selection?.provider==="DeekSuck"?selection.id:undefined;
+    if(op==="enable"&&!model){setError("请先在模型菜单中选用 DeekSuck 模型。");return;}
     setBusy(true);setError("");
     const version=++revision.current;
     try{const next=await remoteState({op,...(op==="enable"?{provider:"DeekSuck",model}:{})});if(version===revision.current)setState(next);}
     catch(reason){setError(reason instanceof Error?reason.message:"Deeksuck 远控状态未更新");}
     finally{setBusy(false);}
   }
-  // 远控已在线且绑定账号时，三行状态只是「一切正常」的复读；收起状态卡，只留停用入口。
-  const fullyConnected = signedIn && state?.online === true && !!state.owner;
-  return <section className="space-y-2" data-testid="natsum-remote-status">
-    <h3 className="text-ui-base font-medium">同账号 Deeksuck 远控</h3>
-    {!fullyConnected && <SettingsGroupCard>
-      <SettingsRow label="连接状态" control={<span data-testid="natsum-remote-online">{!signedIn?"未登录":error?"状态未知":state ? state.online?"在线":state.enabled?"连接中":"未连接" : "正在读取…"}</span>}/>
-      <SettingsRow label="所属账号" control={<span className="break-all">{signedIn?state?.owner?.username??"尚未绑定":"未登录"}</span>}/>
-      <SettingsRow label="设备名称" control={<span className="break-all">{state?.deviceName??"—"}</span>}/>
-    </SettingsGroupCard>}
+  return <section className="space-y-2 border-t border-border pt-3" data-testid="natsum-remote-status">
+    <div className="flex items-center justify-between gap-2 text-ui-base">
+      <span className="truncate" title={state?.deviceName}>Pocket · {state?.deviceName??"本机"}</span>
+      <span className="shrink-0 text-ui-sm text-muted-foreground" data-testid="natsum-remote-online">
+        {error?"状态未知":!state?"读取中…":state.online?"在线":state.direct?"离线":state.enabled?"连接中":"已停用"}
+      </span>
+    </div>
     {signedIn&&state?.reason&&<p className="text-ui-sm text-foreground-subtle" role="status">{state.reason}</p>}
     {error&&<p className="text-ui-sm text-destructive" role="alert">{error}</p>}
-    <div className="flex justify-end"><Button variant="outline" size="sm" disabled={busy||!state||!signedIn} data-testid="natsum-remote-toggle" onClick={()=>void change(state?.enabled?"disable":"enable")}>
+    {state?.direct?<a className="text-ui-sm underline" href="https://ai.iphone5.cn/natsum/" target="_blank" rel="noreferrer">打开本站 Pocket</a>:<div className="flex justify-end"><Button variant="outline" size="sm" disabled={busy||!state||!signedIn} data-testid="natsum-remote-toggle" onClick={()=>void change(state?.enabled?"disable":"enable")}>
       {state?.enabled?"停用远控":"启用远控"}
-    </Button></div>
+    </Button></div>}
   </section>;
 }
 
@@ -207,31 +248,43 @@ export function AccountDialog({ open, onOpenChange, user, onUser, onChanged, run
     try{await onChanged?.();}
     catch{setNotice("账号状态已更新，模型目录刷新失败。请在模型设置中刷新后重试。");}
   },[onUser,onChanged]);
-  const run=useCallback(async(action:"session"|"logout")=>{
-    setBusy(true);
-    setNotice("");
-    try {
-      const data = await account(action);
-      await changeUser(data.user);setInitialize(data.needsInitialization===true);
-      if (action === "session" && !data.authenticated) setNotice("未找到可关联的本站会话，请登录。");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "账号服务不可用"); }
-    finally { setBusy(false); }
-  },[changeUser]);
-  useEffect(()=>{if(open&&!user)void run("session");},[open,user,run]);
+  // 登录信息属于整个工作区，不能等用户打开弹窗才同步。旧请求不得覆盖随后发生的登录。
+  const epoch=useRef(0);
+  const [checking,setChecking]=useState(true);
+  useEffect(()=>{
+    const current=++epoch.current;
+    const refresh=async()=>{
+      try{
+        const data=await account("session");
+        if(epoch.current!==current)return;
+        setInitialize(data.needsInitialization===true);
+        onUser(data.authenticated?data.user:undefined);
+        setNotice("");
+      }catch(error){
+        if(epoch.current===current)setNotice(error instanceof Error?error.message:"账号服务不可用");
+      }finally{if(epoch.current===current)setChecking(false);}
+    };
+    void refresh();
+    return ()=>{epoch.current++;};
+  },[open,onUser]);
+  const logout=async()=>{
+    epoch.current++;
+    setBusy(true);setNotice("");
+    try{await account("logout");await changeUser();onOpenChange(false);}
+    catch(error){setNotice(error instanceof Error?error.message:"退出失败");}
+    finally{setBusy(false);setChecking(false);}
+  };
   return <Dialog open={open} onOpenChange={next => {setNotice(""); onOpenChange(next);}}>
     <DialogContent className="natsum-account">
-      <DialogTitle>Deeksuck 账号</DialogTitle>
-      <DialogDescription>{user ? user.username + " · 退出也会结束关联的 Deeksuck 网站会话。" : "本地工作区可直接使用。登录后自动绑定同账号 Deeksuck 远控，并可选择 Deeksuck 模型、查询余额、套餐和用量。"}</DialogDescription>
-      {!user&&<DeeksuckLoginForm onUser={changeUser} initialize={initialize} onInitialize={setInitialize}/>}
-      {!user&&<Button variant="outline" size="lg" className="h-10 w-full" disabled={busy} data-testid="natsum-account-session"
-        onClick={()=>void run("session")}>
-        {busy?<LoaderCircle className="size-4 animate-spin"/>:null}
-        关联 Deeksuck 已登录的账号
-      </Button>}
-      {open&&<RemoteStatus open={open} runtime={runtime} signedIn={!!user}/>}
+      <DialogTitle>{user?.username??"登录 DeekSuck"}</DialogTitle>
+      <DialogDescription className="sr-only">管理 DeekSuck 账号和 Pocket 连接</DialogDescription>
+      {checking&&!user?<LoaderCircle className="mx-auto size-4 animate-spin" aria-label="读取账号"/>:
+        !user&&!window.__NATSUM_POCKET__&&<DeeksuckLoginForm onUser={next=>{epoch.current++;setChecking(false);void changeUser(next);}} initialize={initialize} onInitialize={setInitialize}/>}
+      {open&&user&&window.__NATSUM_POCKET__!==true&&<RemoteStatus open runtime={runtime} signedIn/>}
       {open&&notice&&<p className="text-ui-xs text-foreground-subtle" role="status">{notice}</p>}
-      {user&&<Button variant="outline" size="lg" className="h-10 w-full" disabled={busy} data-testid="natsum-account-logout"
-        onClick={()=>void run("logout")}>
+      {window.__NATSUM_POCKET__&&<a className="text-ui-sm underline" href="/">管理 DeekSuck 账号</a>}
+      {user&&!window.__NATSUM_POCKET__&&<Button variant="outline" size="lg" className="h-10 w-full" disabled={busy} data-testid="natsum-account-logout"
+        onClick={()=>void logout()}>
         {busy?<LoaderCircle className="size-4 animate-spin"/>:null}
         退出 Deeksuck
       </Button>}

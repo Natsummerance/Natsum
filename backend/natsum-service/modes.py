@@ -86,12 +86,17 @@ class Modes:
         with self.lock:
             if sid not in self.sessions and len(self.sessions) >= 10000:
                 raise ModelError(503, "mode_capacity", "本次模式服务会话数已达上限")
+            initial=sid not in self.sessions
             state = self.sessions.setdefault(sid, {
                 "sessionId": sid, "preset":"standard", "connected": True, "plan": {"active": False, "pending": False},
                 "goal": None, "teamEnabled": True, "permissions": {"currentValue": default}, "revision": 0})
             state["teamAvailable"] = team_available
             history = self.history_source() if self.history_source else None
             if history:
+                if initial and hasattr(history,"objectives"):
+                    saved=history.objectives(sid)
+                    if saved:
+                        state.update(goal=saved["goal"],plan=saved["plan"],revision=saved["revision"])
                 state["preset"] = history.call({"op":"sessionPreset","sessionId":sid})
                 locked = history.call({"op":"sessionPresetLock","sessionId":sid})
                 state["presetLocked"]=locked is not None
@@ -112,6 +117,8 @@ class Modes:
                 state["goal"]["revision"] += 1
             if preferences.get("plugin.ui-permission-presets") is False:
                 state["permissions"]["currentValue"] = "read-only"
+            save_objective=history and hasattr(history,"objectives") and op in ("create","edit","clear","pause","resume","plan")
+            if save_objective:previous=deepcopy(state)
             now = time.time_ns() // 1_000_000
             goal = state["goal"]
             if op in ("edit", "pause", "resume", "clear"):
@@ -172,6 +179,11 @@ class Modes:
                 goal["updatedAt"] = now
             if op != "get":
                 state["revision"] += 1
+                if save_objective:
+                    try:history.objectives(sid,value={key:state[key] for key in ("goal","plan","revision")})
+                    except Exception:
+                        self.sessions[sid]=previous
+                        raise
                 if self.invalidate is not None:
                     self.invalidate()
             return {**deepcopy(state), "teamAvailable": team_available,

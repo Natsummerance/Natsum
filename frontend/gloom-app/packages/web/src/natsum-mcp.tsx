@@ -5,7 +5,7 @@ import {
 } from "../../ui/src/components/ui/dialog.js";
 import { McpServerList } from "../../ui/src/settings/McpServerList.js";
 import { webProviderDirectory, type NativeWebStatus } from "./natsum-web-providers.js";
-import {natsumPath,natsumCredentials} from "./natsum-chat.js";
+import {natsumPath,natsumCredentials,localValue} from "./natsum-chat.js";
 import {workspaceHeaders} from "./natsum-workspace.js";
 import { SettingsGroupCard, SettingsRow } from "../../ui/src/settings/SettingsPageParts.js";
 import { SettingsResourceGroupHeader } from "../../ui/src/settings/SettingsResourceGroup.js";
@@ -80,7 +80,7 @@ export function NatsumMcpSettings() {
     setError("");
     try {
       const result = await command(op, server, controller.signal);
-      if (!controller.signal.aborted) setSnapshot(result);
+      if (!controller.signal.aborted) setSnapshot(previous=>({...result,nativeWeb:result.nativeWeb??previous?.nativeWeb}));
     } catch (reason) {
       if (controller.signal.aborted) return;
       setError(reason instanceof Error && reason.name !== "TimeoutError" ? reason.message : "操作状态未确认，请刷新服务列表");
@@ -101,7 +101,17 @@ export function NatsumMcpSettings() {
     return () => { active.current?.abort(); active.current = undefined; };
   }, [run]);
 
-  const servers = snapshot?.servers ?? [];
+  const servers = (snapshot?.servers??[]).filter(item=>item.id!=="natsum-demo"||item.enabled);
+  const openConfig=async()=>{
+    setError("");
+    try{await localValue("mcp",{op:"openConfig"});}
+    catch(reason){setError(reason instanceof Error?reason.message:"无法打开 MCP 配置");}
+  };
+  useEffect(()=>{
+    const refresh=()=>void run("status");
+    window.addEventListener("focus",refresh);
+    return ()=>window.removeEventListener("focus",refresh);
+  },[run]);
   const web = snapshot && (!snapshot.configError||snapshot.nativeWeb?.installed) ? webProviderDirectory(snapshot) : undefined;
   const lookup = (id: string) => servers.find(s => s.id === id);
   const rows = servers.map((item): GloomServer => ({
@@ -120,19 +130,19 @@ export function NatsumMcpSettings() {
   return <section className="mb-6 space-y-5" data-testid="natsum-mcp-settings" aria-busy={Boolean(pending)}>
     <div className="space-y-2">
       <SettingsResourceGroupHeader title="本机 MCP 服务" count={servers.length}
-        actions={<Button variant="outline" size="sm" onClick={() => void run("status")}
-          disabled={Boolean(pending)} data-testid="natsum-mcp-reload">刷新服务列表</Button>}/>
-      <p className="text-ui-sm leading-5 text-foreground-subtle">
-        点击服务查看启动内容。开关只对本次工作台运行生效。内置 natsum-demo 可在本机验证加法和文本回显。
-      </p>
+        actions={<div className="flex items-center gap-2">
+          {servers.length>0&&window.__NATSUM_POCKET__!==true&&<Button variant="outline" size="sm" onClick={()=>void openConfig()}>编辑配置</Button>}
+          <Button variant="outline" size="sm" onClick={()=>void run("status")} disabled={Boolean(pending)} data-testid="natsum-mcp-reload">刷新</Button>
+        </div>}/>
       {error && <p role="alert" className="text-ui-sm text-destructive">{error}</p>}
       {snapshot?.configError && <p role="alert" className="text-ui-sm text-destructive">{snapshot.configError}</p>}
       {pending && <p role="status" className="text-ui-sm text-foreground-subtle">
         {pending.op === "status" ? "正在读取本机配置…" : "正在更新 " + pending.id + "…"}
       </p>}
       {snapshot && <div inert={Boolean(pending)}>
-        <McpServerList servers={rows} onCreate={() => void run("status")} onEdit={s => setReview(lookup(s.id))}
-          onToggle={toggle} emptyTitle="暂无服务" emptyDescription="配置完成后重新加载列表。"/>
+        {window.__NATSUM_POCKET__===true&&!rows.length?<p className="text-ui-sm text-foreground-subtle">请在桌面端添加 MCP 服务。</p>:
+        <McpServerList servers={rows} onCreate={()=>void openConfig()} onEdit={s => setReview(lookup(s.id))}
+          onToggle={toggle} emptyTitle="暂无服务" emptyDescription="在本机配置中添加服务，保存后返回即可刷新。"/>}
       </div>}
     </div>
     {web && <section className="space-y-2" data-testid="natsum-web-directory">

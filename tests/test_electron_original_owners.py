@@ -157,16 +157,60 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
         self.assertEqual(server_errors,[])
         self.assertFalse([path for path,status in responses if status==404])
         if not native_browser:self.assertFalse([p for p,_ in self.model.calls if p.endswith(('/chat/completions','/messages','/responses'))])
+    def test_local_plugin_marketplace(self):
+        # This market lives in the isolated test profile. All install and uninstall
+        # requests go through the same ZCode control process used by the window.
+        market=Path(self.temp.name)/'local-market'
+        source=ROOT/'frontend/gloom-app/packages/desktop/test/e2e/fixtures/fs/plugins/plugin-extension-mention/e2e-ext-mention'
+        plugin=market/'plugins/e2e-ext-mention'
+        shutil.copytree(source,plugin)
+        (plugin/'.gloom-plugin').rename(plugin/'.claude-plugin')
+        manifest=market/'.claude-plugin/marketplace.json'
+        manifest.parent.mkdir()
+        manifest.write_text(json.dumps({'name':'test-market','owner':{'name':'Test'},
+            'plugins':[{'name':plugin.name,'version':'1.0.0','source':'./plugins/'+plugin.name}]}))
+        def op(name,**args):
+            result=self.call('pluginManagement',name,{'workspacePath':str(self.work),**args},executor='zcode')
+            if isinstance(result,dict):
+                self.assertFalse([d for d in result.get('diagnostics',[]) if d.get('severity')=='error' and d.get('pluginId',ident)==ident])
+            return result
+        ident=plugin.name+'@test-market'
+        op('addPluginMarketplace',source=str(market))
+        op('installPlugin',pluginName=plugin.name,marketplace='test-market',scope='user')
+        op('setPluginEnabled',pluginId=ident,enabled=True,scope='user')
+        def enabled():
+            return next(row['enabled'] for row in op('listPlugins')['plugins'] if row['id']==ident)
+        self.assertTrue(enabled())
+        self._verify_mentions(ident)
+        op('setPluginEnabled',pluginId=ident,enabled=False,scope='user')
+        self.assertFalse(enabled())
+        op('uninstallPlugin',pluginId=ident,removeCache=True)
+        op('removePluginMarketplace',marketplace='test-market')
+        self.assertNotIn(ident,[p['id'] for p in op('listPlugins')['plugins']])
     def test_original_supervisor_pairs_reloads_and_disposes_real_host_processes(self):
+        # Load Gloom's unmodified extension in a temporary ZCode profile. Exercise
+        # the real composer mention command both before and after a host reload.
+        base=Path(self.server.data_root)
+        src=ROOT/'frontend/gloom-app/packages/desktop/test/e2e/fixtures/fs/plugins/plugin-extension-mention/e2e-ext-mention'
+        plugin=base/'e2e-ext-mention'
+        shutil.copytree(src,plugin)
+        (plugin/'.gloom-plugin').rename(plugin/'.zcode-plugin')
+        config=base/'kernel-homes/zcode/.zcode/cli/config.json'
+        config.parent.mkdir(parents=True,exist_ok=True)
+        config.write_text(json.dumps({'features':{'mcp':True},'plugins':{'enabled':True,'dirs':[str(plugin)],
+            'enabledPlugins':{'e2e-ext-mention@inline':True}}}))
         self.call('session', 'createSession', {
             'workspacePath': str(self.work), 'sessionId': 'electron-owner-fixture',
             'model': {'providerId': 'oMLX', 'modelId': 'fixture-model'}}, executor='zcode')
         # The normal original plugin owner queries that already-initialized CLI.
         self.call('pluginManagement', 'listPlugins', {'workspacePath': str(self.work)}, executor='zcode')
+        self._verify_mentions('e2e-ext-mention@inline')
+
+    def _verify_mentions(self,ident):
         runtime = ROOT/'runtime/deps/electron/darwin-arm64/Electron.app/Contents/MacOS/Electron'
         with tempfile.TemporaryDirectory(prefix='natsum-electron-owner-') as directory:
             profile = Path(directory).resolve()
-            env = dict(os.environ)
+            env = dict(os.environ,NATSUM_FIXTURE_PLUGIN=ident)
             env.pop('ELECTRON_RUN_AS_NODE', None)
             env.update(NATSUM_ELECTRON_OWNER_FIXTURE=str(profile), GLOOM_DATA_BASE_DIR=str(profile),
                        NATSUM_ELECTRON_OWNER_CONTEXT=json.dumps({
@@ -181,4 +225,7 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
             proof = json.loads((profile/'result.json').read_text())
             self.assertEqual([row['gen'] for row in proof['generations']], [1, 2])
             self.assertTrue(proof['disposed'])
+            self.assertEqual([g['mentions'] for g in proof['generations']],[3,3])
+            for generation in proof['generations']:
+                self.assertGreaterEqual(len(set(generation['hostBindings'])),50)
         self.assertFalse([path for path, _ in self.model.calls if path.endswith(('/chat/completions', '/messages', '/responses'))])

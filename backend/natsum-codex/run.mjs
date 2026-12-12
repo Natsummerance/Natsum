@@ -30,7 +30,7 @@ try{
  ccSwitchProfile('codex',runtime.profile,cc,base,cc.mode==='relay'?process.env.NATSUM_OPENAI_API_KEY:cc.apiKey);
  // codex 0.174 自带 web_search（live=客户端实时检索）；standalone 能力对自定义
  // provider 打开。实跑不通时回退 'disabled' 并由 natsum_web MCP 兜底。
- const config={...(Number.isSafeInteger(data.limits?.contextWindow)?{model_context_window:data.limits.contextWindow}:{}),...providerConfig,model:data.model,web_search:'live',...Object.fromEntries(Object.entries(mcpServers()).flatMap(([name,server])=>[['mcp_servers.'+name+'.url',server.url],['mcp_servers.'+name+'.required',true]])),'analytics.enabled':false,'feedback.enabled':false,check_for_update_on_startup:false};
+ const config={...(typeof runtime.teamEnabled==='boolean'?{'agents.enabled':runtime.teamEnabled,...(!runtime.teamEnabled?{'features.multi_agent_v2':false}:{})}:{}),...(Number.isSafeInteger(data.limits?.contextWindow)?{model_context_window:data.limits.contextWindow}:{}),...providerConfig,model:data.model,web_search:'live',...Object.fromEntries(Object.entries(mcpServers()).flatMap(([name,server])=>[['mcp_servers.'+name+'.url',server.url],['mcp_servers.'+name+'.required',true]])),'analytics.enabled':false,'feedback.enabled':false,check_for_update_on_startup:false};
  for(const[k,v]of Object.entries(config))args.push('-c',k+'='+JSON.stringify(v));
  child=spawn(binary,args,{cwd:runtime.workspace,env:{...process.env,...childEnv,CODEX_HOME:runtime.profile},stdio:['pipe','pipe','pipe']});child.stderr.resume();
 
@@ -40,9 +40,15 @@ try{
  const identity=item=>{
   const type=item.type;
   if(type==='commandExecution'){const command=Array.isArray(item.command)?item.command.join(' '):String(item.command??'');return{name:'Bash',input:{command},summary:command};}
-  if(type==='fileChange'){const paths=Object.keys(item.changes??{});return{name:'ApplyPatch',input:{changes:item.changes??{}},summary:paths.join(', ')||'file change'};}
+  if(type==='fileChange'){const paths=Array.isArray(item.changes)?item.changes.map(c=>c.path).filter(Boolean):Object.keys(item.changes??{});return{name:'ApplyPatch',input:{changes:item.changes??{}},summary:paths.join(', ')||'file change'};}
   if(type==='mcpToolCall')return{name:`mcp__${item.server??'mcp'}__${item.tool??'tool'}`,input:item.arguments??{},summary:item.tool??'mcp tool'};
   if(type==='dynamicToolCall')return{name:item.tool??'dynamic_tool',input:item.arguments??{},summary:item.tool??'dynamic tool'};
+  if(type==='collabAgentToolCall'){
+    const child=item.receiverThreadIds?.[0],prompt=item.prompt??'';
+    const spawning=['spawnAgent','spawn_agent'].includes(item.tool);
+    return {name:spawning?'Agent':String(item.tool??'agent_control'),summary:prompt||item.tool,
+      input:{description:prompt,prompt,subagent_type:item.agentType??'Codex',...(child?{childSessionId:child}:{})}};
+  }
   if(type==='imageView')return{name:'view_image',input:{path:item.path??''},summary:item.path??'image'};
   if(type==='webSearch')return{name:'WebSearch',input:{query:item.query??''},summary:item.query??'web search'};
   const name=item.command??item.tool??type??'tool';
@@ -61,7 +67,7 @@ try{
   if(method==='item/agentMessage/delta')emit({kind:'text',text:p.delta});
   else if(method==='item/reasoning/summaryTextDelta'||method==='item/reasoning/textDelta')emit({kind:'reasoning',text:p.delta});
   else if(method==='item/started'||method==='item/completed'){
-   const i=p.item??{};if(!['agentMessage','reasoning','userMessage'].includes(i.type)){
+   const i=p.item??{};if(!['agentMessage','reasoning','userMessage','contextCompaction'].includes(i.type)){
     const known=identity(i);itemNames.set(i.id,known.name);tool(i.id,known.name,method==='item/started'?'running':i.status==='failed'?'failed':'succeeded',i.aggregatedOutput??JSON.stringify(i),{summary:known.summary,input:known.input});
    }
   }else if(method==='thread/tokenUsage/updated'){

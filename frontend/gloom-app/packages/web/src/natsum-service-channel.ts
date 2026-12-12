@@ -1,13 +1,17 @@
 import {ProxyChannel, type IChannel, type CancellationToken, type Event} from "@gloom/rpc";
+import {serviceError} from "./natsum-workspace.js";
 import {requestLocal} from "./natsum-chat.js";
 
 export function encodeServiceValue(value:unknown):unknown {
+  if(value instanceof ArrayBuffer)return encodeServiceValue(new Uint8Array(value));
   if(value instanceof Uint8Array){
     let data="";
     for(let offset=0;offset<value.length;offset+=32768)data+=String.fromCharCode(...value.subarray(offset,offset+32768));
     return {__natsumBytes:btoa(data)};
   }
   if(Array.isArray(value))return value.map(encodeServiceValue);
+  if(value && typeof value==="object" && "toJSON" in value && typeof value.toJSON==="function")
+    return encodeServiceValue(value.toJSON());
   if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,encodeServiceValue(item)]));
   return value;
 }
@@ -30,14 +34,17 @@ export function createNatsumServiceBridge(options:{
   afterCall?:(service:string,method:string,args:unknown[],result:unknown)=>void|Promise<void>;
   onError?:(error:Error)=>void;
   executor?:()=>string;
+  watchExecutor?:(listener:()=>void)=>()=>void;
   workspacePath?:()=>string;
+  batchEvents?:boolean;
   request?:typeof requestLocal;
 }={}):NatsumServiceBridge {
   const attachmentId=crypto.randomUUID();
   let closed=false;
   const subscriptions=new Set<()=>void>();
   const services=new Map<string,object>();
-  const call=async<T>(service:string,method:string,args:unknown[],signal?:AbortSignal):Promise<T>=>{
+  const scoped=new Set(["agent","session","tasks","nativeRemote","pluginManagement","managedWorktree","offPeakTask"]);
+  const call=async<T>(service:string,method:string,args:unknown[],signal?:AbortSignal,executor=options.executor?.()):Promise<T>=>{
     // 终端属于主 Host；未显式给 cwd 的原调用仍应使用当前窗口的工作区。
     if(service==="terminal"&&method==="create"&&options.workspacePath){
       const create=args[0]&&typeof args[0]==="object"?args[0] as Record<string,unknown>:{};
@@ -45,94 +52,180 @@ export function createNatsumServiceBridge(options:{
     }
     const eventOwner=service==="events"&&args[0]&&typeof args[0]==="object"&&"service" in args[0]?args[0].service:undefined;
     const response=await (options.request??requestLocal)("gloom",{service,method,args:encodeServiceValue(args),attachmentId,
-      ...((["agent","session","tasks","nativeRemote","pluginManagement","managedWorktree"].includes(service)||typeof eventOwner==="string"&&["agent","session","tasks","nativeRemote","pluginManagement","managedWorktree"].includes(eventOwner))&&options.executor?{executor:options.executor()}:{}),
+      ...(executor&&scoped.has(typeof eventOwner==="string"?eventOwner:service)?{executor}:{}),
     },signal??AbortSignal.timeout(15000));
     const body=await response.json();
-    if(!response.ok||!("value" in body))throw Object.assign(new Error(body?.error?.message??"本机服务调用失败"),{status:response.status,...(body?.error?.code?{code:body.error.code}:{})});
+    if(!response.ok||!body||!("value" in body))throw serviceError(response.status,body?.error);
     return decodeServiceValue(body.value) as T;
   };
+  // 只合并同一路由上的只读轮询。订阅 ACK、取消、命令仍按原顺序单独提交。
+  type Poll={input:object; signal:AbortSignal; resolve:(page:EventPage)=>void; reject:(error:unknown)=>void};
+  type Reply={value:EventPage}|{status:number;error:{code?:string;message?:string}};
+  const queues=new Map<string|undefined,Poll[]>();
+  function batchPoll(route:string|undefined,input:object,signal:AbortSignal){
+    return new Promise<EventPage>((resolve,reject)=>{
+      const item={input,signal,resolve,reject};
+      const active=queues.get(route);
+      if(active&&active.length<32){active.push(item);return;}
+      const group=[item];
+      queues.set(route,group);
+      setTimeout(async()=>{
+        if(queues.get(route)===group)queues.delete(route);
+        const rows=group.filter(row=>{
+          if(!closed&&!row.signal.aborted)return true;
+          row.reject(new DOMException("取消轮询","AbortError"));
+          return false;
+        });
+        if(!rows.length)return;
+        try{
+          const replies=await call<Reply[]>("events","pollBatch",rows.map(row=>row.input),undefined,route);
+          if(!Array.isArray(replies)||replies.length!==rows.length)throw new Error("事件轮询数量不一致");
+          rows.forEach((row,i)=>{
+            const reply=replies[i];
+            if(!reply)row.reject(new Error("缺少事件轮询结果"));
+            else if("error" in reply)row.reject(serviceError(reply.status,reply.error));
+            else row.resolve(reply.value);
+          });
+        }catch(error){rows.forEach(row=>row.reject(error));}
+      },32);
+    });
+  }
   return {
     service<T extends object>(name:string):T {
       if(services.has(name))return services.get(name) as T;
       const registrations=new Set<Promise<void>>();
+      const report=(error:unknown)=>options.onError?.(error instanceof Error?error:new Error(String(error)));
       const channel:IChannel={
         async call<R>(method:string,args?:unknown[],token?:CancellationToken):Promise<R>{
           if(closed)throw new Error("服务连接已关闭");
           // 原 IChannel 先登记 listen 包，再处理后续 RPC；HTTP 并行不能反转这条顺序。
-          await Promise.all(registrations);
+          const executor=options.executor?.();
+          while(registrations.size){
+            let timeout:ReturnType<typeof setTimeout>|undefined;
+            try{
+              await Promise.race([Promise.all(registrations), new Promise<never>((_,reject)=>{
+                timeout=setTimeout(()=>reject(new Error("服务事件连接超时，请重试")),15000);
+              })]);
+            }finally{if(timeout)clearTimeout(timeout);}
+          }
           if(closed)throw new Error("服务连接已关闭");
           const controller=new AbortController();
           const cancel=token?.onCancellationRequested(()=>controller.abort());
           if(token?.isCancellationRequested)controller.abort();
           try{
             // 原 RPC 的业务调用允许长 Git/模型操作完成；只由调用方明确取消。
-            const result=await call<R>(name,method,args??[],controller.signal);
-            await options.afterCall?.(name,method,args??[],result);
+            if(controller.signal.aborted)throw controller.signal.reason;
+            const result=await call<R>(name,method,args??[],controller.signal,executor);
+            // 写入已有服务端回执。列表刷新失败单独上报，不能让调用方重复提交。
+            try{if(!closed)await options.afterCall?.(name,method,args??[],result);}
+            catch(error){report(error);}
             return result;
           }finally{cancel?.dispose();}
         },
         listen<R>(event:string,arg?:unknown):Event<R>{
           return (listener)=>{
-            const id=crypto.randomUUID();
-            let acknowledge=()=>{};
-            const ready=new Promise<void>(resolve=>{acknowledge=resolve;});
-            registrations.add(ready);
-            const finishRegistration=()=>{registrations.delete(ready);acknowledge();};
-            let disposed=false,registered=false,timer:ReturnType<typeof setTimeout>|undefined;
-            let after=0,delay=100,reported=false;
+            if(closed)throw new Error("服务连接已关闭");
+            let executor=options.executor?.(), disposed=false, stop=()=>{};
+            const subscribe=()=>{
+              const id=crypto.randomUUID(), route=executor;
+              const send=<T,>(method:string,params:object,signal?:AbortSignal)=>
+                call<T>("events",method,[{id,service:name,...params}],signal,route);
+              let acknowledge=()=>{};
+              const ready=new Promise<void>(resolve=>{acknowledge=resolve;});
+              registrations.add(ready);
+              const finish=()=>{registrations.delete(ready);acknowledge();};
+              let dead=false,registered=false,timer:ReturnType<typeof setTimeout>|undefined;
+              let after=0,delay=100,reported=false;
+              const controller=new AbortController();
+              const unsubscribe=()=>{void send("unsubscribe",{}).catch(()=>{});};
+              stop=()=>{
+                if(dead)return;
+                dead=true;
+                finish();
+                if(timer)clearTimeout(timer);
+                controller.abort();
+                if(registered)unsubscribe();
+              };
+              const poll=async()=>{
+                if(dead||closed)return;
+                try{
+                  if(!registered){
+                    const reply=await send<{id:string;cursor:number}>("subscribe",{event,arg});
+                    if(reply.id!==id)throw new Error("服务事件订阅标识无效");
+                    registered=true;
+                    finish();
+                    if(dead||closed){unsubscribe();return;}
+                    after=reply.cursor??0;
+                  }
+                  const page=options.batchEvents
+                    ? await batchPoll(scoped.has(name)?route:undefined,{id,service:name,after,limit:1000},controller.signal)
+                    : await send<EventPage>("poll",{after,limit:1000},
+                      AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]));
+                  if(dead||closed)return;
+                  if(page.error){
+                    report(serviceError(409,page.error));
+                    stop();
+                    return;
+                  }
+                  if(!Array.isArray(page.events))throw new Error("服务事件响应无效");
+                  for(const frame of page.events){
+                    if(dead||closed)return;
+                    if(!Number.isSafeInteger(frame.sequence)||frame.sequence<=after)continue;
+                    after=frame.sequence;
+                    try{listener(frame.value as R);}catch(error){report(error);}
+                  }
+                  if(dead||closed)return;
+                  reported=false;
+                  // 休眠或 Host 重启后旧订阅可能已过期，等待新 ACK 并从新游标恢复。
+                  if(page.closed){registered=false;timer=setTimeout(subscribe,500);return;}
+                  delay=page.events.length?100:Math.min(500,delay+100);
+                }catch(error){
+                  if(dead||closed)return;
+                  const status=error&&typeof error==="object"&&"status" in error?Number(error.status):0;
+                  if((status>=400&&status<500&&status!==429&&status!==408)||status===501){
+                    report(error);stop();return;
+                  }
+                  if(!reported){report(error);reported=true;}
+                  delay=Math.min(5000,Math.max(500,delay*2));
+                }
+                if(!dead&&!closed)timer=setTimeout(()=>void poll(),delay);
+              };
+              void poll();
+            };
+            const unwatch=scoped.has(name)?options.watchExecutor?.(()=>{
+              const next=options.executor?.();
+              if(disposed||closed||next===executor)return;
+              stop();executor=next;subscribe();
+            }):undefined;
             const release=()=>{
               if(disposed)return;
               disposed=true;
-              finishRegistration();
-              if(timer)clearTimeout(timer);
-              subscriptions.delete(release);
-              if(registered)void call("events","unsubscribe",[{id,service:name}]).catch(()=>{});
-            };
-            const poll=async()=>{
-              if(disposed||closed)return;
-              try{
-                if(!registered){
-                  const reply=await call<{id:string;cursor:number}>("events","subscribe",[{id,service:name,event,arg}]);
-                  if(reply.id!==id)throw new Error("服务事件订阅标识无效");
-                  registered=true;
-                  finishRegistration();
-                  if(disposed||closed){void call("events","unsubscribe",[{id,service:name}]).catch(()=>{});return;}
-                }
-                const page=await call<EventPage>("events","poll",[{id,service:name,after,limit:1000}]);
-                if(disposed||closed)return;
-                if(page.error){
-                  options.onError?.(Object.assign(new Error(page.error.message??"服务事件订阅已中断，请重新连接"),page.error.code?{code:page.error.code}:{}));
-                  release();
-                  return;
-                }
-                if(!Array.isArray(page.events))throw new Error("服务事件响应无效");
-                for(const frame of page.events){
-                  if(!Number.isSafeInteger(frame.sequence)||frame.sequence<=after)continue;
-                  after=frame.sequence;
-                  try{listener(frame.value as R);}catch(error){options.onError?.(error instanceof Error?error:new Error(String(error)));}
-                }
-                reported=false;
-                if(page.closed){release();return;}
-                delay=page.events.length?100:Math.min(500,delay+100);
-              }catch(error){
-                if(disposed||closed)return;
-                const status=error&&typeof error==="object"&&"status" in error?Number(error.status):0;
-                // 未装配 owner/事件的永久错误不是断网；继续重试会把后续同服务 RPC 永远卡在订阅 ACK。
-                if(status>=400&&status<500||status===501){
-                  options.onError?.(error instanceof Error?error:new Error(String(error)));release();return;
-                }
-                if(!reported){options.onError?.(error instanceof Error?error:new Error(String(error)));reported=true;}
-                delay=Math.min(5000,Math.max(500,delay*2));
-              }
-              if(!disposed&&!closed)timer=setTimeout(()=>void poll(),delay);
+              unwatch?.();stop();subscriptions.delete(release);
             };
             subscriptions.add(release);
+            subscribe();
             const disposable={dispose:release};
-            void poll();
             return disposable;
           };
         },
       };
+      if(name==="terminal"){
+        // 原 RPC 对同一 PTY 保序。多个 HTTP 连接并行写入会交换字符，甚至让回车先于命令到达。
+        const tails=new Map<string,Promise<unknown>>();
+        const dispatch=channel.call.bind(channel);
+        channel.call=<R,>(method:string,args?:unknown[],token?:CancellationToken):Promise<R>=>{
+          const id=(args?.[0] as {id?:unknown}|undefined)?.id;
+          if(typeof id!=="string"||!["write","resize","dispose"].includes(method))
+            return dispatch<R>(method,args,token);
+          const previous=tails.get(id);
+          const send=()=>dispatch<R>(method,args,token);
+          const next=previous?previous.then(send):send();
+          tails.set(id,next);
+          const clear=()=>{if(tails.get(id)===next)tails.delete(id);};
+          void next.then(clear,error=>{if(tails.get(id)===next)report(error);clear();});
+          return next;
+        };
+      }
       const service=ProxyChannel.toService<T>(channel);
       services.set(name,service);
       return service;

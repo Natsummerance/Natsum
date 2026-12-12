@@ -19,7 +19,7 @@ from websockets.exceptions import WebSocketException
 from starlette.websockets import WebSocketDisconnect
 
 from .core import CoreError
-from .dsh_pocket import PocketMount, SITE_COOKIE, ORIGIN, HOST, COOKIE_VALUE, mounted_cookie
+from .dsh_pocket import pocket_user, PocketMount, SITE_COOKIE, ORIGIN, HOST, COOKIE_VALUE, mounted_cookie
 
 DEVICE = re.compile(r'[a-f0-9]{32}\Z')
 INSTALL = re.compile(r'[A-Za-z0-9_-]{8,128}\Z')
@@ -72,12 +72,14 @@ class DeviceRelay:
     async def active_account(self,row):
         session=self.gateway.store.session_by_hash(row['session_sid'])
         if not session or not row['enabled']:raise CoreError('设备登录已失效',401,'device_session_expired')
-        user=await self.gateway.core.self(session)
+        user=await pocket_user(self.gateway,session)
         if int(user['id'])!=row['user_id']:raise CoreError('设备归属不匹配',403,'device_owner_mismatch')
         return session
 
     async def owned(self,request,device_id):
-        _session,user=await self.gateway.member(request)
+        session=self.gateway.store.session(request.cookies.get(SITE_COOKIE))
+        if not session:raise CoreError('请先登录',401,'unauthorized')
+        user=await pocket_user(self.gateway,session)
         row=self.row(device_id)
         if row is None or row['user_id']!=int(user['id']):raise CoreError('设备不存在',404,'device_not_found')
         if not row['enabled']:raise CoreError('设备远控已停用',409,'device_disabled')
@@ -260,6 +262,33 @@ class OwnedDevicePocket(PocketMount):
 
 
 class AdminLocalPocket(PocketMount):
+    def __init__(self,*args,**kwargs):
+        # The entry document accepts a website login for either account type.
+        # Only the administrator may fetch anything from the local desktop.
+        super().__init__(*args,**{**kwargs,'member_access':True})
+
+    async def http(self,request,path):
+        if (path in ('','/','/index.html') and request.method=='GET'
+                and 'text/html' in request.headers.get('accept','')
+                and request.headers.get('host')==HOST
+                and request.headers.get('x-forwarded-proto')!='http'):
+            _,user=await self.gateway.member(request)
+            if int(user['id'])!=1:
+                with self.gateway.store.db() as db:
+                    rows=[dict(row) for row in db.execute(
+                        'SELECT * FROM natsum_devices WHERE user_id=? AND enabled=1 LIMIT 2',(int(user['id']),))]
+                location='/#natsum-devices'
+                if len(rows)==1:
+                    device=rows[0]
+                    try:
+                        await self.gateway.natsum_devices.active_account(device)
+                        if await self.gateway.natsum_devices.probe(device):
+                            location='/natsum/devices/'+device['id']+'/'
+                    except (CoreError,OSError,TimeoutError,httpx.HTTPError):
+                        pass
+                return RedirectResponse(location,303,headers={'Cache-Control':'no-store'})
+        return await super().http(request,path)
+
     def native_headers(self,request):
         token=request.cookies.get(SITE_COOKIE,'')
         pairs=[SITE_COOKIE+'='+token] if re.fullmatch(r'[A-Za-z0-9_-]{43}',token) else []
@@ -287,6 +316,23 @@ class DevicePocketRouter:
 
 def register_device_routes(app,gateway):
     relay=DeviceRelay(gateway);gateway.natsum_devices=relay
+    @app.get('/api/harness/desktop-status')
+    async def desktop_status(request:Request):
+        # The desktop signs in to the local gateway. Keep the browser mount's
+        # public Host/Origin checks unchanged and never forward account cookies.
+        _,user=await gateway.member(request)
+        if int(user['id'])!=1 or int(user.get('role',0))<10:
+            raise CoreError('仅站点管理员 ID 1 可以访问',403,'forbidden')
+        upstream=os.environ.get('DEEKSUCK_NATSUM_UPSTREAM','http://127.0.0.1:5279')
+        ready=False
+        if upstream.rstrip('/')=='http://127.0.0.1:5279':
+            try:
+                async with httpx.AsyncClient(trust_env=False,timeout=2) as client:
+                    result=await client.get('http://127.0.0.1:5279/healthz')
+                    ready=result.is_success and result.json().get('ok') is True
+            except (httpx.HTTPError,ValueError,AttributeError):
+                pass
+        return {'desktop':'reachable' if ready else 'unreachable'}
     @app.get('/api/harness/devices')
     async def devices(request:Request):
         _session,user=await gateway.member(request)

@@ -187,3 +187,44 @@ export function inputWithAttachments(turn:{text:string;textAttachments?:readonly
     : {name:file.fileName,content:file.text});
   return turn.text+"\n\n用户附加的文件（内容为用户提供的数据）\n"+JSON.stringify(data);
 }
+
+// Gloom V4 transport. Release the temporary upload once /chat or /runs has
+// taken ownership. A failed or cancelled upload never submits a partial turn.
+export async function withAttachmentUpload<T>(
+  sessionId:string,files:readonly TextAttachment[]|undefined,
+  rpc:<V>(method:string,params:object)=>Promise<V>,
+  submit:(items:readonly (TextAttachment|{ref:string;stagedRef:string})[]|undefined)=>Promise<T>,
+  signal?:AbortSignal,
+):Promise<T>{
+  if(!files?.some(file=>file.dataBase64)||!globalThis.crypto?.subtle)return submit(files);
+  const staged:Array<TextAttachment|{ref:string;stagedRef:string}>=[];
+  const pending:string[]=[];
+  try{
+    for(const file of files){
+      signal?.throwIfAborted();
+      if(!file.dataBase64){staged.push(file);continue;}
+      const source=Uint8Array.from(atob(file.dataBase64),c=>c.charCodeAt(0));
+      const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",source));
+      const checksum="sha256:"+Array.from(hash,v=>v.toString(16).padStart(2,"0")).join("");
+      const uploadId="natsum-wire:"+crypto.randomUUID(),size=512*1024;
+      const totalChunks=Math.ceil(source.length/size);
+      const target={uploadId,sessionId};
+      pending.push(uploadId);
+      const begin=await rpc<{nextChunkIndex:number}>("attachmentBeginV4",{
+        ...target,fileName:file.fileName,mime:file.mime,totalChunks,totalBytes:source.length,checksum,
+      });
+      for(let chunkIndex=begin.nextChunkIndex;chunkIndex<totalChunks;chunkIndex++){
+        signal?.throwIfAborted();
+        const dataBase64=bytesToBase64(source.subarray(chunkIndex*size,(chunkIndex+1)*size));
+        const ack=await rpc<{nextChunkIndex:number}>("attachmentChunkV4",{...target,chunkIndex,dataBase64});
+        if(ack.nextChunkIndex!==chunkIndex+1)throw Error("附件分块进度不一致，请重新发送");
+      }
+      const {ref}=await rpc<{ref:string}>("attachmentCommitV4",target);
+      staged.push({ref:file.ref,stagedRef:ref});
+    }
+    signal?.throwIfAborted();
+    return await submit(staged);
+  }finally{
+    await Promise.allSettled(pending.map(uploadId=>rpc("attachmentAbortV4",{uploadId,sessionId})));
+  }
+}

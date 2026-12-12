@@ -3,6 +3,7 @@ import {createInterface} from 'node:readline';
 import {createHash,randomUUID} from 'node:crypto';
 import {ConversationHistory} from './history.mjs';
 const history=new ConversationHistory(process.argv[2]),store=history.store;
+store.db.exec('CREATE TABLE IF NOT EXISTS natsum_pending_queue (workspace TEXT PRIMARY KEY, body TEXT NOT NULL)');
 const uuid=()=>randomUUID();
 const digest=value=>createHash('sha256').update(value).digest('hex');
 function frames(job){
@@ -21,6 +22,15 @@ function jobs(workspace){
  }
 }
 function dispatch(r){
+ if(r.op==='readQueue'){
+  const row=store.db.prepare('SELECT body FROM natsum_pending_queue WHERE workspace=?').get(r.workspace);
+  return row?JSON.parse(row.body):[];
+ }
+ if(r.op==='writeQueue'){
+  if(!r.items.length)store.db.prepare('DELETE FROM natsum_pending_queue WHERE workspace=?').run(r.workspace);
+  else store.db.prepare('INSERT OR REPLACE INTO natsum_pending_queue(workspace,body) VALUES(?,?)').run(r.workspace,JSON.stringify(r.items));
+  return true;
+ }
  if(r.op==='open'){
   history.assertSessionActive({workspace:r.workspace,sessionId:r.guiSessionId});
   if(store.db.prepare('SELECT 1 FROM requests WHERE request_id=?').get(r.requestId))throw Object.assign(Error('Request already recorded; attach to the existing run'),{code:'DUPLICATE_REQUEST'});

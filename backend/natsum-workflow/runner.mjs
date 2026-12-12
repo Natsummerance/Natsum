@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {inspect,prepare} from './dwf.mjs'
 import {runWorkflowCommand} from './workflow-run-command.mjs'
+import { serializeSavedWorkflow } from './gloom/frontmatter.ts'
 import { createInterface } from 'node:readline'
 import { InMemoryJournalStore, WorkflowError } from './vendor/dynamic-workflow/dist/index.js'
 import { runWorkflowScript } from './vendor/dynamic-workflow-runtime/dist/index.js'
@@ -167,6 +168,10 @@ async function start(command) {
 }
 async function command(input) {
   if (!input || typeof input !== 'object') fail('INVALID_INPUT', 'command is required')
+  if(input.op==='inspect' && input.saved){
+    const definition=serializeSavedWorkflow(input.saved.meta,input.saved.script)
+    return {definition,inspection:inspect(definition),events:[],pending:false}
+  }
   if(input.op==='inspect') return {inspection:inspect(input.definition),events:[],pending:false}
   if (input.op === 'start') return start(input)
   const run = runs.get(requireId(input.runId, 'runId'))

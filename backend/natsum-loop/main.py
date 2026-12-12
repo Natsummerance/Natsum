@@ -81,6 +81,8 @@ def run(data):
                 'permissionMode':permission, 'compaction':{'enabled':True}}
     # 与其余内核一致：联网工具、内置浏览器与 Computer Use 都经 HTTP MCP 通道接入；
     # 服务缺席（无对应端点环境变量）时静默跳过，不阻断会话启动。
+    if runtime.get('teamEnabled') is False:
+        settings['toolPermissions']={'subagent':'deny'}
     settings['mcpServers']={name:{'url':os.environ[key]} for name,key in (('natsum_web','NATSUM_WEB_MCP_URL'),('natsum_host','NATSUM_KERNEL_MCP_URL'),('natsum_browser','NATSUM_BROWSER_MCP_URL'),('natsum_computer','NATSUM_COMPUTER_MCP_URL')) if os.environ.get(key)}
     (agent/'settings.json').write_text(json.dumps(settings))
     limits=data.get('limits') or {}
@@ -142,7 +144,14 @@ def run(data):
             converted={target:u[source] for source,target in (('input_tokens','prompt_tokens'),('output_tokens','completion_tokens'),('total_tokens','total_tokens')) if source in u}
             if converted:emit('usage',usage=converted)
         elif kind in ('tool_call','tool_call_update','tool_call_preparing'):
-            emit('tool',id=u.get('id') or u.get('tool_call_id'),name=u.get('name') or u.get('title') or 'native_tool',summary=u.get('title') or u.get('name') or 'Loop tool',state={'completed':'succeeded','failed':'failed'}.get(u.get('status'),'running'),result=json.dumps(u.get('content',[]),ensure_ascii=False))
+            call_id=u.get('tool_call_id') or u.get('id')
+            if not call_id:return
+            name=u.get('name') or (u.get('title') if kind!='tool_call_update' else None) or 'native_tool'
+            state={'completed':'succeeded','failed':'failed','cancelled':'cancelled'}.get(u.get('status'),'running')
+            args=u.get('raw_input',u.get('rawInput',u.get('input',u.get('arguments'))))
+            stamp={'ended' if state!='running' else 'started':int(time.time()*1000)}
+            emit('tool',id=call_id,name=name,summary=u.get('title') or name,state=state,
+                 result=json.dumps(u.get('content',[]),ensure_ascii=False),**stamp,**({'input':args} if args is not None else {}))
     pending={};rpc_lock=threading.Lock();send_lock=threading.Lock();input_queue=queue.Queue();stopped=threading.Event()
     original_send=send
     def send(frame):

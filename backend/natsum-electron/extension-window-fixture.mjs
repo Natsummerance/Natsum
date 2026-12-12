@@ -23,13 +23,33 @@ const registry=createNatsumElectronHostRegistry({owner,executor:()=> 'zcode',
  taskRows:{read:()=>controller.readTaskRows(),subscribe:listener=>controller.subscribeTaskRows(listener)},
  postToMain:send,registerSandbox:sandbox.register,onError:fail});
 const service=registry.services.extensions;
+const {readFile}=await import('node:fs/promises');
+const catalog=JSON.parse(await readFile(new URL('./dist/service-catalog.json',import.meta.url),'utf8'));
+const hostBindings=[];
+for(const {service:name,members} of catalog){
+ if(!['extensions','extensionViews','extensionGrants','genUi','pluginUiBridge','pluginUiSampling','pluginUiAppTools'].includes(name))continue;
+ const instance=registry.runtime.services[name];
+ if(!instance||registry.services[name]!==instance)throw Error('Missing original host service '+name);
+ for(const key of members){
+  if(typeof instance[key]!=='function')throw Error('Missing host member '+name+'.'+key);
+  hostBindings.push(name+'.'+key);
+ }
+}
+const pluginId=process.env.NATSUM_FIXTURE_PLUGIN;
 let status,contribution,table,reported=0;
 async function report(){
  if(status?.state!=='running'||contribution?.gen!==status.gen||!table?.rev||reported>=status.gen)return;
+ const extension=contribution.extensions.find(row=>row.pluginId===pluginId);
+ if(extension?.state==='failed')throw Error('Extension activation failed: '+extension.reason);
+ if(extension?.state!=='active')return;
  reported=status.gen;
+ const query='proof'+status.gen;
+ const found=await service.provideMentionItems({entry:pluginId+'/items',query,scope:{kind:'app'},seq:status.gen});
+ const items=found.items??found;
+ if(items.length!==3||items[0].insertText!=='E2E_MENTION_INSERT['+query+'#1]')throw Error('Unexpected mention result: '+JSON.stringify(found).slice(0,240));
  const logs=await service.getLogs({});
- send({type:'fixture-generation',gen:status.gen,plugins:table.plugins.length,extensionCount:contribution.extensions.length,
-  logCount:logs.entries.length,originalRegistry:true});
+ send({type:'fixture-generation',gen:status.gen,mentions:items.length,plugins:table.plugins.length,extensionCount:contribution.extensions.length,
+  logCount:logs.entries.length,originalRegistry:true,hostBindings});
 }
 service.onDynamicHostStatus()(value=>{status=value;void report().catch(fail);});
 service.onDynamicContributions()(value=>{

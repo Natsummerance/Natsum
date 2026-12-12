@@ -8,9 +8,9 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.1.8-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.2.12-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
-在会话输入框下方选择内核、切换模式并查看 TPS。已有消息的会话在空闲时也可切换标准、PTC、极简和创造模式，供下一轮执行使用。模式菜单包含团队协作、会话目标、计划、工作流与运行记录。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
+在会话输入框下方选择内核、切换模式并查看 TPS。空闲时可为下一轮选择当前内核支持的模式。例如，DSH 支持标准、PTC、极简和创造模式。计划、团队和会话目标的可用性取决于内核。通过输入框加号或「自动化 → 工作流」打开 Gloom 工作流，运行卡支持查看结果和停止执行。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
 Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发，必要运行依赖、文件搜索工具和 Chisel 一并提供。Claude 保留可选适配代码，专有 CLI／SDK 不随本版分发或镜像，也不因选中适配器自动下载安装；用户自行管理的官方运行时仍须遵守其许可和认证条件，见 NOTICE。DeekSuck 账号不等于 Claude Code 授权。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
 
@@ -69,7 +69,7 @@ oMLX、独立 Splash 使用本机回环地址；独立 Splash 从原生 `/v1/mod
 Natsum 原创代码采用 [Apache-2.0](LICENSE)。上游组件保留各自许可，见 [NOTICE](NOTICE.md)。
 
 
-## macOS 原桌面入口（0.1.10）
+## macOS 原桌面入口
 
 新 Mac 包复用原 Electron Main/preload/Window Host、ExtensionSupervisor 与浏览器沙箱，仍只连接 Natsum 同一后端、数据库和原生内核。所有接线源码位于 `backend/natsum-electron`。`scripts/run_local.py --build` 同时重建 Web/Pocket 和原桌面 renderer。
 

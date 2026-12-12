@@ -14,3 +14,5 @@ await require('esbuild').build({entryPoints:[fileURLToPath(new URL('./gloom-wind
   build.onResolve({filter:/^@napi-rs\/keyring(?:-|$)/},()=>({path:'no-upstream-keyring',namespace:'natsum-controller-credentials'}));
   build.onLoad({filter:/.*/,namespace:'natsum-controller-credentials'},()=>({contents:'export class Entry{constructor(){throw Error("Natsum Controller does not access the upstream credential store")}}',loader:'js'}));
  }}]});
+// Link the real consumer so missing protocol exports fail this build before packaging.
+await import("./src/native-projection.mjs");

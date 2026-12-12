@@ -56,12 +56,12 @@ function Routing({runtime}: {runtime: Runtime}) {
     <h2 className="mb-2 text-ui-lg font-semibold">自动路由</h2>
     <SettingsGroupCard>
       <SettingsRow label="路由偏好" control={<Select value={String(state.values.routingObjective ?? "quality")} onValueChange={value=>void adapter.save({routingObjective:value},state.revision)}>
-        <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
+        <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64"><SelectValue/></SelectTrigger>
         <SelectContent><SelectItem value="quality">质量</SelectItem><SelectItem value="speed">耗时</SelectItem><SelectItem value="tokens">Token 消耗</SelectItem></SelectContent>
       </Select>}/>
       <SettingsRow label="适用模型" description="规则只在自动路由时生效，按工作区保存。手动指定的执行器优先。"
         control={<Select value={modelKey(model)} onValueChange={setModelId} disabled={busy}>
-          <SelectTrigger size="lg" className="w-64"><SelectValue/></SelectTrigger>
+          <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64"><SelectValue/></SelectTrigger>
           <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.provider} · {m.name}</SelectItem>)}</SelectContent>
         </Select>}/>
       {tasks.map(([task, label]) => {
@@ -78,7 +78,7 @@ function Routing({runtime}: {runtime: Runtime}) {
             } catch { setError("未能保存路由设置"); }
             finally { setBusy(false); }
           }}>
-          <SelectTrigger size="lg" className="w-64" data-testid={"route-" + task}><SelectValue/></SelectTrigger>
+          <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64" data-testid={"route-" + task}><SelectValue/></SelectTrigger>
           <SelectContent>
             <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "按模型、任务及记录选择内核")}/>
           </SelectContent>
@@ -99,32 +99,27 @@ export const engineName = (name?: string) => name?.toLowerCase() === "splash" ? 
 export const formatTokens = (n: number) => n % 1048576 === 0 ? n / 1048576 + "M" : n % 1024 === 0 ? n / 1024 + "K" : n.toLocaleString();
 
 export function LocalModels({runtime}: {runtime: Runtime}) {
-  useSyncExternalStore(runtime.chat.subscribe, runtime.getView);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // 本机供应商面板：oMLX 是一个普通供应商，其地址/端点/引擎配置由 oMLX 自身的
-  // settings.json 管理（backend/natsum-service/omlx.py 只负责连接），这里不再重复
-  // 显示 LocalServiceSettings 那组冗余字段，只呈现驻留状态、模型目录与自动路由。
+  const state=useSyncExternalStore(runtime.chat.subscribe,runtime.getCatalogState);
+  const selection=useSyncExternalStore(runtime.chat.subscribe,()=>JSON.stringify(runtime.models.getSelection()));
+  const current=selection ? JSON.parse(selection) : null;
   return <div data-testid="natsum-local-models"><SettingsGroupCard>
-      <SettingsRow label="本机模型服务" description="oMLX 的模型与引擎配置由 oMLX 自身管理；这里只显示实时驻留状态。切换模型不会自动加载权重。"
-        control={<Button variant="outline" disabled={busy} onClick={async () => {
-          setBusy(true);
-          try { await runtime.refreshModels(); setError(""); }
-          catch { setError("暂时无法读取 oMLX 服务状态"); }
-          finally { setBusy(false); }
-        }}>{busy ? "读取中…" : "刷新模型"}</Button>}/>
+      <SettingsRow label="模型目录" description={state.error ? (runtime.catalog.length?"上次刷新失败，保留已有目录。":"模型目录暂不可用。")+state.error
+          : !state.loading&&!runtime.catalog.length?"暂无模型。请检查 oMLX 或登录 DeekSuck。":undefined}
+        control={<Button variant="outline" disabled={state.loading}
+          onClick={()=>void runtime.refreshModels().catch(()=>{})}>{state.loading?"刷新中…":"刷新模型"}</Button>}/>
       {runtime.catalog.map(m => {
         const acceleration = Object.entries(m.acceleration ?? {}).filter(([key]) => acceleratorLabels[key])
           .map(([key, value]) => acceleratorLabels[key] + " " + (value === true ? "开" : value === false ? "关" : value));
+        const active=current?.id===m.id && current.provider===m.provider;
+        const local=m.provider==="oMLX";
         return <SettingsRow key={JSON.stringify([m.provider,m.id])} label={m.name}
-          description={[engineName(m.engine), m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
+          description={[local?engineName(m.engine):m.provider, m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
             m.maxOutputTokens && "单次输出 " + formatTokens(m.maxOutputTokens), ...acceleration].filter(Boolean).join(" · ")}
-          detail={<span className="text-ui-sm text-muted-foreground">{m.id}　{m.efforts.join(" / ")}</span>}
-          control={<SettingsBadge>{m.provider==="DeekSuck" ? (m.loaded ? "账号可用" : "未连接") : m.loaded ? "已驻留" : m.loading ? "加载中" : "未驻留"}</SettingsBadge>}/>;
+          detail={m.name!==m.id?<span className="break-all text-ui-sm text-muted-foreground">{m.id}</span>:undefined}
+          control={<SettingsBadge>{active&&m.loaded?"当前模型":m.loaded?(local?"已驻留":"可用"):m.loading?"加载中":local?"未驻留":"不可用"}</SettingsBadge>}/>;
       })}
     </SettingsGroupCard>
     <Routing runtime={runtime}/>
-    {error && <p role="alert">{error}</p>}
   </div>;
 }
 
@@ -176,7 +171,7 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
     <SettingsGroupCard>
       <SettingsRow label="默认权限" description="新会话启动时使用的权限级别；会话中仍可按需调整。"
         control={<Select value={permission} onValueChange={value => { if (value && value !== permission) void save({defaultPermission: value}); }}>
-          <SelectTrigger size="lg" className="w-64" data-testid="natsum-default-permission"><SelectValue/></SelectTrigger>
+          <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64" data-testid="natsum-default-permission"><SelectValue/></SelectTrigger>
           <SelectContent>
             {permissionPresets.map(value => <SelectItem key={value} value={value}>
               {value === "read-only" ? "只读" : value === "workspace-write" ? "工作区写入" : "完全访问"}

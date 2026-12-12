@@ -1,6 +1,7 @@
 """Observe reported counters without changing native model bytes or execution."""
 import json
 import math
+import time
 from uuid import uuid4
 
 COUNTERS = ('prompt_tokens', 'completion_tokens', 'total_tokens', 'cached_tokens',
@@ -45,6 +46,7 @@ class UsageObserver:
     """One ID per real HTTP inference call; SSE updates replace that call only."""
     def __init__(self, path, content_type, emit):
         self.path, self.emit = path, emit
+        self.started = time.monotonic()
         self.sse = 'text/event-stream' in content_type.lower()
         self.pending = b''
         self.lines = []
@@ -56,7 +58,9 @@ class UsageObserver:
 
     def update(self, usage, state='running'):
         self.emit({'kind':'usage', 'scope':'model-call', 'source':'model-relay',
-            'callId':self.call_id, 'callState':state, 'usage':usage})
+            'callId':self.call_id, 'callState':state, 'usage':usage,
+            'measuredAt':time.time_ns()//1_000_000,
+            'durationMs':round((time.monotonic()-self.started)*1000,3)})
 
     def event(self, event):
         if not isinstance(event, dict): return
@@ -108,6 +112,69 @@ class UsageObserver:
         self.update(normalize(self.raw, self.path), state)
 
 
+def context_measurements(payload):
+    """Only keep aggregate UTF-16 lengths and DSH estimates, never message or tool bodies."""
+    weights, chars = [0,0,0], [0,0,0]
+    def count(index, value):
+        if not value:return
+        text=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,separators=(',',':'))
+        size=len(text.encode('utf-16-le',errors='replace'))//2
+        chars[index]+=size
+        weights[index]+=math.ceil(size/4)+4
+    for key in ('system','instructions','systemInstruction','system_instruction'):
+        count(0,payload.get(key))
+    count(1,payload.get('tools') or payload.get('functions'))
+    messages=payload.get('messages') or payload.get('input') or payload.get('contents') or []
+    for part in messages if isinstance(messages,list) else [messages]:
+        if isinstance(part,dict) and part.get('role') in ('system','developer'):
+            count(0,part.get('content'))
+        else:count(2,part)
+    return weights, chars
+
+
+def context_weights(payload):
+    return context_measurements(payload)[0]
+
+
+def model_observation(row, frame):
+    """Translate a single settled relay call to Gloom events. Replay uses its original revision."""
+    if frame.get('source')!='model-relay' or frame.get('scope')!='model-call':return None
+    if frame.get('callState') not in ('completed','failed','cancelled'):return None
+    rev=frame.get('observationRevision')
+    if not isinstance(rev,int) or not frame.get('callId') or not number(frame.get('durationMs')):return None
+    sid,turn=row['sessionId'],row['turn']
+    model,provider=turn.get('model') or '',turn.get('provider') or ''
+    at=int(frame.get('measuredAt') or rev)
+    fact={'kind':'model.request.metrics','version':1,'sessionId':sid,'turnId':turn['id'],
+          'sourceCommandId':turn['id'],'eventSeq':rev,'eventId':'model:'+frame['callId'],
+          'requestId':frame['callId'],'occurredAt':at,'durationMs':frame['durationMs'],
+          'modelId':model,'providerId':provider}
+    usage=frame.get('usage') or {}
+    for field,key in [('inputTokens','prompt_tokens'),('outputTokens','completion_tokens'),
+                      ('reasoningTokens','reasoning_tokens'),('cacheReadTokens','cached_tokens'),
+                      ('cacheWriteTokens','cache_creation_input_tokens'),('totalTokens','total_tokens')]:
+        if number(usage.get(key)):fact[field]=int(usage[key])
+    weights,chars=frame.get('contextWeights'),frame.get('contextChars')
+    if (frame['callState']!='completed' or not model or not provider or
+        not all(isinstance(group,list) and len(group)==3 and all(number(n) for n in group)
+                for group in (weights,chars)) or not sum(weights)):
+        return fact,None
+    categories=[{'id':key,'tokens':int(n),'chars':int(c)} for key,n,c in
+                zip(('system_prompt','system_tool_schemas','messages'),weights,chars) if n or c]
+    value={'sessionId':sid,'revision':rev,'phase':'request','measuredAt':at,
+           'model':{'providerId':provider,'modelId':model,'contextWindow':None},
+           'tokenMethod':'estimated','estimatedTokens':sum(c['tokens'] for c in categories),
+           'freeTokens':None,'categories':categories}
+    if 'inputTokens' in fact:
+        value['providerInputTokens']=fact['inputTokens']
+        if 'outputTokens' in fact:value['providerContextTokens']=fact['inputTokens']+fact['outputTokens']
+    window=frame.get('contextWindow')
+    if type(window) is int and window>0:
+        value['model']['contextWindow']=window
+        value['freeTokens']=max(0,window-value.get('providerContextTokens',value['estimatedTokens']))
+    return fact,value
+
+
 def project_usage(row, frame):
     """Prefer observed HTTP calls; never add an SDK aggregate to those calls.
 
@@ -125,7 +192,8 @@ def project_usage(row, frame):
     if scope == 'model-call' and isinstance(call_id, str):
         prior = state[source].get(call_id, {})
         state[source][call_id] = {'usage':{**prior.get('usage', {}), **usage},
-            'callState':frame.get('callState', prior.get('callState'))}
+            'callState':frame.get('callState', prior.get('callState')),
+            'weights':frame.get('contextWeights',prior.get('weights'))}
     else:
         state['aggregate'] = {'usage':usage, 'scope':scope}
     calls = state['relay'] or state['native']
@@ -150,5 +218,18 @@ def project_usage(row, frame):
         diagnostics = {'source':'native-sdk', 'scope':aggregate['scope'],
             'incompleteCounters':[key for key in COUNTERS if key not in result],
             **({'nativeUsage':aggregate['usage']} if aggregate['scope'] != 'turn' else {})}
+    if calls:
+        # 合计用来计费，最后一次模型请求决定上下文占用，不能把所有步骤的 prompt 相加。
+        last=next((item for item in reversed(calls.values()) if 'prompt_tokens' in item['usage']),None)
+        if last:
+            for key in ('prompt_tokens','completion_tokens'):
+                if key in last['usage']:result['last_'+key]=last['usage'][key]
+            weights=last.get('weights')
+            if isinstance(weights,list) and len(weights)==3 and all(number(i) for i in weights) and sum(weights)>0:
+                prompt=last['usage']['prompt_tokens']
+                system,tools=[int(prompt*n/sum(weights)) for n in weights[:2]]
+                result['contextBreakdown']={'systemTokens':system,'toolsTokens':tools,
+                    'messageTokens':prompt-system-tools+last['usage'].get('completion_tokens',0)}
     row['turn']['usage'] = result
+    frame['turnUsage']=result
     row['turn']['usageDiagnostics'] = diagnostics

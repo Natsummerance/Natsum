@@ -18,7 +18,7 @@ import re
 from uuid import uuid4
 from urllib.parse import urlsplit, parse_qs
 from omlx import ModelError
-from native_usage import UsageObserver
+from native_usage import UsageObserver, context_measurements
 from kernel_mcp import KernelTools, NativeMcp, serve_rpc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -325,6 +325,15 @@ class InferenceHandler(BaseHTTPRequestHandler):
             from auxiliary import is_compaction,forward_summary
             auxiliary=is_compaction(path,incoming,self.headers,active,self.server)
             payload = incoming if auxiliary else apply_session(path, incoming, request_payload, kernel=self.server.kernel is not None)
+            # 原生权限仍由内核管理。会话关闭协作后，模型工具表也应移除委派入口。
+            if not auxiliary and (getattr(active,'runtime_context',None) or {}).get('teamEnabled') is False and isinstance(payload.get('tools'),list):
+                from native_projection import SUBAGENT_NAMES
+                names=SUBAGENT_NAMES|{'TeamCreate','TeamDelete','SendMessage','wait_agent','send_input','close_agent'}
+                def enabled(tool):
+                    if not isinstance(tool,dict):return True
+                    fn=tool.get('function')
+                    return (fn.get('name') if isinstance(fn,dict) else tool.get('name')) not in names
+                payload={**payload,'tools':[tool for tool in payload['tools'] if enabled(tool)]}
             is_count = path == '/v1/messages/count_tokens' or path.endswith(':countTokens')
             if not is_count:
                 with self.server.lock:
@@ -354,7 +363,12 @@ class InferenceHandler(BaseHTTPRequestHandler):
             if not is_count and hasattr(bridge, 'map_payload') and not (active.executor == 'zcode' and getattr(active, 'native_model_config', None)):
                 payload = bridge.map_payload(payload, active)
             if not is_count:
+                weights,chars=context_measurements(payload)
                 def emit_usage(frame):
+                    frame['contextWeights']=weights
+                    frame['contextChars']=chars
+                    window=(getattr(active,'model_limits',None) or {}).get('contextWindow')
+                    if type(window) is int and window>0:frame['contextWindow']=window
                     agent = getattr(active, 'agent', None)
                     if agent is not None: agent.emit(frame)
                 usage_observer = UsageObserver(path, '', emit_usage)

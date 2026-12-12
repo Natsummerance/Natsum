@@ -3,6 +3,7 @@
 from __future__ import annotations
 import signal
 import hmac
+import hashlib
 import secrets
 
 import argparse
@@ -95,15 +96,11 @@ def _remote_of(server):
 
 
 def _local_features_of(server):
-    from local_features import LocalFeatures
-    with server.local_features_lock:
-        if server.local_features is None:
-            server.local_features = LocalFeatures(server.workspace.root, server.data_root,
-                                                  server.origin, server.feature_account)
-    return server.local_features
+    from local_features import workspace_features
+    return workspace_features(server)
 
 
-def begin_chat(server, params, scoped, account_token=None):
+def begin_chat(server, params, scoped, account_token=None, *, remote_client=False):
     """/v1/natsum/chat 的完整准入管线：HTTP 端点与 runs 队列派发共用同一条路径。
 
     history 开启时（Natsum 本地会话的常态）内部已完成 owner.start，返回
@@ -113,7 +110,7 @@ def begin_chat(server, params, scoped, account_token=None):
     client_turn = params.pop('clientTurn', None)
     if client_turn is not None and (not isinstance(client_turn, dict) or set(client_turn) - {'text','textAttachments','workflowStep','selectedFile','started'}):
         raise RequestError(400, 'invalid_turn', '用户消息展示字段无效')
-    # 与 Handler._feature_call 同口径解析账号上下文；队列派发没有请求 Cookie，账号缺席按匿名处理。
+    # 与 Handler._feature_call 同口径解析账号上下文；排队操作沿用入队时已验证的账号。
     account = None
     if account_token and server.deeksuck is not None:
         account_row = server.deeksuck._get(account_token)
@@ -175,23 +172,36 @@ def begin_chat(server, params, scoped, account_token=None):
     active, payload = scoped.begin(
         params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], scoped, task.get("requirements", ())),
         **({"provider": route.get("provider")} if hasattr(scoped, "for_account") else {}))
+    active.remote_client=remote_client
     active.catalog_bridge = scoped
+    active.input_files=(client_turn or {}).get('textAttachments') or []
     active.native_owner = server
     route['provider'] = getattr(active, 'provider', route.get('provider') or 'oMLX')
     if route.get('provider') == 'DeekSuck' and server.deeksuck is not None:
         _remote_of(server).ensure(server.deeksuck, account_token)
     elif (server.remote is not None and server.remote.owner is not None
             and (server.deeksuck is None or server.deeksuck._get(server.account_token) is None)):
-        # 绑定跟随账号而非模型：登录期间切换到本地模型不再断开 Pocket；
-        # 仅在账号会话已失效时回收远控绑定。
+        # 选模变更由显式 selection 处理，失效账号也要回收远控绑定。
         _remote_of(server).stop(revoke=True)
     active.native_hooks = native_hooks if active.executor == "claude" else {}
-    active.session_id = task.get("sessionId")
     mode = task.get("permission", "text")
     from native import runtime_context
-    active.runtime_context = runtime_context(server, task.get("sessionId"), mode,
+    native_sid=task.get("sessionId")
+    step=(client_turn or {}).get("workflowStep")
+    if task["kind"]=="workflow" and isinstance(step,dict) and step.get("actor") and step.get("runId"):
+        # 不同角色的系统提示和工具上下文不能复用同一驻留进程。
+        # GUI 会话仍是原会话，原生角色只在同一次工作流内复用。
+        identity=json.dumps([native_sid,step["runId"],step.get("actorId") or step["actor"]],ensure_ascii=False)
+        native_sid="wf-"+hashlib.sha256(identity.encode()).hexdigest()[:40]
+    # DSH / ZCode 用 active.session_id 为原生请求认领归属。此处必须与
+    # 角色进程一致，Runs.start 仍按 task.sessionId 保存到父会话。
+    active.session_id = native_sid
+    active.runtime_context = runtime_context(server, native_sid, mode,
                                              preset=task.get("preset", "standard"), plan=task["kind"] == "plan",
                                              prompts=preferences.get("approvalPrompts", True) is True)
+    active.runtime_context["teamEnabled"]=task.get("teamEnabled",False)
+    if native_sid!=task.get("sessionId"):
+        active.runtime_context["parentWorkflowSession"]=task.get("sessionId")
     from executors import capabilities
     if not capabilities(active.executor).get("parallelTools"):
         preferences = {**preferences, "maxParallelToolCalls": 1}
@@ -393,6 +403,25 @@ class Server(ThreadingHTTPServer):
         return {'cookie':LOCAL_COOKIE+'='+self.account_token,'userId':row['user']['id'],'origin':row['origin']} if row else None
 
 
+def computer_permission_status():
+    # 只读取 macOS 当前授权，不弹窗、不采集屏幕。内置工具每次操作使用独立系统进程。
+    if sys.platform!='darwin':
+        return {'available':False,'reason':'当前系统不支持 macOS 电脑控制'}
+    import ctypes
+    def check(framework,function):
+        try:
+            library=ctypes.CDLL('/System/Library/Frameworks/'+framework+'.framework/'+framework)
+            query=getattr(library,function)
+            query.restype=ctypes.c_bool
+            query.argtypes=[]
+            return 'granted' if query() else 'denied'
+        except (AttributeError,OSError):
+            return 'unknown'
+    return {'available':True,'platform':'darwin','grantOwner':'Natsum','grantOwnerDisplayName':'Natsum',
+            'accessibility':check('ApplicationServices','AXIsProcessTrusted'),
+            'screenRecording':check('CoreGraphics','CGPreflightScreenCaptureAccess')}
+
+
 class Handler(BaseHTTPRequestHandler):
     server: Server
     server_version = "NatsumLocal/0.1"
@@ -404,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.native_services = NativeServices(self.server)
                 native_services = self.server.native_services
                 # 模式变更只改 modes 内存态；不作废订阅则对话快照不会重发。
-                self.modes.invalidate = lambda: native_services.dirty.set()
+                self.server.modes.invalidate = native_services.dirty.set
             return self.server.native_services
 
     def _feature_call(self, params, bridge=None, *, trusted_account=_REQUEST_ACCOUNT):
@@ -420,6 +449,33 @@ class Handler(BaseHTTPRequestHandler):
                 or self._header('X-Natsum-Client-Mode') == 'web-remote-replayable'
                 else 'desktop-continuous')
         service = params.get('service')
+        if service=='offPeakTask':
+            return self._runs().idle_tasks().call(params.get('method'),params.get('args',[]),token,
+                params.get('executor'),mode!='desktop-continuous')
+        if service=='cuaPermission':
+            if mode!='desktop-continuous':
+                raise RequestError(403,'desktop_only','请在本机管理电脑控制权限')
+            args=params.get('args') or []
+            method=params.get('method')
+            if method=='getStatus':return computer_permission_status()
+            if method=='restartHelper':
+                status=computer_permission_status()
+                if not status.get('available'):return {'ok':False,'reason':status['reason']}
+                # 本机无常驻权限 Helper，下一次点击或截图直接由全新系统进程完成。
+                return {'ok':True,'status':status}
+            if method=='cancelOnboarding':return None
+            if method=='openOnboarding' and sys.platform=='darwin':
+                import subprocess
+                options=args[0] if args and isinstance(args[0],dict) else {}
+                status=computer_permission_status()
+                required=options.get('requiredPermissions') or []
+                if not isinstance(required,list):raise RequestError(400,'invalid_permissions','权限类型无效')
+                permission=options.get('initialPermission') or next(iter(required),None) or ('accessibility' if status.get('accessibility')!='granted' else 'screen_recording')
+                pane={'accessibility':'Privacy_Accessibility','screen_recording':'Privacy_ScreenCapture'}.get(str(permission))
+                if not pane:raise RequestError(400,'invalid_permissions','权限类型无效')
+                result=subprocess.run(['/usr/bin/open','x-apple.systempreferences:com.apple.preference.security?'+pane],timeout=10,check=False)
+                return {'success':result.returncode==0,'returnedFromSettings':False,'shouldRestartHelper':False}
+            raise RequestError(400,'unsupported_permission_method','当前平台没有此权限操作')
         if service == 'terminal' and params.get('method') == 'create':
             args = params.get('args')
             if isinstance(args, list) and args and isinstance(args[0], dict) and 'cwd' not in args[0]:
@@ -432,6 +488,8 @@ class Handler(BaseHTTPRequestHandler):
                             target.workspace_contexts = WorkspaceContexts(target)
                     target = target.workspace_contexts.select(encoded)
                 params = {**params, 'args': [{**args[0], 'cwd': target.workspace.root}, *args[1:]]}
+        if service=='hooks' and params.get('method')=='grantWorkspaceHookTrust':
+            return self._native_services().call({**params,'service':'agent','trustedClientMode':mode},bridge=bridge,account=account)
         if service in ('agent', 'nativeRemote'):
             return self._native_services().call({**params,'trustedClientMode':mode}, bridge=bridge,account=account)
         if service == 'tasks' and params.get('method') in self._native_services().describe(params.get('executor','auto'))['tasks']:
@@ -456,13 +514,14 @@ class Handler(BaseHTTPRequestHandler):
                     or native.owns_subscription(target.get('id'))):
                 return native.events_call(params.get('method'),args or [],account=account,executor=params.get('executor','auto'),
                                           client_mode=mode,attachment_id=params.get('attachmentId'))
-        from local_features import LocalFeatures
-        with self.server.local_features_lock:
-            if self.server.local_features is None:
-                self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
-        result = self.server.local_features.call({key:value for key,value in params.items() if key!='attachmentId'},
+        result = _local_features_of(self.server).call({key:value for key,value in params.items() if key!='attachmentId'},
                                                 account=account, client_mode=mode)
         if service == 'runtime' and params.get('method') == 'describe':
+            if mode=='desktop-continuous' and sys.platform=='darwin':
+                result['cuaPermission']=['getStatus','restartHelper','openOnboarding','cancelOnboarding']
+            from idle_tasks import METHODS as idle_methods
+            result['offPeakTask']=list(idle_methods)
+            result['hooks']=list(dict.fromkeys([*result.get('hooks',[]),'grantWorkspaceHookTrust']))
             for name, members in self._native_services().describe(params.get('executor', 'auto')).items():
                 result[name] = list(dict.fromkeys([*result.get(name, []), *members]))
         return result
@@ -520,10 +579,12 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(404, "not_found", "Unknown endpoint")
 
     def do_GET(self) -> None:
-        import sys as _sys; _sys.stderr.write("REQLOG GET %s %s\n" % (self.path.split("?")[0], self.client_address[1])); _sys.stderr.flush()
         frontend = self.server.frontend
         if frontend is None or self._header("Host") != self.server.expected_host:
             self._response(403, {"error": {"code": "forbidden", "message": "Static frontend unavailable or untrusted host"}})
+            return
+        if self.path=='/healthz':
+            self._response(200,{'ok':True})
             return
         if urlsplit(self.path).path.startswith('/natsum-files/v1/natsum/content/'):
             try:
@@ -608,8 +669,12 @@ class Handler(BaseHTTPRequestHandler):
         if cors:
             self.send_header("Access-Control-Allow-Origin", self.server.origin)
             self.send_header("Vary", "Origin")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # 页面切换会主动取消未完成的轮询，响应已经失去接收方。
+            self.close_connection = True
 
     def do_OPTIONS(self) -> None:
         try:
@@ -632,7 +697,6 @@ class Handler(BaseHTTPRequestHandler):
             self._response(error.status, {"error": {"code": error.code, "message": error.message}})
 
     def do_POST(self) -> None:
-        import sys as _sys; _sys.stderr.write("REQLOG POST %s %s\n" % (self.path.split("?")[0], self.client_address[1])); _sys.stderr.flush()
         authorized = False
         admission = None
         try:
@@ -701,6 +765,10 @@ class Handler(BaseHTTPRequestHandler):
                 if len(cookie_headers) > 1:
                     raise RequestError(400, "invalid_request", "账号会话格式无效")
                 cookie_header = cookie_headers[0] if cookie_headers else None
+                remote_window=(self._header('X-Natsum-Client-Mode')=='web-remote-replayable'
+                               or bool(self.headers.get_all('X-Natsum-Remote-Auth',[])))
+                if remote_window and not self.api_path.endswith('/session'):
+                    raise RequestError(403,'desktop_only','请在网站管理 Pocket 账号')
                 local_token = self._account_token()
                 site_cookie = get_cookie(cookie_header, SITE_COOKIE)
                 new_token = None
@@ -726,17 +794,16 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.remote is not None:self.server.remote.logout(local_token)
                     data = self.server.deeksuck.logout(local_token)
                     clear = True
-                if data.get('authenticated'):
+                # Pocket 验证自己的站点身份，不能覆盖桌面窗口的执行账号或发起第二次注册。
+                if data.get('authenticated') and not remote_window:
                     if new_token and self.server.remote is not None and self.server.remote.token==local_token:
                         self.server.remote.logout(local_token)
                     self.server.account_token=new_token or local_token
-                    # 登录成立即绑定同账号 Pocket 远控；ensure 幂等，且尊重手动停用。
-                    try:self._remote().ensure(self.server.deeksuck,self.server.account_token)
-                    except Exception:pass
-                elif clear:
+                    # 普通设备等模型选择同步后才建立隧道。管理员使用网站本机挂载。
+                elif clear and not remote_window and local_token==self.server.account_token:
                     if self.server.remote is not None:self.server.remote.logout(local_token)
                     self.server.account_token=None
-                if self.server.local_features is not None:self.server.local_features.refresh_account()
+                if not remote_window and self.server.local_features is not None:self.server.local_features.refresh_account()
                 cookie = None
                 if new_token:
                     cookie = f"{LOCAL_COOKIE}={new_token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={TTL_SECONDS}"
@@ -843,11 +910,23 @@ class Handler(BaseHTTPRequestHandler):
                     bridge=self.server.deeksuck or DeekSuckBridge(8800)
                     data=bridge.feedback(self._account_token(),params)
                 elif self.api_path.endswith("/gloom"):
-                    from local_features import LocalFeatures
-                    with self.server.local_features_lock:
-                        if self.server.local_features is None:
-                            self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
-                    data=self._feature_call(params, bridge=scoped)
+                    if params.get("service")=="events" and params.get("method")=="pollBatch":
+                        polls=params.get("args")
+                        if not isinstance(polls,list) or not 1<=len(polls)<=32 or not all(
+                                isinstance(item,dict) and set(item)=={"id","service","after","limit"}
+                                and isinstance(item["service"],str) and isinstance(item["id"],str)
+                                and isinstance(item["after"],int) and item["after"]>=0
+                                and isinstance(item["limit"],int) and 1<=item["limit"]<=1000 for item in polls):
+                            raise RequestError(400,"invalid_event","事件轮询参数无效")
+                        data=[]
+                        for item in polls:
+                            try:
+                                value=self._feature_call({**params,"method":"poll","args":[item]},bridge=scoped)
+                                data.append({"value":value})
+                            except ModelError as error:
+                                data.append({"status":error.status,"error":{"code":error.code,"message":error.message}})
+                    else:
+                        data=self._feature_call(params, bridge=scoped)
                     if params.get("service")=="hooks" and params.get("method")=="loadHooks":
                         preferences=self.server.preferences.call({},self.server.history)["values"]
                         if preferences.get("gloom.hooksEnabled") is False:data["hooksEnabled"]=False
@@ -899,14 +978,15 @@ class Handler(BaseHTTPRequestHandler):
                     data = self.server.approvals.respond(params)
                 elif self.api_path.endswith("/question"):
                     data = self.server.questions.respond(params)
+                elif self.api_path.endswith('/mcp') and params=={'op':'openConfig'}:
+                    if (not self.server.mcp or self.headers.get_all('X-Natsum-Remote-Auth',[])
+                            or self._header('X-Natsum-Client-Mode')=='web-remote-replayable'):
+                        raise RequestError(403,'desktop_only','请在本机编辑 MCP 配置')
+                    data=self.server.mcp.open_config()
                 elif self.api_path.endswith('/mcp') and params == {'op': 'status'}:
                     data = self.server.mcp.manage(params) if self.server.mcp else {'servers': []}
-                    from local_features import LocalFeatures
-                    with self.server.local_features_lock:
-                        if self.server.local_features is None:
-                            self.server.local_features = LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                     from native_web import status as native_web_status
-                    data['nativeWeb'] = native_web_status(self.server, self.server.local_features)
+                    data['nativeWeb'] = native_web_status(self.server, _local_features_of(self.server))
                 elif self.server.mcp:
                     data = self.server.mcp.manage(params)
                 else:
@@ -929,11 +1009,53 @@ class Handler(BaseHTTPRequestHandler):
                         raise RequestError(403, "plugin_disabled", "只读终端插件已停用")
                 data = self.server.terminals.call(params)
             elif self.api_path == "/v1/natsum/workflow":
-                if not isinstance(params.get("id"), str) or params.get("op") not in ("inspect", "start", "poll", "cancel", "resolve", "reject"):
+                if not isinstance(params.get("id"), str) or params.get("op") not in ("inspect", "start", "poll", "cancel", "resolve", "reject","importSaved","inspectSaved","launchSaved"):
                     raise RequestError(400, "invalid_request", "无效的工作流操作")
                 # The host, never imported workflow source, chooses workspace and access.
                 params.pop("workspaceRoot", None)
                 params.pop("permission", None)
+                with self.server.workflow_lock:
+                    if self.server.workflow is None or self.server.workflow.process.poll() is not None:
+                        runner = Path(__file__).resolve().parents[1] / "natsum-workflow/runner.mjs"
+                        self.server.workflow = LocalWorker("工作流", runner)
+                saved_run=None
+                op=params["op"]
+                if op in ("importSaved","inspectSaved","launchSaved"):
+                    from saved_workflows import SavedRun,install,exchange,require
+                    name=params.get("name")
+                    require(isinstance(name,str) and name and len(name)<=128,'工作流名称无效')
+                    require(self._header("X-Natsum-Intent")=="1" and self._header("Sec-Fetch-Site") in ("same-origin",None),'请通过当前项目打开工作流')
+                    if op=="importSaved":
+                        data=install(self.server,name,params.get('definition'))
+                    else:
+                        scope=params.get("scope","project")
+                        require(scope in ("global","project"),'工作流范围无效')
+                        saved=self._feature_call(dict(service='agent',method='getSavedWorkflow',executor='zcode',
+                            args=[dict(name=name,scope=scope,workspacePath=self.server.workspace.root)]),scoped)
+                        require(saved.get('ok'),saved.get('detail') or '找不到此工作流')
+                        checked=exchange(self.server,'inspect',saved=dict(meta=saved['meta'],script=saved['script']))
+                        info=checked['inspection']
+                        require(info.get('ok'),'\n'.join(d.get('message','') for d in info.get('diagnostics',[]))[:1000] or '工作流定义无效')
+                        reads=any(k!='run' for k in info.get('operations',[])) or any(a.get('kind')=='file' for a in info.get('artifacts',[]))
+                        commands=info.get('commands') or []
+                        data=dict(digest=info['digest'],reads=reads,commands=commands)
+                        if op=='launchSaved':
+                            require(params.get('digest')==info['digest'],'工作流定义已变更，请重新确认')
+                            require(not reads or params.get('allowWorkspace') is True,'需要确认读取权限')
+                            require(not commands or params.get('allowCommands') is True,'需要确认命令权限')
+                            from executors import capabilities
+                            selected=params.get('selection')
+                            kernel=params.get('executor')
+                            from routing import KERNELS
+                            require(kernel in ('auto','model') or (kernel in KERNELS and capabilities(kernel).get('workflow')),'当前内核不支持工作流')
+                            require(isinstance(selected,dict) and selected.get('provider') in ('oMLX','DeekSuck') and
+                                    isinstance(selected.get('id'),str) and selected['id'],'请选择可用的模型')
+                            require(isinstance(params.get('args',{}),dict),'工作流参数无效')
+                            remote=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or self._header('X-Natsum-Client-Mode')=='web-remote-replayable')
+                            saved_run=SavedRun(self._runs(),self._account_token(),remote,params,info)
+                            params=dict(op='start',id=params['id'],sessionId=saved_run.sid,runId=saved_run.key,
+                                templateId='gloom-dwf-v1',definition=checked['definition'],digest=info['digest'],
+                                arguments=params.get('args',{}),allowWorkspace=bool(reads or commands),allowCommands=bool(commands))
                 if params["op"] == "start":
                     settings = self.server.preferences.call({}, self.server.history)["values"]
                     state = self.server.modes.change({"op": "get", "sessionId": params.get("sessionId")}, settings)
@@ -947,11 +1069,9 @@ class Handler(BaseHTTPRequestHandler):
                             raise RequestError(403, "file_denied", "请先启用工作区文件插件")
                         params["workspaceRoot"] = str(self.server.workspace.root)
                     params["permission"] = "read-only" if state["plan"]["active"] else state["permissions"]["currentValue"]
-                with self.server.workflow_lock:
-                    if self.server.workflow is None or self.server.workflow.process.poll() is not None:
-                        runner = Path(__file__).resolve().parents[1] / "natsum-workflow/runner.mjs"
-                        self.server.workflow = LocalWorker("工作流", runner)
-                data = self.server.workflow.exchange(params)
+                if op not in ('inspectSaved','importSaved'):
+                    packet = self.server.workflow.exchange(params)
+                    data = saved_run.start(packet) if saved_run else packet
             elif self.api_path == "/v1/natsum/settings":
                 patch = params.get("patch")
                 validated_gloom_fields = None
@@ -959,10 +1079,6 @@ class Handler(BaseHTTPRequestHandler):
                     original_patch = {key[6:]: value for key, value in patch.items()
                                       if key.startswith('gloom.') and key != 'gloom.nativeModelSelection'}
                     if original_patch:
-                        from local_features import LocalFeatures
-                        with self.server.local_features_lock:
-                            if self.server.local_features is None:
-                                self.server.local_features = LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
                         validated_gloom_fields = set(self._feature_call({'service':'settingsSchema','method':'validatePatch','args':[original_patch]}))
                 clear_fields = params.get('clearFields')
                 if clear_fields:
@@ -1053,6 +1169,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise RequestError(403, "intent_required", "请在权限菜单中确认完全权限")
                 data = self.server.modes.change(params, self.server.preferences.call({}, self.server.history)["values"], promote_default=(params.get("op") == "permission" and params.get("value") == "danger-full-access"))
             elif self.api_path == '/v1/natsum/remote':
+                if params.get('op','status')!='status' and (self._header('X-Natsum-Client-Mode')=='web-remote-replayable' or self.headers.get_all('X-Natsum-Remote-Auth',[])):
+                    raise RequestError(403,'desktop_only','请在电脑上管理 Pocket 绑定')
                 if params.get('op','status')!='status' and self._header('X-Natsum-Intent')!='1':
                     raise RequestError(403,'intent_required','远控设置需要在工作台确认')
                 if params.get('op') in ('enable','selection') and params.get('provider')=='DeekSuck':
@@ -1071,15 +1189,20 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 # 会话消息排队：busy 输入入队、撤回、立即发送、拖拽排序与恢复自动派发。
                 elif op=='enqueue' and not set(params)-{'op','sessionId','item'}:
-                    data=self._runs().enqueue(params.get('sessionId'),params.get('item'))
+                    item=params.get('item')
+                    if isinstance(item,dict) and item.get('textAttachments'):
+                        self._native_services().attachments.hydrate(params.get('sessionId'),item)
+                    data=self._runs().enqueue(params.get('sessionId'),item,account_token=self._account_token(),
+                        remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
+                                           self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
                 elif op=='dequeue' and not set(params)-{'op','queueItemId'}:
                     data=self._runs().dequeue(params.get('queueItemId'))
                 elif op=='sendNow' and not set(params)-{'op','queueItemId'}:
-                    data=self._runs().send_now(params.get('queueItemId'))
+                    data=self._runs().send_now(params.get('queueItemId'),account_token=self._account_token())
                 elif op=='reorder' and not set(params)-{'op','queueItemId','beforeQueueItemId'}:
                     data=self._runs().reorder(params.get('queueItemId'),params.get('beforeQueueItemId'))
                 elif op=='resume' and not set(params)-{'op','sessionId'}:
-                    data=self._runs().resume(params.get('sessionId'))
+                    data=self._runs().resume(params.get('sessionId'),account_token=self._account_token())
                 else:raise RequestError(400,'invalid_run_operation','运行记录操作无效')
             elif self.api_path.startswith("/v1/natsum/"):
                 if self.server.omlx is None:
@@ -1093,7 +1216,12 @@ class Handler(BaseHTTPRequestHandler):
                         data = self.server.runs.cancel(params.get('requestId'))
                     else:data = self.server.omlx.cancel(params)
                 else:
-                    result = begin_chat(self.server, params, scoped, account_token=self._account_token())
+                    turn=params.get('clientTurn')
+                    if isinstance(turn,dict) and turn.get('textAttachments'):
+                        self._native_services().attachments.hydrate(params.get('sessionId'),turn)
+                    result = begin_chat(self.server, params, scoped, account_token=self._account_token(),
+                                        remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
+                                                           self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
                     if result["owned"]:
                         self._run_events(_runs_of(self.server).events(result["requestId"]), result["executor"], result["task"])
                         return

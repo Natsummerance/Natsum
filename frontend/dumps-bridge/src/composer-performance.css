@@ -17,3 +17,11 @@
     inset: auto 12px 82px auto;
   }
 }
+
+/* 消息操作与 Gloom 的复制、分支按钮共用同一视觉尺寸。 */
+button[data-natsum-turn-usage] { display:inline-flex; align-items:center; justify-content:center; padding:0; inline-size:1.5rem; block-size:1.5rem; min-width:0; border-radius:var(--radius-md); color:var(--color-muted-foreground) }
+button[data-natsum-turn-usage]:hover { color:var(--color-foreground); background:var(--color-surface-hover) }
+button[data-natsum-turn-usage] svg { width:.875rem; height:.875rem; }
+[data-natsum-stat-panel] { max-width:calc(100vw - 1.5rem); max-height:calc(100dvh - 1.5rem); background:var(--color-popover); color:var(--color-popover-foreground); }
+[data-natsum-stat-panel] dt { color:var(--color-muted-foreground); }
+[data-natsum-stat-panel] dd, [data-natsum-stat-panel] > div:first-child { color:var(--color-foreground); }

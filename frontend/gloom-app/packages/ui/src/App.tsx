@@ -19,6 +19,7 @@ import { useEnsureWorkspaceMcpLoaded } from "@/hooks/useEnsureWorkspaceMcpLoaded
 import { useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
 import { isWorkspaceReadOnly, isWorkspaceTab } from "@/store/tabStore.js";
 import type { TaskChatMessage as TestChatMessage } from "@/lib/taskChatMessageTypes.js";
+import { useNatsumSessionId } from "@/v4/NatsumConversation.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import { getPathLeaf } from "@/lib/path.js";
@@ -222,7 +223,8 @@ export function App({
     workspaceIdentity,
   );
   const activeTaskId = workspaceShellGloomState.activeTaskId;
-  const sidePaneOwnerId = activeTaskId;
+  const localSessionId = useNatsumSessionId();
+  const sidePaneOwnerId = activeTaskId ?? localSessionId;
   const draftFocusVersion = workspaceShellGloomState.draftFocusVersion;
   const {
     isTerminalOpen,
@@ -283,7 +285,7 @@ export function App({
     workspaceAbsPath,
     workspaceIdentity,
     workspaceRemoteSessionId,
-    activeTaskId,
+    activeTaskId: sidePaneOwnerId,
     sidePaneOwnerId,
     isDesktop,
     isWorkspaceVisible,
@@ -970,6 +972,12 @@ export function App({
   // 完成卡「已保存」芯片的落点（docs/dynamic-workflow/transcript-and-notifications.md「Saving the
   // run, and running it again」）：走「自动化」入口的同一条导航（进历史、切主视图），落在「工作流」
   // 标签，再由深链把中枢定位到那一页。项目档按 workspaceKey 找组，全局档只要名字。
+  useEffect(() => {
+    const open = () => handleOpenAutomations(undefined, "workflow");
+    window.addEventListener("natsum:open-workflows", open);
+    return () => window.removeEventListener("natsum:open-workflows", open);
+  }, [handleOpenAutomations]);
+
   const handleOpenSavedWorkflowInHub = useCallback(
     (target: SavedWorkflowHubTarget) => {
       setOpenWorkflow(

@@ -1,7 +1,8 @@
 import {NatsumIntegration} from "@/NatsumIntegration.js";
 import { useSavedWorkflowProjectOptions } from "@/project-sidebar/useSavedWorkflowProjectOptions.js";
 import { useContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Plus, Settings2 } from "lucide-react";
+import { toast } from "@/components/ui/toast.js";
+import { Plus, Settings2, Upload } from "lucide-react";
 import {
   TID_WORKFLOWS_CREATE_VIA_CHAT,
   TID_WORKFLOWS_EMPTY,
@@ -82,12 +83,7 @@ function resolveOptionKey(option: AutomationWorkspaceOption): string {
  * 已保存工作流中枢：顶部固定「全局」组，
  * 其下按已打开项目分组。页只持有刷新计数器、每组的加载态、详情态；「项目」= `buildAutomationWorkspaceOptions`。
  */
-export function SavedWorkflowsSection(props:SavedWorkflowsSectionProps){
- const host=useContext(NatsumIntegration);
- if(host?.savedWorkflows)return <div className={cn(SETTINGS_FRAME_CONTENT_CLASSNAME,"flex flex-col gap-4")}>{props.header}{host.savedWorkflows}</div>;
- return <OriginalSavedWorkflowsSection {...props}/>;
-}
-function OriginalSavedWorkflowsSection({
+export function SavedWorkflowsSection({
   header,
   workspacePath,
   workspaceIdentity,
@@ -113,7 +109,15 @@ function OriginalSavedWorkflowsSection({
     setPendingSettingsSectionIntent("agentBehavior");
     openSettingsTab();
   }, [openSettingsTab]);
-  const projects = useSavedWorkflowProjectOptions();
+  const workflows = useContext(NatsumIntegration)?.workflows;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const knownProjects = useSavedWorkflowProjectOptions();
+  // 目录直接启动时工作区尚未加入项目树。它仍是已挂载的本机项目。
+  const projects = useMemo(() => {
+    if (!workflows || !workspacePath || workspaceIdentity || knownProjects.some(p=>p.workspacePath===workspacePath))
+      return knownProjects;
+    return [{ workspacePath, hostId:"local", label:workspacePath.split("/").pop() || workspacePath }, ...knownProjects];
+  }, [knownProjects, workflows, workspaceIdentity, workspacePath]);
   // 全局组的运行 / 移动落点只能是本机项目：过滤掉远程 workspace。
   const localProjects = useMemo(
     () => projects.filter((project) => !project.workspaceIdentity),
@@ -287,6 +291,21 @@ function OriginalSavedWorkflowsSection({
           ) : null}
         </h2>
         <div className="flex items-center gap-3">
+          {workflows && workspacePath && !workspaceIdentity && <>
+            <input hidden ref={fileInput} type="file" accept=".dwf.ts,.ts" data-testid="workflow-import-file"
+              onChange={async event=>{
+                const file=event.currentTarget.files?.[0];
+                event.currentTarget.value="";
+                if(!file)return;
+                try {
+                  await workflows.importDefinition(workspacePath,file);
+                  setRefreshSeq(seq=>seq+1);
+                } catch(error) { toast(error instanceof Error ? error.message : String(error)); }
+              }}/>
+            <Button size="sm" variant="ghost" data-testid="workflow-import" onClick={()=>fileInput.current?.click()}>
+              <Upload className="size-3.5" aria-hidden="true" />{locale.startsWith("zh")?"导入":"Import"}
+            </Button>
+          </>}
           {showWorkflowSettings ? (
             <Button
               type="button"

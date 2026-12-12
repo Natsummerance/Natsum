@@ -1,7 +1,5 @@
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { NatsumConversation } from "@/v4/NatsumConversation.js";
-import {NatsumIntegration} from "@/NatsumIntegration.js";
-import {toast} from "@/components/ui/toast.js";
 import { SidebarTooltipProvider } from "@/ControlHintTooltip.js";
 export { NatsumDumpsTextPreview } from "@/project-sidebar/natsum-dumps-preview/index.js";
 export type { NatsumDumpsTextPreviewState } from "@/project-sidebar/natsum-dumps-preview/index.js";
@@ -117,21 +115,15 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   const remoteSync = useProjectRemoteSync(directory);
   const diagnostics = useProjectConnectionDiagnostics(directory, props, hostReadErrors);
   const localChat = useContext(NatsumConversation);
-  const openLocalWorkspace = useContext(NatsumIntegration)?.openWorkspace;
+  const selectInChat = props.onSelectTask;
   const navigateToTask = useProjectTaskNavigation(props, tree, remoteService);
   useAppControlNavigation(props, tree, navigateToTask);
   const onSelectTask = useCallback<ProjectSidebarProps["onSelectTask"]>(
     (...args) => {
-      if (localChat) {
-        if (openLocalWorkspace) {
-          void openLocalWorkspace(args[0], args[1]).catch(error => toast(String(error)));
-          return;
-        }
-        return localChat.select(args[1]);
-      }
+      if (localChat) return selectInChat(...args);
       void navigateToTask(...args);
     },
-    [localChat, openLocalWorkspace, navigateToTask],
+    [localChat, selectInChat, navigateToTask],
   );
   const { intl, localePreference, setLocalePreference } = useGloomIntl();
   const tabStore = useTabStoreApi();

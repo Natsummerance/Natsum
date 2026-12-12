@@ -449,9 +449,12 @@ def agent_stream(server, request_id, active, payload, mode, prefs, *, team_enabl
     events = queue.Queue()
 
     def run():
+        folder=None
         try:
-            agent = Agent(server, active, request_id, payload, mode, prefs, events.put, team_enabled=team_enabled, team_guard=team_guard)
-            for event in dispatch(server.omlx, request_id, active, payload):
+            from native_attachments import materialize
+            request,folder=materialize(active,payload)
+            agent = Agent(server, active, request_id, request, mode, prefs, events.put, team_enabled=team_enabled, team_guard=team_guard)
+            for event in dispatch(server.omlx, request_id, active, request):
                 native_runtime = bool(getattr(active, "runtime_context", None))
                 if event["kind"] == "usage" and not native_runtime:
                     continue  # Host-scheduled loops already recorded this operation.
@@ -464,7 +467,9 @@ def agent_stream(server, request_id, active, payload, mode, prefs, *, team_enabl
             logging.getLogger("natsum.tools").exception("Kernel dispatch failed")
             events.put({"kind": "error", "message": exc.message if isinstance(exc, ModelError) else "工具任务未完成"})
         finally:
-            events.put(None)
+            try:
+                if folder:folder.cleanup()
+            finally:events.put(None)
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()

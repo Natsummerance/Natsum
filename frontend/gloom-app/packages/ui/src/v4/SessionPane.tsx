@@ -1306,6 +1306,7 @@ export function SessionPane({
     generation: 0,
   });
   useEffect(() => {
+    if (!highspeedCardService) return;
     let generation = 0;
     let disposed = false;
     const refresh = (changed = false) => {
@@ -1333,7 +1334,7 @@ export function SessionPane({
   );
   const invalidateActiveHighspeedCard = useCallback(
     (cardId: string, failureKey: string) => {
-      if (!claimHighspeedCardInvalidation(failureKey)) return;
+      if (!highspeedCardService || !claimHighspeedCardInvalidation(failureKey)) return;
       void highspeedCardService
         .invalidateCard(cardId)
         .then(() => {
@@ -1412,7 +1413,7 @@ export function SessionPane({
   }
   useEffect(() => {
     let disposed = false;
-    if (!sessionId) {
+    if (!sessionId || !highspeedCardService) {
       setActiveHighspeedCard(null);
       return () => undefined;
     }
@@ -1578,6 +1579,7 @@ export function SessionPane({
         });
         continue;
       }
+      if (!highspeedCardService) continue;
       void highspeedCardService
         .healthy(card.cardId, card.ownerKey)
         .then((usage) => {
@@ -2904,6 +2906,7 @@ export function SessionPane({
   const localHost = useNatsumConversation();
   const local = isDraft && !selectionSideChat ? localHost : null;
   const localFiles = local?.controller.textFiles;
+  const localChanges = local?.controller.fileChanges;
   const localSessionId = local?.state.sessionId;
   const localHasRows = Boolean(local?.state.rows.length);
   // 工作流运行态：v4 快照优先，本地会话回落到宿主投影（conversationWorkflowRunsV4）。
@@ -2936,7 +2939,9 @@ export function SessionPane({
   // 发起 toolCallId → 静态图：图是 run 的属性，
   // 三种来源的轮尾 run 卡都到这一张表取图。行窗口一遍建成，随窗口重建。
   const selectWorkflowRows = useShallow(selectWorkflowJoinRowsInPartition);
-  const workflowRows = selectWorkflowRows(rowsPartition);
+  // 本地会话由 Runs 投影行承载启动图，V4 分区只在原生订阅下有内容。
+  const partitionWorkflowRows = selectWorkflowRows(rowsPartition);
+  const workflowRows = local?.state.rows ?? partitionWorkflowRows;
   const workflowGraphByToolCallId = useMemo(
     () => buildWorkflowGraphByToolCallId(workflowRows),
     [workflowRows],
@@ -3268,8 +3273,20 @@ export function SessionPane({
   const fileRewindLockedHint = runtimeReady && fileRewindAllowedByPane && fileRewindLocked;
   // cancelBackgroundWork：启动卡 / 后台任务卡的「取消」入口。定义在 rowContext memo 之前，
   // 供其绑定（onOpenWorkflowRun 同样在 memo 前定义）；只读模式下不下发（与 4213 处一致）。
+  const localCommand = local?.controller.command;
   const handleCancelBackgroundWork = useCallback(
     (workId: string) => {
+      if (localCommand && localSessionId) {
+        const payload = { workId };
+        const envelope = createCommandEnvelope({
+          type: "cancelBackgroundWork", sessionId: localSessionId, payload,
+          baseRevision: 0, baseLogEpoch: "natsum-host",
+        });
+        void localCommand({...envelope, payload}).then((ack) => {
+          if (!["accepted","noop","duplicate"].includes(String(ack?.status))) toast("工作流未停止，请检查运行状态");
+        }).catch((error: unknown) => toast(error instanceof Error ? error.message : "无法停止工作流"));
+        return;
+      }
       if (!sessionId) return;
       void dispatchCommand("cancelBackgroundWork", { workId }, sessionId).then((ack) => {
         if (ack.status !== "accepted" && ack.status !== "noop") {
@@ -3279,7 +3296,7 @@ export function SessionPane({
         }
       });
     },
-    [dispatchCommand, sessionId],
+    [dispatchCommand, sessionId, localCommand, localSessionId],
   );
 
   const pendingSubagentStopsRef = useRef(
@@ -3428,7 +3445,7 @@ export function SessionPane({
         runtimeReady && onOpenWorkflowArtifact ? handleOpenWorkflowArtifact : undefined,
       onOpenAttachmentPreview:
         runtimeReady && onOpenAttachmentPreview ? handleOpenAttachmentPreview : undefined,
-      onCancelBackgroundWork: readOnly || !runtimeReady ? undefined : handleCancelBackgroundWork,
+      onCancelBackgroundWork: readOnly || (!runtimeReady && !localCommand) ? undefined : handleCancelBackgroundWork,
       // Resume 进入会话上下文的唯一供给点；灰度与只读两道门都在 resolveWorkflowResumeHandler 里，
       // 断在这里等于工具卡页脚与摘要卡的按钮一起消失。
       onResumeWorkflowRun: resolveWorkflowResumeHandler({
@@ -3510,6 +3527,7 @@ export function SessionPane({
       handleOpenAttachmentPreview,
       readOnly,
       runtimeReady,
+      localCommand,
       handleCancelBackgroundWork,
       dynamicWorkflowEnabled,
       handleResumeWorkflowRun,
@@ -3539,7 +3557,8 @@ export function SessionPane({
   const { binding: prewarmBinding, waitForSession: waitForDraftSession } = useDraftSessionPrewarm({
     // worktree 草稿不预热：会话要等 worktree 建好后由 Host 创建，cwd 一次确定（§3.2）。
     enabled:
-      sessionId === null && draftAgentStartupAllowed && !recoveringDraft && !draftWorktreeEnabled,
+      // 本机控制器到首次发送才分配真实会话。预热会另建无输入的会话，切换视图也会重复触发。
+      !local && sessionId === null && draftAgentStartupAllowed && !recoveringDraft && !draftWorktreeEnabled,
     workspaceKey,
     paneId,
     invalidationVersion: draftRuntimeInvalidationVersion,
@@ -3968,6 +3987,7 @@ export function SessionPane({
         taskId: string,
         submissionSelection?: ModelSelection,
       ): Promise<HighspeedPrepareTurnResult | null> => {
+        if (!highspeedCardService) return null;
         // 规则 15：prepare 的选择与本次提交同源——用户刚切换的模型必须在首次发送就驱动
         // admission。曾按会话投影旧组合抽卡，抽中后把用户切到非 Coding Plan 模型的提交
         // 覆盖成卡模型，表现为"选了别的模型还是抽中加速"。
@@ -4549,18 +4569,11 @@ export function SessionPane({
       // 失败 ACK 与拒绝沿用同一 toast 语义。
       const hostCommand = local?.controller.command;
       if (hostCommand) {
-        const commandId = typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID() : String(Date.now());
-        void hostCommand({
-          type: "forkAssistant",
-          payload: { target },
-          sessionId: activeSessionId,
-          commandId,
-          // 行指向命令过 CAS 存在性校验；宿主无 V4 快照时给占位基线，
-          // forkAssistant 后端分支不做 stale 比较，只复制账本到目标轮。
-          baseRevision: current?.revision ?? 0,
-          baseLogEpoch: current?.logEpoch ?? "natsum-host",
-        })
+        const envelope=createCommandEnvelope({
+          type:"forkAssistant", payload:{target}, sessionId:activeSessionId,
+          baseRevision: current?.revision ?? 0, baseLogEpoch: current?.logEpoch ?? "natsum-host",
+        });
+        void hostCommand({...envelope,payload:{target}})
           .then((ack) => {
             const status = (ack as { status?: string } | null)?.status;
             if (!ack || (status !== "accepted" && status !== "duplicate")) {
@@ -4569,7 +4582,9 @@ export function SessionPane({
               return;
             }
             const result = (ack as { result?: { type?: string; sessionId?: string } }).result;
-            if (result?.type === "forkAssistant" && result.sessionId) onSessionCreated?.(result.sessionId);
+            // 本机控制器已切换到子账本。再次创建原生 pane 会丢失内核、用量及输入队列。
+            if (result?.type !== "forkAssistant" || !result.sessionId)
+              toast(intl.formatMessage({ id: "chat.message.fork.failed" }));
           })
           .catch((error: unknown) => {
             logger.lifecycle.warn("[v4-pane] fork 请求失败（宿主桥）", { sessionId: activeSessionId, error });
@@ -4606,7 +4621,7 @@ export function SessionPane({
         },
       );
     },
-    [dispatchCommand, intl, local, onSessionCreated, sessionId],
+    [dispatchCommand, intl, local, sessionId],
   );
   const handleForkToWorktree = useCallback(
     (target: ConversationRowTarget) => {
@@ -5795,11 +5810,9 @@ export function SessionPane({
     Boolean(sessionId || snapshot?.sessionId || localSessionId) &&
     // 历史加载的原生会话 runtime 可能永不 ready；分叉只依赖快照与 CAS 命令，
     // 故放宽为「runtime 就绪或会话已订阅出快照」。
-    (runtimeReady || snapshot !== null) &&
-    // Natsum 宿主内核未接原生 fork 适配器，快照 availability.fork 恒为 false；
-    // 与行级「显式 canFork===false 才隐藏」同约定保留分支入口，命令路径失败
-    // 由 toast 原样上报，避免本地会话永远没有分支入口。
-    (natsum !== undefined || snapshot?.availability.fork.allowed !== false);
+    // 宿主会话有独立控制器和账本，冷启动时没有原生 V4 snapshot。
+    (runtimeReady || snapshot !== null || Boolean(local?.controller.command && localSessionId)) &&
+    snapshot?.availability.fork.allowed !== false;
   const forkToWorktreeSupport = useWorktreeSupport(
     workspacePath,
     workspaceIdentity,
@@ -5829,8 +5842,9 @@ export function SessionPane({
   // 提交时先 stop barrier 再 rewind/rerun；UI 不应再用 completed gate 把入口整轮隐藏。
   const editActionsEnabled = runtimeReady && !readOnly && !selectionSideChat && Boolean(sessionId);
   const timelineRowContext = useMemo(() => localFiles && localSessionId
-    ? {...rowContext, sessionId:localSessionId, readAttachment:localFiles.read, onOpenAttachmentPreview:undefined}
-    : rowContext, [localFiles, localSessionId, rowContext]);
+    ? {...rowContext, sessionId:localSessionId, readAttachment:localFiles.read, onOpenAttachmentPreview:undefined,
+       ...(localChanges ? {fetchFileChanges:(target:ConversationRowTarget)=>localChanges(localSessionId,target)} : {})}
+    : rowContext, [localFiles, localSessionId, rowContext, localChanges]);
   // 滚动恢复必须使用与 sessionId 匹配的 lease projection。切换 session 的 render 与
   // passive effect 不在同一时刻，旧 lease 的 rows 若提前交给 timeline，会让新记忆按旧
   // 内容高度 clamp，后续目标 rows 到达时也无法区分这次临时落点。
@@ -6580,10 +6594,12 @@ export function SessionPane({
     if (!items.length && !plan.active) return null;
     return { items, updatedAt: (plan as { updatedAt?: number }).updatedAt ?? 0 } as PlanState;
   })();
-  const statusCapsules = !isDraft || localGoalView || localPlanView ? (
+  const localFileHeader = local?.state.rows.findLast(row => row.kind === "turnHeader" && Boolean(row.fileChanges?.files));
+  const latestChanges = snapshot?.latestFileChanges ?? (localFileHeader?.kind === "turnHeader" ? localFileHeader : undefined);
+  const statusCapsules = !isDraft || localGoalView || localPlanView || latestChanges || workflowRunsView?.runs.length ? (
     <ConversationStatusPanel
-      latestFileChanges={snapshot?.latestFileChanges}
-      fileChangesContext={rowContext}
+      latestFileChanges={latestChanges}
+      fileChangesContext={timelineRowContext}
       worktreeRoot={sessionWorktreeRoot}
       workspacePath={workspacePath}
       workspaceIdentity={workspaceIdentity}
@@ -6597,8 +6613,8 @@ export function SessionPane({
       activityAvatarDismissed={snapshot?.activityAvatarDismissed}
       workflowRuns={workflowRunsView?.runs ?? []}
       endedSubagentCount={subagents.endedTotal}
-      rootSessionId={rootSessionId ?? sessionId ?? undefined}
-      parentSessionId={sessionId ?? undefined}
+      rootSessionId={rootSessionId ?? sessionId ?? localSessionId ?? undefined}
+      parentSessionId={sessionId ?? localSessionId ?? undefined}
       onPauseGoal={
         !readOnly && !selectionSideChat && snapshot?.availability.pauseGoal.allowed
           ? handlePauseGoal
@@ -6623,7 +6639,7 @@ export function SessionPane({
               })
           : undefined
       }
-      onCancelBackgroundWork={readOnly || runtimeOffline ? undefined : handleCancelBackgroundWork}
+      onCancelBackgroundWork={readOnly || (runtimeOffline && !localCommand) ? undefined : handleCancelBackgroundWork}
       onStopSubagent={readOnly || runtimeOffline ? undefined : handleStopSubagent}
       timersPaused={runtimeOffline}
       pendingSubagentStops={panelPendingSubagentStops}

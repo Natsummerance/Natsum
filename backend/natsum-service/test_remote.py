@@ -40,6 +40,25 @@ class RemoteBindingTest(unittest.TestCase):
             self.binding.call({'op':'selection','provider':'DeekSuck','model':'fixture'},self.account,'two')
             self.assertEqual(self.binding.owner['id'],2)
 
+    def test_local_admin_uses_site_mount_without_registering_another_device(self):
+        row={'user':{'id':1,'role':'admin','username':'local'},'site_cookie':'fixture'}
+        account=SimpleNamespace(_get=lambda token:row,origin=lambda:'http://127.0.0.1:8800',
+             _request=lambda *a,**k:({'desktop':'reachable'},None))
+        self.binding.server.server_port=5279
+        result=self.binding.call({'op':'status'},account,'one')
+        self.assertTrue(result['online'])
+        self.assertEqual(result['pocketUrl'],'/natsum/')
+        self.assertIsNone(self.binding.process)
+
+    def test_unrelated_window_does_not_detach_bound_owner(self):
+        self.binding.owner={'id':1,'username':'fixture-one'}
+        self.binding.token='one'
+        self.binding.info.update(enabled=True,online=True)
+        self.binding.call({'op':'selection','provider':'oMLX'},self.account,None)
+        self.assertTrue(self.binding.info['online'])
+        self.binding.call({'op':'selection','provider':'oMLX'},self.account,'one')
+        self.assertFalse(self.binding.info['enabled'])
+
     def test_install_identity_is_stable_private_and_not_machine_serial(self):
         first=self.binding._install_id()
         self.assertEqual(first,self.binding._install_id())

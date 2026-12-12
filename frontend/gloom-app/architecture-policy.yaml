@@ -2093,6 +2093,20 @@ modules:
       - packages/ui/src/GitPane/contract.ts
     layers:
       ui: .
+  # natsum-workflow：由 architecture:adopt 登记
+  - id: natsum-workflow
+    roots:
+      - packages/web/src/natsum-workflow
+    managed: true
+    requires:
+      - shared
+      - ui
+      - web
+    publicEntrypoints:
+      - packages/web/src/natsum-workflow/index.ts
+      - packages/web/src/natsum-workflow/contract.ts
+    layers:
+      ui: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

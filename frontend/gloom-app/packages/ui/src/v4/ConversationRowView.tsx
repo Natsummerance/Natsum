@@ -20,7 +20,6 @@ import {
   CheckIcon,
   Clock,
   CopyIcon,
-  DatabaseIcon,
   FileIcon,
   InfoIcon,
   PencilIcon,
@@ -313,66 +312,10 @@ const CopyRowAction = memo(function CopyRowAction({
   );
 });
 
-/** 轮 token 用量（DSH 风格：与复制/fork/时间同排的安静文本，不再单独占一行）。
- *  数据来自宿主注入的 NatsumIntegration.turnUsage（按 turnId 索引）；文案规则与
- *  旧轮尾独立用量行一致：performanceUsage=detailed 显示「输入/输出/总计」，
- *  compact 只显示「输出」；缺席或非法数值按字段过滤，全空则不渲染。 */
+/** 每轮仅显示一个用量图标。复用 Dumps 门户弹窗，避免虚拟滚动行裁切明细。 */
 export const TurnUsageInline = memo(function TurnUsageInline({ turnId }: { turnId?: string }) {
-  const natsum = useContext(NatsumIntegration);
-  const usage = turnId ? natsum?.turnUsage?.[turnId] : undefined;
-  const presentation = natsum?.chatPresentation;
-  const fields: Array<[string, number | undefined]> = [];
-  if (usage && presentation) {
-    const detailed = presentation.performanceUsage === "detailed";
-    if (detailed) fields.push(["输入", usage.prompt_tokens]);
-    fields.push(["输出", usage.completion_tokens]);
-    if (detailed) fields.push(["总计", usage.total_tokens]);
-  }
-  const valid = fields.filter(
-    (item): item is [string, number] =>
-      typeof item[1] === "number" && Number.isFinite(item[1]) && item[1] >= 0,
-  );
-  if (valid.length === 0) return null;
-  return <TurnUsageIconDialog usage={valid} performanceUsage={presentation?.performanceUsage} />;
-});
-
-/** DSH 轮尾用量形态：数据库图标＋紧凑总量按钮，点击弹出明细对话框
- *  （原 TurnUsagePanel 的 IconActions 版式；展开式文本读数改为图标入口）。 */
-const TurnUsageIconDialog = memo(function TurnUsageIconDialog({ usage, performanceUsage }: {
-  usage: Array<[string, number]>;
-  performanceUsage?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const total = usage.find(([label]) => label === "总计")?.[1] ?? usage[usage.length - 1]?.[1];
-  return (
-    <span className="relative inline-flex" data-natsum-turn-usage={performanceUsage}>
-      <button
-        type="button"
-        aria-label="本轮 token 用量"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
-        className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-ui-xs text-foreground-subtle transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <DatabaseIcon className="size-3.5" />
-        {total !== undefined ? total.toLocaleString() : ""}
-      </button>
-      {open ? (
-        <span
-          role="dialog"
-          aria-label="本轮 token 用量明细"
-          className="absolute bottom-full left-0 z-50 mb-1 flex min-w-40 flex-col gap-1 rounded-lg border border-border bg-popover p-2 text-ui-xs text-popover-foreground shadow-lg"
-        >
-          {usage.map(([label, count]) => (
-            <span key={label} className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">{label}</span>
-              <span>{count.toLocaleString()}</span>
-            </span>
-          ))}
-        </span>
-      ) : null}
-    </span>
-  );
+  const render = useContext(NatsumIntegration)?.turnUsagePill;
+  return turnId && render ? render(turnId) : null;
 });
 
 /** 请求在底部 composer 编辑该 user 行（docs/ui/composer-edit-mode.md）；提交由 composer 完成。 */
@@ -1664,7 +1607,7 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
           onRetry={onRetry}
           className={cn(
             "mt-1",
-            context.compactForRemoteControl
+            context.compactForRemoteControl || row.actions?.canFork === true
               ? "opacity-100"
               : "opacity-0 transition-opacity group-hover/assistant-row:opacity-100 focus-within:opacity-100",
           )}

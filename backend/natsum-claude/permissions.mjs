@@ -4,6 +4,18 @@
 // model can adapt to, never as a silent success.
 import {choosePermission} from '../native-runtime.mjs';
 const WRITE_TOOLS=new Set(['Write','Edit','MultiEdit','NotebookEdit']);
+// A read-only workflow step is a question, not a request for a project plan.
+// Restrict the SDK's tool surface before it starts, including tools that do
+// not normally ask canUseTool for permission. Explicit plan turns stay native.
+export function sdkPermissions(runtime){
+ if(runtime.planMode)return {permissionMode:'plan'};
+ if(runtime.permission==='read-only'){
+  if(runtime.parentWorkflowSession)return {permissionMode:'default',
+   tools:['Read','Glob','Grep','AskUserQuestion'],mcpServers:{},strictMcpConfig:true};
+  return {permissionMode:'plan'};
+ }
+ return {permissionMode:runtime.permission==='danger-full-access'?'bypassPermissions':runtime.approvalPrompts?'default':'acceptEdits'};
+}
 export async function nativePermission(name,args,context,runtime={}){
  const mode=runtime.permission??'read-only';
  const prompts=runtime.approvalPrompts===true;

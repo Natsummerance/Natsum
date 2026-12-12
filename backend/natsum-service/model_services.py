@@ -30,7 +30,7 @@ class LocalModelServices:
         issues={}
         sources=[("omlx",self.primary),("splash",self.splash)]
         if self.account_bridge is not None:sources.append(("deeksuck",self.account_bridge))
-        if self.owner is not None:
+        if self.owner is not None and (getattr(self.owner,'data_root',None) or getattr(self.owner,'local_features',None)):
             from provider_models import ProviderModels
             if self.personal is None:self.personal=ProviderModels(self.owner)
             sources.append(('personal',self.personal))

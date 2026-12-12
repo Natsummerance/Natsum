@@ -29,7 +29,7 @@ ROW_COMPACT_STATES = {'running':'running','completedSuccess':'success','complete
 ROW_TOOL_STATES = {'running':'running','succeeded':'success','failed':'error','denied':'cancelled','cancelled':'cancelled'}
 ROW_TEXT_STATES = {'running':'streaming','failed':'failed','completedInterrupted':'interrupted'}
 ROW_SUBAGENT_STATES = {'running':'running','succeeded':'success','failed':'failed','denied':'cancelled','cancelled':'cancelled'}
-SUBAGENT_NAMES = frozenset({'Agent','Task','subagent'})
+SUBAGENT_NAMES = frozenset({'Agent','Task','subagent','agent','task','spawn_agent','spawnAgent','delegate_tasks','launch_agent','spawn_subagent'})
 CONVERSATION_ROW_WINDOW = 400
 
 
@@ -236,21 +236,6 @@ class NativeProjection:
                 ids.difference_update(row['session_id'] for row in db.execute('SELECT session_id FROM purged_gui_sessions WHERE workspace=?',(self.workspace,)))
         return sorted(ids-deleted)
 
-    def session_summaries(self):
-        result=[]
-        for sid in self.session_ids():
-            try:
-                facts=self._thin_facts(sid)
-                config,meta,turns,rows=facts
-                # 启动预热的空草稿不进会话索引：无标题、无轮次、未置顶/归档。
-                if not meta['title'] and not turns and not rows and not config.get('pinned') \
-                   and not config.get('archived') and self._summary(sid,*facts)['phase'] in ('draft','prewarming'):
-                    continue
-                result.append(self._summary(sid,*facts))
-            except ModelError as error:
-                if error.status!=404:raise
-        return result
-
     def sessions_index_snapshot(self,epoch,seq=None):
         if not isinstance(epoch,str) or not epoch:raise ModelError(400,'invalid_epoch','列表日志代际无效')
         return {'protocolVersion':1,'workspaceId':self.workspace,'logEpoch':epoch,'sessions':self.session_summaries()}
@@ -315,6 +300,9 @@ class NativeProjection:
             current=next_id()
             header={'rowId':current,'turnId':identifier,'kind':'turnHeader','origin':'userInput','executionKind':'agent',
                     'state':turn_state,'startedAt':started,'createdAt':started,'createdAtSeq':current}
+            step=turn.get('workflowStep')
+            launch=step.get('launch') if isinstance(step,dict) else None
+            if launch:header.update(origin='workflowLaunch',workflowLaunch=launch)
             if ended is not None:header['endedAt']=ended
             usage=turn.get('usage')
             # 已工作口径与 DSH 统计一致：模型调用时间累计（排除工具执行）。内核未报
@@ -326,16 +314,28 @@ class NativeProjection:
                     header['modelDurationMs']=model_ms
                     if turn_state!='running':header['activeMs']=model_ms
                 if tool_ms is not None:header['toolDurationMs']=tool_ms
+            from native_details import file_summary
+            changes=file_summary(turn)
+            if changes['files']:
+                header['fileChanges']={k:changes[k] for k in ('files','additions','deletions')}
+                header['entityId']=identifier
             result.append(header)
             text=turn.get('text') or ''
-            if text.lstrip().startswith('/compact'):
+            manual=text.strip().split(maxsplit=1)[:1]==['/compact']
+            compact=turn.get('compaction') or {}
+            if manual or compact:
                 current=next_id()
                 result.append({'rowId':current,'turnId':identifier,'kind':'timelineMarker','createdAt':started,'createdAtSeq':current,
-                    'marker':{'type':'compact','origin':'manual','status':ROW_COMPACT_STATES.get(state,'success')}})
-            elif text:
+                    'marker':{'type':'compact','origin':'manual' if manual else 'auto',
+                              'status':compact.get('status') if compact.get('status') and not manual else ROW_COMPACT_STATES.get(state,'success'),
+                              **{key:compact[key] for key in ('tokensBefore','tokensAfter') if key in compact}}})
+            if text and not manual:
                 current=next_id()
-                result.append({'rowId':current,'turnId':identifier,'kind':'userInput','origin':'realUser','text':text,
-                    'createdAt':started,'createdAtSeq':current})
+                from runs import queue_attachment_refs
+                files=queue_attachment_refs(turn.get('textAttachments') or [])
+                result.append({'rowId':current,'turnId':identifier,'kind':'userInput','origin':'workflowLaunch' if launch else 'realUser','text':text,
+                    **({'workflowLaunch':launch} if launch else {}),
+                    **({'attachments':files} if files else {}),'createdAt':started,'createdAtSeq':current})
             reasoning=turn.get('reasoning') or ''
             if reasoning:
                 current=next_id()
@@ -436,7 +436,7 @@ class NativeProjection:
 
     WORKFLOW_RUN_STOP_STATUSES = {'completed': 'completed', 'cancelled': 'stopped', 'error': 'errored', 'failed': 'errored'}
 
-    def _workflow_runs_state(self, sid):
+    def _workflow_runs_state(self, sid, turns=None):
         """DSH tool-workflow session events -> native workflowRuns projection.
 
         The events table is the sole source: runner.mjs forwards every SDK session
@@ -530,10 +530,24 @@ class NativeProjection:
                 for actor in run['actors']:
                     if actor.get('status') != 'completed':
                         actor['status'] = 'completed'
+        from native_details import step_runs
+        if turns is None:
+            try:turns=self._facts(sid)[2]
+            except ModelError as exc:
+                if exc.code!='session_not_found':raise
+                turns=[]
+        from saved_workflows import journal,summaries
+        for run in step_runs(turns):
+            saved=journal(getattr(self.server,'runs',None),run['runId'],sid)
+            if saved:
+                run.update(status=saved['status'],toolCallId=saved['toolCallId'],artifacts=summaries(saved))
+            if run['runId'] not in runs:
+                runs[run['runId']]=run
+                order.append(run['runId'])
         kept = order[-8:]
         if not kept:
             return None
-        return {'runs': [runs[key] for key in kept], 'revision': len(kept)}
+        return {'runs': [runs[key] for key in kept], 'revision': max(len(kept),sum(runs[key]['lastEventSequence'] for key in kept))}
 
     def _plan_state(self, sid):
         """DSH todo/write session events -> native PlanState.
@@ -670,8 +684,12 @@ class NativeProjection:
             'activeWorks':[{'kind':'primaryTurn','startedAt':timestamp(active['turn'].get('started'))}] if active else [],
             'lastError':last_error,'apiRetry':None}
         availability={name:{'allowed':True} for name in ('fork','compact','switchModelConfig','setFollowupMode','queueEdit','sendQueuedNow')}
-        availability['pauseGoal']={'allowed':False,'reasonCode':'goal_not_active'}
-        availability['resumeGoal']={'allowed':False,'reasonCode':'goal_not_active'}
+        goal=self._goal_state(sid)
+        for action,required in (('pauseGoal','active'),('resumeGoal','paused')):
+            availability[action]=({'allowed':True} if goal and goal.get('status')==required
+                                  else {'allowed':False,'reasonCode':'goal_not_active'})
+        runs=getattr(self.server,'runs',None)
+        queue=runs.conversation_queue(sid) if runs and hasattr(runs,'conversation_queue') else {'items':[],'autoDrain':True}
         source=meta.get('titleSource') or config.get('titleSource')
         if source not in ('default','generated','custom'):source='default'
         levels=[]
@@ -693,7 +711,8 @@ class NativeProjection:
             cumulative['cacheWriteTokens']+=integer(usage.get('cache_creation_input_tokens'))
         limits=config.get('limits') or {}
         window=integer(limits.get('contextWindow'))
-        context=integer((latest.get('usage') or {}).get('prompt_tokens'))
+        usage=latest.get('usage') or {}
+        context=integer(usage.get('last_prompt_tokens',usage.get('prompt_tokens')))+integer(usage.get('last_completion_tokens',usage.get('completion_tokens')))
         usage_state={'contextWindow':{'usedTokens':context,'maxTokens':window,'autoCompactThresholdTokens':None} if window>0 else None,
                      'cumulative':cumulative}
         works=[]
@@ -721,11 +740,11 @@ class NativeProjection:
         result={'protocolVersion':1,'sessionId':sid,'logEpoch':epoch,'seq':seq,'revision':integer(config.get('revision'),seq),
             'control':control,'availability':availability,'inputRouting':{'mode':'startNow'},
             'meta':{'title':meta['title'] or '','titleSource':source},
-            'config':config_state,'usage':usage_state,'queue':{'items':[],'autoDrain':True},
+            'config':config_state,'usage':usage_state,'queue':queue,
             'pendingInteractions':self._conversation_interactions(self._pending(rows)),'pendingCommands':[],
-            'backgroundWorks':works,'goal':self._goal_state(sid),'plan':self._plan_state(sid),
+            'backgroundWorks':works,'goal':goal,'plan':self._plan_state(sid),
             'subagents':self._subagents_projection_state(turns),'rows':rows_state}
-        runs=self._workflow_runs_state(sid)
+        runs=self._workflow_runs_state(sid,turns)
         if runs:result['workflowRuns']=runs
         return result
 
@@ -789,12 +808,17 @@ class NativeProjection:
         config,_,turns,_=self._facts(sid)
         return self._messages(sid,config,turns)
 
-    def session_summaries(self,limit=1000):
+    def session_summaries(self,limit=1000,*,requested_ids=None):
         """会话摘要：sessions-index schema 要求 workspaceId/phase/sessionEnded/
         hasBackgroundWork/lastActivityAt/createdAt，取薄事实投影（_summary）；
         逐会话全量快照才有内核往返，薄事实只走 sqlite。"""
         out=[]
-        for sid in self.session_ids()[:limit]:
+        # 对账须包含已经创建的空草稿，也不能被列表分页裁掉。
+        ids=self.session_ids()
+        if requested_ids is not None:
+            requested=set(requested_ids)
+            ids=[sid for sid in ids if sid in requested]
+        for sid in ids[:limit]:
             try:
                 facts=self._thin_facts(sid)
             except ModelError as error:
@@ -802,7 +826,7 @@ class NativeProjection:
                 continue
             config,meta,turns,rows=facts
             # 启动预热的空草稿不进会话索引：无标题、无轮次、未置顶/归档。
-            if not meta['title'] and not turns and not rows and not config.get('pinned') \
+            if requested_ids is None and not meta['title'] and not turns and not rows and not config.get('pinned') \
                and not config.get('archived'):
                 continue
             summary=self._summary(sid,*facts)
@@ -829,7 +853,8 @@ class NativeProjection:
         settings={'model':{'available':copy.deepcopy(config.get('models',[])),**({'current':selected} if selected else {})},
                   'thoughtLevel':{'enabled':bool(thought),'available':copy.deepcopy(config.get('thoughtLevels',[])),**({'current':thought} if thought else {})},'mode':{'current':mode}}
         reported=sum(integer((turn.get('usage') or {}).get('total_tokens')) for turn in turns)
-        context=integer((latest.get('usage') or {}).get('prompt_tokens'))
+        usage=latest.get('usage') or {}
+        context=integer(usage.get('last_prompt_tokens',usage.get('prompt_tokens')))+integer(usage.get('last_completion_tokens',usage.get('completion_tokens')))
         limits=config.get('limits') or {}
         projection={'sessionId':sid,'status':status,'mode':mode,'turnCount':len(turns),'totalTokenCount':reported,'contextUsed':context,
                     'contextWindow':integer(limits.get('contextWindow')),'pendingPermissions':[],'activeToolCalls':[],'backgroundJobs':[]}
@@ -841,6 +866,8 @@ class NativeProjection:
             if tool.get('state')=='running':projection['activeToolCalls'].append({'toolCallId':tool['id'],'toolName':tool.get('name','tool'),'status':'running',**({'startedAt':timestamp(tool['started'])} if tool.get('started') is not None else {})})
         for row in rows:
             if row['background']:projection['backgroundJobs'].append({'requestId':row['turn']['id'],'sessionId':sid,'active':True,**({'count':row['turn']['backgroundTasks']} if row['turn'].get('backgroundTasks') is not None else {})})
+        target=self._goal_state(sid)
+        if target:projection['target']=target
         if latest.get('error'):projection['lastError']={'type':'natsum','message':latest['error']}
         # Pending interaction payload remains in real NativeServices producer.
         # No invented native permission options or risk classifications.

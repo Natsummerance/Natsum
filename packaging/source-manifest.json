@@ -1,5 +1,5 @@
 {
-  "version": "0.2.6",
+  "version": "0.2.12",
   "purpose": "Explicit source delivery allowlist; never stage the entire working tree.",
   "files": [
     ".gitignore",
@@ -60,6 +60,13 @@
   "required": [
     "backend/native-runtime.mjs",
     "backend/natsum-service/native_actors.py",
+    "backend/natsum-service/native_attachments.py",
+    "backend/natsum-service/idle_tasks.py",
+    "backend/natsum-service/saved_workflows.py",
+    "frontend/gloom-app/packages/web/src/natsum-workflow/index.ts",
+    "frontend/gloom-app/packages/ui/src/settings/saved-workflows/useSavedWorkflowLauncher.ts",
+    "backend/natsum-claude/permissions.mjs",
+    "backend/natsum-service/native_details.py",
     "backend/natsum-service/remote.py",
     "backend/natsum-service/runs.py",
     "backend/natsum-core/src/runs-jsonl.mjs",
@@ -68,6 +75,8 @@
     "backend/natsum-dsh/preset-owner.mjs",
     "backend/natsum-dsh/presets.patch.yml",
     "backend/natsum-mcp/pi-web/native-server.mjs",
+    "backend/natsum-tools/native-server.mjs",
+    "backend/natsum-tools/package-lock.json",
     "backend/natsum-service/native_questions.py",
     "frontend/gloom-app/packages/web/src/natsum-chat.ts",
     "frontend/gloom-app/packages/web/src/natsum-agent-controls.tsx",

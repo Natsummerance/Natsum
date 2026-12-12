@@ -77,5 +77,24 @@ if(fixture){
 else if(managedOwner?.owned)app.once('will-quit',event=>{
  event.preventDefault();void managedOwner.release().finally(()=>app.exit(0));
 });
+// Opt-in installation smoke check. No page content or account data is captured.
+if(!fixture&&process.argv.includes('--check-window')){
+ app.on('browser-window-created',(_event,window)=>{
+  const contents=window.webContents;
+  contents.once('did-finish-load',()=>{
+   if(!contents.getURL().startsWith(owner.context.origin+'/assets/electron/natsum.html'))return;
+   let attempts=0;
+   const timer=setInterval(async()=>{
+    if(contents.isDestroyed()||++attempts>100){clearInterval(timer);return;}
+    const stateReady=await contents.executeJavaScript(`Boolean(
+      window.gloom && window.gloomPluginSandbox && window.__NATSUM_MAC_DESKTOP__ &&
+      !window.require && document.querySelector('#root > *') && !document.querySelector('.natsum-wait') &&
+      (document.querySelector('[contenteditable="true"]') || document.querySelector('input[type=password]'))
+    )`).catch(()=>false);
+    if(stateReady){clearInterval(timer);writeFileSync(join(state,'window-check'),'ready');}
+   },300);
+  });
+ });
+}
 if(fixture&&process.env.NATSUM_ELECTRON_PRODUCT_PROBE==='1')await import('./product-probe.mjs');
 await import('./dist/main/index.js');

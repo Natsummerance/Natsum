@@ -29,8 +29,16 @@ class NativeDshGoals(unittest.TestCase):
             rows=self.wait_run(2)
         self.assertEqual({row['state'] for row in rows},{'completedSuccess'},rows)
         self.assertEqual(len(self.model.calls),2,self.model.calls)
-        goal=self.remote('invoke',{'namespace':'goals','method':'get','args':{'agentId':sid}})
-        self.assertTrue(goal['ok'],goal)
+        # The DSH driver updates its goal after the second turn commits to Runs.
+        # Wait for that separate acknowledgement, rejecting unexpected phases immediately.
+        deadline=time.monotonic()+5
+        while True:
+            goal=self.remote('invoke',{'namespace':'goals','method':'get','args':{'agentId':sid}})
+            self.assertTrue(goal['ok'],goal)
+            if goal['value']['phase']!='active' or time.monotonic()>=deadline:break
+            self.assertLessEqual(goal['value']['roundsStarted'],2)
+            time.sleep(.05)
+        self.assertEqual(len(self.model.calls),2,self.model.calls)
         self.assertEqual(goal['value']['roundsStarted'],2)
         self.assertEqual(goal['value']['maxGoalRounds'],2)
         self.assertIn(goal['value']['phase'],['blocked','paused'])

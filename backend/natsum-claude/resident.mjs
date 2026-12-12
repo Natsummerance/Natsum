@@ -1,4 +1,4 @@
-import {nativePermission} from './permissions.mjs';
+import {nativePermission,sdkPermissions} from './permissions.mjs';
 // One official streaming Query per Natsum actor; open input retains native tasks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
 import * as sdk from '@anthropic-ai/claude-agent-sdk';
@@ -35,7 +35,7 @@ try{
     const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
      cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{sessionId:previous.sessionId=randomUUID()}),
      settings:data.nativeHooks&&Object.keys(data.nativeHooks).length?{hooks:data.nativeHooks}:undefined,
-     permissionMode:runtime.planMode||runtime.permission==='read-only'?'plan':runtime.permission==='danger-full-access'?'bypassPermissions':runtime.approvalPrompts?'default':'acceptEdits',allowDangerouslySkipPermissions:runtime.permission==='danger-full-access',
+     allowDangerouslySkipPermissions:runtime.permission==='danger-full-access',
      canUseTool:async(name,args,context)=>{
       if(name==='AskUserQuestion'){
        const result=await question(args.questions.map((q,i)=>({id:String(i),question:q.question,options:q.options?.map(o=>({id:o.label,label:o.label,description:o.description})),multiple:q.multiSelect,allowFreeText:true})),{...args,id:context.toolUseID});
@@ -43,7 +43,7 @@ try{
       }
       return nativePermission(name,args,context,runtime);
      },
-     model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},mcpServers:mcpServers(),disallowedTools:['WebSearch'],enableFileCheckpointing:true,includePartialMessages:true,
+     model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},mcpServers:mcpServers(),...sdkPermissions(runtime),disallowedTools:['WebSearch'],enableFileCheckpointing:true,includePartialMessages:true,
      hooks:{PreCompact:[{hooks:[async()=>{await auxiliaryPhase(true);return {}; }]}],PostCompact:[{hooks:[async()=>{await auxiliaryPhase(false);return {}; }]}]},
      env:{...process.env,...providerEnv,CLAUDE_CONFIG_DIR:profile,CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',ANTHROPIC_MODEL:data.model,ANTHROPIC_SMALL_FAST_MODEL:data.model,CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536),CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144)},
     };

@@ -8,6 +8,21 @@ from service_worker import ServiceWorker
 from omlx import ModelError
 from host_operations import ELECTRON_WORKER_METHODS
 _CURRENT_ACCOUNT = object()
+
+def workspace_features(server):
+    """Replace a stopped worker for the next request. Never replay a submitted command."""
+    with server.local_features_lock:
+        worker = server.local_features
+        if isinstance(worker, LocalFeatures) and not worker.closing and (
+                worker.broken or worker.process.poll() is not None):
+            worker.close()
+            worker = server.local_features = None
+        if worker is None:
+            worker = server.local_features = LocalFeatures(
+                server.workspace.root, server.data_root, server.origin, server.feature_account)
+        return worker
+
+
 class LocalFeatures(ServiceWorker):
     def __init__(self,workspace,profile,origin=None,account_context=None):
         root=Path(__file__).resolve().parents[2]

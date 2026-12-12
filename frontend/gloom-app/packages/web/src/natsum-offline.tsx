@@ -1,4 +1,5 @@
-import {localAccountServices} from "./natsum-local-services.js";
+import {workflowService} from "./natsum-workflow/index.js";
+import {localAccountServices,siteBilling} from "./natsum-local-services.js";
 import {withNatsumShareImportPlatform,completeNatsumShareImport} from "./natsum-share-import.js";
 import {localFeatureServices} from "./natsum-local-features.js";
 import {kernelCapability,kernelCapabilityAny} from "./natsum-capabilities.js";
@@ -11,13 +12,13 @@ import "core-js/stable/object/group-by";
 import { useCallback, useSyncExternalStore, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type {IPlatformService,WebRemoteControlWorkspaceListResult,WebRemoteControlWorkspaceSwitchOptions} from "@gloom/shared";
-import { AppErrorBoundary, GloomIntlProvider, Root, useGloomIntl } from "@gloom/ui";
+import { AppErrorBoundary, GloomIntlProvider, Root } from "@gloom/ui";
 import { DumpsWorkspaceTree } from "@natsum/dumps-workspace";
 import { NatsumIntegration } from "../../ui/src/NatsumIntegration.js";
 import { DumpsComposerStats, UsagePill, dumpsStatsTranslate } from "@natsum/dumps-performance";
-import { AccountDialog } from "./natsum-account.js";
+import { AccountDialog, createDeekSuckSession } from "./natsum-account.js";
 import type { DeekSuckUser } from "./natsum-account.js";
-import { NativeDumpsProvider, DumpsNativeSlot } from "./natsum-native-dumps-host.js";
+import { NativeDumpsProvider, DumpsNativeSlot, isTeamCall } from "./natsum-native-dumps-host.js";
 import { WorkspaceTerminal } from "./natsum-plugins.js";
 import { createPreferences, type Preferences } from "./natsum-preferences.js";
 import { getDumpsPresentationPolicy } from "@natsum/dumps-settings";
@@ -27,7 +28,7 @@ import { createWebPlatform } from "./platform/index.js";
 import { createNatsumOfflineServices, NatsumDisconnectedError } from "./natsum-offline-services.js";
 import { fileService, getWorkspaceInfo, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
 import { createNatsumModelService, type NatsumModel } from "./natsum-model-service.js";
-import { createChat, localValue, requestLocal } from "./natsum-chat.js";
+import { createChat, localValue } from "./natsum-chat.js";
 import {workspaceNavigationUrl} from "./natsum-workspace.js";
 import {toast} from "../../ui/src/components/ui/toast.js";
 import {createNatsumServiceBridge} from "./natsum-service-channel.js";
@@ -89,12 +90,13 @@ interface PocketWorkspaceSwitcher {
   startDraft(key:string):Promise<void>;
   openProjectDraft: NonNullable<NonNullable<Parameters<typeof Root>[0]["webRemoteControlWorkspaceSwitcher"]>["openProjectDraft"]>;
 }
-function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferences, featureMethods:Record<string,string[]>) {
+function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethods:Record<string,string[]>) {
+  const catalog:Model[]=[];
   const models = createNatsumModelService(catalog);
   const preferences = createPreferences(initial);
-  const previous=initial.values["gloom.nativeModelSelection"];
-  if(previous&&typeof previous==="object"&&"providerId" in previous&&"modelId" in previous&&typeof previous.providerId==="string"&&typeof previous.modelId==="string")
-    models.modelSelectionService.applyNatsumSelection(previous as Parameters<typeof models.modelSelectionService.applyNatsumSelection>[0]);
+  let restoreSelection=initial.values["gloom.nativeModelSelection"];
+  let revision=0,disposed=false;
+  let catalogState={loading:!!info.omlxEnabled,error:"",revision};
   const runtime = createChat(info, models);
   let selectionWrite=Promise.resolve();
   const saveSelection=()=>{
@@ -102,25 +104,26 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
       const selection=models.getSelection();
       const value=selection?{providerId:selection.provider,modelId:selection.id,...(selection.effort?{options:{reasoningLevel:selection.effort}}:{})}:null;
       if(JSON.stringify(preferences.adapter.getSnapshot().values["gloom.nativeModelSelection"]??null)===JSON.stringify(value))return;
-      if(!await preferences.adapter.save({"gloom.nativeModelSelection":value}))
-        if(!await preferences.adapter.save({"gloom.nativeModelSelection":value}))throw new Error("模型选择已在其它窗口更新，请重新选择");
+      if(!await preferences.adapter.save({"gloom.nativeModelSelection":value}))throw new Error("模型选择已在其它窗口更新，请重新选择");
     }).catch(error=>{toast(error instanceof Error?error.message:String(error));});
   };
   const stopPersistSelection=models.subscribeSelection(saveSelection);
-  if(models.getSelection())saveSelection();
-  const serviceBridge=createNatsumServiceBridge({executor:()=>runtime.getView().executor,workspacePath:()=>info.root,onError:error=>toast(error.message),afterCall:async(service,method,args)=>{
-    if(service==="tasks"&&!["listTaskMetas","getTaskMeta","previewArchivedTaskDeletion","previewArchivedTaskDeletions"].includes(method))await runtime.refreshSessions();
+  const serviceBridge=createNatsumServiceBridge({batchEvents:true,executor:()=>runtime.getView().executor,watchExecutor:runtime.chat.subscribe,workspacePath:()=>info.root,onError:error=>toast(error.message),afterCall:async(service,method,args)=>{
+    if(service==="tasks"&&!/^(list|get|read|preview|initialize|release|query|subscribe|unsubscribe|resync)/.test(method))await runtime.refreshSessions();
     if(service==="providerSettings"&&!["getView","resolveModelConfig","testModelConnectivity"].includes(method))await refreshModels();
     if(service==="conversationShare"&&method==="importShare")completeNatsumShareImport((args[0] as {shareCode?:unknown}|undefined)?.shareCode);
   }});
   const providerSettingsNative=featureMethods.providerSettings?.includes("getView")===true;
-  const providerSettings=providerSettingsNative?serviceBridge.service<Parameters<typeof Root>[0]["services"]["providerSettingsService"]>("providerSettings"):models.providerSettingsService;
-  const providerChanges=providerSettingsNative?providerSettings.onDidChange(()=>{void refreshModels().catch(error=>toast(String(error)));}):undefined;
-  const featureServices=localFeatureServices(services,featureMethods,runtime.refreshSessions,serviceBridge,runtime.projectService);
+  const providerSettings=serviceBridge.service<Parameters<typeof Root>[0]["services"]["providerSettingsService"]>("providerSettings");
+  const providerChanges=featureMethods.providerSettings?.includes("onDidChange")
+    ?providerSettings.onDidChange(()=>{void refreshModels().catch(error=>toast(String(error)));}):undefined;
+  const featureServices=localFeatureServices(featureMethods,serviceBridge,runtime.projectService,info.root);
   const broadcast=featureServices.broadcastService??services.broadcastService;
+  const accountSession=createDeekSuckSession(info.deeksuckEnabled===true);
   const local = {
     ...featureServices,
-    ...localAccountServices(preferences),
+    ...localAccountServices(preferences,models.modelSelectionService),
+    oauthService:accountSession.service,
     settingService: preferences.settingService,
     modelSelectionService: models.modelSelectionService,
     providerSettingsService: providerSettings,
@@ -158,28 +161,62 @@ function connectRuntime(info: WorkspaceInfo, catalog: Model[], initial: Preferen
       await navigateNatsumWorkspace({...runtime,info},target.workspacePath);
     },
   };
-  async function refreshModels() {
-      const [next,status] = await Promise.all([localValue<{models: Model[]}>("models", {}),getWorkspaceInfo()]);
-      Object.assign(info,status);
+  async function refreshModels(initial=false) {
+    const request=++revision;
+    catalogState={...catalogState,loading:true};
+    runtime.publish();
+    try{
+      const [next,status]=await Promise.all([
+        localValue<{models:Model[]}>("models",{}),
+        initial?Promise.resolve(info):getWorkspaceInfo(AbortSignal.timeout(10000)),
+      ]);
+      if(disposed||request!==revision)return;
+      if(status.root!==info.root)throw new Error("工作区已切换，请重新打开模型设置");
       models.updateModels(next.models);
-      catalog.splice(0, catalog.length, ...next.models);
-      runtime.publish();
+      Object.assign(info,status);
+      catalog.splice(0,catalog.length,...next.models);
+      const saved=restoreSelection;
+      if(saved && typeof saved==="object" && "providerId" in saved && "modelId" in saved &&
+          typeof saved.providerId==="string" && typeof saved.modelId==="string" && !models.getSelection()){
+        models.modelSelectionService.applyNatsumSelection(saved as Parameters<typeof models.modelSelectionService.applyNatsumSelection>[0]);
+      }
+      if(models.getSelection())restoreSelection=undefined;
+      catalogState={loading:false,error:"",revision};
+    }catch(error){
+      if(disposed||request!==revision)return;
+      catalogState={loading:false,error:error instanceof Error?error.message:"暂时无法读取模型目录",revision};
+      throw error;
+    }finally{if(!disposed&&request===revision)runtime.publish();}
   }
+  if(info.omlxEnabled)void refreshModels(true).catch(()=>{ /* 错误由目录状态展示，保留工作区和登录入口。 */ });
   return { ...runtime, mobileWorkspaceSwitcher, platform:connectedPlatform, services: connected, models, catalog, preferences, info, featureMethods, providerSettingsNative,
-    dispose(){stopPersistSelection();providerChanges?.dispose();serviceBridge.dispose();runtime.dispose();},
+    accountSession,
+    getCatalogState:()=>catalogState,
+    dispose(){disposed=true;accountSession.dispose();stopPersistSelection();providerChanges?.dispose();serviceBridge.dispose();runtime.dispose();},
     refreshModels,
   };
 }
 export type Runtime = ReturnType<typeof connectRuntime>;
+// 项目树和窗口控制器可能在同一次点击中同时请求切换。只提交一次导航。
+let pendingNavigation:{url:string;request:Promise<void>}|undefined;
 async function navigateNatsumWorkspace(runtime:Pick<Runtime,"info"|"getView"|"openSharedSession">, workspace:string, taskId?:string) {
   if (workspace === runtime.info.root) {
     if (!await runtime.openSharedSession(taskId)) throw new Error(runtime.getView().notice || "无法打开会话");
     return;
   }
   // 目录必须先经 Host 验证；旧页面离开只 detach，后台运行仍归服务端所有。
-  const info = await getWorkspaceInfo(AbortSignal.timeout(10000), workspace);
-  if (info.root !== workspace) throw new Error("工作区未切换到所选目录");
-  window.location.assign(workspaceNavigationUrl(workspace, taskId));
+  const url=workspaceNavigationUrl(workspace, taskId);
+  if(pendingNavigation?.url===url)return pendingNavigation.request;
+  const navigation={url,request:Promise.resolve()};
+  pendingNavigation=navigation;
+  const clear=()=>{if(pendingNavigation===navigation)pendingNavigation=undefined;};
+  navigation.request=getWorkspaceInfo(AbortSignal.timeout(10000),workspace).then(info=>{
+    if(pendingNavigation!==navigation)return;
+    if(info.root!==workspace)throw new Error("工作区未切换到所选目录");
+    window.location.assign(url);
+    window.setTimeout(clear,2000);
+  }).catch(error=>{clear();throw error;});
+  return navigation.request;
 }
 const remoteChanges=new WeakMap<Runtime,Promise<void>>();
 function syncRemoteSelection(runtime:Runtime):Promise<void> {
@@ -199,34 +236,37 @@ const emptyPreferences = () => undefined;
 // 单轮 usage → DSH TokenUsageProjection（不相交计数），供轮尾 UsagePill 复用。
 function turnUsageProjection(usage: Record<string, unknown>) {
   const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-  const input = num(usage.prompt_tokens) ?? num(usage.input_tokens);
-  const output = num(usage.completion_tokens) ?? num(usage.output_tokens);
+  const input = num(usage.prompt_tokens) ?? num(usage.input_tokens) ?? num(usage.inputTokens) ?? num(usage.uncachedInputTokens);
+  const output = num(usage.completion_tokens) ?? num(usage.output_tokens) ?? num(usage.outputTokens);
   const details = usage.prompt_tokens_details as Record<string, unknown> | undefined;
-  const read = num(details?.cached_tokens) ?? num(usage.cached_tokens) ?? num(usage.cache_read_input_tokens);
-  const write = num(usage.cache_creation_input_tokens);
+  const read = num(details?.cached_tokens) ?? num(usage.cached_tokens) ?? num(usage.cache_read_input_tokens) ?? num(usage.cacheReadTokens);
+  const write = num(usage.cache_creation_input_tokens) ?? num(usage.cacheWriteTokens);
+  const separateInput=num(usage.uncachedInputTokens) ?? (usage.prompt_tokens===undefined?num(usage.input_tokens):undefined);
   if (input === undefined && output === undefined) return undefined;
   return {
-    uncachedInputTokens: Math.max(0, (input ?? 0) - (read ?? 0) - (write ?? 0)),
+    uncachedInputTokens: separateInput ?? Math.max(0, (input ?? 0) - (read ?? 0) - (write ?? 0)),
     cacheReadTokens: read ?? 0,
     cacheWriteTokens: write ?? 0,
     outputTokens: output ?? 0,
     inputKnown: input !== undefined,
     outputKnown: output !== undefined,
     cacheKnown: read !== undefined,
-    partial: false,
+    partial: input===undefined||output===undefined,
   };
 }
 
-// 全有或全无启动的失败面：原生词汇（代理进程退出/连接断开＋重试），无逐服务部分状态。
-function OfflineStatus({connection, onRetry}: {connection: "failed" | "disconnected"; onRetry: () => void}) {
-  const {intl} = useGloomIntl();
-  return <div className="natsum-offline-status" role="status">
-    <span className="natsum-offline-dot"/>
-    {connection === "disconnected"
-      ? intl.formatMessage({id: "chat.error.processExited"})
-      : intl.formatMessage({id: "chat.error.connectionLost"})}
-    <button type="button" className="natsum-offline-retry" onClick={onRetry}>{intl.formatMessage({id: "common.retry"})}</button>
-  </div>;
+function OfflineStatus({message,onRetry}:{message:string;onRetry:()=>void}) {
+  const url=new URL(location.href);
+  const hasTarget=url.searchParams.has("workspace")||url.searchParams.has("session");
+  url.searchParams.delete("workspace");
+  url.searchParams.delete("session");
+  return <main className="natsum-wait flex-col text-ui-base">
+    <span role="status" className="max-w-sm text-center text-foreground">{message||"工作区连接已中断"}</span>
+    <div className="flex items-center gap-3">
+      {hasTarget&&<button type="button" className="rounded-md px-3 py-1.5 hover:bg-surface-hover" onClick={()=>location.assign(url)}>返回工作区</button>}
+      <button type="button" className="rounded-md bg-foreground px-3 py-1.5 text-background" onClick={onRetry}>重试</button>
+    </div>
+  </main>;
 }
 
 function NatsumApp() {
@@ -243,23 +283,17 @@ function NatsumApp() {
   useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>{
     if(!runtime)return undefined;
     const view=runtime.getView(),turn=view.turns.at(-1),selection=runtime.models.getSelection();
-    return [view.executor,turn?.state,turn?.executor,selection?.provider,selection?.id,selection?.effort].join("/");
+    return [view.executor,view.mode.preset,view.mode.plan?.active,view.mode.locked,view.mode.teamAvailable,turn?.state,turn?.requestedExecutor,turn?.executor,runtime.getCatalogState().revision,selection?.provider,selection?.id,selection?.effort].join("/");
   });
-  const [conversationView,setConversationView] = useState<"conversation"|"trajectory"|"stats">("conversation");
+  const [conversationView,setConversationView] = useState<"conversation"|"trajectory"|"stats"|"team">("conversation");
   // 轨迹/统计 tab 只在会话真正开始后出现：空草稿不显示视图切换，避免与欢迎态割裂。
   const conversationStarted = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, ()=> (runtime?.getView().turns.length ?? 0) > 0);
-  // 轨迹/统计仅 DSH 内核显示：非 DSH 默认对话页并隐藏顶行三个切换标签。
-  // 显式选择 dsh 即显示；auto 路由时以最近一轮实际执行器判定。
-  const dshKernel = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, ()=>{
-    const view=runtime?.getView(),last=view?.turns.at(-1);
-    const explicit=view&&view.executor!=="auto"&&view.executor!=="model"?view.executor:null;
-    return (explicit ?? last?.executor ?? "auto")==="dsh";
-  });
-  useEffect(()=>{if(!dshKernel)setConversationView("conversation");},[dshKernel]);
+  // 展示读取的是通用账本，只有 DSH 专有预设与原生控制仍按能力判断。
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
   useEffect(()=>{setConversationView("conversation");},[sessionId]);
   // ＋菜单计划项与模型下拉协作项的勾选态来自真实模式投影；顶行与 footer 不再显示计划标识。
   const teamEnabled = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().mode.teamEnabled === true);
+  const hasTeam=useSyncExternalStore(runtime?.chat.subscribe??noEvents,()=>runtime?.getView().turns.some(t=>t.tools?.some(isTeamCall))===true);
   const saved = useSyncExternalStore(runtime?.preferences.adapter.subscribe ?? noEvents,
     runtime?.preferences.adapter.getSnapshot ?? emptyPreferences);
   const chatPrefs = chatPreferences(saved?.values ?? {});
@@ -267,7 +301,7 @@ function NatsumApp() {
   useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, () => {
     const view = runtime?.getView();
     const tail = view?.turns.at(-1);
-    return [view?.sessionId, tail?.id, tail?.ended, tail?.usage?.completion_tokens].join("/");
+    return [view?.sessionId, tail?.id, tail?.ended, JSON.stringify(tail?.usage)].join("/");
   });
   const turnUsage = Object.fromEntries((runtime?.getView().turns ?? []).filter(t => t.usage).map(t => [t.id, {
     prompt_tokens: typeof t.usage?.prompt_tokens === "number" ? t.usage.prompt_tokens : undefined,
@@ -283,10 +317,19 @@ function NatsumApp() {
     return ()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
   },[runtime]);
   useEffect(()=>{
+    const close=()=>setAccountOpen(false);
+    const signedOut=()=>{setUser(undefined);void accountChanged().catch(error=>toast(String(error)));};
+    window.addEventListener("natsum:account-logout",signedOut);
+    window.addEventListener("natsum:close-account",close);
     const open=()=>setAccountOpen(true);
     window.addEventListener("natsum:open-account",open);
-    return ()=>window.removeEventListener("natsum:open-account",open);
-  },[]);
+    return ()=>{
+      window.removeEventListener("natsum:open-account",open);
+      window.removeEventListener("natsum:close-account",close);
+      window.removeEventListener("natsum:account-logout",signedOut);
+    };
+  },[accountChanged]);
+  useEffect(()=>{runtime?.accountSession.set(user);},[user,runtime]);
   useEffect(()=>{
     const failed=(event:Event)=>{
       const message=(event as CustomEvent<{message?:string}>).detail?.message;
@@ -296,6 +339,7 @@ function NatsumApp() {
     return ()=>window.removeEventListener("natsum:platform-error",failed);
   },[]);
   const [root, setRoot] = useState<string>();
+  const [failure,setFailure]=useState("");
   const [connection, setConnection] = useState<"disconnected" | "connecting" | "ready" | "failed">(
     import.meta.env.VITE_NATSUM_FILES_ENABLED ? "connecting" : "disconnected",
   );
@@ -310,46 +354,30 @@ function NatsumApp() {
   useEffect(() => {
     if (!import.meta.env.VITE_NATSUM_FILES_ENABLED) return;
     const controller = new AbortController();
-    // 全有或全无：工作区信息、模型目录、偏好、运行时目录任一失败即整体失败，
-    // 不渲染部分连接状态（原生应用不存在"半连接"态）。
+    let retry:number|undefined;
+    // 模型目录与账号状态独立加载。新安装没有供应商时仍可使用项目、设置和登录。
     void getWorkspaceInfo(controller.signal).then(async info => {
       let live: Runtime | undefined;
       try {
-        const requests: Promise<unknown>[] = [
+        const [settings,features]=await Promise.all([
           localValue<Preferences>("settings", {}),
           localValue<Record<string,string[]>>("gloom",{service:"runtime",method:"describe"}),
-        ];
-        const modelsRequest = info.omlxEnabled
-          ? requestLocal("models", {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(async response => {
-              if (!response.ok) throw new Error("模型目录请求失败");
-              return (await response.json()).value.models as Model[];
-            })
-          : undefined;
-        const settled = await Promise.allSettled([...requests, ...(modelsRequest ? [modelsRequest] : [])]);
+        ]);
         if (controller.signal.aborted) return;
-        const [settings, features, catalogSettled] = settled as [
-          PromiseSettledResult<Preferences>,
-          PromiseSettledResult<Record<string,string[]>>,
-          PromiseSettledResult<Model[]> | undefined,
-        ];
-        if (settings.status !== "fulfilled" || features.status !== "fulfilled") throw new Error("偏好或运行时目录未就绪");
-        let catalog: Model[] = [];
-        if (catalogSettled) {
-          if (catalogSettled.status !== "fulfilled") throw new Error("模型目录未就绪");
-          catalog = catalogSettled.value;
-          if (info.omlxEnabled && catalog.length === 0) throw new Error("模型目录为空");
-        }
-        live = connectRuntime(info, catalog, settings.value, features.value);
+        live = connectRuntime(info,settings,features);
         const sessionId = new URL(window.location.href).searchParams.get("session");
-        if (sessionId) await live.openSharedSession(sessionId);
-      } catch {
+        if (sessionId) {
+          try{await live.openSharedSession(sessionId);}
+          catch(error){if(!controller.signal.aborted)toast(error instanceof Error?error.message:"会话无法打开");}
+        }
+      } catch (error) {
         live?.dispose();
+        if(!controller.signal.aborted)setFailure(error instanceof Error?error.message:"工作区尚未就绪");
         if (!controller.signal.aborted) {
           setConnection("failed");
-          // 全有或全无启动失败：自动重试（与应用监督周期同拍），耗尽才露原生失败面。
           bootAttempts.current += 1;
           if (bootAttempts.current <= 5) {
-            window.setTimeout(() => {setConnection("connecting");setBoot(value => value + 1);}, 3000);
+            retry=window.setTimeout(() => {setConnection("connecting");setBoot(value => value + 1);}, 3000);
           }
         }
         return;
@@ -360,10 +388,13 @@ function NatsumApp() {
       setRuntime(live);
       setRoot(info.root);
       setConnection("ready");
-    }, () => {
-      if (!controller.signal.aborted) setConnection("disconnected");
+    }, error => {
+      if (!controller.signal.aborted) {
+        setFailure(error instanceof Error?error.message:"工作区不可用");
+        setConnection("disconnected");
+      }
     });
-    return () => { controller.abort(); };
+    return () => { controller.abort();if(retry!==undefined)window.clearTimeout(retry); };
   }, [boot]);
 
   const openWorkspace = useCallback(async (workspace:string, taskId?:string) => {
@@ -383,7 +414,9 @@ function NatsumApp() {
     if (entry.type !== "file" || connection !== "ready") return;
     window.dispatchEvent(new CustomEvent("natsum:open-file",{detail:{workspacePath:root,revealPath:entry.path}}));
   };
-  if (connection === "connecting") return <div className="natsum-wait" role="status">正在连接本机工作区…</div>;
+  if (connection === "connecting") return <div className="natsum-wait text-ui-base" role="status"><span className="natsum-connecting"/>正在连接本机工作区…</div>;
+  if(connection==="failed"||connection==="disconnected")
+    return <OfflineStatus message={failure} onRetry={()=>{bootAttempts.current=0;setFailure("");setConnection("connecting");setBoot(value=>value+1);}}/>;
   const rootProps = {
     isDesktop: !!runtime && window.__NATSUM_POCKET__!==true,
     isMacDesktop: window.__NATSUM_MAC_DESKTOP__ === true,
@@ -395,11 +428,12 @@ function NatsumApp() {
   } as Parameters<typeof Root>[0];
   const projectTree = root && <DumpsWorkspaceTree key={fileRevision} root={root} service={fileService} onOpen={openFile}/>;
   // 运行记录按 DSH 方案拆为顶行 tab：轨迹/统计直接替换会话内容区，不再占用独立页面头部。
-  const conversationPage = conversationView !== "conversation" && runtime && conversationStarted && dshKernel && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={conversationView === "trajectory" ? "轨迹" : "统计"}>
+  const teamTab=hasTeam && runtime && runtime.getView().mode.teamAvailable!==false;
+  const conversationPage = conversationView !== "conversation" && runtime && conversationStarted && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={conversationView === "trajectory" ? "轨迹" : conversationView==="team"?"团队":"统计"}>
     <div className="min-h-0 flex-1 overflow-auto"><DumpsNativeSlot kind={conversationView} className="h-full"/></div>
   </main>;
-  const conversationViewTabs = runtime && conversationStarted && dshKernel && <div className="flex items-center gap-0.5 [app-region:no-drag]" data-testid="natsum-conversation-view-tabs" role="tablist" aria-label="会话视图">
-    {([["conversation","对话"],["trajectory","轨迹"],["stats","统计"]] as const).map(([id,label])=>
+  const conversationViewTabs = runtime && conversationStarted && <div className="flex items-center gap-0.5 [app-region:no-drag]" data-testid="natsum-conversation-view-tabs" role="tablist" aria-label="会话视图">
+    {([["conversation","对话"],["trajectory","轨迹"],["stats","统计"],["team","团队"]] as const).filter(([id])=>id!=="team"||teamTab).map(([id,label])=>
       <button key={id} type="button" role="tab" aria-selected={conversationView===id}
         data-testid={`natsum-view-tab-${id}`} data-active={conversationView===id?"true":undefined}
         onClick={()=>setConversationView(id)}
@@ -408,22 +442,29 @@ function NatsumApp() {
       </button>)}
   </div>;
   // 多智能体协作参考 DSH 放进模型选择下拉（footer 选项），不放会话 footer。
-  const modelSelectionFooterActions = runtime && kernelCapability(runtime,"teams") ? [{
+  const current=runtime?.getView();
+  const workflowAvailable=runtime && kernelCapabilityAny(runtime,"workflow");
+  const composerSessionActions=runtime && current ? [
+    ...(kernelCapabilityAny(runtime,"nativePlan") && runtime.preferences.adapter.getSnapshot().values["plugin.ui-plan"]!==false ? [{
+      id:"plan",label:"计划模式",checked:current.mode.plan?.active===true,disabled:current.mode.locked,
+      onSelect:()=>void runtime.modes.change("plan",{active:!current.mode.plan?.active},current.sessionId).then(error=>{if(error)toast(error);}),
+    }]:[]),
+    ...(workflowAvailable?[{id:"workflow",label:"工作流",onSelect:()=>window.dispatchEvent(new Event("natsum:open-workflows"))}]:[]),
+  ]:undefined;
+  const modelSelectionFooterActions = runtime && current?.mode.teamAvailable!==false && kernelCapability(runtime,"teams") ? [{
     key:"agent-team", label:"多智能体协作",
     tooltip:teamEnabled?"关闭智能体团队协作，停止共享任务工具与团队协调指令":"开启智能体团队协作",
     selected:teamEnabled,
-    onSelect:()=>{void runtime.modes.change("team",{enabled:!teamEnabled});},
+    onSelect:()=>{void runtime.modes.change("team",{enabled:!teamEnabled}).then(error=>{if(error)toast(error);});},
   }] : undefined;
   const shell=<NatsumIntegration.Provider value={{
       username: user?.username,
-      nativeGloomPlugins:runtime ? kernelCapability(runtime,"nativePluginManagement") : false,
+      nativeGloomPlugins:runtime?.featureMethods.agent?.includes("listPlugins")===true,
       // 自动路由下 kernelCapability 取候选内核交集，个别候选内核没有 workflow 就会把
       // 设置页「工作流」标签误关；中枢能否打开看任一候选内核支持即可（运行时由实际
       // 执行的内核决定是否真跑），与＋菜单 composerSessionActions 同口径。
       workflowSupported:runtime ? kernelCapabilityAny(runtime,"workflow") : false,
-      // 已保存工作流中枢不再由宿主注入自定义面板：让原生 SavedWorkflowsSection
-      // 走 ZCode 自己的 25 个组件（settings/saved-workflows/*），数据经 agent
-      // 服务 workflows/* 协议方法落到 <workspace>/.gloom/workflows/。
+      workflows:runtime && workflowAvailable ? workflowService(runtime.models.getWorkflowSelection,()=>runtime.getView().executor) : undefined,
       settingsAvailability:runtime ? {mcp:kernelCapability(runtime,"mcp"),subagents:kernelCapability(runtime,"teams"),skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl")&&typeof runtime.platform.browserViewAttachGuest==="function"&&typeof runtime.platform.onBrowserViewReady==="function",computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks"),remoteDevices:false,dataSync:false,
         shares:["listManagedShares","revokeManagedShare","restoreManagedShare","deleteManagedShare"].every(method=>runtime.featureMethods.conversationShare?.includes(method)),
         worktrees:["listWorktrees","measureWorktree","removeWorktree","pruneWorktrees","onDidChangeWorktrees"].every(method=>runtime.featureMethods.managedWorktreeInventory?.includes(method))} : undefined,
@@ -433,7 +474,7 @@ function NatsumApp() {
       providerSettingsNative:runtime?.providerSettingsNative,
       conversationPage,
       conversationViewTabs,
-      modelSelectionFooterActions,
+      composerSessionActions,modelSelectionFooterActions,siteBilling,
       terminal:runtime?.info.terminalEnabled && !runtime.featureMethods.terminal?.includes("create") ? <WorkspaceTerminal runtime={runtime}/> : undefined,
       changes:runtime && !runtime.featureMethods.git?.includes("getChanges") ? <DumpsNativeSlot kind="changes" onOpenFile={path=>openFile({path,type:"file"})}/> : undefined,
       composerPermission: runtime ? <AgentPermission runtime={runtime}/> : undefined,
@@ -444,7 +485,7 @@ function NatsumApp() {
       turnUsagePill: runtime ? (turnId: string) => {
         const usage = runtime.getView().turns.find(item => item.id === turnId)?.usage as Record<string, unknown> | undefined;
         const projection = usage ? turnUsageProjection(usage) : undefined;
-        return projection ? <UsagePill usage={projection} mode="detailed" t={dumpsStatsTranslate} /> : undefined;
+        return projection ? <UsagePill usage={projection} mode="detailed" turn t={dumpsStatsTranslate} /> : undefined;
       } : undefined,
       showAccount: accountEnabled ? () => setAccountOpen(true) : undefined,
       settings: runtime ? section => settingsFor(runtime, section) : undefined,
@@ -453,8 +494,6 @@ function NatsumApp() {
       localModelProviders: runtime ? <LocalModels runtime={runtime}/> : undefined,
     }}>
     {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser} onChanged={accountChanged} runtime={runtime}/>}
-    {(connection === "failed" || connection === "disconnected") &&
-      <OfflineStatus connection={connection} onRetry={() => {bootAttempts.current = 0;setConnection("connecting");setBoot(value => value + 1);}}/>}
     <div data-testid="natsum-gloom-page" className="natsum-offline-root">
       <NatsumConversation.Provider value={runtime?.chat ?? null}><Root {...rootProps}/></NatsumConversation.Provider>
     </div>

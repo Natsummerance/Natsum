@@ -78,13 +78,8 @@ const services={file:createFileService(),memory:createMemoryService(),skills:cre
   logoutAll:async()=>{},
   cancelPending:async()=>{},
  },
- // 扩展宿主与高速卡尚未接入中间层：注册惰性 stub，让前端的订阅与调用
- // 得到空结果而不是 400「未连接」。
- extensions:{reportEnv:async()=>({status:"reported"}),reportWorkbench:async()=>({status:"reported"})},
- extensionGrants:{},extensionViews:{},
- highspeedCard:{getCurrentOwnerKey:async()=>null},
- offPeakTask:{list:async()=>[]},
- marketingTouch:{query:async()=>null,report:async()=>({status:"reported"})}};
+ // 扩展宿主由 Electron 原生注册表提供。浏览器没有独立的扩展宿主。
+};
 services.nativeWeb={describe:async()=>{const {describePiWebTools}=await import('../../natsum-mcp/pi-web/server.mjs');return describePiWebTools();}};
 const projectIndex=new TaskIndexRepo(undefined,"local");
 let sourceServer,sourceApi;
@@ -196,9 +191,9 @@ const appVersion=process.env.NATSUM_APP_VERSION??JSON.parse(await readFile(new U
 const contentOwner=await createNatsumClientContentServices({profile,appVersion,
  resolveOrigin:resolveSiteOrigin,mapContentLease:({leaseId,entry})=>'natsum-files/v1/natsum/content/'+encodeURIComponent(leaseId)+'/'+entry.split('/').map(encodeURIComponent).join('/')});
 Object.assign(services,contentOwner.services);
-// Natsum 客户端未在内容站发布：营销/场景接口直接返回空，避免 400「未发布」。
+// 只有已发布的客户端场景才可进入本地列表。
 services.clientScenes={list:async()=>[]};
-services.marketingTouch={query:async()=>null,report:async()=>({status:"reported"})};
+
 const feedbackOwner=await createNatsumFeedbackServices({profile,hostPorts:getOriginalLocalHostPorts(localExtras),
  resolveOrigin:resolveSiteOrigin,rawOrigin:process.env.NATSUM_LOCAL_ORIGIN});
 Object.assign(services,feedbackOwner.services);

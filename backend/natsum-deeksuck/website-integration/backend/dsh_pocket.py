@@ -147,6 +147,32 @@ def mounted_location(path, remote, location, mount=MOUNT):
     return mount + target + ('?' + query if query else '')
 
 
+async def pocket_user(gateway,session):
+    # A single navigation issues dozens of module requests and concurrent RPCs.
+    # Collapse duplicate account lookups only within the same site session. The
+    # local session and device registry are still checked for every request.
+    sid=session.get('sid')
+    if not sid:return await gateway.core.self(session)
+    loop=asyncio.get_running_loop()
+    cache=vars(gateway).setdefault('_pocket_checks',{})
+    item=cache.get(sid)
+    if not item or item[0]<=loop.time():
+        task=asyncio.create_task(gateway.core.self(session))
+        item=(loop.time()+2,task)
+        cache[sid]=item
+        def discard():
+            if cache.get(sid) is item:cache.pop(sid,None)
+        loop.call_later(2,discard)
+        def completed(future):
+            if future.cancelled() or future.exception() is not None:discard()
+        task.add_done_callback(completed)
+    user=await asyncio.shield(item[1])
+    current=gateway.store.session_by_hash(sid)
+    if not current or int(current['user_id'])!=int(user['id']):
+        raise CoreError('请重新登录',401,'unauthorized')
+    return user
+
+
 class PocketMount:
     def __init__(self, app, gateway, *, upstream=UPSTREAM, transport=None, recheck=10,
                  mount=MOUNT, product='DSH', native_origin=None, member_access=False):
@@ -180,7 +206,7 @@ class PocketMount:
             raise CoreError('请先登录', 401, 'unauthorized')
         if session['user_id'] != 1:
             raise CoreError('仅站点管理员 ID 1 可以访问', 403, 'forbidden')
-        user = await self.gateway.core.self(session)
+        user = await pocket_user(self.gateway,session) if self.product=='Natsum' else await self.gateway.core.self(session)
         if int(user['id']) != 1 or int(user.get('role', 0)) < 10 or not self.gateway.store.session(token):
             raise CoreError('仅站点管理员 ID 1 可以访问', 403, 'forbidden')
 
@@ -233,6 +259,14 @@ class PocketMount:
             # retain the native sandbox CSP and same-origin embedding scope.
             response.headers['x-frame-options']='SAMEORIGIN'
             response.headers.setdefault('content-security-policy',SANDBOX)
+        elif (self.product=='Natsum' and target and target.startswith(('/assets/','/pdfjs/'))
+              and target.endswith(('.js','.mjs')) and response.status_code==200
+              and 'javascript' in response.headers.get('content-type','')):
+            # A dedicated worker inherits its own response policy. The diff
+            # renderer instantiates the bundled highlighting WASM inside it.
+            response.headers['content-security-policy']=(
+                "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; "
+                "worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'")
         elif 'content-security-policy' not in response.headers:
             response.headers['content-security-policy'] = SANDBOX
         await response(scope, receive, send)
@@ -248,7 +282,9 @@ class PocketMount:
             await self.authorize(request)
         if path is None or not (allowed_route(path, request.method)
                                 or self.product == 'Natsum' and path.startswith('/natsum-files/')
-                                and request.method in RPC_METHODS):
+                                and request.method in RPC_METHODS
+                                or self.product == 'Natsum' and request.method in READ
+                                and (path.startswith(('/material-icons/','/pdfjs/')) or path=='/favicon.ico')):
             return Response(status_code=404)
         if path == '':
             return RedirectResponse(self.mount + '/', 307)
@@ -313,7 +349,7 @@ class PocketMount:
                         return Response(status_code=413)
                     payload.extend(chunk)
         events = (request.method == 'GET' and path == PLUGIN_EVENTS
-                  or self.product == 'Natsum' and path == '/natsum-files/v1/natsum/chat')
+                  or self.product == 'Natsum' and path in ('/natsum-files/v1/natsum/chat','/natsum-files/v1/natsum/runs'))
         client = httpx.AsyncClient(transport=self.transport, trust_env=False, follow_redirects=False,
                                    timeout=httpx.Timeout(90, connect=3,
                                        read=None if events or native_fetch else 90,
@@ -329,6 +365,11 @@ class PocketMount:
             else:
                 result = await client.send(outgoing, stream=True)
             kept = {k: v for k, v in result.headers.items() if k in RESPONSE_HEADERS}
+            if self.product=='Natsum' and events:
+                # 保留后台任务所有权与实际执行器，手机断线后按原请求和游标重连。
+                for key in ('x-natsum-run-owner','x-natsum-executor','x-natsum-task'):
+                    if key in result.headers:kept[key]=result.headers[key]
+                kept['x-accel-buffering']='no'
             if self.product=='Natsum' and public_content_route(path,request.method):
                 if policy:=result.headers.get('content-security-policy'):
                     kept['content-security-policy']=policy
@@ -348,6 +389,11 @@ class PocketMount:
             if result.status_code == 200 and path in {'/', '/index.html'} and request.method == 'GET':
                 payload = await result.aread()
                 await client.aclose()
+                if self.product=='Natsum':
+                    # Older desktop builds serve root-relative Vite entry tags. Keep
+                    # them under the authenticated mount, including modulepreload.
+                    payload=re.sub(rb"""(<(?:script|link)\b[^>]*?\b(?:src|href)=["'])/(assets/)""",
+                                   rb"\1./\2",payload,flags=re.I)
                 response = workspace_response(payload, mount=self.mount, product=self.product)
             elif request.method == 'HEAD' or result.status_code in {204, 304} or 'location' in kept:
                 await client.aclose()

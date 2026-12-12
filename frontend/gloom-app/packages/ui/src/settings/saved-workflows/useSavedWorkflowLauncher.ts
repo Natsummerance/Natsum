@@ -3,7 +3,9 @@
 // accepted 则导航到新会话（启动卡已在顶部）；rejected / 抛错则删掉空会话、把错误回给调用方
 // （实参窗行内 / toast），用户留在中枢。「失败在会话存在之前」（不变式 2）：createSession
 // 被拒时不发 start、不留会话；start 被拒时立即 deleteSession 收回刚建的空会话。
-import { useCallback, useRef, useState } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { useCallback, useContext, useRef, useState } from "react";
 import {
   SAVED_WORKFLOW_START_REJECTED_FAULT_PREFIX,
   savedWorkflowStartRejectionReasonSchema,
@@ -115,6 +117,8 @@ export function useSavedWorkflowLauncher(params: {
   onNavigate?: (target: SavedWorkflowLaunchTarget, sessionId: string) => void;
 }): UseSavedWorkflowLauncherResult {
   const { agentService, onNavigate } = params;
+  const workflows = useContext(NatsumIntegration)?.workflows;
+  const confirm = useConfirmDialog();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<SavedWorkflowLaunchError | null>(null);
   // pending 的同步事实源：防同一帧内重复触发（setPending 异步，单靠 state 挡不住）。
@@ -134,6 +138,34 @@ export function useSavedWorkflowLauncher(params: {
       setPending(true);
       setError(null);
 
+      // 宿主接手整个运行。原先先建一个 ZCode 会话会丢失当前内核，也会遗留空会话。
+      if (workflows && !target.remoteSessionId) {
+        try {
+          const inspection = await workflows.inspect(target.workspacePath, request.name, request.scope);
+          const commands=inspection.commands;
+          if (inspection.reads || commands.length) {
+            const ok=await confirm({
+              title:"允许本次工作流读取项目文件？",
+              description:[target.workspacePath,commands.length ? "只读命令 "+commands.join("、") : ""].filter(Boolean).join("\n"),
+              confirmLabel:"允许并运行",cancelLabel:"取消",
+            });
+            if(!ok) return {ok:false,error:{reason:"generic",code:"cancelled"}};
+          }
+          const result=await workflows.launch(target.workspacePath,request,{
+            digest:inspection.digest,allowWorkspace:inspection.reads||commands.length>0,allowCommands:commands.length>0,
+          });
+          onNavigate?.(target,result.sessionId);
+          return {ok:true,...result};
+        } catch (failure) {
+          const err:SavedWorkflowLaunchError={reason:"generic",code:"launch_failed",
+            message:failure instanceof Error ? failure.message : String(failure)};
+          setError(err);
+          return {ok:false,error:err};
+        } finally {
+          pendingRef.current=false;
+          setPending(false);
+        }
+      }
       const workspaceId = launchWorkspaceId(target);
       const lease = acquireLaunchLease(target, agentService);
 
@@ -224,7 +256,7 @@ export function useSavedWorkflowLauncher(params: {
         setPending(false);
       }
     },
-    [agentService, onNavigate],
+    [agentService, confirm, onNavigate, workflows],
   );
 
   return { launch, pending, error, clearError };

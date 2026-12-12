@@ -65,6 +65,10 @@ export class ConversationHistory {
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, deleted_at REAL NOT NULL,
         PRIMARY KEY (workspace, session_id)
       );
+      CREATE TABLE IF NOT EXISTS session_objectives (
+        workspace TEXT NOT NULL, session_id TEXT NOT NULL, state TEXT NOT NULL,
+        PRIMARY KEY (workspace, session_id)
+      );
       CREATE TABLE IF NOT EXISTS session_permissions (
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, permission TEXT NOT NULL,
         PRIMARY KEY (workspace, session_id)
@@ -132,6 +136,17 @@ export class ConversationHistory {
     else db.prepare('INSERT OR IGNORE INTO disabled_session_teams VALUES (?,?)').run(workspace,sessionId)
     return enabled
   }
+  sessionObjectives({workspace,sessionId,value}) {
+    text(workspace,'workspace'); text(sessionId,'sessionId',100)
+    const db=this.store.db
+    if (value===undefined) {
+      const row=db.prepare('SELECT state FROM session_objectives WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+      return row?JSON.parse(row.state):null
+    }
+    if(!value.goal && !value.plan.active) db.prepare('DELETE FROM session_objectives WHERE workspace=? AND session_id=?').run(workspace,sessionId)
+    else db.prepare('INSERT OR REPLACE INTO session_objectives VALUES (?,?,?)').run(workspace,sessionId,JSON.stringify(value))
+    return value
+  }
   sessionPermission({workspace,sessionId,value}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)
     const db=this.store.db
@@ -193,7 +208,7 @@ export class ConversationHistory {
         db.prepare('DELETE FROM requests WHERE target_id=?').run(nativeSession)
         db.prepare('DELETE FROM sessions WHERE session_id=?').run(nativeSession)
       }
-      for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
+      for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','session_objectives','session_permissions','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
       return {deleted:true,removedRunIds,...(ownedBytes!==undefined?{ownedBytes}:{})}
     })
   }
@@ -232,6 +247,24 @@ export class ConversationHistory {
       db.prepare('UPDATE history_sessions SET turn_count=?, updated_at=? WHERE workspace=? AND session_id=?')
         .run(count + 1, Math.max(session?.updated_at ?? turn.ended, turn.ended), workspace, sessionId)
       return { id: sessionId, turnCount: count + 1, appended: true }
+    })
+  }
+  fork({workspace,parent,turnId,sessionId}) {
+    for(const [name,value] of Object.entries({parent,turnId,sessionId}))text(value,name,256)
+    return this.store.transaction(()=>{
+      const db=this.store.db
+      this.assertSessionActive({workspace,sessionId:parent})
+      this.assertSessionActive({workspace,sessionId})
+      const target=db.prepare('SELECT ordinal FROM history_turns WHERE workspace=? AND session_id=? AND turn_id=?').get(workspace,parent,turnId)
+      if(!target || db.prepare('SELECT 1 FROM history_sessions WHERE workspace=? AND session_id=?').get(workspace,sessionId))
+        fail('REVISION_CONFLICT','分支位置已变化，请刷新会话')
+      const now=Date.now()
+      db.prepare("INSERT INTO history_sessions (workspace,session_id,title,created_at,updated_at,turn_count) SELECT workspace,?,title || ' · 分支',?,?,? FROM history_sessions WHERE workspace=? AND session_id=?")
+        .run(sessionId,now,now,target.ordinal,workspace,parent)
+      const copied=db.prepare('INSERT INTO history_turns (workspace,session_id,turn_id,ordinal,digest,turn_json) SELECT workspace,?,turn_id,ordinal,digest,turn_json FROM history_turns WHERE workspace=? AND session_id=? AND ordinal<=?')
+        .run(sessionId,workspace,parent,target.ordinal)
+      if(copied.changes!==target.ordinal)fail('REVISION_CONFLICT','分支历史不完整')
+      return {sessionId,turnCount:target.ordinal}
     })
   }
   list({ workspace, limit, offset }) {

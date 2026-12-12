@@ -102,7 +102,59 @@ function resolveAgentToolInput(row: ToolCallRow, previewed: unknown): unknown {
   }
 }
 
-export function toolCallRowToLegacyNode(row: ToolCallRow): TaskChatToolCallTreeNode {
+// 只在渲染边界统一内核的工具别名和参数。原始行仍供审批、回放和轨迹使用。
+const toolFamilies = new Map<string, string>([
+  ["exec_command", "Bash"], ["commandexecution", "Bash"], ["run_shell_command", "Bash"],
+  ["run_command", "Bash"], ["shell", "Bash"], ["terminal", "Bash"], ["execute", "Bash"],
+  ["read_file", "Read"], ["readfile", "Read"], ["write_file", "Write"], ["writefile", "Write"],
+  ["edit_file", "Edit"], ["editfile", "Edit"], ["str_replace", "Edit"], ["apply_patch", "ApplyPatch"],
+  ["filechange", "ApplyPatch"], ["list_directory", "ls"], ["list_dir", "ls"], ["search_files", "Grep"],
+  ["search_text", "Grep"], ["glob_files", "Glob"], ["web_fetch", "WebFetch"], ["web_search", "WebSearch"],
+  ["websearch", "WebSearch"], ["webfetch", "WebFetch"], ["spawn_agent", "Agent"],
+  ["todo_write", "TodoWrite"], ["todo_read", "TodoRead"], ["ask_user_question", "AskUserQuestion"],
+]);
+
+function toolPresentation(row: ToolCallRow): ToolCallRow {
+  const key = row.toolName.toLowerCase();
+  const web = /^(?:mcp__.+__|.+[./:])(web_search|web_fetch)$/.exec(key);
+  const toolName = toolFamilies.get(web?.[1] ?? key) ?? row.toolName;
+  let input = row.input;
+  if (typeof input === "string" && input.trimStart().startsWith("{")) {
+    try { input = JSON.parse(input); } catch { /* 流式参数尚未收齐。 */ }
+  }
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    const args = input as Record<string, unknown>;
+    if (toolName === "Bash") {
+      const command = args.command ?? args.cmd ?? args.script ?? args.argv;
+      if (command !== undefined) input = { ...args, command: Array.isArray(command) ? command.join(" ") : command };
+    } else if (toolName === "Edit" || toolName === "Write" || toolName === "Read") {
+      input = { ...args, file_path: args.file_path ?? args.filePath ?? args.path ?? args.filename,
+        ...(toolName === "Edit" ? { old_string: args.old_string ?? args.oldString ?? args.oldText,
+          new_string: args.new_string ?? args.newString ?? args.newText } : {}) };
+    } else if (toolName === "Grep" || toolName === "Glob") {
+      input = { ...args, pattern: args.pattern ?? args.query ?? args.glob };
+    } else if (toolName === "WebSearch") {
+      input = { ...args, query: args.query ?? args.q ?? args.search_query };
+    }
+  }
+  // ACP、Pi 和 Claude 有时用 content 数组发送纯文本。含图片、资源或额外结构时保留原文。
+  let output = row.output;
+  const text = output?.text;
+  if (output && text && /^[\[{]/.test(text.trimStart())) {
+    try {
+      const value = JSON.parse(text);
+      const blocks = Array.isArray(value) ? value : value?.content;
+      if (Array.isArray(blocks) && blocks.length && blocks.every(block =>
+        (block?.type === "text" && typeof block.text === "string") ||
+        (block?.type === "content" && block.content?.type === "text" && typeof block.content.text === "string")
+      )) output = { ...output, text: blocks.map(block => block.text ?? block.content.text).join("\n") };
+    } catch { /* 非 JSON 或流式输出保留原文。 */ }
+  }
+  return { ...row, toolName, input, output };
+}
+
+export function toolCallRowToLegacyNode(source: ToolCallRow): TaskChatToolCallTreeNode {
+  const row = toolPresentation(source);
   const legacyStatus = STATUS_MAP[row.status];
   const errorText = resolveV4ToolErrorText(row);
   const inputPreview = resolveToolInputPreview(row);

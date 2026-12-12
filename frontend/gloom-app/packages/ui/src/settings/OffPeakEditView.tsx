@@ -161,20 +161,24 @@ export function OffPeakEditView({
   const [title, setTitle] = useState(editing?.title ?? defaultCreateTitle);
   const [prompt, setPrompt] = useState(editing?.prompt ?? initialDraft?.prompt ?? "");
   const [mode, setMode] = useState<string>(editing?.permissionMode ?? AUTOMATION_DEFAULT_MODE);
-  const offPeakProviderId =
-    editing?.modelSelection?.providerId ?? modelSelectionView.providers[0]?.providerId ?? "";
+  const providers = modelSelectionView.providers;
+  const preferred = modelSelectionView.preferredSelection;
+  const initialProvider = editing?.modelSelection?.providerId ??
+    providers.find((p) => p.providerId === preferred?.providerId)?.providerId ?? providers[0]?.providerId ?? "";
+  const [offPeakProviderId, setProviderId] = useState(initialProvider);
   const allowedModels = useMemo(
-    () =>
-      modelSelectionView.providers
-        .find((provider) => provider.providerId === offPeakProviderId)
-        ?.models.map((candidate) => candidate.modelId) ?? [],
-    [modelSelectionView, offPeakProviderId],
+    () => providers.find((provider) => provider.providerId === offPeakProviderId)
+      ?.models.map((candidate) => candidate.modelId) ?? [],
+    [providers, offPeakProviderId],
   );
-  const initialModel = editing ? (editing.modelSelection?.modelId ?? "") : (allowedModels[0] ?? "");
+  const initialModel = editing ? (editing.modelSelection?.modelId ?? "") :
+    (preferred && allowedModels.includes(preferred.modelId) ? preferred.modelId : allowedModels[0] ?? "");
   const [model, setModel] = useState(initialModel);
   const [thoughtLevel, setThoughtLevel] = useState<string | undefined>(() =>
     editing
       ? editing.modelSelection?.options?.reasoningLevel
+      : preferred?.providerId === offPeakProviderId && preferred.modelId === initialModel && preferred.options?.reasoningLevel
+      ? preferred.options.reasoningLevel
       : completeNewModelSelection(modelSelectionView, {
           providerId: offPeakProviderId,
           modelId: initialModel,
@@ -182,35 +186,33 @@ export function OffPeakEditView({
   );
   const handleModelChange = useCallback(
     (value: string) => {
-      setModel(value);
-      setThoughtLevel(
-        completeNewModelSelection(modelSelectionView, {
-          providerId: offPeakProviderId,
-          modelId: value,
-        })?.options?.reasoningLevel,
-      );
+      for (const provider of providers) {
+        const item = provider.models.find(({modelId}) => JSON.stringify([provider.providerId, modelId]) === value);
+        if (!item) continue;
+        setProviderId(provider.providerId);
+        setModel(item.modelId);
+        setThoughtLevel(completeNewModelSelection(modelSelectionView, {
+          providerId: provider.providerId, modelId: item.modelId,
+        })?.options?.reasoningLevel);
+        return;
+      }
     },
-    [modelSelectionView, offPeakProviderId],
+    [modelSelectionView, providers],
   );
   const [createProjectKey, setCreateProjectKey] = useState(
     preferredLocalWorkspace ? resolveAutomationWorkspaceSelectionKey(preferredLocalWorkspace) : "",
   );
   const modelSelectGroups = useMemo<ModelSelectGroup[]>(
-    () =>
-      allowedModels.length > 0
-        ? [
-            {
-              key: "off-peak",
-              label: "",
-              items: allowedModels.map((allowedModel) => ({
-                key: allowedModel,
-                value: allowedModel,
-                name: allowedModel,
-              })),
-            },
-          ]
-        : [],
-    [allowedModels],
+    () => providers.map((provider) => ({
+      key: provider.providerId,
+      label: provider.providerName || provider.providerId,
+      items: provider.models.map(({modelId}) => ({
+        key: JSON.stringify([provider.providerId, modelId]),
+        value: JSON.stringify([provider.providerId, modelId]),
+        name: modelId,
+      })),
+    })),
+    [providers],
   );
   useEffect(() => {
     if (editing) return;
@@ -252,7 +254,8 @@ export function OffPeakEditView({
     prompt: editing?.prompt ?? initialDraft?.prompt ?? "",
     mode: editing?.permissionMode ?? AUTOMATION_DEFAULT_MODE,
     model: initialModel,
-    thoughtLevel: editing?.modelSelection?.options?.reasoningLevel,
+    provider: initialProvider,
+    thoughtLevel,
     projectKey: preferredLocalWorkspace
       ? resolveAutomationWorkspaceSelectionKey(preferredLocalWorkspace)
       : "",
@@ -275,6 +278,7 @@ export function OffPeakEditView({
     title !== initialRef.current.title ||
     prompt !== initialRef.current.prompt ||
     mode !== initialRef.current.mode ||
+    offPeakProviderId !== initialRef.current.provider ||
     model !== initialRef.current.model ||
     thoughtLevel !== initialRef.current.thoughtLevel ||
     (!editing && createProjectKey !== initialRef.current.projectKey);
@@ -307,7 +311,7 @@ export function OffPeakEditView({
     title.trim().length > 0 &&
     prompt.trim().length > 0 &&
     Boolean(editing || selectedProject) &&
-    Boolean(model) &&
+    allowedModels.includes(model) &&
     Boolean(effectiveThoughtLevel) &&
     !saving &&
     !createBlocked &&
@@ -653,14 +657,14 @@ export function OffPeakEditView({
                   {/* 模型仍由闲时白名单驱动，只复用 New Task 的纯展示选择器。 */}
                   <ModelConfigSelect
                     modelGroups={modelSelectGroups}
-                    normalizedValue={model}
+                    normalizedValue={JSON.stringify([offPeakProviderId, model])}
                     triggerLabel={model || intl.formatMessage({ id: "offPeak.form.modelLabel" })}
-                    showProviderLevel={false}
+                    showProviderLevel={providers.length > 1}
                     showManageModelsAction={false}
                     lockReasonMessage=""
                     isItemLocked={MODEL_ITEM_NEVER_LOCKED}
                     onValueChange={handleModelChange}
-                    disabled={readOnly || allowedModels.length === 0}
+                    disabled={readOnly || providers.length === 0}
                     tooltipTitle={intl.formatMessage({
                       id: "offPeak.form.modelLabel",
                     })}

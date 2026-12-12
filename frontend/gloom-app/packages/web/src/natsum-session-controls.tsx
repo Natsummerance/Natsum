@@ -39,22 +39,23 @@ export function SessionControls({runtime}: {runtime:Runtime}) {
   // 计划/目标/工作流入＋菜单走原生斜杠标签（add-goal/add-workflow quick commands），
   // 团队进模型选择下拉，运行记录进会话框顶行 tab；目标/计划/子代理状态由 v4
   // ConversationStatusPanel 在输入框上方统一渲染（ZCode 原生布局），dock 内不再重复挂状态条。
-  // 勾选与触发器文案跟随会话实际生效路由：显式选择即所选项；自动路由/模型自主选择
-  // 时取最近一轮服务端确认的执行器（运行中取已请求执行器），无轮次回落到自动路由。
-  // 状态行内核胶囊与此同源，三处显示一致。
-  const lastTurn = view.turns.at(-1);
-  // 「模型自主选择」也是显式选择，触发器必须如实显示，否则用户以为没选上。
-  const explicitExecutor = view.executor !== "auto";
-  const lastKernel = lastTurn?.executor || (lastTurn?.state === "running" ? lastTurn.requestedExecutor : undefined);
-  const effectiveExecutor = explicitExecutor ? view.executor : (lastKernel || "auto");
+  // 选中项反映用户选择，实际执行器仅作提示，自动路由后仍能显式选择同一内核。
+  const last=view.turns.at(-1);
+  const actual=runtime.info.executors?.find(item=>item.id===last?.executor);
+  const hint=actual && (view.executor==="auto"||view.executor==="model")
+    ? (last?.state==="running"?"正在使用 ":"上次使用 ")+actual.name:undefined;
+  const catalog=runtime.getCatalogState();
   return <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="natsum-session-controls" data-effective-executor={kernel?.id}>
-    <Select value={effectiveExecutor} onValueChange={id=>void select(id)} disabled={!!pending || view.phase==="running"}>
-      <SelectTrigger variant="ghost" size="sm" aria-label="选择内核" data-testid="natsum-executor"><SelectValue/></SelectTrigger>
+    <Select value={view.executor} onValueChange={id=>void select(id)} disabled={!!pending || view.phase==="running"}>
+      <SelectTrigger variant="ghost" size="sm" className="min-w-0 max-w-full truncate" title={hint} aria-label="选择内核" data-testid="natsum-executor"><SelectValue/></SelectTrigger>
       <SelectContent position="popper" align="start"><ExecutorOptions executors={runtime.info.executors}/></SelectContent>
     </Select>
     {kernelCapability(runtime,"dumpsModes") && <div className="flex items-center gap-1" data-testid="natsum-preset-control" data-locked={mode.presetLocked===true}>
       <div inert={mode.presetLocked===true} aria-disabled={mode.presetLocked===true}><DumpsNativeSlot kind="preset"/></div>
     </div>}
+    {!!catalog.error&&<button type="button" title={catalog.error} disabled={catalog.loading}
+      className="rounded-md px-2 py-1 text-ui-sm text-muted-foreground hover:bg-surface-hover"
+      onClick={()=>void runtime.refreshModels().catch(()=>{})}>{catalog.loading?"刷新中…":"重试模型目录"}</button>}
     {pending && <span role="status">{pending}</span>}
     {(error || mode.error) && <span role="alert">{error || mode.error}</span>}
   </div>;

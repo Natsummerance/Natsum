@@ -11,6 +11,7 @@ import os
 import re
 from contextlib import nullcontext
 from native_admission import admit
+from native_details import DETAIL_METHODS, detail
 from pathlib import Path
 import threading
 import time
@@ -22,10 +23,10 @@ from omlx import ModelError
 from native import native_stream, runtime_context
 from native_actors import identity, authority
 from native_projection import NativeProjection
+from native_attachments import Attachments, METHODS as ATTACHMENTS
 from executors import catalog, route_for, capabilities
 
 
-NATIVE_EXTRA_EVENTS = {'onDynamicControllerFrame','onDynamicChange','onDynamicData','onDynamicContributions'}
 ORGANIZATION = {'listTaskMetas','getTaskMeta','renameTask','setTaskPinned','setTaskUnread','archiveTask','unarchiveTask','deleteTask',
                 }
 SESSION_METHODS = ['initializeWorkspace','getWorkspaceRuntimeIdentity','readWorkspacePresentation','createSession','resumeSession',
@@ -58,6 +59,27 @@ PLUGIN_PROTOCOL = {
 
 ORIGINAL_PROTOCOL_METHODS=frozenset(row['name'] for row in json.loads((Path(__file__).resolve().parents[1]/'natsum-core/src/native-protocol-methods.json').read_text())['methods'])
 ORIGINAL_AGENT_METHODS=frozenset(json.loads((Path(__file__).resolve().parents[1]/'natsum-core/src/native-agent-methods.json').read_text())['methods'])
+# A single local Gloom host owns the plugin registry, extension UI, hooks and
+# saved workflows. Only route workspace operations here. Session transport and
+# inference remain bound to the original executor.
+SHARED_PROTOCOL=frozenset(name for name in ORIGINAL_PROTOCOL_METHODS if
+    name in PLUGIN_PROTOCOL or 'SavedWorkflow' in name or name.endswith('ForUi') or
+    name.endswith('McpUiInstance') or name in {'grantWorkspaceHookTrust','listPluginUiSurfaces','getSkillReferenceCatalog','readMcpResource'})
+SHARED_FACADE=frozenset({
+    'onDynamicPluginUiToolResult','onDynamicWorkspaceProviderRuntimeHeadersRequest',
+    'onDynamicWorkspaceProviderRuntimeHeadersCancelled',
+    'sampleMcpApp','cancelMcpAppSampling','prepareStorage','getStorageStartupState','supportsExtensionInputSource',
+    'onDynamicStorageStartupState','onDynamicMcpTelemetry','onDynamicMcpResourceSamples',
+    'onDynamicProcessResourceSample','onDynamicToolExecResource','collectLocalRuntimeChildProcesses',
+    # Original workspace plugin configuration, runtime preferences, CUA and
+    # idle-ticket ownership stay in the same Gloom connection as their callers.
+    'syncAppRuntimePreferences','syncDynamicWorkflowUserMode','respondSessionRuntimePreferences','onDynamicProviderRuntimeHeadersRequest',
+    'onDynamicSessionRuntimePreferencesRequest','getPluginMentionItems','onDynamicOffPeakLifecycle',
+    'controlOffPeakExecutionV4','hasActiveCuaOperationTurn',
+}) & ORIGINAL_AGENT_METHODS
+LOCAL_CONTROL={'setConnectionFlowStateV4','onDynamicRemoteConversationTelemetry','disposeAll'}
+LOCAL_AGENT=DETAIL_METHODS|LOCAL_CONTROL|{'getContextComposition','onDynamicContextCompositionChanged','onDynamicModelRequestMetrics'}
+SHARED_HOST=SHARED_PROTOCOL|SHARED_FACADE|set(PLUGIN_PROTOCOL)|{'onDynamicPluginOperationProgress'}
 AUTOMATION_METHODS=frozenset({'listAutomations','listAllAutomations','createAutomation','updateAutomation','deleteAutomation',
                              'setAutomationEnabled','restartAutomation','runAutomationNow','listAutomationRuns','deleteAutomationRun'})
 NATIVE_READ_METHODS=frozenset({'conversationRowsRangeV4','conversationFileChangesV4','conversationFileRewindPreviewV4',
@@ -94,8 +116,10 @@ class NativeServices:
             except OSError:
                 continue
         self.projection = NativeProjection(server)
+        self.attachments=Attachments(self.projection)
         self.closed = threading.Event()
         self.listeners = {}
+        self.flow_state={}
         self.actor_listeners = {}
         self.observed_runs = set()
         self.epoch = uuid4().hex
@@ -125,7 +149,9 @@ class NativeServices:
                   'setModel','setThoughtLevel','setMode']
         return {'nativeRemote':['describe','invoke','fetch','stream/open','stream/push','stream/end','stream/cancel','cancel','onDynamicFrame'],
                 'session':['initializeWorkspace',*common,'closeDeferredDraftSession'],
-                'agent':[*sorted(AUTOMATION_METHODS),*([*sorted((set(PLUGIN_PROTOCOL)|ORIGINAL_PROTOCOL_METHODS|ORIGINAL_AGENT_METHODS)-{'getPluginReferenceCatalog'}),'onDynamicPluginOperationProgress'] if executor=='zcode' else []),'getPluginReferenceCatalog','initialize','syncAppRuntimePreferences',*common,'listSessionSubagents','ensureSessionReady','getSessionLifecycle','stopSessionRuntime',
+                'agent':[*sorted(AUTOMATION_METHODS),*([*sorted((SHARED_HOST|ATTACHMENTS|LOCAL_AGENT)-{'getPluginReferenceCatalog'}),
+                         'goalSession','onDynamicCuaPermissionObservation','onDynamicLocalTtftFacts',
+                         'onDynamicPluginStartupDegraded','onAgentRuntimeExited'] if executor!='zcode' else []),*([*sorted((set(PLUGIN_PROTOCOL)|ORIGINAL_PROTOCOL_METHODS|ORIGINAL_AGENT_METHODS)-{'getPluginReferenceCatalog'}),'onDynamicPluginOperationProgress'] if executor=='zcode' else []),'getPluginReferenceCatalog','supportsConversationQuoteComment','initialize','syncAppRuntimePreferences',*common,'listSessionSubagents','ensureSessionReady','getSessionLifecycle','stopSessionRuntime',
                          'restartSessionRuntime','sendPrompt','compactSession','generateWorkspaceText','testModelConnectivity','previewSessionDeletion','previewSessionDeletions','executeSessionDeletion','measureSessionData','purgeSessionData','releaseSessionsUnderDirectory','respondProviderRuntimeHeaders','getAppUsageStats','getTaskTokenUsage','getTaskUsageDiagnostics','supportsWorktreeCwd','queryCommandResult','listMcpServerStatuses','setWorkspaceMcpTrust',
                          'helloConversationV4','initializeConversationV4','sendConversationCommandV4','queryConversationCommandsV4','conversationRowsRangeV4','conversationPlansV4','conversationWorkflowRunsV4','disposeWorkspace','onDynamicSessionEvent',
                          'subscribeWorkspaceConfigV4','resyncWorkspaceConfigV4','unsubscribeWorkspaceConfigV4','onDynamicWorkspaceConfigFrame',
@@ -140,12 +166,8 @@ class NativeServices:
                          'onDynamicWorkspaceEvent'})}
 
     def _local(self, service, method, args=()):
-        from local_features import LocalFeatures
-        with self.server.local_features_lock:
-            if self.server.local_features is None:
-                self.server.local_features = LocalFeatures(self.server.workspace.root, self.server.data_root,
-                                                          self.server.origin, self.server.feature_account)
-            worker = self.server.local_features
+        from local_features import workspace_features
+        worker=workspace_features(self.server)
         return worker.call({'service':service,'method':method,'args':list(args)})
 
     def _validate_target(self, params):
@@ -559,10 +581,8 @@ class NativeServices:
     def _facade(self,method,args,account,client_mode,attachment_id=None,*,events=False):
         if attachment_id is not None and (not isinstance(attachment_id,str) or re.fullmatch(r'[A-Za-z0-9_-]{1,128}',attachment_id) is None):
             raise ModelError(400,'invalid_attachment','服务连接标识无效')
-        from local_features import LocalFeatures
-        with self.server.local_features_lock:
-            if self.server.local_features is None:self.server.local_features=LocalFeatures(self.server.workspace.root,self.server.data_root,self.server.origin,self.server.feature_account)
-            worker=self.server.local_features
+        from local_features import workspace_features
+        worker=workspace_features(self.server)
         return worker.exchange({'id':uuid4().hex,'op':'nativeAgentEvents' if events else 'nativeAgent',
             'method':method,'args':args,'executor':'zcode','account':account,'clientMode':client_mode,
             **({'attachmentId':attachment_id} if attachment_id else {})})
@@ -574,13 +594,16 @@ class NativeServices:
         owned_events={'onDynamicSessionEvent','onDynamicSessionsIndexFrame','onDynamicWorkspaceConfigFrame','onDynamicConversationTelemetryFact',
                       'onDynamicConversationFrame','onAgentRuntimeLifecycle','onAgentRuntimeRestarted','onDynamicSessionLifecycle','onDynamicPluginOperationProgress'}
         native_sid=(value.get('arg') or {}).get('sessionId') if isinstance(value.get('arg'),dict) else None
-        original=key in self.facade_subscriptions or (value.get('service')=='agent' and executor=='zcode' and value.get('event') in ORIGINAL_AGENT_METHODS
+        # 插件启动、权限观察和 Gloom 进程生命周期属于窗口宿主；与当前会话的执行器无关。
+        host_event=value.get('event') in SHARED_FACADE or value.get('event') in {'onDynamicCuaPermissionObservation','onDynamicLocalTtftFacts',
+            'onDynamicPluginStartupDegraded','onAgentRuntimeExited'}
+        original=key in self.facade_subscriptions or (value.get('service')=='agent' and (executor=='zcode' or host_event) and value.get('event') in ORIGINAL_AGENT_METHODS
             and (value['event'] not in owned_events or value['event']=='onDynamicSessionEvent' and self.sessions.get(native_sid,{}).get('nativeAgentFacade')))
         if original:
             if method=='subscribe':
                 if isinstance(value.get('arg'),dict):self._validate_target(value['arg'])
-                self.facade_subscriptions[key]=True
             result=self._facade(method,args,account,client_mode,attachment_id,events=True)
+            if method=='subscribe':self.facade_subscriptions[key]=True
             if method=='unsubscribe':self.facade_subscriptions.pop(key,None)
             return result
         with self.lock:
@@ -589,19 +612,16 @@ class NativeServices:
             if method=='unsubscribe':self.listeners.pop(key,None);return {'closed':True}
             if method=='subscribe':
                 service,event=value.get('service'),value.get('event')
-                # 中间层未实现的事件只记日志、静默接受（空订阅），不再 409 刷屏；
-                # 只有名字非法的事件才拒绝。
-                if not (isinstance(event,str) and event.startswith('on') and len(event)>2 and event[2:3].isupper()):
-                    import sys as _s; _s.stderr.write(f"EVENTSUB-FAIL service={service} event={event}\n"); _s.stderr.flush();raise ModelError(409,'native_capability_unavailable','此事件尚未接入')
-                if event not in self.describe('zcode').get(service,[]) and event not in NATIVE_EXTRA_EVENTS:
-                    import sys as _s; _s.stderr.write(f"EVENTSUB-QUIET service={service} event={event}\n"); _s.stderr.flush()
+                if (not isinstance(event,str) or not event.startswith('on') or not event[2:3].isupper()
+                        or event not in self.describe(executor).get(service,[])):
+                    raise ModelError(409,'native_capability_unavailable',f'当前内核不提供事件 {service}.{event}')
                 if isinstance(value.get('arg'),dict):self._validate_target(value['arg'])
                 target=json.dumps([service,event,value.get('arg')],sort_keys=True)
                 row=self.listeners.get(key)
                 if row and row['target']!=target:raise ModelError(409,'event_conflict','事件标识属于其他订阅')
                 if row is None:
                     if len(self.listeners)>=512:raise ModelError(409,'event_capacity','事件订阅已达容量')
-                    row={'service':service,'event':event,'arg':value.get('arg') or {},'target':target,'sequence':0,'acknowledged':0,'queue':[],'bytes':0,'touched':time.monotonic()}
+                    row={'attachment':attachment_id,'mobile':client_mode=='web-remote-replayable','service':service,'event':event,'arg':value.get('arg') or {},'target':target,'sequence':0,'acknowledged':0,'queue':[],'bytes':0,'touched':time.monotonic()}
                     self.listeners[key]=row
                 row['touched']=time.monotonic();self.dirty.set()
                 if event=='onAgentRuntimeLifecycle' and row['sequence']==0:self._replay_runtime_lifecycle(row)
@@ -609,6 +629,9 @@ class NativeServices:
             if method!='poll':raise ModelError(400,'invalid_event','事件操作无效')
             row=self.listeners.get(key)
             if row is None:return {'events':[],'cursor':value.get('after',0),'closed':True}
+            if row.get('attachment') and self.flow_state.get(row['attachment'])=='saturated':
+                row['touched']=time.monotonic()
+                return {'events':[],'cursor':row['acknowledged'],'closed':False}
             if row.get('error'):return {'events':[],'cursor':value.get('after',0),'closed':True,'error':row['error']}
             after=value.get('after',0);limit=value.get('limit',1000)
             if type(after) is not int or not row['acknowledged']<=after<=row['sequence'] or type(limit) is not int or not 1<=limit<=1000:raise ModelError(400,'invalid_event_cursor','事件游标无效')
@@ -636,6 +659,78 @@ class NativeServices:
                 arg=row['arg'];target=arg.get('sessionId') or arg.get('taskId') if isinstance(arg,dict) else arg
                 if row['service']==service and row['event']==event and (sid is None or target==sid):self._enqueue(row,value)
 
+    def publish_model_observation(self,fact,composition):
+        sid=fact['sessionId']
+        with self.lock:
+            for row in self.listeners.values():
+                if row['service']!='agent':continue
+                arg=row.get('arg')
+                if isinstance(arg,dict) and arg.get('sessionId') not in (None,sid):continue
+                if row['event']=='onDynamicModelRequestMetrics':self._enqueue(row,fact)
+                if composition and row['event']=='onDynamicContextCompositionChanged':
+                    self._enqueue(row,{'sessionId':sid,'revision':composition['revision']})
+
+    def _context_composition(self,params):
+        sid=self._sid(params)
+        runs=getattr(self.server,'runs',None)
+        if runs is None:return None
+        with runs.lock:
+            latest=max((row['composition'] for row in runs.rows.values()
+                        if row['sessionId']==sid and row.get('composition')),
+                       key=lambda c:c['revision'],default=None)
+            if not latest:return None
+            value=copy.deepcopy(latest)
+        selected=params.get('modelSelection') or {}
+        if not isinstance(selected,dict):raise ModelError(400,'invalid_selection','模型选择无效')
+        if any(selected.get(k) and selected[k]!=value['model'][k] for k in ('modelId','providerId')):return None
+        if value['model']['contextWindow']:return value
+        descriptor=self.sessions.get(sid,{})
+        configured=descriptor.get('selection') or {}
+        if any(configured.get(k) and configured[k]!=value['model'][k] for k in ('modelId','providerId')):return value
+        window=(descriptor.get('limits') or {}).get('contextWindow')
+        if type(window) is int and window>0:
+            value['model']['contextWindow']=window
+            value['freeTokens']=max(0,window-value.get('providerContextTokens',value['estimatedTokens']))
+        return value
+
+    def _set_flow(self,request,params):
+        attachment=request.get('attachmentId')
+        if attachment is not None and (not isinstance(attachment,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',attachment)):
+            raise ModelError(400,'invalid_attachment','服务连接标识无效')
+        connection=attachment or params.get('connectionId')
+        state=params.get('state')
+        if (not isinstance(connection,str) or not connection or len(connection)>128 or
+                state not in ('saturated','drained','closed')):
+            raise ModelError(400,'invalid_flow','连接流量状态无效')
+        with self.lock:
+            key=attachment or connection
+            if state=='saturated':
+                if len(self.flow_state)>=512 and key not in self.flow_state:
+                    raise ModelError(409,'flow_capacity','暂挂连接已满')
+                self.flow_state[key]=state
+            else:self.flow_state.pop(key,None)
+            if state=='closed':
+                for listener_id,row in list(self.listeners.items()):
+                    if row.get('attachment')==key:self.listeners.pop(listener_id,None)
+            self.dirty.set()
+
+    def _dispose_idle(self,request):
+        attachment=request.get('attachmentId')
+        if attachment:self._set_flow(request,{'state':'closed'})
+        # An attachment ending never interrupts a detached turn or a queued job.
+        if request.get('trustedClientMode')=='web-remote-replayable':return
+        pool=getattr(self.server,'native_actors',None)
+        if pool is None:return
+        if getattr(getattr(self.server,'runs',None),'queue',None):return
+        with pool.lock:
+            actors=[a for key,a in pool.actors.items() if key[0]==self.server.workspace.root]
+        for actor in actors:
+            with actor.lock:
+                if (not actor.ready.is_set() or (actor.actor_background or {}).get('active')
+                        or getattr(actor.resources.server,'model_active',0)
+                        or any(not row['settled'] or row.get('pending') for row in actor.requests.values())):continue
+            actor.close()
+
     def _telemetry(self,listener):
         runs=getattr(self.server,'runs',None)
         if runs is None:return
@@ -660,6 +755,20 @@ class NativeServices:
                     else:fact.update(kind='turn.terminal',status={'completed':'success','failed':'failed','cancelled':'interrupted'}[state])
                     self._enqueue(listener,fact)
 
+    def publish_remote_turn(self,row,state):
+        # Only publish in-process to a local Host listener. No user text,
+        # access headers or output leave the current workspace.
+        rid=row['turn']['id'];sid=row['sessionId']
+        detail={'client_kind':'mobile','state':state,'executor':row['turn'].get('executor') or ''}
+        if state=='running':detail['step_id']=rid
+        with self.lock:
+            for listener in self.listeners.values():
+                arg=listener.get('arg')
+                if isinstance(arg,dict) and arg.get('sessionId') not in (None,sid):continue
+                if listener['event']=='onDynamicRemoteConversationTelemetry' and not listener.get('mobile'):
+                    self._enqueue(listener,{'elementName':'agent_step' if state=='running' else 'message_completion',
+                        'eventRegion':'app','eventType':'agent_trace','talkId':sid,'messageId':rid,'eventExtraDetail':detail})
+
     def close(self):
         self.closed.set()
         with self.lock:
@@ -679,23 +788,32 @@ class NativeServices:
         executor=request.get('executor') or params.get('executor') or 'auto'
         if executor in ('auto','model') and (params.get('sessionId') or params.get('taskId')):
             executor=self.sessions.get(params.get('sessionId') or params.get('taskId'),{}).get('executor') or executor
+        if service=='agent' and method in SHARED_HOST:executor='zcode'
         advertised=self.describe(executor).get(service,[])
-        if method not in advertised and service=='agent' and (method in PLUGIN_PROTOCOL or method=='getPluginReferenceCatalog'):
-            # 插件管理是 ZCode 官方运行时能力，管理面不依赖会话内核：调用方未指明
-            # zcode 时按能力回退到 zcode 路由，而不是报 native_adapter_missing。
-            advertised=self.describe('zcode').get(service,[])
-            if method in advertised:executor='zcode'
         if method not in advertised:
             error=ModelError(409,'native_adapter_missing','原生服务适配尚未接入：'+str(service)+'.'+str(method)+' ['+str(request.get('executor','auto'))+']')
             error.data={'availability':'adapter_missing','service':service,'method':method,'executor':request.get('executor','auto')}
             raise error
-        if service=='agent' and method=='syncAppRuntimePreferences':
-            # Gloom pushes app runtime preferences here; Natsum stores them in its own
-            # workspace preferences, so the kernel-side sync is intentionally inert.
-            return None
         self._validate_target(params)
+        if (service=='agent' and method in ATTACHMENTS and
+            (str(params.get('uploadId','')).startswith('natsum-wire:') or
+             str(params.get('ref','')).startswith('natsum-attachment:'))):
+            return self.attachments.call(method,self._sid(params),params)
+        if service=='agent' and executor=='zcode':
+            command=params.get('envelope')
+            cancelling=method=='sendConversationCommandV4' and isinstance(command,dict) and command.get('type')=='cancelBackgroundWork'
+            if cancelling or method.startswith('conversationWorkflowRun'):
+                from service import _runs_of
+                from saved_workflows import owns_session
+                runs=_runs_of(self.server) if self.server.history is not None else None
+                payload=command.get('payload') if cancelling else None
+                key=payload.get('workId') if isinstance(payload,dict) else params.get('runId')
+                if owns_session(runs,params.get('sessionId'),key):executor='auto'
+        if (service=='agent' and executor=='zcode' and params.get('localRow') is True
+                and method in {'conversationFileChangesV4','conversationFileRewindPreviewV4'}):
+            return detail(self,method,params)
         if service=='agent' and executor=='zcode' and method in ORIGINAL_AGENT_METHODS:
-            previous=set(self.describe('pi')['agent'])|ORIGINAL_PROTOCOL_METHODS|set(PLUGIN_PROTOCOL)
+            previous=(set(self.describe('pi')['agent'])-SHARED_FACADE-ATTACHMENTS-LOCAL_AGENT-{'goalSession'})|ORIGINAL_PROTOCOL_METHODS|set(PLUGIN_PROTOCOL)
             sid=params.get('sessionId') or params.get('taskId')
             original=(method not in previous or method in ('helloConversationV4','initializeConversationV4','sendConversationCommandV4','previewSessionDeletion','previewSessionDeletions','executeSessionDeletion') or method=='createSession' and not params.get('importedHistory') or
                 self.sessions.get(sid,{}).get('nativeAgentFacade') and method in {'sendPrompt','resumeSession','compactSession','setModel','setThoughtLevel','setMode','readSession','readSessionMessages','readSessionEvents','sendConversationCommandV4','stopSessionRuntime','restartSessionRuntime'})
@@ -713,6 +831,10 @@ class NativeServices:
                         and args[0].get('workspacePath')!=owner):
                     args=[{**args[0],'workspacePath':owner},*args[1:]]
                 return self._facade(method,args,account,request.get('trustedClientMode','desktop-continuous'),request.get('attachmentId'))
+        if service=='agent' and executor!='zcode':
+            if method in DETAIL_METHODS:return detail(self,method,params)
+            if method=='setConnectionFlowStateV4':return self._set_flow(request,params)
+            if method=='disposeAll':return self._dispose_idle(request)
         if service=='agent' and method in AUTOMATION_METHODS:
             result=self._local('automation',method,args)
             return None if method=='deleteAutomation' else result
@@ -733,11 +855,29 @@ class NativeServices:
         if service=='agent' and executor!='zcode' and method=='conversationRowsRangeV4':
             return self.projection.conversation_rows_range(self._sid(params),params.get('limit',200),
                 params.get('beforeRowId'),self.epoch)
+        if service=='agent' and executor!='zcode' and method in ATTACHMENTS:
+            return self.attachments.call(method,self._sid(params),params)
+        if service=='agent' and executor!='zcode' and method=='getContextComposition':
+            return self._context_composition(params)
         if service=='agent' and executor!='zcode' and method=='conversationWorkflowRunsV4':
             runs=self.projection._workflow_runs_state(self._sid(params))
+            if 'workspacePath' in params or 'workspace' in params or 'limit' in params:
+                from native_details import number
+                limit=number(params,'limit',64,64,1)
+                summary=[]
+                for run in reversed((runs or {}).get('runs',[])):
+                    item={k:run[k] for k in ('runId','status','toolCallId','stopReason') if run.get(k)}
+                    item.update(label=run.get('name') or run['runId'],resumable=False)
+                    summary.append(item)
+                return {'runs':summary[:limit]}
             return runs or {'runs':[],'revision':0}
         if service=='agent' and executor!='zcode' and method=='conversationPlansV4':
             return self.projection.conversation_plans(self._sid(params))
+        if service=='agent' and method=='listSavedWorkflowRuns':
+            from saved_workflows import merge_history
+            from service import _runs_of
+            p={'limit':50,**params}
+            return merge_history(_runs_of(self.server),self._original_protocol(method,p,bridge,executor),p)
         if service=='agent' and method in ORIGINAL_PROTOCOL_METHODS:return self._original_protocol(method,{**params,'trustedClientMode':request.get('trustedClientMode')},bridge,executor)
         if service=='agent' and method=='getPluginReferenceCatalog':return self._plugin_reference_catalog(params,bridge,executor)
         if service=='agent' and method in PLUGIN_PROTOCOL:return self._plugin(method,params,bridge,executor)
@@ -756,7 +896,7 @@ class NativeServices:
         if method=='helloConversationV4':
             return {'kind':'hello','protocolVersion':3,'connectionId':self.epoch,'clientMode':'desktop-continuous','deliveryProfile':'continuous','serverTime':int(time.time()*1000),'capabilities':{'nativeDialogs':True,'localTerminal':True,'binaryFrames':False,'compression':'none'},'auth':{}}
         if method=='initializeConversationV4':self._local('nativeProtocol','validateClientHello',[params]);return None
-        if method=='sendConversationCommandV4':return self._conversation_command(params,bridge,executor)
+        if method=='sendConversationCommandV4':return self._conversation_command(params,bridge,executor,account)
         if method=='queryConversationCommandsV4':return {'results':[{'key':key,'result':self._command_result(key) or 'unknown'} for key in params.get('commands',[])]}
         if method in ('subscribeWorkspaceConfigV4','resyncWorkspaceConfigV4','unsubscribeWorkspaceConfigV4'):return self._config_call(method,params)
         if method=='disposeWorkspace':
@@ -783,6 +923,9 @@ class NativeServices:
             from native_task_storage import NativeTaskStorage
             owner=NativeTaskStorage(self,account=account,client_mode=request.get('trustedClientMode','desktop-continuous'),attachment_id=request.get('attachmentId'))
             return owner.preview(params) if method=='previewSessionDeletion' else owner.preview_many(params) if method=='previewSessionDeletions' else owner.execute(params)
+        if method=='supportsConversationQuoteComment':
+            if executor=='zcode':return self._facade(method,args,account,request.get('trustedClientMode','desktop-continuous'),request.get('attachmentId'))
+            return bool(capabilities(executor).get('conversationQuoteComment')) if executor not in ('auto','model') else False
         if method=='supportsWorktreeCwd':return True
         if method=='queryCommandResult':return self._command_result(params.get('key',{}))
         if method in ('subscribeSessionsIndexV4','resyncSessionsIndexV4','unsubscribeSessionsIndexV4'):
@@ -829,6 +972,7 @@ class NativeServices:
                 tools=messages[index].get('toolCalls',[]);end=min(len(tools),start+limit)
                 return {'taskId':sid,'messageIndex':index,'totalTools':len(tools),'startToolIndex':start,'endToolIndexExclusive':end,'tools':tools[start:end]}
             return snapshot
+        if method=='goalSession':return self._session_goal(sid,params)
         if method=='readSession':return self.projection.session_snapshot(sid)
         if method=='readSessionMessages':return self.projection.session_messages(sid)[-params.get('limit',100000):]
         if method=='readSessionEvents':return self.projection.session_events(sid,params.get('afterSeq',0),params.get('limit'))
@@ -883,7 +1027,7 @@ class NativeServices:
         identifiers=params.get('sessionIds')
         if not isinstance(identifiers,list) or len(identifiers)>256 or any(not isinstance(value,str) or not value for value in identifiers):
             raise ModelError(400,'invalid_session_ids','会话对账需要至多256个真实标识')
-        summaries={row['sessionId']:row for row in self.projection.session_summaries()}
+        summaries={row['sessionId']:row for row in self.projection.session_summaries(requested_ids=identifiers)}
         result=[]
         for sid in identifiers:
             summary=summaries.get(sid)
@@ -1002,6 +1146,33 @@ class NativeServices:
     def _config_options(self,sid):
         return self.projection.task_snapshot(sid).get('configOptions',[])
 
+    def _session_goal(self,sid,params):
+        action=params.get('action')
+        if action not in ('set','replace','show','pause','resume','clear'):
+            raise ModelError(400,'invalid_goal_action','目标操作无效')
+        prefs=self.server.preferences.call({},self.server.history)['values']
+        with self.lock:
+            snapshot=self.projection.session_snapshot(sid)
+            revision=snapshot['runtime']['stateRevision']
+            if params.get('expectedRevision') not in (None,revision):
+                raise ModelError(409,'stale_revision','目标状态已变化，请重新读取')
+            state=self.server.modes.change({'op':'get','sessionId':sid},prefs)
+            goal=state.get('goal')
+            if action!='show':
+                op={'set':'create','replace':'edit'}.get(action,action)
+                change={'op':op,'sessionId':sid}
+                if op!='create':
+                    if not goal:raise ModelError(409,'goal_missing','当前会话没有可修改的目标')
+                    change['ref']={k:goal[k] for k in ('id','revision')}
+                if op in ('create','edit'):change['objective']=params.get('objective')
+                state=self.server.modes.change(change,prefs)
+                self.sessions.setdefault(sid,{})['revision']=revision+1
+                self._write_descriptor(sid)
+                self._changed(sid,'state')
+            snapshot=self.projection.session_snapshot(sid)
+            target=snapshot['projection'].get('target')
+            return {'response':target['objective'] if target else '当前会话未设置目标','snapshot':snapshot,'startedTurn':False}
+
     def _configure(self,service,method,params,sid,bridge,executor):
         with self.lock:configuration_lock=self.configuration_locks.setdefault(sid,threading.RLock())
         with configuration_lock, admit(self.server,sid,cwd=self.sessions.get(sid,{}).get('cwd') or self.server.workspace.root):
@@ -1048,14 +1219,20 @@ class NativeServices:
         content=params.get('content')
         if method=='compactSession':content='/compact'+(' '+params['instructions'] if params.get('instructions') else '')
         if not isinstance(content,str) or not content.strip():raise ModelError(400,'invalid_prompt','消息正文无效')
-        if params.get('attachments'):raise ModelError(409,'native_attachment_adapter_unavailable','原生服务附件合同尚未完成，请使用已接通的聊天附件入口')
         existing=getattr(self.server,'runs',None)
         if existing is not None:
             with existing.lock:
                 if request_id in existing.rows:
                     if existing.rows[request_id]['sessionId']!=sid:raise ModelError(409,'duplicate_request','请求标识属于其他会话')
                     return {'commandId':request_id,'status':'duplicate','revisionAtDecision':self.sequence}
+        files=self.attachments.resolve(sid,params.get('attachments') or [])
+        turn={'text':content}
+        if files:
+            from runs import queue_input_text
+            turn['textAttachments']=files
+            content=queue_input_text(turn)
         _request_id,active,payload,selection=self._prepare(params,sid,bridge,executor,request_id=request_id,operation='turn')
+        active.input_files=files
         payload['messages']=[*payload.get('messages',[])[:-1],{'role':'user','content':content}]
         from agents import agent_stream
         from runs import Runs
@@ -1066,7 +1243,7 @@ class NativeServices:
             if request_id in runs.rows:return {'commandId':request_id,'status':'duplicate','revisionAtDecision':self.sequence}
         mode=active.runtime_context['permission']
         stream=agent_stream(self.server,request_id,active,payload,mode,self.server.preferences.call({},self.server.history)['values'],team_enabled=False,team_guard=lambda:False)
-        try:runs.start(request_id,sid,active,payload,stream,selection['providerId'],'chat',{'text':content})
+        try:runs.start(request_id,sid,active,payload,stream,selection['providerId'],'chat',turn)
         except Exception:stream.close();active.cancel();raise
         with self.lock:
             if sid in self.sessions:self.sessions[sid]['persistence']='immediate';self._write_descriptor(sid)
@@ -1201,7 +1378,7 @@ class NativeServices:
         readonly=method in NATIVE_READ_METHODS
         from native_storage import NativeStorage
         with NativeStorage(self.server).lock if readonly else nullcontext():
-            actor=(self._management_actor() if encoded['method'].startswith('plugins/') or (encoded['method']=='skills/referenceCatalog' and not params.get('sessionId'))
+            actor=(self._management_actor() if method in SHARED_PROTOCOL and (method!='getSkillReferenceCatalog' or not params.get('sessionId')) or encoded['method'].startswith('plugins/')
                    else self._read_zcode_actor(params) if readonly else self._control_actor(params,bridge,executor))
             try:result=actor.request(encoded['method'],encoded['params'])
             finally:
@@ -1254,6 +1431,16 @@ class NativeServices:
         return actor.request('plugins/referenceCatalog',body)
 
     def _presentation(self,params,bridge,executor):
+        # 空草稿没有模型或确定的执行器。读取真实工作区命令，不为打开首页而拉起推理进程。
+        if not params.get('sessionId') and not params.get('taskId') and executor!='zcode' and not (
+                executor in ('pi','dsh','claude') and params.get('model')):
+            root=self.server.workspace.root
+            listing=self._local('commands','list',[{'workspacePath':root}])
+            commands=[{'name':row['name'].lstrip('/'),'description':row.get('description') or ''}
+                      for row in listing.get('commands',[]) if row.get('enabled') and row.get('name')]
+            if not any(row['name']=='compact' for row in commands):
+                commands.append({'name':'compact','description':'压缩当前会话上下文'})
+            return {'workspace':{'workspacePath':root,'workspaceKey':root},'mode':'guarded','slashCommands':commands}
         actor=self._management_actor() if executor=='zcode' and not params.get('sessionId') else self._control_actor(params,bridge,executor)
         actual=getattr(actor,'executor',None) or next((key[2] for key,value in self.server.native_actors.actors.items() if value is actor),executor)
         workspace={'workspacePath':self.server.workspace.root,'workspaceKey':self.server.workspace.root}
@@ -1320,27 +1507,15 @@ class NativeServices:
         target=body.get('target') or {}
         entity=target.get('entityId')
         child=body.get('sessionId') or uuid4().hex
-        with self.lock:
-            parent_descriptor=copy.deepcopy(self.sessions.get(parent,{}) or {})
-        config={key:parent_descriptor[key] for key in ('selection','mode','thoughtLevels','models') if parent_descriptor.get(key) is not None}
-        config.setdefault('createdAt',int(time.time()*1000))
-        self._initialize(config,child,bridge,executor or parent_descriptor.get('executor') or 'auto')
-        turns=[]
-        try:
-            turns=(self.server.history.call({'op':'load','sessionId':parent}) or {}).get('turns') or []
-        except ModelError:
-            turns=[row['turn'] for row in self.projection._run_rows(parent)]
-        count=0
-        for turn in turns:
-            if not isinstance(turn,dict) or not turn.get('id'):continue
-            # 复制的轮次在原会话里已按 owner 权威落盘（含空答案的成功轮）；
-            # 分叉重放沿用同一 nativeCompleted 口径，否则空答案成功轮过不了校验。
-            self.server.history.call({'op':'append','sessionId':child,'turn':turn,'expectedTurnCount':count,'nativeCompleted':True})
-            count+=1
-            if entity and turn.get('id')==entity:break
+        # 不在复制前创建空内核。新会话首次发送时走正常的历史导入和用户选择的路由。
+        # 目标轮必须仍属于源会话，跨窗口失效时禁止误复制到末尾。
+        if not entity or child==parent or child in self.sessions:
+            raise ModelError(409,'fork_target_invalid','分支目标已变更，请重新打开会话')
+        self.server.history.fork(parent,entity,child)
+        self._changed(child,'state')
         return {'type':'forkAssistant','sessionId':child}
 
-    def _conversation_command(self,params,bridge,executor):
+    def _conversation_command(self,params,bridge,executor,account=None):
         envelope=self._local('nativeProtocol','validateCommand',[{'envelope':params.get('envelope'),
             'workspace':{'workspacePath':self.server.workspace.root,'workspaceKey':self.server.workspace.root}}])
         sid=envelope.get('sessionId');kind=envelope['type'];body=envelope['payload'];identifier=envelope['commandId']
@@ -1356,13 +1531,19 @@ class NativeServices:
             self._initialize({**({'selection':selection} if selection else {}),**({'mode':config['mode']} if config.get('mode') else {})},sid,bridge,executor)
             result={'type':'createSession','sessionId':sid}
         elif kind in ('sendText','compact'):
-            if body.get('attachments'):raise ModelError(409,'native_attachment_adapter_incomplete','此原生输入附件合同尚未接通，未丢弃附件')
             if any(body.get(key) for key in ('context_refs','source','genUiContext','browserAmbientContext','toolDisallowlist','modelExecution','botGroupSource')):
                 raise ModelError(409,'native_input_context_adapter_incomplete','此输入包含尚未接入的原生执行上下文，未忽略或放宽其限制')
             selected=body.get('modelSelection')
             sent=self._send('compactSession' if kind=='compact' else 'sendPrompt',{'taskId':sid,'content':body.get('text'),
-                'queryId':identifier,**({'modelSelection':selected} if selected else {})},sid,bridge,executor)
+                'queryId':identifier,'attachments':body.get('attachments'),**({'modelSelection':selected} if selected else {})},sid,bridge,executor)
             result={'type':'inputAccepted','delivery':'startNow','inputId':sent.get('commandId',identifier)}
+        elif kind=='cancelBackgroundWork':
+            from saved_workflows import cancel_workflow
+            from service import _runs_of
+            if params.get('sessionId',sid)!=sid:
+                raise ModelError(409,'session_mismatch','工作流所属会话不匹配')
+            if not cancel_workflow(_runs_of(self.server),sid,body.get('workId')):
+                return {'commandId':identifier,'status':'noop','revisionAtDecision':self.sequence}
         elif kind=='stop':
             runs=getattr(self.server,'runs',None)
             if runs:
@@ -1371,6 +1552,17 @@ class NativeServices:
                 expected=body.get('expectedForegroundExecutionId')
                 if expected and current!=expected:raise ModelError(409,'stale_execution','原生执行已经变化，没有取消后续任务')
                 if current:runs.cancel(current)
+        elif kind in ('pauseGoal','resumeGoal'):
+            current=self.projection.session_snapshot(sid)['runtime']['stateRevision']
+            if envelope.get('baseRevision',current)!=current:
+                return {'commandId':identifier,'status':'stale','reasonCode':'proto.staleRevision','revisionAtDecision':current}
+            self._session_goal(sid,{'action':'pause' if kind=='pauseGoal' else 'resume','expectedRevision':current})
+        elif kind in ('deleteQueueItem','sendQueuedNow','reorderQueueItem','setAutoDrain'):
+            from service import _runs_of
+            from deeksuck_auth import LOCAL_COOKIE,get_cookie
+            token=get_cookie((account or {}).get('cookie'),LOCAL_COOKIE)
+            _runs_of(self.server).queue_command(sid,kind,body,token)
+            self._changed(sid,'state')
         elif kind in ('switchModelConfig','switchCollaborationMode'):
             with self.lock:configuration_lock=self.configuration_locks.setdefault(sid,threading.RLock())
             with configuration_lock:
@@ -1452,7 +1644,7 @@ class NativeServices:
         cwd=payload.get('cwd') or self.server.workspace.root
         if not isinstance(cwd,str) or not Path(cwd).is_absolute() or not Path(cwd).is_dir():raise ModelError(400,'invalid_worktree_cwd','受管工作区目录不可用')
         first=payload.get('firstInput') or {};config=payload.get('config') or {}
-        if first.get('attachments'):raise ModelError(409,'native_attachment_adapter_incomplete','受管工作区附件适配尚未完成，未丢弃附件')
+        if first.get('attachments'):self.attachments.resolve(sid,first['attachments'])
         selected=first.get('modelSelection') or config.get('modelSelection')
         request={'sessionId':sid,**({'selection':selected} if selected else {}),**({'mode':config['mode']} if config.get('mode') else {})}
         executor=params.get('executor','auto')
@@ -1462,7 +1654,7 @@ class NativeServices:
         # implements Gloom's command namespace.
         ack={'commandId':command_id,'status':'accepted','revisionAtDecision':self.sequence,'result':{'type':'createSession','sessionId':sid}}
         if isinstance(first.get('text'),str) and first['text'].strip():
-            result=self._send('sendPrompt',{'taskId':sid,'content':first['text'],'queryId':command_id+':input',**({'modelSelection':selected} if selected else {})},sid,bridge,executor,admitted=True)
+            result=self._send('sendPrompt',{'taskId':sid,'content':first['text'],'attachments':first.get('attachments'),'queryId':command_id+':input',**({'modelSelection':selected} if selected else {})},sid,bridge,executor,admitted=True)
             ack['result']['input']={'delivery':'startNow','inputId':result['commandId']}
         # Do not claim successful first-input admission if _send failed. A
         # retried input uses its same durable Runs id and cannot generate twice.

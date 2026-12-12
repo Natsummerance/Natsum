@@ -385,7 +385,7 @@ export function useCodingPlanQuotaResetUi({
       accountAccess: stableAccountAccess,
     };
   }, [preferredProviderId, stableAccountAccess]);
-  const enabled = Boolean(requestedEnabled && sourceKey?.trim() && usageStatsService && scope);
+  const enabled = Boolean(requestedEnabled && sourceKey?.trim() && typeof usageStatsService?.getCodingPlanResetStatus === "function" && scope);
   const entriesBySource = useGloomStoreWithDefault(
     (state) => state.codingPlanQuotaResetUiBySource,
     EMPTY_ENTRIES,

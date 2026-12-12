@@ -30,7 +30,13 @@ class RemoteBinding:
         self.account=None
         self.registration=None
         self.manually_disabled=False
-        self.info={'enabled':False,'online':False,'deviceName':socket.gethostname(),'reason':'登录 DeekSuck 后自动绑定同账号 Pocket'}
+        self.info={'enabled':False,'online':False,'deviceName':socket.gethostname(),'reason':'登录并选用 DeekSuck 模型后自动连接同账号 Pocket'}
+
+    def local_admin(self,account,row):
+        # DeekSuck 的 AdminLocalPocket 已直接挂载同机 5279。只有该站点的本机实例走此入口。
+        user=(row or {}).get('user',{})
+        return (user.get('role')=='admin' and user.get('id')==1
+                and self.server.server_port==5279 and urlsplit(account.origin()).hostname in ('localhost','127.0.0.1','::1'))
 
     def state(self,account,token):
         row=account._get(token) if account else None
@@ -43,12 +49,22 @@ class RemoteBinding:
         if not isinstance(params,dict) or set(params)-{'op','provider','model'}:
             raise ModelError(400,'invalid_remote','远控设置参数无效')
         op=params.get('op','status')
-        if op=='status':return self.state(account,token)
         row=account._get(token) if account else None
+        if self.local_admin(account,row):
+            if op not in ('status','selection'):
+                raise ModelError(409,'direct_admin_mount','管理员入口由本站直接挂载')
+            online=False
+            try:
+                result,_=account._request('GET','/api/harness/desktop-status',site_cookie=row['site_cookie'])
+                online=result.get('desktop')=='reachable'
+            except AuthError:pass
+            return {'enabled':True,'online':online,'direct':True,'pocketUrl':'/natsum/',
+                    'deviceName':self.info['deviceName'],'reason':None if online else '本站暂时无法连接本机工作区'}
+        if op=='status':return self.state(account,token)
         # 未登录账号时 selection 只记录偏好并返回禁用态，不再 401 刷屏；
         # 只有显式 enable 才要求账号。
         if not row and op=='selection':
-            self.stop(revoke=True)
+            # 另一个未登录窗口不能撤销已绑定窗口的设备。
             return self.state(account,token)
         if not row:raise ModelError(401,'account_required','请先登录 DeekSuck 账号')
         if self.owner and self.owner['id']!=row['user']['id']:
@@ -61,18 +77,18 @@ class RemoteBinding:
             raise ModelError(400,'invalid_remote','远控设置操作无效')
         if op=='enable':self.manually_disabled=False
         if params.get('provider')!='DeekSuck':
-            # 绑定跟随账号而非模型：前端每次切换模型都会同步当前 provider，
-            # oMLX selection 不再收回已绑定的远控；只有 DeekSuck 路径建立连接。
+            if op=='enable':raise ModelError(409,'provider_required','请先选用 DeekSuck 模型')
+            if self.token==token and self.info.get('enabled'):self.stop(revoke=True)
             return self.state(account,token)
         self.ensure(account,token)
         return self.state(account,token)
 
     def ensure(self,account,token):
         row=account._get(token) if account else None
-        if not row:return
+        if not row or self.local_admin(account,row):return
         with self.lock:
             if self.manually_disabled:return
-            if self.owner and self.owner['id']==row['user']['id'] and self.info.get('enabled'):
+            if self.token==token and self.owner and self.owner['id']==row['user']['id'] and self.info.get('enabled'):
                 return
         self.stop(revoke=True)
         with self.lock:
@@ -128,7 +144,7 @@ class RemoteBinding:
                 self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
                                               text=True,start_new_session=True)
                 self.registration=(account,row,registration)
-                self.info.update(deviceId=registration['deviceId'],reason='正在连接 DeekSuck Pocket')
+                self.info.update(deviceId=registration['deviceId'],pocketUrl='/natsum/devices/'+registration['deviceId']+'/',reason='正在连接 DeekSuck Pocket')
                 process=self.process
             with process.stderr:
                 for line in process.stderr:
@@ -148,6 +164,8 @@ class RemoteBinding:
             self.generation+=1
             process=self.process;self.process=None
             registration=self.registration;self.registration=None
+            self.info.pop('pocketUrl',None)
+            self.info.pop('deviceId',None)
             self.info.update(enabled=False,online=False,reason='远控已停用' if self.manually_disabled else '远控已断开，登录 DeekSuck 后自动重连')
         if process and process.poll() is None:
             process.terminate()

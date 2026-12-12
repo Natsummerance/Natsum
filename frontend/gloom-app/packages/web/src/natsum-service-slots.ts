@@ -14,7 +14,7 @@ export const natsumServiceSlots={
   "gitCheckpointService": "gitCheckpoint",
   "systemService": "system",
   "terminalService": "terminal",
-  "settingService": "settings",
+  "settingService": "setting",
   "onboardingRecordService": "onboardingRecord",
   "credentialService": "credential",
   "broadcastService": "broadcast",

@@ -59,6 +59,44 @@ class NativeServicesTests(unittest.TestCase):
         response=connection.getresponse();raw=response.read();connection.close()
         self.assertEqual(response.status,status,raw[:1000])
         return json.loads(raw).get('value') if status==200 else json.loads(raw)
+    def test_shared_workspace_methods_and_real_extension_subscriptions(self):
+        scope={'workspacePath':str(self.work)}
+        required={'syncDynamicWorkflowUserMode','hasActiveCuaOperationTurn','onDynamicOffPeakLifecycle',
+                  'onDynamicSessionRuntimePreferencesRequest','onDynamicProviderRuntimeHeadersRequest',
+                  'getPluginMentionItems','controlOffPeakExecutionV4','respondSessionRuntimePreferences',
+                  'onDynamicRemoteConversationTelemetry','disposeAll','setConnectionFlowStateV4',
+                  'readSessionDebug','conversationInputPredictionV4','backgroundBashOutputV4',
+                  'conversationFileChangesV4','conversationFileRewindPreviewV4'}
+        from native_details import WORKFLOW_READ
+        self.assertEqual(len(required|WORKFLOW_READ),22)
+        for name in ['pi','codex','claude','dsh','loop','opencode','zcode']:
+            methods=self.call('runtime','describe',executor=name)['agent']
+            self.assertTrue((required|WORKFLOW_READ)<=set(methods))
+        self.call('agent','syncAppRuntimePreferences',{'modelIoFullRetentionEnabled':False})
+        self.call('agent','syncDynamicWorkflowUserMode',{'mode':'onDemand'})
+        self.assertIsInstance(self.call('agent','hasActiveCuaOperationTurn'),bool)
+        for event in ('onDynamicOffPeakLifecycle','onDynamicProviderRuntimeHeadersRequest',
+                      'onDynamicSessionRuntimePreferencesRequest'):
+            target={**scope,'sessionId':'extension-fixture'} if 'ProviderRuntime' in event else scope
+            sub={'id':'test-'+event,'service':'agent','event':event,'arg':target}
+            self.call('events','subscribe',sub)
+            self.call('events','poll',{'id':sub['id'],'service':'agent','after':0})
+            self.call('events','unsubscribe',{'id':sub['id'],'service':'agent'})
+        self.call('agent','setConnectionFlowStateV4',{'connectionId':'test','state':'saturated'})
+        self.call('agent','setConnectionFlowStateV4',{'connectionId':'test','state':'drained'})
+        self.call('agent','setConnectionFlowStateV4',{'connectionId':'test','state':'closed'})
+        self.call('agent','disposeAll')
+        self.assertFalse(self.model.calls)
+
+    def test_runtime_description_recovers_on_the_next_request_after_worker_exit(self):
+        before=self.call('runtime','describe')
+        worker=self.server.local_features
+        worker.process.terminate()
+        worker.process.wait(timeout=5)
+        self.assertEqual(self.call('runtime','describe'),before)
+        self.assertIsNot(self.server.local_features,worker)
+        self.assertFalse(self.model.calls)
+
     def test_initialize_control_create_no_history_then_owned_prompt(self):
         target={'workspacePath':str(self.work),'sessionId':'fixture','model':{'providerId':'oMLX','modelId':'fixture-model'}}
         snapshot=self.call('session','createSession',target)
@@ -114,6 +152,71 @@ class NativeServicesTests(unittest.TestCase):
         result=self.call('agent','setWorkspaceMcpTrust',{**scope,'serverName':'natsum-demo','declarationDigest':demo['workspaceTrust']['declarationDigest'],'trusted':True})
         self.assertTrue(result['accepted'])
         self.assertEqual(self.call('agent','listMcpServerStatuses',scope)['statuses']['natsum-demo']['status'],'connected')
+
+    def test_native_attachment_chunks_scoped_retry_history_and_readback(self):
+        import base64,hashlib
+        blob=b'begin '+bytes([0x61])*30+b' end'
+        def send(method,executor='pi',sid='uploads',status=200,**kw):
+            return self.call('agent',method,{'sessionId':sid,**kw},executor=executor,status=status)
+        for executor in ('pi','codex','dsh','claude','opencode','loop'):
+            meta=dict(uploadId=executor,fileName='check.txt',mime='text/plain',totalBytes=len(blob),totalChunks=2,
+                      checksum='sha256:'+hashlib.sha256(blob).hexdigest())
+            self.assertEqual(send('attachmentBeginV4',executor,**meta)['state'],'staging')
+            parts=[base64.b64encode(part).decode() for part in [blob[:10],blob[10:]]]
+            send('attachmentChunkV4',executor,uploadId=executor,dataBase64=parts[1],chunkIndex=1,status=409)
+            for i in (0,0,1):
+                chunk=send('attachmentChunkV4',executor,uploadId=executor,dataBase64=parts[i],chunkIndex=i)
+                self.assertEqual(chunk['nextChunkIndex'],i+1)
+            ref=send('attachmentCommitV4',executor,uploadId=executor)['ref']
+            self.assertEqual(send('attachmentBeginV4',executor,**meta)['ref'],ref)
+            self.assertEqual(send('attachmentPreviewSourceV4',executor,ref=ref),{'kind':'chunked'})
+            data=send('attachmentReadV4',executor,ref=ref,offset=10,limit=100)
+            self.assertEqual(base64.b64decode(data['dataBase64']),blob[10:])
+            send('attachmentBeginV4',executor,**{**meta,'uploadId':'throwaway'})
+            send('attachmentAbortV4',executor,uploadId='throwaway')
+            send('attachmentCommitV4',executor,uploadId='throwaway',status=404)
+        self.call('session','createSession',{'sessionId':'uploads','model':{'providerId':'oMLX','modelId':'fixture-model'}})
+        self.call('tasks','sendPrompt',{'taskId':'uploads','content':'Check attachment','queryId':'upload-turn',
+                  'attachments':[{'ref':ref,'fileName':'check.txt','bytes':len(blob),'mime':'text/plain'}]})
+        frames=list(self.server.runs.events('upload-turn'))
+        self.assertFalse([r for r in frames if r.get('kind')=='error'])
+        self.assertIn(blob.decode(),json.dumps(self.model.calls[-1][1]))
+        target={'rowId':2,'entityId':'upload-turn'}
+        loc=dict(ref=ref,target=target,attachmentIndex=0)
+        self.assertEqual(send('conversationAttachmentStatV4',**loc)['totalBytes'],len(blob))
+        self.assertEqual(send('conversationAttachmentStatV4','zcode',**loc)['totalBytes'],len(blob))
+        send('conversationAttachmentStatV4','zcode',status=404,**{**loc,'attachmentIndex':1})
+        self.assertEqual(send('conversationAttachmentReadV4',offset=0,limit=10,**loc)['dataBase64'],parts[0])
+        send('conversationAttachmentStatV4',status=404,**{**loc,'attachmentIndex':1})
+        send('conversationAttachmentStatV4',status=404,**{**loc,'target':{**target,'entityId':'other'}})
+
+    def test_goal_session_roundtrip_uses_the_same_persistent_mode_as_the_composer(self):
+        target={'workspacePath':str(self.work),'sessionId':'goal-fixture'}
+        self.call('session','createSession',{**target,'model':{'providerId':'oMLX','modelId':'fixture-model'}})
+        def change(action,**params):
+            return self.call('agent','goalSession',{**target,'action':action,**params})['snapshot']
+        state=change('set',objective='first')
+        revision=state['runtime']['stateRevision']
+        self.assertEqual(state['projection']['target']['objective'],'first')
+        self.assertEqual(change('pause',expectedRevision=revision)['projection']['target']['status'],'paused')
+        self.call('agent','goalSession',{**target,'action':'clear','expectedRevision':revision},status=409)
+        self.server.modes.sessions.clear()
+        self.assertEqual(change('show')['projection']['target']['status'],'paused')
+        self.assertEqual(change('resume')['projection']['target']['status'],'active')
+        self.assertEqual(change('replace',objective='second')['projection']['target']['objective'],'second')
+        self.assertNotIn('target',change('clear')['projection'])
+        self.assertIsNone(self.server.history.objectives('goal-fixture'))
+
+    def test_shared_workspace_catalog_never_starts_inference(self):
+        for executor in ('pi','claude','codex','opencode','loop','dsh','zcode'):
+            with self.subTest(executor=executor):
+                info=self.call('runtime','describe',executor=executor)
+                self.assertIn('grantWorkspaceHookTrust',info['hooks'])
+                self.assertIn('onDynamicPluginOperationProgress',info['agent'])
+                for method,key in [('listPlugins','plugins'),('listSavedWorkflows','workflows')]:
+                    self.assertIn(method, info['agent'])
+                    self.assertIn(key,self.call('agent',method,{'workspacePath':str(self.work)},executor=executor))
+        self.assertFalse([path for path,_ in self.model.calls if path.endswith(('/chat/completions','/messages','/responses'))])
 
     def test_zcode_native_plugin_catalog_and_presentation(self):
         scope={'workspacePath':str(self.work),'sessionId':'zcode-fixture','model':{'providerId':'oMLX','modelId':'fixture-model'}}

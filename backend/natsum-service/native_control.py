@@ -108,7 +108,16 @@ class ZCodeControl:
                           'v4/conversation/workflowRunArtifacts','v4/conversation/workflowRunArtifactData',
                           'v4/conversation/workflowRunArtifactRead','v4/conversation/workflowRunWorkspace',
                           'v4/conversation/workflowRunNodeResult','v4/conversation/plans','v4/conversation/fileRewindPreview'))
-        if not (method.startswith(('plugins/','workspace/update')) or method in ('provider/refreshRegistry','skills/referenceCatalog', 'workspace/readPresentation',
+        # Explicit workspace requests from the original UI. Keep session creation,
+        # prompt and sampling on their own owners.
+        workspace_method=method in {
+            'workflows/list','workflows/get','workflows/delete','workflows/forRun','workflows/move',
+            'workflows/runs','workflows/save','workflows/updateMeta','workspace/hooks/trustGrant',
+            'mcp/readResource','mcp/uiOpenInstance','mcp/uiValidateInstance','mcp/uiCloseInstance',
+            'mcp/uiCallTool','mcp/uiCancelCall','mcp/uiReadResource','mcp/uiListResources','mcp/uiListResourceTemplates',
+            'mcp/uiSubscribeResource','mcp/uiUnsubscribeResource','mcp/uiRegisterAppTools','mcp/uiUnregisterAppTools',
+            'mcp/uiClaimAppToolCall','mcp/uiResolveAppToolCall'}
+        if not (workspace_method or method.startswith(('plugins/','workspace/update')) or method in ('provider/refreshRegistry','skills/referenceCatalog', 'workspace/readPresentation',
                                                            'runtime/capabilities', 'session/list') or self.read_only and allowed_read or self.allow_creation and method=='session/create' or
                 self.allow_deletion and method in ('v4/storage/sessionData/deletionPreview','v4/storage/sessionData/deletionPreviewBatch','v4/storage/sessionData/deletionExecute')):
             raise ModelError(409, 'management_method_forbidden', '管理连接不执行会话或模型请求：'+method)

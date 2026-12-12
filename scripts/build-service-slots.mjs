@@ -7,7 +7,7 @@ const source=fileURLToPath(new URL('../frontend/gloom-app/packages/services/src/
 const file=ts.createSourceFile(source,await readFile(source,'utf8'),ts.ScriptTarget.Latest,true);
 const accessor=file.statements.find(node=>ts.isInterfaceDeclaration(node)&&node.name.text==='IServiceAccessor');
 if(!accessor)throw Error('Original IServiceAccessor not found');
-const aliases={gloomAgentService:'agent',gloomTaskService:'tasks',gloomSessionService:'session',settingService:'settings'};
+const aliases={gloomAgentService:'agent',gloomTaskService:'tasks',gloomSessionService:'session'};
 const slots={};
 for(const member of accessor.members){
  if(!ts.isPropertySignature(member)||!member.name||!ts.isIdentifier(member.name))throw Error('Review new Accessor member shape');

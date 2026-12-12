@@ -61,6 +61,7 @@ declare module "@natsum/dumps-performance" {
   // （UsagePill 来自 ComposerStatsPills.tsx）。ambient 声明与实际模块保持同形。
   export function UsagePill(props: {
     usage: Record<string, number | boolean>;
+    turn?: boolean;
     mode: "compact" | "detailed";
     t: (key: string, fields?: Record<string, string | number>) => string;
   }): import("react").ReactElement | null;

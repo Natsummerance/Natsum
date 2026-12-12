@@ -28255,7 +28255,7 @@ function readRuntimeEnvValue(env, key) {
 function normalizeGloomEndpointOrigin(value2) {
   const trimmed = value2.trim();
   if (!trimmed) {
-    throw new Error("Gloom endpoint origin is empty");
+    throw new Error("Natsum endpoint origin is empty");
   }
   const parsed = new URL(trimmed);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -37354,7 +37354,7 @@ var GLOOM_PROVIDER_ID = "gloom";
 
 // frontend/gloom-app/packages/shared/src/feedback.ts
 var FEEDBACK_FRAMEWORK_NONE = "none";
-var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Gloom Agent" }];
+var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Natsum Agent" }];
 var FEEDBACK_TICKET_FRAMEWORKS = [{ value: FEEDBACK_FRAMEWORK_NONE, label: "\u672A\u6307\u5B9A" }, ...FEEDBACK_TICKET_FRAMEWORK_OPTIONS];
 
 // frontend/gloom-app/packages/shared/src/helpAppConfig.ts
@@ -37592,7 +37592,7 @@ function formatLogPrefix(source, pid) {
 var MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
-    label: "Gloom",
+    label: "Natsum",
     rootDomain: "gloom.ai",
     oauthProviderId: GLOOM_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
@@ -37602,7 +37602,7 @@ var MODEL_PROVIDER_FAMILY_SPECS = [
   },
   {
     id: "gloomcn",
-    label: "GloomCn",
+    label: "NatsumCn",
     rootDomain: "gloomcn.ai",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
@@ -37772,6 +37772,13 @@ var GLOOM_KNOWN_TOOL_NAMES = [
   "mcp__node_repl__js_add_node_module_dir",
   "Agent",
   "Task",
+  // DSH 原生内核的子代理工具名（小写）。与 Agent/Task 同属 agent family：
+  // 未登记时 subagent 工具行 identity 退回 unknown，子代理卡片会掉进
+  // raw fallback renderer，只显示"工具调用已执行"。
+  "subagent",
+  // DSH agent-team 的消息工具（wire 名小写带下划线）。未登记时团队消息
+  // 行会掉进 raw fallback；登记进 message family 后复用消息卡片。
+  "send_message",
   "Skill",
   "CreateWorkflow",
   // 修订入口：登记进 workflow family 让确认窗
@@ -40780,6 +40787,14 @@ function createWindowHostControllerRuntime(options2) {
   };
 }
 
+// frontend/gloom-app/packages/web/src/natsum-workspace.ts
+function serviceError(status, error62) {
+  return Object.assign(
+    new Error(error62?.message ?? "\u672C\u673A\u670D\u52A1\u8FD4\u56DE\u65E0\u6548\u54CD\u5E94"),
+    { status, code: error62?.code, details: error62?.details ?? error62?.data }
+  );
+}
+
 // natsum-controller-http:explicit-scope-transport
 function requestLocal() {
   throw Error("Node Controller requires its captured account/workspace transport");
@@ -40787,12 +40802,15 @@ function requestLocal() {
 
 // frontend/gloom-app/packages/web/src/natsum-service-channel.ts
 function encodeServiceValue(value2) {
+  if (value2 instanceof ArrayBuffer) return encodeServiceValue(new Uint8Array(value2));
   if (value2 instanceof Uint8Array) {
     let data = "";
     for (let offset = 0; offset < value2.length; offset += 32768) data += String.fromCharCode(...value2.subarray(offset, offset + 32768));
     return { __natsumBytes: btoa(data) };
   }
   if (Array.isArray(value2)) return value2.map(encodeServiceValue);
+  if (value2 && typeof value2 === "object" && "toJSON" in value2 && typeof value2.toJSON === "function")
+    return encodeServiceValue(value2.toJSON());
   if (value2 && typeof value2 === "object") return Object.fromEntries(Object.entries(value2).map(([key, item2]) => [key, encodeServiceValue(item2)]));
   return value2;
 }
@@ -40810,7 +40828,8 @@ function createNatsumServiceBridge(options2 = {}) {
   let closed = false;
   const subscriptions = /* @__PURE__ */ new Set();
   const services = /* @__PURE__ */ new Map();
-  const call = async (service, method2, args, signal) => {
+  const scoped = /* @__PURE__ */ new Set(["agent", "session", "tasks", "nativeRemote", "pluginManagement", "managedWorktree"]);
+  const call = async (service, method2, args, signal, executor = options2.executor?.()) => {
     if (service === "terminal" && method2 === "create" && options2.workspacePath) {
       const create = args[0] && typeof args[0] === "object" ? args[0] : {};
       if (typeof create.cwd !== "string" || !create.cwd) args = [{ ...create, cwd: options2.workspacePath() }, ...args.slice(1)];
@@ -40821,27 +40840,77 @@ function createNatsumServiceBridge(options2 = {}) {
       method: method2,
       args: encodeServiceValue(args),
       attachmentId,
-      ...(["agent", "session", "tasks", "nativeRemote", "pluginManagement", "managedWorktree"].includes(service) || typeof eventOwner === "string" && ["agent", "session", "tasks", "nativeRemote", "pluginManagement", "managedWorktree"].includes(eventOwner)) && options2.executor ? { executor: options2.executor() } : {}
+      ...executor && scoped.has(typeof eventOwner === "string" ? eventOwner : service) ? { executor } : {}
     }, signal ?? AbortSignal.timeout(15e3));
     const body = await response2.json();
-    if (!response2.ok || !("value" in body)) throw Object.assign(new Error(body?.error?.message ?? "\u672C\u673A\u670D\u52A1\u8C03\u7528\u5931\u8D25"), { status: response2.status, ...body?.error?.code ? { code: body.error.code } : {} });
+    if (!response2.ok || !body || !("value" in body)) throw serviceError(response2.status, body?.error);
     return decodeServiceValue(body.value);
   };
+  const queues = /* @__PURE__ */ new Map();
+  function batchPoll(route, input2, signal) {
+    return new Promise((resolve3, reject) => {
+      const item2 = { input: input2, signal, resolve: resolve3, reject };
+      const active = queues.get(route);
+      if (active && active.length < 32) {
+        active.push(item2);
+        return;
+      }
+      const group = [item2];
+      queues.set(route, group);
+      setTimeout(async () => {
+        if (queues.get(route) === group) queues.delete(route);
+        const rows = group.filter((row) => {
+          if (!closed && !row.signal.aborted) return true;
+          row.reject(new DOMException("\u53D6\u6D88\u8F6E\u8BE2", "AbortError"));
+          return false;
+        });
+        if (!rows.length) return;
+        try {
+          const replies = await call("events", "pollBatch", rows.map((row) => row.input), void 0, route);
+          if (!Array.isArray(replies) || replies.length !== rows.length) throw new Error("\u4E8B\u4EF6\u8F6E\u8BE2\u6570\u91CF\u4E0D\u4E00\u81F4");
+          rows.forEach((row, i) => {
+            const reply = replies[i];
+            if (!reply) row.reject(new Error("\u7F3A\u5C11\u4E8B\u4EF6\u8F6E\u8BE2\u7ED3\u679C"));
+            else if ("error" in reply) row.reject(serviceError(reply.status, reply.error));
+            else row.resolve(reply.value);
+          });
+        } catch (error62) {
+          rows.forEach((row) => row.reject(error62));
+        }
+      }, 32);
+    });
+  }
   return {
     service(name) {
       if (services.has(name)) return services.get(name);
       const registrations = /* @__PURE__ */ new Set();
+      const report = (error62) => options2.onError?.(error62 instanceof Error ? error62 : new Error(String(error62)));
       const channel = {
         async call(method2, args, token2) {
           if (closed) throw new Error("\u670D\u52A1\u8FDE\u63A5\u5DF2\u5173\u95ED");
-          await Promise.all(registrations);
+          const executor = options2.executor?.();
+          while (registrations.size) {
+            let timeout;
+            try {
+              await Promise.race([Promise.all(registrations), new Promise((_, reject) => {
+                timeout = setTimeout(() => reject(new Error("\u670D\u52A1\u4E8B\u4EF6\u8FDE\u63A5\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5")), 15e3);
+              })]);
+            } finally {
+              if (timeout) clearTimeout(timeout);
+            }
+          }
           if (closed) throw new Error("\u670D\u52A1\u8FDE\u63A5\u5DF2\u5173\u95ED");
           const controller = new AbortController();
           const cancel = token2?.onCancellationRequested(() => controller.abort());
           if (token2?.isCancellationRequested) controller.abort();
           try {
-            const result = await call(name, method2, args ?? [], controller.signal);
-            await options2.afterCall?.(name, method2, args ?? [], result);
+            if (controller.signal.aborted) throw controller.signal.reason;
+            const result = await call(name, method2, args ?? [], controller.signal, executor);
+            try {
+              if (!closed) await options2.afterCall?.(name, method2, args ?? [], result);
+            } catch (error62) {
+              report(error62);
+            }
             return result;
           } finally {
             cancel?.dispose();
@@ -40849,88 +40918,141 @@ function createNatsumServiceBridge(options2 = {}) {
         },
         listen(event, arg) {
           return (listener) => {
-            const id3 = crypto.randomUUID();
-            let acknowledge = () => {
+            if (closed) throw new Error("\u670D\u52A1\u8FDE\u63A5\u5DF2\u5173\u95ED");
+            let executor = options2.executor?.(), disposed = false, stop = () => {
             };
-            const ready = new Promise((resolve3) => {
-              acknowledge = resolve3;
-            });
-            registrations.add(ready);
-            const finishRegistration = () => {
-              registrations.delete(ready);
-              acknowledge();
+            const subscribe = () => {
+              const id3 = crypto.randomUUID(), route = executor;
+              const send = (method2, params, signal) => call("events", method2, [{ id: id3, service: name, ...params }], signal, route);
+              let acknowledge = () => {
+              };
+              const ready = new Promise((resolve3) => {
+                acknowledge = resolve3;
+              });
+              registrations.add(ready);
+              const finish = () => {
+                registrations.delete(ready);
+                acknowledge();
+              };
+              let dead = false, registered = false, timer;
+              let after = 0, delay = 100, reported = false;
+              const controller = new AbortController();
+              const unsubscribe = () => {
+                void send("unsubscribe", {}).catch(() => {
+                });
+              };
+              stop = () => {
+                if (dead) return;
+                dead = true;
+                finish();
+                if (timer) clearTimeout(timer);
+                controller.abort();
+                if (registered) unsubscribe();
+              };
+              const poll = async () => {
+                if (dead || closed) return;
+                try {
+                  if (!registered) {
+                    const reply = await send("subscribe", { event, arg });
+                    if (reply.id !== id3) throw new Error("\u670D\u52A1\u4E8B\u4EF6\u8BA2\u9605\u6807\u8BC6\u65E0\u6548");
+                    registered = true;
+                    finish();
+                    if (dead || closed) {
+                      unsubscribe();
+                      return;
+                    }
+                    after = reply.cursor ?? 0;
+                  }
+                  const page = options2.batchEvents ? await batchPoll(scoped.has(name) ? route : void 0, { id: id3, service: name, after, limit: 1e3 }, controller.signal) : await send(
+                    "poll",
+                    { after, limit: 1e3 },
+                    AbortSignal.any([controller.signal, AbortSignal.timeout(15e3)])
+                  );
+                  if (dead || closed) return;
+                  if (page.error) {
+                    report(serviceError(409, page.error));
+                    stop();
+                    return;
+                  }
+                  if (!Array.isArray(page.events)) throw new Error("\u670D\u52A1\u4E8B\u4EF6\u54CD\u5E94\u65E0\u6548");
+                  for (const frame of page.events) {
+                    if (dead || closed) return;
+                    if (!Number.isSafeInteger(frame.sequence) || frame.sequence <= after) continue;
+                    after = frame.sequence;
+                    try {
+                      listener(frame.value);
+                    } catch (error62) {
+                      report(error62);
+                    }
+                  }
+                  if (dead || closed) return;
+                  reported = false;
+                  if (page.closed) {
+                    registered = false;
+                    timer = setTimeout(subscribe, 500);
+                    return;
+                  }
+                  delay = page.events.length ? 100 : Math.min(500, delay + 100);
+                } catch (error62) {
+                  if (dead || closed) return;
+                  const status = error62 && typeof error62 === "object" && "status" in error62 ? Number(error62.status) : 0;
+                  if (status >= 400 && status < 500 && status !== 429 && status !== 408 || status === 501) {
+                    report(error62);
+                    stop();
+                    return;
+                  }
+                  if (!reported) {
+                    report(error62);
+                    reported = true;
+                  }
+                  delay = Math.min(5e3, Math.max(500, delay * 2));
+                }
+                if (!dead && !closed) timer = setTimeout(() => void poll(), delay);
+              };
+              void poll();
             };
-            let disposed = false, registered = false, timer;
-            let after = 0, delay = 100, reported = false;
+            const unwatch = scoped.has(name) ? options2.watchExecutor?.(() => {
+              const next = options2.executor?.();
+              if (disposed || closed || next === executor) return;
+              stop();
+              executor = next;
+              subscribe();
+            }) : void 0;
             const release = () => {
               if (disposed) return;
               disposed = true;
-              finishRegistration();
-              if (timer) clearTimeout(timer);
+              unwatch?.();
+              stop();
               subscriptions.delete(release);
-              if (registered) void call("events", "unsubscribe", [{ id: id3, service: name }]).catch(() => {
-              });
-            };
-            const poll = async () => {
-              if (disposed || closed) return;
-              try {
-                if (!registered) {
-                  const reply = await call("events", "subscribe", [{ id: id3, service: name, event, arg }]);
-                  if (reply.id !== id3) throw new Error("\u670D\u52A1\u4E8B\u4EF6\u8BA2\u9605\u6807\u8BC6\u65E0\u6548");
-                  registered = true;
-                  finishRegistration();
-                  if (disposed || closed) {
-                    void call("events", "unsubscribe", [{ id: id3, service: name }]).catch(() => {
-                    });
-                    return;
-                  }
-                }
-                const page = await call("events", "poll", [{ id: id3, service: name, after, limit: 1e3 }]);
-                if (disposed || closed) return;
-                if (page.error) {
-                  options2.onError?.(Object.assign(new Error(page.error.message ?? "\u670D\u52A1\u4E8B\u4EF6\u8BA2\u9605\u5DF2\u4E2D\u65AD\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5"), page.error.code ? { code: page.error.code } : {}));
-                  release();
-                  return;
-                }
-                if (!Array.isArray(page.events)) throw new Error("\u670D\u52A1\u4E8B\u4EF6\u54CD\u5E94\u65E0\u6548");
-                for (const frame of page.events) {
-                  if (!Number.isSafeInteger(frame.sequence) || frame.sequence <= after) continue;
-                  after = frame.sequence;
-                  try {
-                    listener(frame.value);
-                  } catch (error62) {
-                    options2.onError?.(error62 instanceof Error ? error62 : new Error(String(error62)));
-                  }
-                }
-                reported = false;
-                if (page.closed) {
-                  release();
-                  return;
-                }
-                delay = page.events.length ? 100 : Math.min(500, delay + 100);
-              } catch (error62) {
-                if (disposed || closed) return;
-                const status = error62 && typeof error62 === "object" && "status" in error62 ? Number(error62.status) : 0;
-                if (status >= 400 && status < 500 || status === 501) {
-                  options2.onError?.(error62 instanceof Error ? error62 : new Error(String(error62)));
-                  release();
-                  return;
-                }
-                if (!reported) {
-                  options2.onError?.(error62 instanceof Error ? error62 : new Error(String(error62)));
-                  reported = true;
-                }
-                delay = Math.min(5e3, Math.max(500, delay * 2));
-              }
-              if (!disposed && !closed) timer = setTimeout(() => void poll(), delay);
             };
             subscriptions.add(release);
+            subscribe();
             const disposable = { dispose: release };
-            void poll();
             return disposable;
           };
         }
       };
+      if (name === "terminal") {
+        const tails = /* @__PURE__ */ new Map();
+        const dispatch = channel.call.bind(channel);
+        channel.call = (method2, args, token2) => {
+          const id3 = args?.[0]?.id;
+          if (typeof id3 !== "string" || !["write", "resize", "dispose"].includes(method2))
+            return dispatch(method2, args, token2);
+          const previous = tails.get(id3);
+          const send = () => dispatch(method2, args, token2);
+          const next = previous ? previous.then(send) : send();
+          tails.set(id3, next);
+          const clear = () => {
+            if (tails.get(id3) === next) tails.delete(id3);
+          };
+          void next.then(clear, (error62) => {
+            if (tails.get(id3) === next) report(error62);
+            clear();
+          });
+          return next;
+        };
+      }
       const service = ProxyChannel.toService(channel);
       services.set(name, service);
       return service;
@@ -41925,8 +42047,8 @@ export {
   ProxyChannel,
   coalesceConsecutiveGloomAssistants,
   contextUsageFromProjection,
-  conversationTelemetryFactSchema,
   conversationSnapshotSchema,
+  conversationTelemetryFactSchema,
   conversationTopicFrameSchema,
   conversationTopicWireFrameSchema,
   createNatsumServiceBridge,

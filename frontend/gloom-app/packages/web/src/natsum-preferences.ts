@@ -16,15 +16,20 @@ export function createPreferences(initial: Preferences) {
     for (const listener of listeners) listener();
   }
   async function save(patch: Record<string, unknown>, expectedRevision = state.revision) {
+    const base=state;
+    if(expectedRevision!==base.revision)return false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         notify(await localValue<Preferences>("settings", {patch, expectedRevision}));
         return true;
       } catch (error) {
+        if(!(error instanceof Error && "code" in error && error.code==="REVISION_CONFLICT"))throw error;
         notify(await localValue<Preferences>("settings", {}));
-        // 启动期并发写设置常见 REVISION_CONFLICT：用最新 revision 重试，而非直接失败。
-        if (expectedRevision !== state.revision) { expectedRevision = state.revision; continue; }
-        throw error;
+        // 其他窗口只更改了无关字段时可以合并。相同字段保留服务端新值，由用户决定是否重试。
+        const keys=Object.keys(patch);
+        if(keys.every(key=>JSON.stringify(state.values[key])===JSON.stringify(patch[key])))return true;
+        if(keys.some(key=>JSON.stringify(state.values[key])!==JSON.stringify(base.values[key])))return false;
+        expectedRevision=state.revision;
       }
     }
     return false;

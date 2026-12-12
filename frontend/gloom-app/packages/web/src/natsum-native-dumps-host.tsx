@@ -19,6 +19,18 @@ const string = (v: unknown) => typeof v === "string" ? v : "";
 const ok = (value: unknown) => ({ok: true, value});
 const fail = (message: string) => ({ok: false, error: {code: "natsum/unavailable", message, details: {}}});
 
+import type {ToolEvent} from "./natsum-chat.js";
+
+export function isTeamCall(tool:ToolEvent){
+  return ["agent","task","subagent","spawn_agent","spawnagent","spawn_subagent","delegate_tasks","launch_agent"].includes(tool.name.toLowerCase());
+}
+function teamTool(tool:ToolEvent){
+  if(!isTeamCall(tool))return tool;
+  const input=tool.input && typeof tool.input==="object" ? tool.input as Record<string,unknown> : {};
+  const label=(...values:unknown[])=>values.find((v):v is string=>typeof v==="string"&&v.trim()!=="");
+  return {...tool,name:"subagent",role:label(tool.role,input.subagent_type,input.agent_type,input.name,tool.executor,tool.name),
+    task:label(tool.task,input.description,input.task,input.prompt,tool.summary)};
+}
 function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
   const view = runtime.getView();
   const preferences = runtime.preferences.adapter.getSnapshot();
@@ -31,7 +43,7 @@ function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
     models: runtime.catalog.map(({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow}) =>
       ({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow})),
     turns: view.turns.map(({id,text,textAttachments,answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep}) =>
-      ({id,text,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep,rpcId: requestIds.get(id)}))};
+      ({id,text,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools:tools?.map(teamTool),workflowStep,rpcId: requestIds.get(id)}))};
 }
 
 async function fileRequest(root: string, action: string, args: unknown[]) {
@@ -270,7 +282,7 @@ export function DumpsNativeSlot({kind,className,onOpenFile}:{kind:SlotKind;class
     const {mode,turns}=context.runtime.getView();
     if(mode.teamAvailable===false)return "当前已停用团队插件。";
     if(mode.teamEnabled===false)return "此会话的团队协作已关闭。";
-    return turns.some(t=>t.tools?.some(tool=>tool.name==="subagent"))?"":"子代理获派任务后，进度和结果会显示在这里。";
+    return turns.some(t=>t.tools?.some(isTeamCall))?"":"子代理获派任务后，进度和结果会显示在这里。";
   });
   useEffect(()=>{
     if(!host||!ref.current)return;

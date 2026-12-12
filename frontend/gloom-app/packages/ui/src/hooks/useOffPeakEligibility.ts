@@ -8,7 +8,7 @@ export function useOffPeakEligibility(
   settings: AppSettings | null | undefined,
   registryRevision: number | undefined,
 ): void {
-  const { offPeakTaskService, codingPlanSubscriptionService } = useServices();
+  const { offPeakTaskService, codingPlanSubscriptionService, modelSelectionService } = useServices();
   const initialize = useOffPeakTaskStore((state) => state.initialize);
   const refresh = useOffPeakTaskStore((state) => state.refreshCodingPlanSupport);
   const family = settings?.providerFamilyDomain;
@@ -19,7 +19,16 @@ export function useOffPeakEligibility(
 
   useEffect(() => {
     void initialize({ offPeakTaskService, codingPlanSubscriptionService });
-  }, [initialize, offPeakTaskService, codingPlanSubscriptionService]);
+    if (!("natsumModelBridge" in modelSelectionService)) return;
+    let lastCatalog: string | undefined;
+    const subscription = modelSelectionService.onDidChange(({ providers, preferredSelection }) => {
+      const catalog = JSON.stringify([providers, preferredSelection]);
+      if (catalog === lastCatalog) return;
+      lastCatalog = catalog;
+      void initialize({ offPeakTaskService, codingPlanSubscriptionService });
+    });
+    return () => subscription.dispose();
+  }, [initialize, offPeakTaskService, codingPlanSubscriptionService, modelSelectionService]);
 
   useEffect(() => {
     if (freshnessKey === undefined) return;

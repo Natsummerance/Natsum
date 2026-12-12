@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { AttachmentRef, ConversationRow, QueueState, SessionPhase, WorkflowRunState } from "@gloom/shared/gloom-protocol-v4";
+import type { V4ConversationFileChangesResult, ConversationRowTarget, AttachmentRef, ConversationRow, QueueState, SessionPhase, WorkflowRunState } from "@gloom/shared/gloom-protocol-v4";
 import type { ConversationComposerSendOptions } from "./ConversationComposer.js";
 
 export interface LocalSnapshot {
@@ -58,6 +58,7 @@ export interface NatsumTextFiles {
 }
 export interface LocalConversation {
   textFiles?: NatsumTextFiles;
+  fileChanges?(sessionId: string, target: ConversationRowTarget): Promise<V4ConversationFileChangesResult>;
   subscribe(listener: () => void): () => void;
   getSnapshot(): LocalSnapshot;
   send(text: string, options?: ConversationComposerSendOptions): Promise<"sent" | "blocked">;
@@ -81,6 +82,8 @@ export interface LocalConversation {
     payload: Record<string, unknown>;
     sessionId: string | null;
     commandId: string;
+    clientId: string;
+    issuedAt: number;
     baseRevision?: number;
     baseLogEpoch?: string;
   }): Promise<Record<string, unknown> | null>;
@@ -88,6 +91,15 @@ export interface LocalConversation {
 export const NatsumConversation = createContext<LocalConversation | null>(null);
 const idle = () => () => {};
 const empty = () => null;
+/** 侧栏只跟随会话身份，避免每个流式分片都刷新 App。 */
+export function useNatsumSessionId() {
+  const controller = useContext(NatsumConversation);
+  return useSyncExternalStore(controller?.subscribe ?? idle, () => {
+    const snapshot = controller?.getSnapshot();
+    return snapshot?.rows.length ? snapshot.sessionId : null;
+  });
+}
+
 export function useNatsumConversation() {
   const controller = useContext(NatsumConversation);
   const state = useSyncExternalStore(controller?.subscribe ?? idle, controller?.getSnapshot ?? empty);

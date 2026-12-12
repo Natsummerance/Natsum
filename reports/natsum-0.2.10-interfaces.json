@@ -1,0 +1,142 @@
+{
+  "version": "0.2.10",
+  "date": "2026-12-12",
+  "kernels": [
+    "zcode",
+    "pi",
+    "codex",
+    "opencode",
+    "claude",
+    "loop",
+    "dsh"
+  ],
+  "agentMethodsPerKernel": 172,
+  "previous22Registered": 22,
+  "scope": "仅比较 Gloom 合同与 HTTP runtime.describe 中的同名方法，部分功能通过桌面 IPC、前端和网站服务实现。",
+  "nonAgentDifferences": 99,
+  "sharedNamesAbsentFromHttp": {
+    "oauthService": [
+      "onDidChangeSession"
+    ],
+    "modelSelectionService": [
+      "onDidChange",
+      "getView"
+    ],
+    "extensionsService": [
+      "onDynamicContributions",
+      "onDynamicHostStatus",
+      "executeCommand",
+      "provideMentionItems",
+      "reload",
+      "getLogs",
+      "onDynamicLogs"
+    ],
+    "extensionViewsService": [
+      "prepareView",
+      "viewRequest",
+      "closeView",
+      "onDynamicViewNotifications",
+      "onDynamicViewOpenRequests",
+      "ackViewOpen",
+      "onDynamicDraftRequests",
+      "ackDraftRequest",
+      "onDynamicNotificationRequests",
+      "ackNotificationRequest"
+    ],
+    "extensionGrantsService": [
+      "onDynamicGrants",
+      "grant",
+      "revoke",
+      "describeEnable",
+      "getRecentActions",
+      "decideActivation",
+      "setNotificationsEnabled",
+      "onDynamicGrantRequests",
+      "ackGrantRequest"
+    ],
+    "usageStatsService": [
+      "getCodingPlanCredits",
+      "getAppUsageSnapshot",
+      "getCodingPlanUsageSnapshot",
+      "getCodingPlanRegularTps",
+      "getCodingPlanResetStatus",
+      "requestCodingPlanResetOpportunity",
+      "useCodingPlanReset",
+      "markCodingPlanResetHistoryRead",
+      "getSnapshot",
+      "getEntitlementSnapshot"
+    ],
+    "codingPlanSubscriptionService": [
+      "batchPreview",
+      "getStaticProducts",
+      "getStaticTeamProducts",
+      "getStartPlanPreview",
+      "getManualClaimPlanPreviews",
+      "claimManualPlan",
+      "getOffPeakClientConfig",
+      "getDynamicWorkflowClientConfig",
+      "getModelContextBudgetStrategy",
+      "getBillingDiscount",
+      "getRequestVerificationConfig",
+      "getForceUpdateConfig",
+      "productInfo",
+      "preview",
+      "createSign",
+      "updateSign",
+      "checkPayment",
+      "checkPendingOrders",
+      "queryStripeCards",
+      "bindStripeCard",
+      "unbindStripeCard",
+      "payStripe",
+      "checkPaypalSupport",
+      "createPaypalSetupToken",
+      "subscribePaypal",
+      "getEnterprisePricing",
+      "getEnterpriseBalance",
+      "calculateEnterpriseOrder",
+      "createEnterpriseOrder",
+      "getEnterprisePendingOrders",
+      "cancelEnterpriseOrder",
+      "continueEnterpriseOrderPayment",
+      "checkEnterpriseOrderStatus"
+    ],
+    "highspeedCardService": [
+      "prepareTurn",
+      "invalidateCard",
+      "healthy"
+    ],
+    "genUiService": [
+      "readDocument",
+      "prepareSandbox",
+      "getState",
+      "setState",
+      "listState",
+      "onStateChanged"
+    ],
+    "pluginUiBridgeService": [
+      "validateInstance",
+      "recycleInstance",
+      "closeInstance",
+      "prepareSandbox",
+      "callTool",
+      "cancelToolCall",
+      "readResource",
+      "listResources",
+      "listResourceTemplates",
+      "subscribeResource",
+      "unsubscribeResource",
+      "listSurfaces"
+    ],
+    "pluginUiSamplingService": [
+      "sample",
+      "cancelSampling"
+    ],
+    "pluginUiAppToolsService": [
+      "registerAppTools",
+      "unregisterAppTools",
+      "claimAppToolCall",
+      "resolveAppToolCall"
+    ]
+  }
+}

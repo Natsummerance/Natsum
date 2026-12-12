@@ -71,12 +71,22 @@ export interface NatsumModelSelectionFooterAction {
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
 export const NatsumIntegration = createContext<{
   conversationInline?: ReactNode;
-  savedWorkflows?: ReactNode;
+  workflows?: {
+    importDefinition(workspace:string,file:File):Promise<void>;
+    inspect(workspace:string,name:string,scope:string):Promise<{digest:string;reads:boolean;commands:string[]}>;
+    launch(workspace:string,request:{name:string;scope:string;args:Record<string,unknown>},
+      consent:{digest:string;allowWorkspace:boolean;allowCommands:boolean}):Promise<{sessionId:string;runId:string;toolCallId:string}>;
+  };
   workflowSupported?: boolean;
   conversationPage?: ReactNode;
   /** 会话框顶行视图切换（对话/轨迹/统计）；与顶行右端图标共用同一行。 */
   conversationViewTabs?: ReactNode;
   /** 输入框＋菜单的会话级动作（计划模式等）；计划标识只随 composer 内 ConversationBadges 显示。 */
+  siteBilling?: {
+    catalog(): Promise<import("./settings/AccountSettingsSection.js").RechargeValue>;
+    checkout(planId:string): Promise<unknown>;
+    submit(orderId:string,reference:string): Promise<unknown>;
+  };
   composerSessionActions?: NatsumComposerSessionAction[];
   /** 模型选择下拉的协作选项（多智能体协作），不放 footer。 */
   modelSelectionFooterActions?: readonly NatsumModelSelectionFooterAction[];

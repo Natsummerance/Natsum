@@ -288,6 +288,26 @@ class McpBridge:
                 servers.append({**public, "enabled":live, "tools":deepcopy(worker.catalog) if live else []})
         return {"servers":servers, **({"configError":issue} if issue else {})}
 
+    def open_config(self):
+        # 由系统文本编辑器打开宿主既定的文件。浏览器不能指定程序、命令或文件路径。
+        import sys
+        try:
+            if not self.explicit:
+                self.path.parent.mkdir(mode=0o700,exist_ok=True)
+            if self.path.parent.resolve()!=self.path.parent or self.path.is_symlink():
+                raise ValueError('invalid path')
+            if not self.path.exists() and not self.explicit:
+                with os.fdopen(os.open(self.path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'w') as f:
+                    json.dump({'mcpServers':{}},f,indent=2)
+            if not self.path.is_file():raise ValueError('missing config')
+            if sys.platform=='darwin':
+                subprocess.run(['/usr/bin/open','-t',str(self.path)],check=True,timeout=10)
+            else:
+                subprocess.run(['xdg-open',str(self.path.parent)],check=True,timeout=10)
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            raise ModelError(409,'config_not_opened','无法打开 MCP 配置，请检查本机文件位置和权限') from exc
+        return {'opened':True}
+
     def manage(self, params):
         if not isinstance(params, dict):
             raise failure("invalid")

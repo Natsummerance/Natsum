@@ -1,12 +1,32 @@
 // Native ACP client. OpenCode retains tools, permission prompts and persisted sessions.
 import {spawn} from 'node:child_process';
+import {realpathSync} from 'node:fs';
+import {isAbsolute,relative,resolve,sep} from 'node:path';
+
+// ACP distinguishes an ordinary workspace read from an unrestricted permission.
+// Never infer permission from a display title or persist an "always" grant.
+function localRead(call,workspace){
+ if(call?.name!=='read'||call.kind!=='read')return false;
+ const target=call.rawInput?.filePath??call.rawInput?.path;
+ if(typeof target!=='string'||!target)return false;
+ try{
+  const root=realpathSync(workspace);
+  return [target,...(call.locations??[]).map(l=>l.path)].every(path=>{
+   const rel=relative(root,realpathSync(resolve(workspace,path)));
+   return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
+  });
+ }catch{return false;}
+}
 import {fileURLToPath} from 'node:url';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,emit,loadState,saveState,prompt,instructions,approve,tool,rpcProcess,question,choosePermission,elicit,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 let child,rpc,sessionId,backgroundTimer,settled,compactionFailure,isCompact=false;
+const descendants=new Map();
+let delegated=false;
 try{
  for await(const data of requests()){
  try{
  const {runtime}=data,state=await loadState(runtime);isCompact=/^\/compact(?:\s|$)/.test(data.messages.at(-1).content.trim());compactionFailure=undefined;
+ delegated=false;
  if(!child){
  const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai','google-interactions']}),base=protocol.baseURL,key=process.env.NATSUM_OPENAI_API_KEY;
  const providerPackage={'openai-chat-completions':'openai-compatible','openai-responses':'openai-compatible/responses','anthropic-messages':'anthropic','google-generative-ai':'google','google-interactions':'google/interactions'}[protocol.api];
@@ -17,6 +37,7 @@ try{
  // fails the whole turn when the summary reply misses the template, and it
  // consumes extra model calls the single-task relay must not pay for.
  const config={update:'disable',share:'disabled',compaction:{auto:false,background:false},snapshots:false,automations:false,providers:{natsum:{name:'Natsum',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/'+providerPackage,settings:{baseURL:base,apiKey:key},models:{[data.model]:model}}},permissions:[{action:'*',resource:'*',effect:runtime.permission==='danger-full-access'||(runtime.permission==='workspace-write'&&!runtime.approvalPrompts)?'allow':'ask'}]};
+ if(runtime.teamEnabled===false)config.permissions.push({action:'task',resource:'*',effect:'deny'});
  if(process.env.NATSUM_AUX_MODEL){
   const id=process.env.NATSUM_AUX_MODEL,providerID='natsum_auxiliary';
   config.providers[providerID]={name:'Natsum auxiliary',env:['NATSUM_OPENAI_API_KEY'],package:'@opencode/ai/providers/openai-compatible',settings:{baseURL:process.env.NATSUM_OPENAI_BASE_URL},models:{[id]:{name:'Natsum 9B summary',capabilities:{tools:true},body:{max_tokens:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768),chat_template_kwargs:{enable_thinking:false}},limit:{context:Number(process.env.NATSUM_AUX_CONTEXT_TOKENS??2097152),output:Number(process.env.NATSUM_AUX_MAX_TOKENS??32768)}}}};
@@ -43,8 +64,26 @@ try{
  settled=()=>waitForNativeIdle(async()=>{observe();return !activeChildren.size&&!backgroundPids.size&&Date.now()-lastActivity>=600;});
  rpc=rpcProcess(child,(method,p)=>{
   lastActivity=Date.now();
-  if(method==='opencode/session/child_update'&&p.type==='status'){
-   if(['created','running'].includes(p.status))activeChildren.add(p.childSessionId);else activeChildren.delete(p.childSessionId);
+  if(method==='opencode/session/child_update'&&!replaying&&p.rootSessionId===sessionId){
+   const id=p.childSessionId;
+   const job=descendants.get(id)??{text:'',title:p.title??'OpenCode',state:'running'};
+   if(p.type==='status'){
+    if(['created','running'].includes(p.status)){
+     delegated=true;activeChildren.add(id);
+    }else{
+     activeChildren.delete(id);
+     job.state=p.status==='completed'?'succeeded':p.status==='interrupted'?'cancelled':'failed';
+     job.error=p.error?.message;
+    }
+   }else if(p.update?.sessionUpdate==='agent_message_chunk'&&p.update.content?.type==='text'){
+    job.text+=p.update.content.text;
+   }
+   descendants.set(id,job);
+   if(job.callId&&job.state!=='running'){
+    tool(job.callId,'subagent',job.state,job.error??job.text,{input:job.input,summary:job.title,role:'OpenCode',task:job.title});
+    descendants.delete(id);
+   }
+   observe();
   }
   emit({kind:'native',executor:'opencode',method,params:p});
   if(method!=='session/update'||replaying)return;
@@ -61,6 +100,20 @@ try{
    if(u.name)toolNames.set(u.toolCallId,u.name);
    if(u.title)toolTitles.set(u.toolCallId,u.title);
    if(u.rawInput!==undefined)toolInputs.set(u.toolCallId,u.rawInput);
+   // ACP 的工具完成可能只表示子会话已启动。子会话的终态由 child_update 决定。
+   const childId=toolNames.get(u.toolCallId)==='subagent'&&u.status==='completed'
+     ?JSON.stringify(u.content??[]).match(/sessionID:\s*(ses_[A-Za-z0-9_-]+)/)?.[1]:undefined;
+   if(childId){
+    const job=descendants.get(childId);
+    if(job){
+     delegated=true;
+     job.callId=u.toolCallId;
+     job.input={...toolInputs.get(u.toolCallId),childSessionId:childId};
+     tool(job.callId,'subagent',job.state,job.error??job.text,{input:job.input,summary:job.title,role:'OpenCode',task:job.title});
+     if(job.state!=='running')descendants.delete(childId);
+     return;
+    }
+   }
    tool(u.toolCallId,toolNames.get(u.toolCallId)??u.title??toolTitles.get(u.toolCallId)??u.kind??'native_tool',u.status==='completed'?'succeeded':u.status==='failed'?'failed':'running',JSON.stringify(u.content??[]),{input:u.rawInput??toolInputs.get(u.toolCallId)});
   }
  },async(method,p)=>{
@@ -68,11 +121,10 @@ try{
    const opts=(p.options??[]).map(o=>({id:o.optionId,label:o.name}));
    // DSH-style: without the approvalPrompts preference the permission mode is the
    // policy, so an in-policy request is answered silently instead of popping a dialog.
+   const decision=runtime.permission==='read-only'&&!localRead(p.toolCall,runtime.workspace)?'reject_once':'allow_once';
    const selected=!runtime.approvalPrompts
-     ?(runtime.permission==='read-only'
-        ?(opts.find(o=>/deny|reject/i.test(o.id+' '+o.label))??opts[opts.length-1])?.id
-        :(opts.find(o=>/allow|accept/i.test(o.id+' '+o.label))??opts[0])?.id)
-     :await choosePermission({id:p.toolCall?.toolCallId,name:p.toolCall?.title??'native_tool',summary:p.toolCall?.title,preview:p.toolCall,options:opts});
+     ?p.options?.find(o=>o.kind===decision)?.optionId
+     :await choosePermission({id:p.toolCall?.toolCallId,name:p.toolCall?.name??p.toolCall?.title??'native_tool',summary:p.toolCall?.title,preview:p.toolCall,options:opts});
    return selected?{outcome:{outcome:'selected',optionId:selected}}:{outcome:{outcome:'cancelled'}};
   }
   if(method==='elicitation/create')return elicit(p.message,p.requestedSchema,p);
@@ -103,7 +155,7 @@ try{
  if(last.trim().startsWith('/compact'))emit({kind:'native',executor:'opencode',method:'session/prompt/result',params:result});
  if(compactionFailure)throw Error(compactionFailure);
  if(result.stopReason!=='end_turn')throw Error('Native turn stopped: '+result.stopReason);
- if(!actorMode)await settled();
+ if(!actorMode||delegated)await settled();
  emit({kind:'done'});
  }catch(error){emit({kind:'error',message:'OpenCode ACP: '+error.message});if(!actorMode){process.exitCode=1;break;}}
  actorReady();

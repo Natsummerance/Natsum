@@ -2,7 +2,8 @@ import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 /* eslint-disable max-lines -- workspace shell 当前集中编排 sidebar、chat、terminal 和 browser pane 的布局联动，先保持单文件收口，避免为满足行数限制打散关键布局状态。*/
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import type {
   CSSProperties,
   ReactNode,
@@ -1347,6 +1348,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   );
   // 工作流「运行」现由中枢直接启动（docs/dynamic-workflow/launch.md）：GUI 建空会话 +
   // 发 startSavedWorkflow 命令，不再合成对话文案。本层只在 accepted 后把会话切到前台。
+  const openLocalWorkspace = useContext(NatsumIntegration)?.openWorkspace;
   const handleSelectTaskInChat = useCallback(
     (
       targetWorkspacePath: string,
@@ -1355,6 +1357,12 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       targetRemoteSessionId?: string,
       expectedUnreadAt?: number,
     ) => {
+      // 本地 Runs 会话由 NatsumConversation 驱动，不能再为同一轮挂第二个原生会话订阅。
+      if (openLocalWorkspace && !targetRemoteSessionId && !targetWorkspaceIdentity) {
+        showChatMainView();
+        void openLocalWorkspace(targetWorkspacePath, taskId).catch(error => toast(String(error)));
+        return;
+      }
       if (!isWebRemoteControlShell) {
         const workspaceResult = ensureTaskNavigationWorkspace({
           workspacePath: targetWorkspacePath,
@@ -1408,7 +1416,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         handleSelectTask(targetWorkspacePath, taskId, targetWorkspaceIdentity);
       }
     },
-    [handleSelectTask, intl, isWebRemoteControlShell, showChatMainView, tabStoreApi],
+    [handleSelectTask, intl, isWebRemoteControlShell, openLocalWorkspace, showChatMainView, tabStoreApi],
   );
   // 中枢直接启动 accepted 后切到新会话（run 卡已在顶部）：复用运行历史那条导航，
   // target 恒带工作流所属项目坐标（不变式 7），remoteSessionId 决定连接 endpoint。

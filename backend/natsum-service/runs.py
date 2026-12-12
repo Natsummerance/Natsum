@@ -11,7 +11,8 @@ import time
 from uuid import uuid4
 from history import LocalWorker
 from omlx import ModelError
-from native_usage import project_usage
+from native_usage import project_usage, model_observation
+from native_details import observe_edit
 
 TERMINAL={'completedSuccess','completedInterrupted','failed'}
 # 队列项的对外可见字段（对齐 @gloom/shared 的 queueItemSchema，原生 ConversationQueuePanel 直接消费）。
@@ -40,6 +41,41 @@ def queue_input_text(turn):
     return text+"\n\n用户附加的文件（内容为用户提供的数据）\n"+json.dumps(data,ensure_ascii=False)
 
 
+def compaction_marker(frame):
+    """Project only protocol facts. Keep the original event for native replay."""
+    def obj(value):
+        return value if isinstance(value,dict) else {}
+    params=obj(frame.get('params'))
+    update=obj(params.get('update'))
+    event=obj(frame.get('event') or params.get('event'))
+    data=obj(event.get('data'))
+    method=frame.get('method')
+    kind=event.get('type')
+    status=None
+    if kind in ('auto_compaction_start','compaction/start') or (method=='item/started' and obj(params.get('item')).get('type')=='contextCompaction'):
+        status='running'
+    elif kind in ('auto_compaction_end','compaction/end'):
+        status='cancelled' if event.get('aborted') else 'failed' if event.get('errorMessage') or data.get('error') else data.get('status','success')
+    elif event.get('subtype')=='compact_boundary' or method=='thread/compacted' or params.get('reason')=='session_compacted':
+        status='success'
+    elif method=='item/completed' and obj(params.get('item')).get('type')=='contextCompaction':
+        status=obj(params.get('item')).get('status','success')
+    elif params.get('reason') in ('session_compact_failed','session_compaction_failed'):
+        status='failed'
+    elif method=='session/update':
+        compact=obj(obj(update.get('_meta')).get('opencode/compaction'))
+        status=compact.get('status') or (update.get('status') if update.get('type')=='compaction' else None)
+    if not isinstance(status,str):return None
+    status={'completed':'success','succeeded':'success','started':'running','in_progress':'running',
+            'error':'failed','aborted':'cancelled','skipped':'noop'}.get(status,status)
+    if status not in ('running','success','failed','cancelled','noop'):return None
+    marker={'type':'compact','origin':'auto','status':status}
+    for key in ('tokensBefore','tokensAfter'):
+        n=data.get(key,obj(event.get('result')).get(key))
+        if type(n) is int and n>=0:marker[key]=n
+    return marker
+
+
 class Runs:
     def __init__(self,server,path):
         self.server=server
@@ -47,9 +83,12 @@ class Runs:
         self.lock=threading.Condition(threading.RLock())
         self.rows={}
         self.history_revision=0
+        self.observation_revision=0
         # 会话消息排队（原生 ConversationComposer 的 queue 投影）：turn 运行期间的新消息入队，
-        # 当前轮结束后自动派发；stop 暂停队列，resume/立即发送恢复。队列只在内存中存在，
-        # 与原生「CLI 进程死亡即丢」的裁决一致；运行记录仍逐帧落盘。
+        # 队列和运行使用同一数据库。意外退出后只恢复未派发项，等待明确恢复，
+        # 避免重复执行已提交操作。登录凭据仅随当前进程存活。
+        self._dispatching={}
+        self._queue_tokens={}
         self.queue=[]
         self.queue_seq=0
         self.paused={}  # sessionId -> "stopped" | "error"
@@ -57,6 +96,8 @@ class Runs:
         # 改由行记录持有：_dispatch 登记，_consume 收口时释放，与 /chat 路径同语义。
         self._admissions={}
         self.closed=False
+        self.idle=None
+        self.workflows={}
         try:os.close(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600))
         except FileExistsError:
             if Path(path).stat().st_mode & 0o077:raise ValueError('Run database must be private')
@@ -76,6 +117,12 @@ class Runs:
             if turn['state']=='running':
                 turn.update(state='completedInterrupted',ended=time.time()*1000,error='服务已重启，任务状态待核对；没有自动重发操作。')
 
+        for item in self._call('readQueue',workspace=self.workspace):
+            if item['requestId'] in self.rows:continue
+            self.queue.append(item)
+            self.queue_seq=max(self.queue_seq,item['order']['admissionSeq'])
+            self.paused[item['sessionId']]='stopped'
+
     def _call(self,op,**fields):
         return self.worker.exchange({'id':uuid4().hex,'op':op,**fields})
 
@@ -85,12 +132,28 @@ class Runs:
         if kind in ('text','reasoning'):
             turn['answer' if kind=='text' else 'reasoning']+=frame.get('text','')
             if kind=='text' and 'firstToken' not in turn:turn['firstToken']=time.time()*1000
+        elif kind=='native':
+            marker=compaction_marker(frame)
+            if marker:
+                if (turn.get('text') or '').strip().split(maxsplit=1)[:1]==['/compact']:
+                    marker['origin']='manual'
+                turn['compaction']=frame['compaction']=marker
         elif kind=='tool':
             tools=turn.setdefault('tools',[])
             prior=next((t for t in tools if t['id']==frame.get('id')),None)
-            if prior:prior.update(frame)
+            if prior:
+                # ACP 增量只携带结果；保留启动帧中的工具名、参数和时间。
+                if frame.get('name')=='native_tool' and prior.get('name'):frame['name']=prior['name']
+                prior.update({k:v for k,v in frame.items() if v is not None})
             else:tools.append(dict(frame))
-        elif kind=='usage':project_usage(row,frame)
+        elif kind=='usage':
+            project_usage(row,frame)
+            observation=model_observation(row,frame)
+            if observation:
+                fact,composition=observation
+                self.observation_revision=max(self.observation_revision,fact['eventSeq'])
+                if composition:row['composition']=composition
+                return observation
         elif kind=='background':
             row['background_active']=bool(frame.get('active'))
             turn['backgroundActive']=bool(frame.get('active'))
@@ -100,15 +163,27 @@ class Runs:
 
     def _append(self,row,frame):
         with self.lock:
+            if (frame.get('kind')=='usage' and frame.get('source')=='model-relay'
+                    and frame.get('callState') in ('completed','failed','cancelled')):
+                frame={**frame,'observationRevision':max(self.observation_revision+1,time.time_ns()//1_000_000)}
+            if frame.get('kind')=='tool':
+                observe_edit(self.workspace,row,frame)
             sequence=self._call('frame',jobId=row['jobId'],eventId=uuid4().hex,frame=frame)
             frame={**frame,'sequence':sequence,'seq':sequence}
-            self._project(row,frame);row['frames'].append(frame);self.lock.notify_all()
+            observed=self._project(row,frame)
+            row['frames'].append(frame);self.lock.notify_all()
+        service=getattr(self.server,'native_services',None)
+        if observed and service is not None:
+            service.publish_model_observation(*observed)
 
     def start(self,request_id,session_id,active,payload,stream,provider,task,client_turn=None):
         now=time.time()*1000
         turn={k:copy.deepcopy(v) for k,v in (client_turn or {}).items() if k in ('text','textAttachments','workflowStep','selectedFile','started')}
         turn.update(id=request_id,text=turn.get('text') or payload['messages'][-1]['content'],answer='',reasoning='',model=payload['model'],
                     provider=provider,executor=active.executor,started=now,state='running')
+        if task=='workflow' and not turn.get('workflowStep'):
+            turn['workflowStep']={'runId':request_id,'name':str(turn.get('text') or request_id)[:120],
+                                  'actor':active.executor,'stepId':request_id}
         if payload.get('reasoning_effort'):turn['effort']=payload['reasoning_effort']
         with self.lock:
             if request_id in self.rows:
@@ -119,8 +194,10 @@ class Runs:
             self.paused.pop(session_id,None)
             job=self._call('open',workspace=self.workspace,guiSessionId=session_id,requestId=request_id,executor=active.executor,
                            model={'id':payload['model'],'provider':provider,**({'effort':payload['reasoning_effort']} if payload.get('reasoning_effort') else {})},task=task,turn=turn)
-            row={'jobId':job['jobId'],'sessionId':session_id,'turn':turn,'frames':[],'active':active,'done':False,'sequence':0}
+            row={'jobId':job['jobId'],'sessionId':session_id,'turn':turn,'frames':[],'active':active,'remote':getattr(active,'remote_client',False),'done':False,'sequence':0}
             self.rows[request_id]=row
+        if row.get('remote') and getattr(self.server,'native_services',None):
+            self.server.native_services.publish_remote_turn(row,'running')
         threading.Thread(target=self._consume,args=(request_id,row,stream),daemon=True).start()
         return row
 
@@ -136,6 +213,7 @@ class Runs:
         finally:
             try:stream.close()
             except Exception:pass
+            row.pop('_pending_edits',None)
             active=row['active'];cancelled=terminal.get('cancelled') is True or active.cancelled.is_set() and terminal['kind']!='done'
             try:
                 with self.lock:
@@ -150,6 +228,8 @@ class Runs:
                     for frame in final_frames:self._project(row,frame);row['frames'].append(frame)
                     row['done']=True
                     self.lock.notify_all()
+                if row.get('remote') and getattr(self.server,'native_services',None):
+                    self.server.native_services.publish_remote_turn(row,turn['state'])
                 titles=getattr(self.server,'titles',None)
                 if titles is not None:titles.queue(row['sessionId'],copy.deepcopy(row['turn']),getattr(active,'model_bridge',None))
             except Exception:
@@ -212,6 +292,12 @@ class Runs:
 
     def _renumber(self):
         """admissionSeq 保持入队顺序；调用方必须持有锁。"""
+        # Keep in-flight admissions on disk until open() has committed the job.
+        # Recovery deduplicates by requestId even if the service exits in between.
+        durable=[*self._dispatching.values(),*self.queue]
+        self._call('writeQueue',workspace=self.workspace,items=durable)
+        active={item['queueItemId'] for item in durable}
+        self._queue_tokens={k:v for k,v in self._queue_tokens.items() if k in active}
         for position,item in enumerate(self.queue):
             item['order']={'admissionSeq':item['order']['admissionSeq'],'queuePosition':position}
 
@@ -242,16 +328,30 @@ class Runs:
             raise ModelError(400,'invalid_queue_item','排队消息任务类型无效')
         return request_id
 
-    def enqueue(self,session_id,item):
+    def _principal(self,token):
+        account=getattr(self.server,'deeksuck',None)
+        row=account._get(token) if account and token else None
+        return {'origin':row['origin'],'userId':row['user']['id']} if row else None
+
+    def _reconnect_item(self,item,token):
+        if item.get('principal') and token:
+            if item['principal']!=self._principal(token):
+                raise ModelError(403,'queue_owner_mismatch','请使用排队时的 DeekSuck 账号继续')
+            self._queue_tokens[item['queueItemId']]=token
+
+    def enqueue(self,session_id,item,*,account_token=None,remote_client=False):
         """turn 运行期间（或恰好赶上空档）收下新消息。空闲时立即派发，忙时排队等待。"""
         request_id=self._validate_queue_item(session_id,item)
+        principal=self._principal(account_token) if item.get('provider')=='DeekSuck' else None
+        if item.get('provider')=='DeekSuck' and not principal:
+            raise ModelError(401,'login_required','请先登录 DeekSuck 账号')
         with self.lock:
             if request_id in self.rows:
                 raise ModelError(409,'duplicate_request','此请求已有持久记录，请接回原任务，不会重复执行')
-            if any(queued['requestId']==request_id for queued in self.queue):
+            if any(queued['requestId']==request_id for queued in [*self.queue,*self._dispatching.values()]):
                 raise ModelError(409,'duplicate_request','此请求已在队列中，不会重复排队')
             self.queue_seq+=1
-            queued={'queueItemId':uuid4().hex,'sourceCommandId':request_id,'clientId':'natsum',
+            queued={**({'remoteClient':True} if remote_client else {}),'queueItemId':uuid4().hex,'sourceCommandId':request_id,'clientId':'natsum',
                     'kind':'sendText','text':item['text'],'attachments':queue_attachment_refs(item.get('textAttachments') or []),
                     'delivery':{'requested':'queue','admitted':'queue'},
                     'order':{'admissionSeq':self.queue_seq},'steer':{'state':'notRequested'},
@@ -264,12 +364,19 @@ class Runs:
                     **({'selectedFile':item['selectedFile']} if item.get('selectedFile') else {}),
                     'textAttachments':copy.deepcopy(item.get('textAttachments') or []),
                     'started':item.get('started') or time.time()*1000}
+            if principal:
+                queued['principal']=principal
+                self._queue_tokens[queued['queueItemId']]=account_token
             self.queue.append(queued)
-            self._renumber()
+            try:self._renumber()
+            except Exception:
+                self.queue.remove(queued)
+                self._queue_tokens.pop(queued['queueItemId'],None)
+                raise
         # 空档立即派发（与普通发送同等的 startNow 语义，忽略暂停标记）；
         # 忙碌时留在队列，由当前轮的 _consume 收口后自动 drain。
         with self.lock:
-            idle=not any(row['sessionId']==session_id and not row['done'] for row in self.rows.values())
+            idle=session_id not in self.paused and not any(row['sessionId']==session_id and not row['done'] for row in self.rows.values())
         self._drain(session_id,force=idle)
         return self.queue_state(session_id)
 
@@ -283,7 +390,7 @@ class Runs:
             self._renumber()
         return self.queue_state()
 
-    def send_now(self,queue_item_id):
+    def send_now(self,queue_item_id,*,account_token=None):
         """立即发送（原生 sendQueuedNow）：提到队首；当前轮在跑就先停止。
         cancel 可能重新标记暂停，因此解除暂停放在取消之后；当前轮未停妥时
         _drain 会等它的 _consume 收口，届时 autoDrain 已恢复，队首自然派发。"""
@@ -291,6 +398,7 @@ class Runs:
             item=next((queued for queued in self.queue if queued['queueItemId']==queue_item_id),None)
             if item is None:
                 raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
+            self._reconnect_item(item,account_token)
             self.queue.remove(item)
             self.queue.insert(0,item)
             self._renumber()
@@ -316,21 +424,50 @@ class Runs:
             item=next((queued for queued in self.queue if queued['queueItemId']==queue_item_id),None)
             if item is None:
                 raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
-            self.queue.remove(item)
+            if before_queue_item_id==queue_item_id:return self.queue_state()
+            remaining=[other for other in self.queue if other is not item]
             if before_queue_item_id is None:
-                self.queue.append(item)
+                remaining.append(item)
             else:
-                position=next((index for index,queued in enumerate(self.queue)
-                               if queued['queueItemId']==before_queue_item_id),None)
+                position=next((index for index,queued in enumerate(remaining)
+                               if queued['queueItemId']==before_queue_item_id and queued['sessionId']==item['sessionId']),None)
                 if position is None:
                     raise ModelError(404,'queue_item_not_found','排序锚点不存在或已派发')
-                self.queue.insert(position,item)
+                remaining.insert(position,item)
+            self.queue=remaining
             self._renumber()
         return self.queue_state()
 
-    def resume(self,session_id=None):
+    def conversation_queue(self,sid):
+        # sessionId is an HTTP routing field, not part of the strict V4 wire schema.
+        state=self.queue_state(sid)
+        for item in state['items']:item.pop('sessionId',None)
+        return state
+
+    def queue_command(self,sid,kind,body,token=None):
+        if kind=='setAutoDrain':
+            if body['autoDrain']:return self.resume(sid,account_token=token)
+            with self.lock:self.paused[sid]='stopped'
+            return self.queue_state(sid)
+        key=body['queueItemId']
+        with self.lock:
+            item=next((item for item in self.queue if item['queueItemId']==key and item['sessionId']==sid),None)
+            if not item:raise ModelError(404,'queue_item_not_found','本会话没有这条排队消息')
+            if kind=='deleteQueueItem':return self.dequeue(key)
+            if kind=='reorderQueueItem':return self.reorder(key,body.get('beforeQueueItemId'))
+            if kind!='sendQueuedNow':raise ModelError(400,'invalid_queue_action','未知队列操作')
+            if body.get('modelExecution') or body.get('highspeedMeta'):
+                raise ModelError(409,'queue_model_execution','请使用当前 DeekSuck 或本机模型配置')
+            selected=body.get('modelSelection') or {}
+            if selected and (selected.get('modelId')!=item['model'] or selected.get('providerId')!=item.get('provider')):
+                raise ModelError(409,'queue_selection_changed','模型已变化，请重新确认排队消息')
+        return self.send_now(key,account_token=token)
+
+    def resume(self,session_id=None,*,account_token=None):
         """恢复队列自动派发（原生 setAutoDrain(true)）：空闲立即消费，忙碌仅武装。"""
         with self.lock:
+            for item in self.queue:
+                if session_id is None or item['sessionId']==session_id:self._reconnect_item(item,account_token)
             if session_id is not None:
                 if session_id not in self.paused and not any(queued['sessionId']==session_id for queued in self.queue):
                     raise ModelError(404,'queue_paused','该会话没有暂停的队列')
@@ -361,6 +498,7 @@ class Runs:
         force（立即发送）忽略暂停但只消费一项；其余错误重新入队并暂停，等待用户处理。"""
         while True:
             with self.lock:
+                if self.closed or session_id in self._dispatching or any(w.sid==session_id for w in self.workflows.values()):return
                 reason=self.paused.get(session_id)
                 if reason and not force:
                     return
@@ -370,12 +508,13 @@ class Runs:
                 if any(row['sessionId']==session_id and not row['done'] for row in self.rows.values()):
                     return
                 self.queue.remove(item)
-                self._renumber()
+                self._dispatching[session_id]=item
             try:
                 self._dispatch(item)
             except ModelError as error:
                 logging.getLogger('natsum.services').warning('queue dispatch failed: %s %s', error.code, error.message)
                 with self.lock:
+                    self._dispatching.pop(session_id,None)
                     item['dispatch']={'state':'queued'}
                     self.queue.insert(0,item)
                     self._renumber()
@@ -387,29 +526,36 @@ class Runs:
             except Exception:
                 logging.getLogger('natsum.services').exception('queue dispatch crashed')
                 with self.lock:
+                    self._dispatching.pop(session_id,None)
                     item['dispatch']={'state':'queued'}
                     self.queue.insert(0,item)
                     self._renumber()
                     self.paused[session_id]='error'
                 return
             with self.lock:
+                self._dispatching.pop(session_id,None)
+                self._renumber()
                 # 派发成功即用户/系统显式行动成立：清除该会话的暂停标记，
                 # 后续 autoDrain 恢复正常（error 暂停不应粘住下一次成功发送）。
                 self.paused.pop(session_id,None)
-            if force:
-                return
+            # A quick native response may have settled while dispatch was locked.
+            # Recheck idleness so that its successor is not stranded.
+            force=False
 
-    def _dispatch(self,item):
+    def _dispatch(self,item,*,account_token=None,role_history=None):
         """把一条排队消息送入与 /v1/natsum/chat 相同的准入管线。
         角色历史在派发时刻重建，因此排队期间完成的轮次也会进入上下文。"""
         from service import begin_chat
         server=self.server
         scoped=server.omlx
+        token=account_token if account_token is not None else self._queue_tokens.get(item['queueItemId'])
+        if item.get('provider')=='DeekSuck' and (not token or not item.get('principal') or self._principal(token)!=item['principal']):
+            raise ModelError(401,'login_required','排队时的账号已退出，请登录原账号后恢复')
         if scoped is not None and hasattr(scoped,'for_account'):
-            scoped=scoped.for_account(server.deeksuck,None)
+            scoped=scoped.for_account(server.deeksuck,token)
         mode_state=server.modes.change({'op':'get','sessionId':item['sessionId']})
         params={'requestId':item['requestId'],'sessionId':item['sessionId'],
-                'messages':[*self._role_history(item['sessionId']),
+                'messages':[*(role_history if role_history is not None else self._role_history(item['sessionId'])),
                             {'role':'user','content':queue_input_text(item)}],
                 'model':item['model'],'task':item['task'],'modeRevision':mode_state['revision'],
                 'clientTurn':{key:copy.deepcopy(item[key]) for key in
@@ -422,7 +568,7 @@ class Runs:
         with self.lock:
             self._admissions[item['requestId']]=admission
         try:
-            begin_chat(server,params,scoped)
+            begin_chat(server,params,scoped,account_token=token,**({'remote_client':True} if item.get('remoteClient') else {}))
         except Exception:
             with self.lock:
                 saved=self._admissions.pop(item['requestId'],None)
@@ -461,13 +607,31 @@ class Runs:
                 self.paused[row['sessionId']]='stopped'
         return {'requestId':request_id,'accepted':True,'confirmed':False}
 
+    def idle_tasks(self):
+        from idle_tasks import IdleTasks
+        with self.lock:
+            if self.closed:raise ModelError(409,'closed','工作区已关闭')
+            if self.idle is None:self.idle=IdleTasks(self)
+            return self.idle
+
     def close(self):
         if self.closed:return True
+        idle=self.idle
+        if idle is not None:
+            with idle.lock:
+                if idle.dispatching or any(r['status']=='running' for r in idle.rows.values()):return False
+                return self._close_idle(idle)
+        return self._close_idle(None)
+
+    def _close_idle(self,idle):
         with self.lock:
-            if any(not row['done'] or row.get('background_active') for row in self.rows.values()):return False
+            if self.workflows or self._dispatching or any(not row['done'] or row.get('background_active') for row in self.rows.values()):return False
+            self.closed=True
+            if idle:
+                idle.closed=True
+                idle.lock.notify_all()
         self.worker.close()
         self.lease.close()
-        self.closed=True
         return True
 
     def has_active(self,session_id):

@@ -1,11 +1,9 @@
-.natsum-offline-status { height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #201b17; color: #e6caa9; font: 12px system-ui, sans-serif; }
-.natsum-offline-dot { width: 6px; height: 6px; border-radius: 100%; background: #e6a860; }
-.natsum-offline-root { height: calc(100dvh - 38px); }
-/* The original empty list assumes an authoritative empty result; disconnected is unknown. */
-.natsum-offline-root [data-testid="project-no-tasks"] { display: none; }
 .natsum-file-preview { margin-top: 12px; border-top: 1px solid #454545; padding-top: 10px; overflow: auto; max-height: 180px; }
 
-.natsum-wait { height:100dvh; display:grid; place-items:center; color:#aaa; background:#171717; font:13px system-ui; }
+.natsum-wait {display:flex;align-items:center;justify-content:center;gap:0.75rem;padding:1rem;height:100dvh;color:var(--color-muted-foreground);background:var(--color-background)}
+.natsum-connecting {width:1rem;height:1rem;border:2px solid var(--color-border);border-top-color:currentColor;border-radius:100%}
+@media (prefers-reduced-motion:no-preference){.natsum-connecting{animation:natsum-spin 1s linear infinite}}
+@keyframes natsum-spin{to{transform:rotate(360deg)}}
 
 .natsum-offline-root > .h-dvh, .natsum-offline-root > .h-dvh > .h-full > .h-dvh { height:100%; }
 .natsum-plugins { width:min(1060px,94vw); height:min(780px,90dvh); display:flex; flex-direction:column; gap:12px; }
@@ -27,7 +25,6 @@
 [data-testid="natsum-composer-tools"] {font-variant-numeric:tabular-nums;max-width:100%}
 
 .natsum-offline-root {height:100dvh}
-.natsum-offline-status+.natsum-offline-root {height:calc(100dvh - 38px)}
 
 /* WKWebView 没有 Electron vibrancy：透明根节点与 60% alt 外壳会在白底上合成 #808080。 */
 :root.platform-mac-desktop,
@@ -39,5 +36,3 @@
 :root.platform-mac-desktop .natsum-offline-root [data-workspace-sidebar-panel="true"] {
   background-color:var(--color-sidebar);
 }
-
-.natsum-offline-retry { border: 0; background: transparent; color: #e6caa9; font: 12px system-ui, sans-serif; cursor: pointer; text-decoration: underline; padding: 0; }

@@ -17,3 +17,59 @@ export function workspaceNavigationUrl(root: string, sessionId?: string): string
   else url.searchParams.delete("session");
   return url.href;
 }
+
+export function serviceError(status:number, error?:{message?:string;code?:string;details?:unknown;data?:unknown}) {
+  return Object.assign(new Error(error?.message ?? "本机服务返回无效响应"),
+    {status,code:error?.code,details:error?.details??error?.data});
+}
+
+const endpoint = "/natsum-files/v1/natsum/";
+export function natsumPath(path:string):string {
+  const base=typeof window!=="undefined" ? window.__NATSUM_BASE_PATH__ : undefined;
+  // 网站挂载只接受同源目录，不能把私有工作区请求发到外部地址。
+  const prefix=base && /^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base) ? base : "/";
+  return prefix+path.replace(/^\/+/,"");
+}
+export function natsumCredentials():RequestCredentials {
+  // 本机 DeekSuck 账号与 Pocket 设备凭据均使用 HttpOnly Cookie；接口路径始终限定同源。
+  return "same-origin";
+}
+export function requestLocal(action: string, params: object, signal?: AbortSignal, workspace?: string) {
+  const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
+  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+    || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
+  return fetch(natsumPath(endpoint + action), {
+    method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
+    headers: { "Content-Type": "application/json", ...workspaceHeaders(workspace), ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
+  });
+}
+
+export async function* readEvents(response: Response) {
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error?.message ?? "推理服务不可用，HTTP " + response.status);
+  }
+  if (!response.body) throw new Error("模型未返回响应流");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      pending += value ?? "";
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) if (line.trim()) yield JSON.parse(line);
+      if (done) break;
+    }
+    if (pending.trim()) yield JSON.parse(pending);
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+export async function localValue<T>(action: string, params: object): Promise<T> {
+  const response = await requestLocal(action, params, AbortSignal.timeout(15000));
+  const body = await response.json();
+  if (!response.ok || !body || !("value" in body)) throw serviceError(response.status, body?.error);
+  return body.value;
+}

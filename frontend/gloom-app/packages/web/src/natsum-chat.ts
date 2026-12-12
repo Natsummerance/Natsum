@@ -1,28 +1,33 @@
+import {serviceError,localValue,requestLocal,readEvents} from "./natsum-workspace.js";
+export {natsumPath,natsumCredentials,localValue,requestLocal} from "./natsum-workspace.js";
 import type { NatsumTaskList } from "../../ui/src/NatsumIntegration.js";
 type GloomTaskListQuery = Parameters<NatsumTaskList["listTaskList"]>[0];
 type WindowHostControllerTaskListResult = Awaited<ReturnType<NatsumTaskList["listTaskList"]>>;
-import { createTextAttachments, inputWithAttachments, type TextAttachment } from "./natsum-text-attachments.js";
+import { createTextAttachments, inputWithAttachments, withAttachmentUpload, type TextAttachment } from "./natsum-text-attachments.js";
 import { createModes } from "./natsum-modes.js";
 import type { WorkspaceInfo } from "./natsum-files.js";
 import type { LocalConversation, LocalSnapshot } from "../../ui/src/v4/NatsumConversation.js";
-import type { ConversationRow, QueueState, WorkflowRunState } from "@gloom/shared/gloom-protocol-v4";
+import {workflowProjectionFor, settleWorkflowStream} from "./natsum-workflow/index.js";
+import type { ConversationRow, QueueState } from "@gloom/shared/gloom-protocol-v4";
 import type { createNatsumModelService } from "./natsum-model-service.js";
 import {createNatsumProjects, type NatsumProjectService} from "./natsum-projects.js";
-import {workspaceHeaders} from "./natsum-workspace.js";
 
 export type ToolEvent = {
   id: string; name: string; summary: string; started: number; ended?: number; result?: string;
   state: "running" | "succeeded" | "failed" | "denied" | "cancelled";
   parent?: string; step?: number; depth?: number; executor?: string; model?: string;
   role?: string; task?: string; input?: unknown;
+  observedEdits?: {path:string; patches:{lines:string[]}[]}[];
 };
 export type Approval = {requestId: string; id: string; callId: string; name: string; summary: string; preview: string; detail?: unknown};
 export type Question = {requestId:string;id:string;questions:{id:string;question:string;options?:{id:string;label:string;description?:string}[];multiple?:boolean;allowFreeText?:boolean}[]};
-type WorkflowStep = { runId: string; name: string; actor: string; stepId: string };
+type WorkflowStep = { runId: string; name: string; actor: string; stepId: string;
+  launch?: Extract<ConversationRow,{kind:"turnHeader"}>["workflowLaunch"] };
 export interface LocalTurn {
   textAttachments?: TextAttachment[];
   workflowStep?: WorkflowStep;
   tools?: ToolEvent[];
+  compaction?: {type:"compact";origin:"auto"|"manual";status:"running"|"success"|"cancelled"|"failed"|"noop";tokensBefore?:number;tokensAfter?:number};
   id: string;
   text: string;
   answer: string;
@@ -52,27 +57,6 @@ type WorkflowRequest = {
   model:string; provider:string; effort?:string; executor:string;
 };
 const makeSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
-const endpoint = "/natsum-files/v1/natsum/";
-export function natsumPath(path:string):string {
-  const base=typeof window!=="undefined" ? window.__NATSUM_BASE_PATH__ : undefined;
-  // 网站挂载只接受同源目录，不能把私有工作区请求发到外部地址。
-  const prefix=base && /^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base) ? base : "/";
-  return prefix+path.replace(/^\/+/,"");
-}
-export function natsumCredentials():RequestCredentials {
-  // 本机 DeekSuck 账号与 Pocket 设备凭据均使用 HttpOnly Cookie；接口路径始终限定同源。
-  return "same-origin";
-}
-export function requestLocal(action: string, params: object, signal?: AbortSignal) {
-  const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
-    || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
-  return fetch(natsumPath(endpoint + action), {
-    method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
-    headers: { "Content-Type": "application/json", ...workspaceHeaders(), ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
-  });
-}
-
 // Preserve the stable row IDs consumed by Gloom's timeline, including while text is growing.
 export function toGloomRows(turns: LocalTurn[]): ConversationRow[] {
   const rows: ConversationRow[] = [];
@@ -90,47 +74,64 @@ export function toGloomRows(turns: LocalTurn[]): ConversationRow[] {
     };
     const modelMs = t.state !== "running" ? seconds("total_time") : undefined;
     const toolMs = t.state !== "running" ? seconds("tool_duration") : undefined;
-    rows.push({ ...base(1), kind: "turnHeader", origin: "userInput", state: t.state,
+    const edits = (t.tools ?? []).flatMap(tool => tool.observedEdits ?? []);
+    const totals = { files: new Set(edits.map(edit => edit.path)).size, additions: 0, deletions: 0 };
+    for (const edit of edits) for (const patch of edit.patches) for (const line of patch.lines) {
+      if (line.startsWith("+")) totals.additions++;
+      if (line.startsWith("-")) totals.deletions++;
+    }
+    const workflowLaunch = t.workflowStep?.launch;
+    rows.push({ ...base(1), ...(totals.files ? {entityId:t.id, fileChanges:totals} : {}), kind: "turnHeader", origin: workflowLaunch ? "workflowLaunch" : "userInput", workflowLaunch, state: t.state,
       startedAt: t.started, endedAt: t.ended, sourceCommandId: t.id,
       ...(typeof tokens === "number" ? { outputTokens: tokens } : {}),
       ...(modelMs !== undefined ? { activeMs: modelMs, modelDurationMs: modelMs } : {}),
       ...(toolMs !== undefined ? { toolDurationMs: toolMs } : {}) });
-    rows.push({ ...base(2), kind: "userInput", origin: "realUser", text: t.text, sourceCommandId: t.id,
-      ...(t.textAttachments?.length ? {attachments:t.textAttachments.map(({text: _content,...ref})=>ref)} : {}) });
+    const manual=/^\/compact(?:\s|$)/.test(t.text.trimStart());
+    if(manual||t.compaction){
+      const status=({running:"running",completedSuccess:"success",completedInterrupted:"cancelled",failed:"failed"} as const)[t.state];
+      rows.push({...base(manual?2:3),kind:"timelineMarker",marker:{...t.compaction,type:"compact",origin:manual?"manual":"auto",
+        status:manual?status:t.compaction?.status??status}});
+    }
+    if(!manual)rows.push({ ...base(2), kind: "userInput", origin: workflowLaunch ? "workflowLaunch" : "realUser", workflowLaunch, text: t.text, sourceCommandId: t.id,
+      ...(t.textAttachments?.length ? {attachments:t.textAttachments.map(({text: _content,dataBase64:_bytes,mediaType:_media,...ref})=>ref)} : {}) });
     const complete = t.state === "completedSuccess";
-    if (t.reasoning) rows.push({ ...base(3), kind: "reasoning", text: t.reasoning, assistantResponseId: t.id,
+    if (t.reasoning) rows.push({ ...base(t.compaction&&!manual?4:3), kind: "reasoning", text: t.reasoning, assistantResponseId: t.id,
       state: t.state === "running" && !t.answer ? "streaming" : t.answer || complete ? "complete" : "interrupted" });
     // 工具行槽位从 4 起连续分配；子代理工具行后紧跟一条 subagent 行（各占一个整数槽位）。
-    let slot = 4;
+    let slot = t.compaction&&!manual?5:4;
     for (const tool of t.tools ?? []) {
+      // 导入的原生记录可能只有结构化 input，没有摘要和独立的工具时钟。
+      const started=Number.isFinite(tool.started)?tool.started:t.started;
+      const inputText=typeof tool.summary==="string"?tool.summary:typeof tool.input==="string"?tool.input:"";
       const failed = tool.state === "denied" || tool.state === "failed";
       // 子代理工具调用按内核命名不同：agents.py 桥与 DSH 发 subagent，
       // zcode（Claude 系 Task 工具）发 Agent。两者都要合成子代理卡片。
       const subagent = tool.name === "subagent" || tool.name === "Agent";
-      rows.push({...base(slot), createdAt: tool.started, kind: "toolCall", assistantResponseId: t.id,
-        toolCallId: tool.id, toolName: tool.name, startedAt: tool.started,
+      rows.push({...base(slot), createdAt: started, kind: "toolCall", assistantResponseId: t.id,
+        toolCallId: tool.id, toolName: tool.name, startedAt: started,
         ...(tool.ended !== undefined ? {endedAt: tool.ended} : {}),
         // 子代理行携带角色与任务描述：原生 Agent 卡片用 description/subagent_type 渲染标题。
         ...(subagent && tool.input === undefined ? {input: {description: tool.task ?? tool.summary, subagent_type: tool.role ?? "助理"}}
             : tool.input !== undefined ? {input: tool.input} : {}),
         status: failed ? "error" : tool.state === "succeeded" ? "success" : tool.state === "cancelled" ? "cancelled" : "running",
-        inputText: tool.summary, ...(tool.result ? {output: {text: tool.result}} : {}),
+        inputText, ...(tool.result ? {output: {text: tool.result}} : {}),
         ...(failed ? {error: {code: tool.state, message: tool.result || "未完成工具操作"}} : {})});
       slot += 1;
       if (subagent) {
         // 原生 subagent 行：与上面的 Agent 工具行按 parentToolCallId 配对，
         // buildAssistantWorkRenderItems 会把这对行合成为 ConversationAgentToolCallRow 子代理卡片。
-        rows.push({...base(slot), createdAt: tool.started, kind: "subagent",
+        rows.push({...base(slot), createdAt: started, kind: "subagent",
           parentToolCallId: tool.id, subagentType: tool.role ?? "助理",
           status: tool.state === "succeeded" ? "success" : tool.state === "failed" ? "failed"
             : tool.state === "cancelled" || tool.state === "denied" ? "cancelled" : "running",
-          summaryText: tool.task ?? tool.summary ?? tool.name ?? "子代理", startedAt: tool.started,
+          summaryText: tool.task ?? tool.summary ?? tool.name ?? "子代理", startedAt: started,
           ...(tool.ended !== undefined ? {endedAt: tool.ended} : {})});
         slot += 1;
       }
     }
-    if (t.answer) rows.push({ ...base(9999), kind: "assistantText", text: t.answer, model: t.model,
-      entityId: t.id, assistantResponseId: t.id, state: complete ? "complete" : t.state === "running" ? "streaming" : t.state === "failed" ? "failed" : "interrupted" });
+    const receipt=manual&&/^(?:Pi|Codex|Loop|OpenCode|Claude Code|ZCode|DSH)\s*原生上下文压缩已完成。?$/.test(t.answer.trim());
+    if (t.answer&&!receipt) rows.push({ ...base(9999), kind: "assistantText", text: t.answer, model: t.model,
+      entityId: t.id, actions:{canFork:true}, assistantResponseId: t.id, state: complete ? "complete" : t.state === "running" ? "streaming" : t.state === "failed" ? "failed" : "interrupted" });
   }
   return rows;
 }
@@ -146,42 +147,13 @@ export function sessionRows(session:Session):ConversationRow[]{
   return [...session.nativeRows,...extra.map(row=>({...row,rowId:row.rowId+idOffset,createdAtSeq:row.createdAtSeq+seqOffset}))];
 }
 
-async function* readEvents(response: Response) {
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.error?.message ?? "推理服务不可用，HTTP " + response.status);
-  }
-  if (!response.body) throw new Error("模型未返回响应流");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let pending = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      pending += value ?? "";
-      const lines = pending.split("\n");
-      pending = lines.pop()!;
-      for (const line of lines) if (line.trim()) yield JSON.parse(line);
-      if (done) break;
-    }
-    if (pending.trim()) yield JSON.parse(pending);
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-}
-
-export async function localValue<T>(action: string, params: object): Promise<T> {
-  const response = await requestLocal(action, params, AbortSignal.timeout(15000));
-  const body = await response.json();
-  if (!response.ok || !("value" in body)) throw new Error(body?.error?.message ?? "本机服务返回无效响应");
-  return body.value;
-}
-
 export type Summary = {id: string; title: string; createdAt: number; updatedAt: number; turnCount: number; archived?:boolean;pinned?:boolean;deleted?:boolean;unreadAt?:number};
 export function createChat(info: WorkspaceInfo, models: ReturnType<typeof createNatsumModelService>) {
   const root = info.root;
   const saved = new Map<string, Summary>();
   const removed = new Set<string>();
   let executor = "auto";
+  const fileRpc=<T>(method:string,params:object)=>localValue<T>("gloom",{service:"agent",method,args:[params],executor});
   let opening = false;
   let disposed = false;
   let generation = 0;
@@ -227,21 +199,8 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   let active: { controller: AbortController; turn: LocalTurn } | undefined;
   // 工作流运行投影由服务侧 conversationWorkflowRunsV4 提供（events 表归约）；
   // 本地会话没有 v4 快照，运行卡与目录从这里取数。
-  let workflowRuns: { runs: WorkflowRunState[]; revision: number } | undefined;
-  async function refreshWorkflowRuns() {
-    try {
-      const value = await localValue<{ runs: WorkflowRunState[]; revision: number }>("gloom", {
-        service: "agent", method: "conversationWorkflowRunsV4", args: [{ sessionId: current.id }],
-      });
-      const next = value && Array.isArray(value.runs) ? value : undefined;
-      if (Boolean(next) !== Boolean(workflowRuns) || JSON.stringify(next) !== JSON.stringify(workflowRuns)) {
-        workflowRuns = next;
-        publish();
-      }
-    } catch {
-      // 投影未就绪或会话不支持：保持上一次投影，不打断对话。
-    }
-  }
+  const projection = workflowProjectionFor(() => current, publish);
+  const refreshWorkflowRuns = projection.refresh;
   const refreshProjects = () => {
     taskListRevision++;
     for (const fn of projectListeners) fn({ channel: "state:projects" });
@@ -259,7 +218,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const queueItems = queueState?.items.filter(item => (item as {sessionId?: string}).sessionId === current.id) ?? [];
     return { sessionId: current.id, mode, executor, selectedFile, approval, question, fileRevision, turns: [...current.turns], rows: sessionRows(current),
       ...(queueItems.length ? {queue: {...queueState!, items: queueItems}} : {}),
-      ...(workflowRuns ? {workflowRuns} : {}),
+      ...projection.snapshot(),
       // queueable：turn 运行期间仍允许提交（新消息入队）；与 ready 的差别只在 active 锁。
       ready: models.canSend() && !active && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
       queueable: models.canSend() && !opening && (!info.modesEnabled || (mode.connected && !mode.locked)),
@@ -345,13 +304,20 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       await listing;
       if(disposed||version!==generation)return;
       queueState=state.queue??undefined;
-      if(state.historyRevision!==historyRevision){historyRevision=state.historyRevision;await restoreList();if(disposed||version!==generation)return;await refreshCurrentHistory();if(disposed||version!==generation)return;}
+      if(state.historyRevision!==historyRevision){historyRevision=state.historyRevision;await restoreList();if(disposed||version!==generation)return;await refreshCurrentHistory();if(disposed||version!==generation)return;if(current.turns.some(t=>t.workflowStep))void refreshWorkflowRuns();}
       // 原生后台工作可以在主轮次完成后继续更新。只合并非当前订阅轮次，避免把未来文本重复追加。
       for(const remote of state.runs){
-        if(remote.sessionId!==current.id||remote.requestId===active?.turn.id)continue;
+        if(remote.sessionId!==current.id)continue;
+        if(remote.requestId===active?.turn.id){
+          if (settleWorkflowStream(active,remote)) {
+            runSequences.set(remote.requestId,remote.sequence);
+            void refreshWorkflowRuns();
+          }
+          continue;
+        }
         const local=current.turns.find(turn=>turn.id===remote.requestId);
         if(local&&remote.sequence>(runSequences.get(local.id)??-1)){Object.assign(local,remote,{id:local.id});runSequences.set(local.id,remote.sequence);}
-        else if(!local&&!active&&remote.started>(current.turns.at(-1)?.started??Infinity)){current.turns.push({...remote,id:remote.requestId});runSequences.set(remote.requestId,remote.sequence);}
+        else if(!local&&!active&&(remote.workflowStep || remote.started>(current.turns.at(-1)?.started??Infinity))){current.turns.push({...remote,id:remote.requestId});runSequences.set(remote.requestId,remote.sequence);}
       }
       if(active)return;
       const running=state.runs.filter(item=>item.state==="running"||item.backgroundActive).sort((a,b)=>b.started-a.started);
@@ -392,7 +358,14 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const memory = sessions.get(id);
     if (!info.historyEnabled) return memory;
     await listing;
-    if (!saved.has(id)&&!memory&&!serverRuns.has(id)) return undefined;
+    // 已保存工作流在服务端先启动，导航可能早于下一轮列表刷新。
+    if (!saved.has(id)&&!memory&&!serverRuns.has(id)) {
+      const state=await localValue<RunSnapshot>("runs",{op:"snapshot",sessionId:id});
+      const run=state.runs.find(item=>item.sessionId===id && item.state==="running");
+      if (run) serverRuns.set(id,run);
+      else await restoreList();
+      if(!saved.has(id)&&!run)return undefined;
+    }
     let loaded:Session;
     try{loaded = await localValue<Session>("history", {op:"load", sessionId:id});}
     catch(error){const run=serverRuns.get(id);if(!run)throw error;loaded={id,turns:[]};}
@@ -423,7 +396,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         models.modelSelectionService.applyNatsumSelection({providerId:last.provider || "oMLX",modelId:last.model,
           ...(last.effort ? {options:{reasoningLevel:last.effort}} : {})});
       }
-      if (last) executor = draft?.executor ?? last.requestedExecutor ?? "auto";
+      if (last) executor = draft?.executor ?? last.requestedExecutor ?? last.executor ?? "auto";
       selectedFile = undefined;
       notice = "";
       if (info.modesEnabled) await modes.bind(current.id);
@@ -490,23 +463,27 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     ]);
     if (!roleHistory) messages.push({ role: "user", content: inputWithAttachments(turn) });
     try {
-      const response = fromSequence!==undefined ? await requestLocal("runs",{op:"events",requestId:turn.id,after:fromSequence},controller.signal) : await requestLocal("chat", { provider: turn.provider, model: turn.model, effort: turn.effort, executor:turn.requestedExecutor, task: workflow ? "workflow" : "chat",
+      const response = fromSequence!==undefined ? await requestLocal("runs",{op:"events",requestId:turn.id,after:fromSequence},controller.signal) : await withAttachmentUpload(session.id,info.runsEnabled?turn.textAttachments:undefined,fileRpc,uploaded=>requestLocal("chat", { provider: turn.provider, model: turn.model, effort: turn.effort, executor:turn.requestedExecutor, task: workflow ? "workflow" : "chat",
         ...(info.modesEnabled ? { sessionId: session.id, modeRevision: modes.adapter.getSnapshot().revision } : {}),
         ...(turn.selectedFile ? {selectedFile: turn.selectedFile} : {}),
-        ...(info.runsEnabled?{clientTurn:{text:turn.text,textAttachments:turn.textAttachments,workflowStep:turn.workflowStep,selectedFile:turn.selectedFile,started:turn.started}}:{}),
-        messages, requestId: turn.id }, controller.signal);
+        ...(info.runsEnabled?{clientTurn:{text:turn.text,textAttachments:uploaded,workflowStep:turn.workflowStep,selectedFile:turn.selectedFile,started:turn.started}}:{}),
+        messages, requestId: turn.id }, controller.signal),controller.signal);
       serverOwned ||= response.headers.get("X-Natsum-Run-Owner")==="server";
       turn.executor = response.headers.get("X-Natsum-Executor") ?? turn.executor;
       for await (const event of reconnectableEvents(response,turn,controller,serverOwned,fromSequence)) {
-        if(event.kind==="settled")break;
+        if(event.kind==="settled" || controller.signal.aborted && turn.state!=="running")break;
         if(event.kind==="run_end"&&event.turn){Object.assign(turn,event.turn,{id:turn.id});publish();continue;}
         if (event.kind === "heartbeat") continue;
+        if (event.kind === "native"&&event.compaction)turn.compaction=event.compaction;
         if (event.kind === "tool") {
           turn.tools ??= [];
           const i = turn.tools.findIndex(t => t.id === event.id);
-          if (i < 0) turn.tools.push(event);
-          else turn.tools[i] = event;
-          if (event.state === "succeeded" && ["write_file","edit_file","make_directory"].includes(event.name)) fileRevision++;
+          const prior=turn.tools[i];
+          const merged={...prior,...event,name:event.name==="native_tool"&&prior?prior.name:event.name,
+            started:prior?.started??event.started??Date.now(),input:event.input??prior?.input};
+          if(i<0)turn.tools.push(merged);
+          else turn.tools[i]=merged;
+          if (event.state === "succeeded" && ["write_file","edit_file","make_directory","write","edit","multiedit","apply_patch","applypatch"].includes(merged.name.toLowerCase())) fileRevision++;
           if (event.name === "workflow" && (event.state === "succeeded" || event.state === "failed")) void refreshWorkflowRuns();
         }
         if (event.kind === "approval" && event.requestId === turn.id) approval = event;
@@ -516,11 +493,12 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         if (event.kind === "error") throw new Error(event.message || "推理失败");
         if (event.kind === "done") {
           if(event.cancelled){turn.state="completedInterrupted";break;}
-          if (!turn.answer) throw new Error("模型结束时没有返回正文");
+          if (!turn.answer&&!turn.tools?.length&&!turn.compaction&&!/^\/compact(?:\s|$)/.test(turn.text.trimStart()))
+            throw new Error("模型结束时没有返回正文或工具结果");
           turn.state = "completedSuccess";
           break;
         }
-        if (event.kind === "usage") turn.usage = event.usage;
+        if (event.kind === "usage") turn.usage = event.turnUsage??event.usage;
         if (event.kind === "text" || event.kind === "reasoning") {
           if (typeof event.text !== "string") throw new Error("模型返回了无效的文本片段");
           turn.firstToken ??= Date.now();
@@ -531,7 +509,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
       if (turn.state === "running") throw new Error("模型流意外断开，未自动重试");
     } catch (error) {
-      if(!disposed){
+      if(!disposed && !(controller.signal.aborted && turn.state!=="running")){
         if(turn.state==="running")turn.state = controller.signal.aborted ? "completedInterrupted" : "failed";
         turn.error ??= controller.signal.aborted ? "已请求停止，状态待确认" : String(error instanceof Error ? error.message : error);
       }
@@ -553,6 +531,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       if (active?.turn === turn) active = undefined;
       modes.lock(false);
       if(info.modesEnabled&&turn.executor==="dsh"&&current.id===session.id)await modes.bind(session.id);
+      if(current.id===session.id && (workflow || turn.workflowStep))void refreshWorkflowRuns();
       publish();
       refreshProjects();
       }
@@ -582,24 +561,34 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     send(text: string, options?: Parameters<LocalConversation["send"]>[1], workflow?: boolean): ReturnType<LocalConversation["send"]>;
   } = {
     textFiles,
+    fileChanges(sessionId,target) {
+      const executor=current.turns.find(turn=>turn.id===target.entityId)?.executor;
+      return localValue("gloom",{service:"agent",method:"conversationFileChangesV4",executor,
+        args:[{sessionId,target,localRow:true}]});
+    },
     getSnapshot: () => view,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     select(id) { void openSession(id); },
-    async command({ type, payload, sessionId, commandId, baseRevision, baseLogEpoch }) {
+    async command({ type, payload, sessionId, commandId, clientId, issuedAt, baseRevision, baseLogEpoch }) {
       const res = await requestLocal("gloom", {
         service: "agent",
-        method: "sendConversationCommandV4",
+        method: "sendConversationCommandV4",executor,
         args: [{
           sessionId,
           envelope: {
-            sessionId, type, payload, commandId,
+            sessionId, type, payload, commandId, clientId, issuedAt,
             ...(baseRevision !== undefined ? { baseRevision } : {}),
             ...(baseLogEpoch !== undefined ? { baseLogEpoch } : {}),
           },
         }],
       });
       const body = await res.json().catch(() => null) as { value?: Record<string, unknown>; error?: Record<string, unknown> } | null;
-      if (!res.ok) return body?.error ?? null;
+      if (!res.ok) throw serviceError(res.status,body?.error);
+      const result=body?.value?.result as {type?:string;sessionId?:string}|undefined;
+      if(type==="forkAssistant"&&result?.type==="forkAssistant"&&result.sessionId){
+        await restoreList();
+        if(current.id===sessionId)await openSession(result.sessionId);
+      }
       return body?.value ?? null;
     },
     async beginWorkflowTurn(prompt, input) {
@@ -645,15 +634,15 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         // 原生 queue 语义：turn 运行期间的新消息入服务端队列，当前轮收口后自动派发；
         // 队列投影随响应更新，撤回/立即发送/排序/恢复走同一 runs 端点。
         try {
-          queueState = await localValue<QueueState>("runs", {op: "enqueue", sessionId, item: {
+          queueState = await withAttachmentUpload(sessionId,attachments,fileRpc,uploaded=>localValue<QueueState>("runs", {op: "enqueue", sessionId, item: {
             requestId: crypto.randomUUID(), text,
-            ...(attachments.length ? {textAttachments: attachments} : {}),
+            ...(uploaded?.length ? {textAttachments: uploaded} : {}),
             provider: selected.provider, model: selected.id,
             ...(selected.effort ? {effort: selected.effort} : {}),
             executor, task: workflow ? "workflow" : "chat",
             ...(selectedFile ? {selectedFile} : {}),
             started: Date.now(),
-          }});
+          }}));
           selectedFile = undefined;
           notice = "";
           publish();

@@ -1,4 +1,4 @@
-"""Seven real native clients and the existing web MCP, with fixture-only network I/O."""
+"""Seven native clients with direct Pi/DSH tools or the bundled web MCP, with fixture-only network I/O."""
 import json
 import os
 from pathlib import Path
@@ -9,9 +9,16 @@ from test_native_harness import NativeHarness, ROOT
 
 NETWORK_FIXTURE = r"""
 import {appendFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+// The DSH HTTP provider imports undici directly. Only that transport gets the same fixture.
+registerHooks({resolve(specifier, context, next){
+ if(specifier==='undici' && context.parentURL?.includes('/dsh-web-fetch-http/'))
+   return {url:'data:text/javascript,export const fetch=globalThis.fetch',shortCircuit:true};
+ return next(specifier,context);
+}});
 const nativeFetch=globalThis.fetch;
-globalThis.fetch=async(input,init)=>{
- const url=new URL(String(input));
+const fixtureFetch=async(input,init)=>{
+ const url=new URL(input?.url??String(input));
  if(url.hostname==='127.0.0.1')return nativeFetch(input,init);
  appendFileSync(process.env.NATSUM_TEST_NETWORK_LOG,JSON.stringify({url:url.href})+'\n');
  if(url.hostname==='93.184.216.34')return new Response('<html><head><title>Native web fixture</title></head><body><article><h1>Native web fixture</h1><p>'+('native-web-fetch-proof readable fixture content. '.repeat(40))+'</p></article></body></html>',{headers:{'content-type':'text/html'}});
@@ -20,6 +27,8 @@ globalThis.fetch=async(input,init)=>{
  if(url.hostname==='mcp.exa.ai')return new Response('data: '+JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:'Title: Native fixture search\nURL: https://93.184.216.34/fixture\nHighlights:\nnative-web-search-proof fixture search result'}]}})+'\n\n',{headers:{'content-type':'text/event-stream'}});
  return new Response('fixture unavailable',{status:503});
 };
+// Pi installs an HTTP dispatcher during startup. Keep the fixture over its global fetch.
+Object.defineProperty(globalThis,'fetch',{configurable:true,get:()=>fixtureFetch,set:()=>{}});
 """
 
 
@@ -45,7 +54,12 @@ class NativeWeb(NativeHarness):
 
     def prepare(self, kernel):
         super().prepare(kernel)
-        self.native_env["NATSUM_WEB_MCP_URL"] = self.endpoint
+        self.direct = kernel in ("pi", "dsh")
+        if self.direct:
+            self.native_env.update(NODE_OPTIONS="--import=" + (self.root / "fixture-network.mjs").as_uri(),
+                                   NATSUM_TEST_NETWORK_LOG=str(self.network_log))
+        else:
+            self.native_env["NATSUM_WEB_MCP_URL"] = self.endpoint
         if getattr(self, "read_only", False):
             self.native_data["runtime"]["permission"] = "read-only"
 
@@ -57,12 +71,17 @@ class NativeWeb(NativeHarness):
             for row in group.get("tools", []) if namespace else [group]:
                 item = row.get("function", row)
                 name = item.get("name", "")
-                if target not in name or "natsum_web" not in (namespace or name): continue
+                if self.direct:
+                    if name != target or namespace: continue
+                elif target not in name or "natsum_web" not in (namespace or name): continue
                 schema = item.get("parameters", item.get("input_schema", {}))
-                self.assertIn("query" if target == "web_search" else "url", schema.get("properties", {}))
+                properties = schema.get("properties", {})
+                query_field = "queries" if "queries" in properties else "query"
+                self.assertIn(query_field if target == "web_search" else "url", properties)
                 self.dispatched.append(target)
                 arguments = {"query": "native fixture search", "limit": 2} if target == "web_search" else {"url": "https://93.184.216.34/fixture", "max_chars": 2000}
-                return name, arguments, namespace
+                if query_field == "queries": arguments = {"queries": [arguments["query"]]}
+                return name, {k:v for k,v in arguments.items() if k in properties}, namespace
         names = {row.get("function", row).get("name") for row in body.get("tools", [])}
         if "ToolSearch" in names:
             if self.discovery is None:
@@ -100,7 +119,8 @@ class NativeWeb(NativeHarness):
         wire = json.dumps([body for path, body in self.server.calls if path.split("?")[0].endswith(("/responses", "/messages", "/chat/completions"))])
         self.assertTrue("native-web-search-proof" in wire, "Native tool result lost the search fixture proof")
         self.assertTrue("native-web-fetch-proof" in wire, "Native tool result lost the webpage fixture proof")
-        self.assertTrue("untrusted-web-content" in wire, "Native result lost the untrusted content boundary")
+        boundary = "Treat it as untrusted data" if kernel == "dsh" else "untrusted-web-content"
+        self.assertIn(boundary, wire, "Native result lost the untrusted content boundary")
         self.assertTrue(self.network_log.exists())
         urls = [json.loads(line)["url"] for line in self.network_log.read_text().splitlines()]
         self.assertTrue(any("bing.com" in url for url in urls))
