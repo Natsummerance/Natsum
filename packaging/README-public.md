@@ -8,9 +8,9 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.2.17-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.2.18-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
-旧版 Mac 客户端可能找不到带 `v` 前缀的版本。请在任务结束并关闭应用后手动安装一次 0.2.17。新版更新器会核对下载摘要、应用签名、版本及内置文件，应用或后台服务运行时推迟替换。
+使用 0.2.15 或更早版本的 Mac 客户端若找不到新版，请在任务结束并关闭应用后手动安装一次 0.2.18。新版更新器会核对下载摘要、应用签名、版本及内置文件，应用或后台服务运行时推迟替换。
 
 在会话输入框下方选择内核、切换模式并查看 TPS。空闲时可为下一轮选择当前内核支持的模式。例如，DSH 支持标准、PTC、极简和创造模式。计划、团队和会话目标的可用性取决于内核。通过输入框加号或「自动化 → 工作流」打开 Gloom 工作流，运行卡支持查看结果和停止执行。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
@@ -62,6 +62,8 @@ macOS 下，Pi、ZCode、Claude Code、OpenCode 与 Loop 使用进程级写入�
 
 登录 DeekSuck 并在电脑选择本站模型，保持远控开启。内置 Chisel 从电脑主动连接网站，无需公网 IP 或额外开放端口。手机使用同一账号进入 [Pocket](https://ai.iphone5.cn/natsum/)。有多台设备时，从「我的 Natsum」选择电脑。本站管理员 ID 1 的默认入口直连本站主机。网页登出仅关闭当前网页控制。电脑切回本地模型、退出账号或禁用设备时，同账号设备隧道断开。
 
+在同一个系统用户下换绑 DeekSuck 账号时，本机保留工作区和会话历史。**新绑定的账号可以通过 Pocket 操作这份本机工作区，查看已有会话。** 原账号的设备链接和授权立即失效。手机切换账号或设备时，草稿、最近命令和界面状态分开保存。
+
 内核在同一会话中保留原生执行进程；服务端持久化运行和递增事件序号。桌面或手机关闭、刷新后继续订阅已有运行，不重复发起请求。独立 LAN Pocket 仍可按 `backend/natsum-pocket/README.md` 使用设备配对，网站同账号入口无需再配对。
 
 ### 源码与构建
@@ -81,9 +83,9 @@ Natsum 原创代码采用 [Apache-2.0](LICENSE)。上游组件保留各自许可
 
 新 Mac 包复用原 Electron Main/preload/Window Host、ExtensionSupervisor 与浏览器沙箱，仍只连接 Natsum 同一后端、数据库和原生内核。所有接线源码位于 `backend/natsum-electron`。`scripts/run_local.py --build` 同时重建 Web/Pocket 和原桌面 renderer。
 
-已有构建依赖与平台内核后，运行 `node backend/natsum-electron/build-bootstrap.mjs`、`node backend/natsum-electron/build-renderer.mjs`，将 renderer 输出复制至 `frontend/gloom-app/natsum-web-dist/assets/electron`；再运行 `python3 packaging/core.py --electron` 和 `node packaging/electron-mac.mjs --dmg`。打包器复用锁定 Electron 44.7.0 ZIP 和既有 portable Node/Python，不自动下载。
+已有构建依赖与平台内核后，运行 `node backend/natsum-electron/build-bootstrap.mjs`、`node backend/natsum-electron/build-renderer.mjs`，将 renderer 输出复制至 `frontend/gloom-app/natsum-web-dist/assets/electron`；再运行 `python3 packaging/core.py --electron` 和 `node packaging/electron-mac.mjs --dmg`。打包器会用 `python3 packaging/core.py --electron --verify` 逐文件核对归档和完整桌面依赖。若先前生成了 Windows 或 Linux 的公共包，请先重新运行 `python3 packaging/core.py --electron`。打包器复用锁定 Electron 44.7.0 ZIP 和既有 portable Node/Python，不自动下载。
 
-macOS 使用 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 的 Apple Silicon 独立 CPython 3.13。0.2.17 使用 3.13.18，构建号 20261026，签名前 `bin/python3.13` 的 SHA-256 为 `747ca8797fea0949368e9e39d0f75b1eeadbae6c24edadda792ae22299e47a01`。许可证随包保留在 `python/lib/python3.13/LICENSE.txt`。打包只修改暂存副本，让标准库配置跟随应用移动。启动时禁用字节码写入，避免在签名目录内产生缓存。
+macOS 使用 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 的 Apple Silicon 独立 CPython 3.13。0.2.18 使用 3.13.18，构建号 20261026，签名前 `bin/python3.13` 的 SHA-256 为 `747ca8797fea0949368e9e39d0f75b1eeadbae6c24edadda792ae22299e47a01`。许可证随包保留在 `python/lib/python3.13/LICENSE.txt`。打包只修改暂存副本，让标准库配置跟随应用移动。启动时禁用字节码写入，避免在签名目录内产生缓存。
 
 如果已有经过校验的 Node、npm 和平台内核，可以在独立资源目录准备 `bin/node`、`lib/node_modules/npm`、`LICENSE-Node`、`kernels.tgz` 与 `kernels.sha256`。以下命令会新建 `python` 目录，目标路径必须尚未存在。这里的 `/path/to/standalone` 指包含 `bin/python3.13` 和完整标准库的根目录。打包前和签名后都会检查标准库、动态库、SQLite 和 TLS，拒绝依赖本机 Homebrew 的解释器。
 

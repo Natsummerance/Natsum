@@ -1,3 +1,5 @@
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
+
 export type CommandCenterSearchScope = "all" | "commands" | "conversations" | "files";
 
 export interface CommandCenterSearchHistoryEntry {
@@ -22,7 +24,7 @@ function getStorage(): Storage | null {
 }
 
 function getHistoryKey(workspaceKey: string): string {
-  return `${COMMAND_CENTER_HISTORY_KEY_PREFIX}${workspaceKey}`;
+  return workspaceStorageKey(`${COMMAND_CENTER_HISTORY_KEY_PREFIX}${workspaceKey}`);
 }
 
 function isCommandCenterSearchHistoryEntry(

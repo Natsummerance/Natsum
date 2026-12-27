@@ -85,7 +85,8 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     for (const fn of projectListeners) fn({ channel: "state:projects" });
     for (const fn of taskListListeners) fn();
   };
-  const modes = createModes(localValue, () => {
+  const modes = createModes(localValue, (sessionId,planExecutor) => {
+    if (sessionId===current.id && planExecutor) executor=planExecutor;
     if (!canAttach()) selectedFile = undefined;
     publish();
   }, { executor:()=>executor,supports:(id,preset,feature)=>hasSessionFeature(info,id,preset,feature) });
@@ -794,14 +795,15 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     sharedSessions, sharedSession, searchSharedSessions, openSharedSession:openSession,
     async selectExecutor(value: string,sessionId=current.id):Promise<string|null> {
       const version=generation,from=executor;
-      const valid=()=>!disposed&&!active&&!opening&&version===generation&&current.id===sessionId&&executor===from
+      const valid=(selected=from)=>!disposed&&!active&&!opening&&version===generation&&current.id===sessionId&&executor===selected
         && (!info.modesEnabled||!modes.adapter.getSnapshot().locked)
         && (value==="auto"||value==="model"||info.executors?.some(e=>e.ready&&e.id===value));
       if(!valid())return "当前无法切换内核，请稍后重试";
-      if(modes.adapter.getSnapshot().plan?.active&&!modes.canPlan(value)){
-        const error=await modes.exitPlanReadOnly(sessionId);
+      if(modes.adapter.getSnapshot().plan?.active && value!==from){
+        const confirmed=modes.canPlan(value)?value:from;
+        const error=await modes.selectPlanExecutor(sessionId,value);
         if(error)return error;
-        if(!valid())return "会话或内核已切换";
+        if(!valid(confirmed))return "会话或内核已切换";
       }
       executor=value;notice="";
       publish();refreshGoal();

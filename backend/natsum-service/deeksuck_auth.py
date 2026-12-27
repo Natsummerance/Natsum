@@ -257,7 +257,7 @@ class DeekSuckBridge:
             except ConnectionRefusedError:
                 conn.close()
                 # 公网账号站点失联不能悄悄创建本地同名账号服务。
-                if allowed_site or target['host'] not in ('localhost','127.0.0.1','::1'):
+                if allowed_site or path=='/api/logout' or target['host'] not in ('localhost','127.0.0.1','::1'):
                     raise
                 from embedded_deeksuck import prepare
                 self.managed_url=prepare()
@@ -397,15 +397,22 @@ class DeekSuckBridge:
 
     def logout(self, token: str | None) -> dict:
         stored = self._get(token)
-        if not stored:
+        if not token:
             raise AuthError(401, "unauthorized", "Natsum 未关联账号")
-        validated = self._validate_site_session(stored["site_cookie"])
-        if validated is None:
-            self._forget(token)
-            return {"success": True}
-        _user, csrf = validated
-        result, _ = self._request("POST", "/api/logout", {}, site_cookie=stored["site_cookie"], csrf=csrf)
-        if result.get("success") is not True:
-            raise AuthError(502, "logout_unconfirmed", "退出结果尚未确认")
+        # Invalidate this desktop session immediately. The site already checks
+        # the CSRF token and account status, so logout needs no extra /session.
         self._forget(token)
+        unconfirmed = {"success": True, "site_logout_confirmed": False, "upstream_logout_confirmed": False}
+        if not stored:
+            return unconfirmed
+        try:
+            result, _ = self._request("POST", "/api/logout", {}, site_cookie=stored["site_cookie"],
+                                      csrf=stored["csrf"])
+        except AuthError as error:
+            return {**unconfirmed, "site_status": error.status}
+        if result.get("success") is not True:
+            return unconfirmed
+        if result.get("upstream_logout_confirmed") is False:
+            return {"success": True, "upstream_logout_confirmed": False,
+                    "upstream_status": result.get("upstream_status")}
         return {"success": True}

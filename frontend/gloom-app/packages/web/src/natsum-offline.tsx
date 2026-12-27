@@ -26,11 +26,11 @@ import { LocalModels, chatPreferences, settingsFor } from "./natsum-settings.js"
 import { createCcSwitchService } from "./natsum-cc-switch.js";
 import { createWebPlatform } from "./platform/index.js";
 import { createNatsumOfflineServices, NatsumDisconnectedError } from "./natsum-offline-services.js";
-import { fileService, getWorkspaceInfo, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
+import { fileService, getWorkspaceInfo, PocketTransportError, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
 import { createNatsumModelService, type NatsumModel } from "./natsum-model-service.js";
 import { createChat, isTeamCall, localValue } from "./natsum-chat.js";
 import type { SideSession } from "./natsum-conversation/index.js";
-import {requestLocal,serviceError,workspaceNavigationUrl} from "./natsum-workspace.js";
+import {mountedPocket,requestLocal,serviceError,workspaceNavigationUrl} from "./natsum-workspace.js";
 import {toast} from "../../ui/src/components/ui/toast.js";
 import {createNatsumServiceBridge} from "./natsum-service-channel.js";
 import {createNatsumFullServiceProxy} from "./natsum-full-service-proxy.js";
@@ -112,7 +112,10 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
   const stopPersistSelection=models.onPreference(saveSelection);
   const serviceBridge=createNatsumServiceBridge({
     batchEvents:window.__NATSUM_POCKET__===true && window.__NATSUM_BASE_PATH__ ? "web-remote-replayable" : true,
-    executor:()=>runtime.getView().executor,watchExecutor:runtime.chat.subscribe,workspacePath:()=>info.root,onError:error=>toast(error.message),afterCall:async(service,method,args)=>{
+    executor:()=>runtime.getView().executor,watchExecutor:runtime.chat.subscribe,workspacePath:()=>info.root,
+    // 同一次网络中断会同时拒绝多项事件轮询。原生提示仅合并同文错误，保留不同故障。
+    onError:error=>toast(error.message,mountedPocket()?{dedupeKey:"natsum-pocket:"+error.message}:undefined),
+    afterCall:async(service,method,args)=>{
     if(service==="tasks"&&!/^(list|get|read|preview|initialize|release|query|subscribe|unsubscribe|resync)/.test(method))await runtime.refreshSessions();
     if(service==="providerSettings"&&!["getView","resolveModelConfig","testModelConnectivity"].includes(method))await refreshModels();
     if(service==="conversationShare"&&method==="importShare")completeNatsumShareImport((args[0] as {shareCode?:unknown}|undefined)?.shareCode);
@@ -401,8 +404,13 @@ function NatsumApp() {
     if(!runtime)return;
     const refresh=()=>{if(document.visibilityState==="visible")void runtime.refreshModels().catch(()=>{});};
     window.addEventListener("focus",refresh);
+    if(mountedPocket())window.addEventListener("online",refresh);
     document.addEventListener("visibilitychange",refresh);
-    return ()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+    return ()=>{
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener("online",refresh);
+      document.removeEventListener("visibilitychange",refresh);
+    };
   },[runtime]);
   useEffect(()=>{
     const close=()=>setAccountOpen(false);
@@ -443,6 +451,17 @@ function NatsumApp() {
     if (!import.meta.env.VITE_NATSUM_FILES_ENABLED) return;
     const controller = new AbortController();
     let retry:number|undefined;
+    const retryBoot=()=>{
+      if(controller.signal.aborted)return;
+      controller.abort();
+      setConnection("connecting");
+      setBoot(value=>value+1);
+    };
+    const retryWhenReady=()=>{
+      // 首屏还没有运行订阅。重连只重做读握手，联网事件与定时器共享这次启动的取消信号。
+      if(mountedPocket())window.addEventListener("online",retryBoot,{once:true,signal:controller.signal});
+      if(++bootAttempts.current<=5)retry=window.setTimeout(retryBoot,3000);
+    };
     const revoke=()=>{
       // 网站已撤销当前绑定。只卸载网页和旧订阅，不能把退出账号当作停止本机任务。
       controller.abort();
@@ -474,10 +493,7 @@ function NatsumApp() {
         if(!controller.signal.aborted)setFailure(error instanceof Error?error.message:"工作区尚未就绪");
         if (!controller.signal.aborted) {
           setConnection("failed");
-          bootAttempts.current += 1;
-          if (bootAttempts.current <= 5) {
-            retry=window.setTimeout(() => {setConnection("connecting");setBoot(value => value + 1);}, 3000);
-          }
+          retryWhenReady();
         }
         return;
       }
@@ -491,6 +507,7 @@ function NatsumApp() {
       if (!controller.signal.aborted) {
         setFailure(error instanceof Error?error.message:"工作区不可用");
         setConnection("disconnected");
+        if(error instanceof PocketTransportError)retryWhenReady();
       }
     });
     return () => {

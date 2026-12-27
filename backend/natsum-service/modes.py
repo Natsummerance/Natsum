@@ -193,13 +193,14 @@ class Modes:
         if self.invalidate is not None:
             self.invalidate()
 
-    def change(self, params, preferences=None, *, expected_plan_revision=None, expected_activation=None, exit_permission=None):
+    def change(self, params, preferences=None, *, expected_plan_revision=None, expected_activation=None,
+               exit_permission=None, requested_executor=None):
         preferences = preferences or {}
         default = DEFAULT_PERMISSION if preferences.get("plugin.ui-permission-presets") is False else default_permission(preferences)
         sid = self.check_id(params.get("sessionId"))
         op = params.get("op")
         executor = None
-        if op in ("plan", "get", "permission") and "executor" in params:
+        if op in ("plan", "get", "permission", "selectPlanExecutor") and "executor" in params:
             params = dict(params)
             executor = params.pop("executor")
             if not isinstance(executor, str) or not executor:
@@ -210,14 +211,17 @@ class Modes:
                 invalid("切换内核需要当前计划版本")
             op = "plan"
             params = {**params, "op": op, "active": False}
-        if op in ("plan", "permission") and "expectedRevision" in params:
+        if op in ("plan", "permission", "selectPlanExecutor") and "expectedRevision" in params:
             params = dict(params)
             expected = params.pop("expectedRevision")
             if type(expected) is not int or expected < 0:
                 invalid("模式版本无效")
         else:
             expected = None
+        if op == "selectPlanExecutor" and (executor is None or expected is None):
+            invalid("切换计划内核需要目标内核与当前计划版本")
         fields = {"get": set(), "preset":{"value"}, "team": {"enabled"}, "plan": {"active"}, "permission": {"value"},
+                  "selectPlanExecutor": set(),
                   "create": {"objective"}, "edit": {"ref", "objective"},
                   "pause": {"ref"}, "resume": {"ref"}, "clear": {"ref"}}
         if not isinstance(op, str) or op not in fields or set(params) != {"op", "sessionId"} | fields[op]:
@@ -225,7 +229,8 @@ class Modes:
         team_available = "@dumps/dumps-client-ui-agent-team" not in preferences.get("natsumDumpsDisabledPlugins", [])
         if op == "team" and not team_available:
             raise ModelError(403, "plugin_disabled", "团队插件已停用")
-        plugin = {"team": "ui-agent-team", "plan": "ui-plan", "permission": "ui-permission-presets"}.get(op, "ui-goal")
+        plugin = {"team": "ui-agent-team", "plan": "ui-plan", "selectPlanExecutor": "ui-plan",
+                  "permission": "ui-permission-presets"}.get(op, "ui-goal")
         if op not in ("get","preset") and expected_plan_revision is None and preferences.get("plugin." + plugin) is False:
             raise ModelError(403, "plugin_disabled", "此插件已停用")
         with self.lock:
@@ -299,6 +304,15 @@ class Modes:
                     invalid("当前目标状态不支持此操作")
                 goal["phase"] = "paused" if op == "pause" else "active"
                 goal["revision"] += 1
+            elif op == "selectPlanExecutor":
+                # 刷新时上一轮可能来自 Pi。单独保存这次选择，不重新激活计划或改变退出时的授权。
+                if not state["plan"]["active"]:
+                    raise ModelError(409, "stale_mode", "计划已结束，请重新选择内核")
+                require_native_plan(executor, state["preset"])
+                if state.get("planExecutor") == executor:
+                    op = "get"
+                else:
+                    state["planExecutor"] = executor
             elif op == "plan":
                 if not isinstance(params["active"], bool):
                     invalid("计划状态无效")
@@ -313,7 +327,9 @@ class Modes:
                     # 计划期间锁住进入前的权限，避免在另一窗口更改默认值导致退出时提权。
                     changes["permission"] = state["permissions"]["currentValue"]
                     if executor:
-                        state["planExecutor"] = executor
+                        # 原生事件用真实执行器核验能力，输入框仍显示用户选择的路由。
+                        state["planExecutor"] = (requested_executor
+                            if native and requested_executor in ("auto", "model") else executor)
                 else:
                     state.pop("planActivation", None)
                     state.pop("planExecutor", None)
@@ -368,7 +384,8 @@ class Modes:
             view.pop("_authorityRevision", None)
             if not native:
                 view.pop("planActivation", None)
-            view.pop("planExecutor", None)
+            if not state["plan"]["active"]:
+                view.pop("planExecutor", None)
             view["permissions"]["effectiveValue"] = "read-only" if state["plan"]["active"] else state["permissions"]["currentValue"]
             return {**view, "teamAvailable": team_available,
                     "teamEnabled": state["teamEnabled"] and team_available, "permissionCatalog": {

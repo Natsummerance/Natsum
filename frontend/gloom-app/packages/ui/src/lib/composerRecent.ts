@@ -3,6 +3,7 @@ import { modelSelectionSchema, type ModelSelection } from "@gloom/shared/model-s
 import { submissionModeSchema, type SubmissionMode } from "@gloom/shared/gloom-protocol-v4";
 import type { ModelSelectionView } from "@gloom/services";
 import { logger } from "@/logger.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 import { composerScopeKey, type ComposerScope } from "@/v4/composer/composerDraftStore.js";
 
 // 沿用旧 key，读取时兼容只保存 ModelSelection 的历史记录。
@@ -99,7 +100,7 @@ function resolveComposerRecentKey(
 ): string {
   if (scope) return `gloom-composer-recent:v2:${composerScopeKey(scope)}`;
   const workspaceKey = workspaceIdentity?.trim() || workspacePath;
-  return `${COMPOSER_RECENT_KEY_PREFIX}:${workspaceKey}`;
+  return workspaceStorageKey(`${COMPOSER_RECENT_KEY_PREFIX}:${workspaceKey}`);
 }
 
 export function readComposerRecent(

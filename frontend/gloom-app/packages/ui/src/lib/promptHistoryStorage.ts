@@ -1,4 +1,5 @@
 import { MAX_PROMPT_HISTORY } from "@/lib/promptHistory.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -20,7 +21,7 @@ function getBrowserStorage(): StorageLike | null {
 }
 
 export function getPromptHistoryStorageKey(workspacePath: string) {
-  return `${PROMPT_HISTORY_STORAGE_KEY_PREFIX}${workspacePath}`;
+  return workspaceStorageKey(`${PROMPT_HISTORY_STORAGE_KEY_PREFIX}${workspacePath}`);
 }
 
 function normalizePromptHistoryEntries(entries: readonly unknown[]): string[] {

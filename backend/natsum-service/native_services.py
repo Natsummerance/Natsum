@@ -596,6 +596,7 @@ class NativeServices:
                         # A suspended Safari tab can vanish without disposeAll.
                         # Use the existing event lease, including idle polls.
                         sweep_at=now+5
+                        self._expire_facade_subscriptions(now)
                         live={row.get('attachment') for row in self.listeners.values()
                               if row.get('mobile') and now-row['touched']<=120}
                         for registry in (self.index_subscriptions,self.conversation_subscriptions,self.config_subscriptions):
@@ -662,6 +663,13 @@ class NativeServices:
     def owns_subscription(self,identifier):
         with self.lock:return identifier in self.listeners or identifier in self.facade_subscriptions
 
+    def _expire_facade_subscriptions(self,now):
+        # Called under self.lock. Never send a late unsubscribe into a new
+        # connection. The matching Node listener has its own 120s lease.
+        for key,row in list(self.facade_subscriptions.items()):
+            if row['mobile'] and not row['pending'] and now-row['touched']>120:
+                self.facade_subscriptions.pop(key)
+
     def _facade(self,method,args,account,client_mode,attachment_id=None,*,events=False):
         if attachment_id is not None and (not isinstance(attachment_id,str) or re.fullmatch(r'[A-Za-z0-9_-]{1,128}',attachment_id) is None):
             raise ModelError(400,'invalid_attachment','服务连接标识无效')
@@ -684,15 +692,34 @@ class NativeServices:
         # 插件启动、权限观察和 Gloom 进程生命周期属于窗口宿主；与当前会话的执行器无关。
         host_event=value.get('event') in SHARED_FACADE or value.get('event') in {'onDynamicCuaPermissionObservation','onDynamicLocalTtftFacts',
             'onDynamicPluginStartupDegraded','onAgentRuntimeExited'}
-        original=key in self.facade_subscriptions or (value.get('service')=='agent' and (executor=='zcode' or host_event) and value.get('event') in ORIGINAL_AGENT_METHODS
+        original=(value.get('service')=='agent' and (executor=='zcode' or host_event) and value.get('event') in ORIGINAL_AGENT_METHODS
             and (value['event'] not in owned_events or value['event']=='onDynamicSessionEvent' and self.sessions.get(native_sid,{}).get('nativeAgentFacade')))
-        if original:
-            if method=='subscribe':
-                if isinstance(value.get('arg'),dict):self._validate_target(value['arg'])
-            result=self._facade(method,args,account,client_mode,attachment_id,events=True)
-            if method=='subscribe':self.facade_subscriptions[key]=True
-            if method=='unsubscribe':self.facade_subscriptions.pop(key,None)
-            return result
+        owner=(mobile,attachment_id,(account or {}).get('origin'),(account or {}).get('userId'))
+        with self.lock:
+            binding=self.facade_subscriptions.get(key)
+            if (binding and binding['owner']!=owner) or (original and key in self.listeners):
+                raise ModelError(409,'event_conflict','事件订阅属于其他连接')
+            if binding is None and original and method=='subscribe':
+                binding={'owner':owner,'mobile':mobile,'pending':0,'touched':None}
+                self.facade_subscriptions[key]=binding
+            if binding:binding['pending']+=1
+        if binding or original:
+            closed=False
+            completed=False
+            try:
+                if method=='subscribe' and isinstance(value.get('arg'),dict):self._validate_target(value['arg'])
+                result=self._facade(method,args,account,client_mode,attachment_id,events=True)
+                completed=True
+                closed=method=='unsubscribe' or (isinstance(result,dict) and result.get('closed'))
+                return result
+            finally:
+                if binding:
+                    with self.lock:
+                        binding['pending']-=1
+                        if completed:binding['touched']=time.monotonic()
+                        failed=binding['touched'] is None and not binding['pending']
+                        if (closed or failed) and self.facade_subscriptions.get(key) is binding:
+                            self.facade_subscriptions.pop(key)
         with self.lock:
             for expired,row in list(self.listeners.items()):
                 if time.monotonic()-row['touched']>120:self.listeners.pop(expired,None)

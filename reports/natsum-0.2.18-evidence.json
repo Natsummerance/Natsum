@@ -1,0 +1,158 @@
+{
+  "version": "0.2.18",
+  "build": 30,
+  "date": "2026-12-27",
+  "scope": {
+    "local": "shared workspace and history for one OS user",
+    "remote": "active account, installation, desktop session, phone session and device binding",
+    "handoff": [
+      "A",
+      "B",
+      "A"
+    ],
+    "handoff_environment": "isolated actual New API + Chisel, one desktop process",
+    "retained_local_history": true,
+    "stale_grant_rejected": true
+  },
+  "desktop": {
+    "platform": "darwin-arm64",
+    "runtime": "1bc17d8cc6c0d0fc03c7183362559000dc63daad992137afce906f9bf1f71ada",
+    "isolated_profile": true,
+    "native_reads": [
+      "codex",
+      "opencode",
+      "pi",
+      "zcode",
+      "loop",
+      "claude",
+      "dsh"
+    ],
+    "provider": "oMLX",
+    "quit_during_pi_and_resume_same_run": true,
+    "background_files": 6,
+    "gloom_extension": {
+      "fixture": "e2e-ext-writes",
+      "native_session_operations": [
+        "listProjects",
+        "createSession",
+        "subscribe",
+        "openSession",
+        "sendToSession"
+      ],
+      "retry_delivered_once": true,
+      "unsupported_pi_plan_rule_rejected": true
+    },
+    "renderer_errors": 0
+  },
+  "regression": {
+    "service": 211,
+    "site": 81,
+    "pocket": 34,
+    "remote_attachment_lease_seconds": 120,
+    "remote_attachment_tests": 5,
+    "native_task_and_agent_regressions": 24,
+    "cold_asset_transfer": {
+      "environment": "isolated",
+      "page_loads_before": 2,
+      "page_loads_after": 2,
+      "tunnel_bytes_per_load_before": 4037984,
+      "tunnel_bytes_per_load_after": 5154
+    },
+    "late_history_after_logout_suppressed": true,
+    "remote_poll_batch_size_limit": 32,
+    "remote_panel_queries_in_flight": 3,
+    "small_json_check_limit_bytes": 262144,
+    "empty_browser_output_cleanup": true,
+    "webkit_390x844": {
+      "public_login_form": true,
+      "isolated_plan_switches": 6,
+      "pi_plan_rejected": true,
+      "physical_iphone": false
+    },
+    "mode_browser": 3,
+    "architecture_violations": 0,
+    "typecheck": true,
+    "lint_errors": 0,
+    "lint_warnings": 513
+  },
+  "packages": {
+    "macos": {
+      "verified_files": 22947,
+      "web_only_archive_rejected": true,
+      "ad_hoc_signed": true,
+      "notarized": false,
+      "launch_verified": true
+    },
+    "windows": {
+      "setup_and_payload_verified": true,
+      "installed": false
+    },
+    "linux": {
+      "control_and_data_verified": true,
+      "installed": false
+    }
+  },
+  "production": {
+    "origin": "https://ai.iphone5.cn/natsum/",
+    "client": "Chromium 390x844 touch",
+    "physical_iphone": false,
+    "desktop_hosts": "two temporary profiles on one Mac using the release source and built web assets",
+    "site_model_catalog": "DeekSuck",
+    "test_inference": "local oMLX",
+    "paid_calls": 0,
+    "final": {
+      "kernels": 7,
+      "permissions": 21,
+      "plans": 6,
+      "mode_mutations": 57,
+      "desktop_comparisons": 61,
+      "active_route_changes": 7,
+      "plan_restores": 2,
+      "desktop_side_changes": 3,
+      "members": 2,
+      "member_roles": [
+        "member",
+        "member"
+      ],
+      "test_devices": 2,
+      "same_session_identifier": true,
+      "bidirectional_access_denied": true,
+      "admin_mount_denied": true,
+      "login_forms": 2,
+      "logout_hides_old_page": true,
+      "isolated_drafts": true,
+      "phone_offline_recovery": true,
+      "encrypted_tunnel_reconnect": true,
+      "provider_disable_reconnect": true,
+      "native_reads": 3,
+      "composer_button_submissions": 1,
+      "cancellations": 0,
+      "js_errors": 0,
+      "kernel_ids": [
+        "pi",
+        "claude",
+        "codex",
+        "zcode",
+        "opencode",
+        "dsh",
+        "loop"
+      ],
+      "registrations_removed": 2,
+      "members_removed": 2,
+      "normal_audit_retained": true,
+      "matched_plugin_loads": 4,
+      "active_5xx": 0,
+      "active_429": 0
+    },
+    "measurement_ms": {
+      "initial_mobile_reads_until_result": [
+        8347,
+        16829
+      ],
+      "scope": "mode write response headers, including initial read-only selection",
+      "samples": 59,
+      "median": 2873,
+      "max": 7423
+    }
+  }
+}

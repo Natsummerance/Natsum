@@ -4,6 +4,7 @@
 // playwright 缓存的 headless chromium；NATSUM_BROWSER_CHANNEL=chrome 时改用系统 Chrome。
 import {createServer} from 'node:http'
 import {mkdtemp} from 'node:fs/promises'
+import {rmdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createConnection} from '@playwright/mcp'
@@ -14,6 +15,14 @@ const {StreamableHTTPServerTransport} = sdk('server/streamableHttp')
 const CHANNEL=process.env.NATSUM_BROWSER_CHANNEL||''
 export async function createBrowserService(){
  const outputDir=await mkdtemp(join(tmpdir(),'natsum-browser-'))
+ // 只回收这个实例创建的空目录。截图、下载和其他工具输出交给用户保留。
+ const releaseEmptyDir=()=>{
+  process.off('exit',releaseEmptyDir)
+  try{rmdirSync(outputDir)}catch(error){
+   if(!['ENOENT','ENOTEMPTY','EEXIST'].includes(error.code))console.warn('浏览器临时目录清理失败',error.code)
+  }
+ }
+ process.once('exit',releaseEmptyDir)
  const config={
   browser:{
    browserName:'chromium',
@@ -28,7 +37,7 @@ export async function createBrowserService(){
   filePaths:'relative',
  }
  // 连接持有浏览器上下文：所有请求共享同一个上下文（导航后再点击才有效）。
- const mcp=await createConnection(config)
+ const mcp=await createConnection(config).catch(error=>{releaseEmptyDir();throw error})
  let queue=Promise.resolve()
  const server=createServer(async(req,res)=>{
   const expected='127.0.0.1:'+req.socket.localPort
@@ -65,6 +74,6 @@ export async function createBrowserService(){
    res.end()
   }
  })
- server.once('close',()=>void mcp.close())
+ server.once('close',()=>void mcp.close().then(releaseEmptyDir,releaseEmptyDir))
  return server
 }

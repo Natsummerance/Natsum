@@ -3,6 +3,7 @@
 // 这里是 renderer-local 壳子状态：只管 session 到 pane/group 的归属与本地持久化，
 // 不下沉到协议、agent、main process 或 web-remote replayable 状态。
 import { create } from "zustand";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 import type { GloomTaskClientMode } from "@gloom/shared";
 import {
   INITIAL_PANE_LAYOUT,
@@ -25,7 +26,7 @@ import {
   type PaneWorkspaceScope,
 } from "@/v4/paneLayoutTree.js";
 
-export const WORKBENCH_GROUP_STORAGE_KEY = "gloom-v4-session-workbench-groups:v1";
+export const WORKBENCH_GROUP_STORAGE_KEY = workspaceStorageKey("gloom-v4-session-workbench-groups:v1");
 
 export interface WorkbenchSessionBinding {
   readonly workspaceScope: PaneWorkspaceScope;

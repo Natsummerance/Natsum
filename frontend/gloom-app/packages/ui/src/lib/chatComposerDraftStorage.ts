@@ -7,6 +7,7 @@
  * janitor 逻辑，避免旧安装升级后 localStorage 里的已删任务草稿永久残留。
  */
 import { logger } from "@/logger.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -36,7 +37,7 @@ function getBrowserStorage(): StorageLike | null {
 
 export function getComposerDraftStorageKey(workspacePath: string, workspaceIdentity?: string) {
   const workspaceKey = workspaceIdentity?.trim() || workspacePath;
-  return `${STORAGE_KEY_PREFIX}${encodeURIComponent(workspaceKey)}`;
+  return workspaceStorageKey(`${STORAGE_KEY_PREFIX}${encodeURIComponent(workspaceKey)}`);
 }
 
 function readPersistedDraftFile(

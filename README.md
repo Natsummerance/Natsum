@@ -2,7 +2,7 @@
 
 Natsum 是带图形界面的编程 Harness。Gloom 提供主窗口、聊天、导航和设置，Dumps 提供工具时间线、团队、模式和用量组件。Natsum 源码负责工作区、账号、权限、执行器适配、持久运行与远程入口；修改本仓库后重新构建即可更新这些功能。
 
-[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md) · [0.2.17 Pocket 实测](reports/natsum-0.2.17-pocket.md) · [0.2.16 七核权限实测](reports/natsum-0.2.16-modes.md) · [0.2.15 实测与截图](reports/natsum-0.2.15-integration.md)
+[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md) · [0.2.18 会员远控实测](reports/natsum-0.2.18-pocket.md) · [0.2.16 七核权限实测](reports/natsum-0.2.16-modes.md) · [0.2.15 实测与截图](reports/natsum-0.2.15-integration.md)
 
 ## 从源码启动
 
@@ -65,13 +65,17 @@ Natsum 只读取 Pi 的安全模型投影，按模型与端点匹配窗口、输
 2. 在手机用同一账号打开 [Pocket](https://ai.iphone5.cn/natsum/)。普通会员有一台已启用且在线的设备时会直接进入。多台设备或设备离线时，从网站「我的 Natsum」选择设备。本站管理员 ID 1 从同一入口直连站点主机，也可在设备列表打开自己的其他电脑。
 3. 手机上可以继续桌面会话、查看进度和回答待处理的问题。退出手机网页只结束该网页的控制。电脑切回本地模型、退出账号或禁用远控时，同账号的设备隧道会断开。站点主机的管理员直连独立运行。
 
+在同一个系统用户下换绑 DeekSuck 账号时，本机保留工作区和会话历史。**新绑定的账号可以通过 Pocket 操作这份本机工作区，查看已有会话。** 原账号的设备链接和授权立即失效。手机切换账号或设备时，草稿、最近命令和界面状态分开保存。
+
+手机断网后重新连接时，会读取桌面最新权限和计划状态。计划期间工作区只读，退出后恢复原权限。Pi 没有原生计划入口。
+
 独立 LAN／直连入口复用 [DSH Pocket 网关源码](backend/natsum-pocket/README.md)，默认端口 7320，沿用设备配对与 PWA；网站同账号设备入口直接连接已绑定的 Natsum 后端。DSH 本身的独立 PWA 使用 [dsh.iphone5.cn](https://dsh.iphone5.cn)，与 Natsum 设备绑定分开。
 
 ## 来源与验证边界
 
 [固定来源](docs/上游来源.md)、[原生运行时锁](docs/runtime-lock.json)、[Pi 完整 CLI 依赖](docs/pi-runtime-lock.json)、[ZCode 发布运行时](docs/zcode-runtime-lock.json)和 [Chisel 锁](docs/chisel-runtime-lock.json)分别记录来源。Natsum 适配与业务代码直接保存在仓库；部分上游运行时使用固定的官方发布文件。Dumps 目前包含固定的浏览器插件快照及对应源码，普通 `--build` 会重建接入层并使用该快照，不等于从全部 Dumps TypeScript 重新生成所有插件。ZCode 官方发布 CLI 与并行源码快照也不宣称逐字节等同。
 
-[0.2.17 验收记录](reports/natsum-0.2.17-pocket.md)分别列出正式站点、隔离测试站点和安装包的验证范围。macOS 已在 Apple Silicon 上启动和执行模型任务。Windows 和 Linux 已检查安装包内容，仍需在目标系统上安装验收。Windows 要求 WSL 2。
+[0.2.18 验收记录](reports/natsum-0.2.18-pocket.md)分别列出正式站点、隔离测试站点和安装包的验证范围。macOS 已在 Apple Silicon 上启动和执行模型任务。Windows 和 Linux 已检查安装包内容，仍需在目标系统上安装验收。Windows 要求 WSL 2。
 
 - [服务端接口和权限](backend/natsum-service/README.md) · [工作流范围](backend/natsum-workflow/README.md)
 - [Gloom 源码](frontend/gloom-app/) · [Dumps 对应源码](frontend/references/dumps/) · [Dumps 接入层](frontend/dumps-host/)

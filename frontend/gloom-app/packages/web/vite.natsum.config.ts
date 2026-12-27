@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import original from "./vite.config.js";
@@ -56,6 +58,22 @@ export default defineConfig(async (env) => {
               nodePath.join(outDir || "dist", "assets", "dumps"),
               { recursive: true },
             );
+            if (!embeddedBuild) return;
+            // Pocket 仅复用与桌面同一版本的内置模块。Dumps 的固定文件名本身不含版本。
+            const entry = nodePath.join(outDir, "natsum.html");
+            const assets = nodePath.join(outDir, "assets");
+            const modules = [
+              ...["runtime", "environment", "bootstrap", "kernel", "carriers", "plugins"].map(name => "dumps/" + name + ".js"),
+              ...["react", "react-jsx-runtime", "react-dom", "react-dom-client", "react-virtual", "rolldown-runtime"]
+                .map(name => "dumps/plugins/@dumps/dumps-client-ui-react/client." + name + ".js"),
+              ...readdirSync(assets).filter(name => /^(?:diffs\.worker|wasm)-[A-Za-z0-9_-]{8,}\.js$/.test(name)).sort(),
+            ];
+            const tags = modules.map(name => {
+              const digest = createHash("sha256").update(readFileSync(nodePath.join(assets, name))).digest("hex");
+              return '<meta name="natsum-module" content="/assets/' + name + ' ' + digest + '">';
+            });
+            const html = readFileSync(entry, "utf8");
+            writeFileSync(entry, html.replace("</head>", tags.join("\n") + "\n</head>"));
           },
         };
       })(),

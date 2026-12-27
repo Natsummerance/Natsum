@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createGloomAgentService,createGloomAgentConnectionScope,GloomProtocolClient,Emitter} from './upstream-services.mjs';
 import {localCall,runtimeState,withLocalAccount} from './local-dispatch.mjs';
 import {encodeServiceWire,decodeServiceWire} from './service-wire.mjs';
+import {createAttachmentScopes} from './service-events.mjs';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function compatible(value){
@@ -123,27 +124,30 @@ export function createNativeAgentFacadeOwner({workspace,readModelView,prepareSes
      toolSearchMode:settings.toolSearchMode??'auto',totalTokensReminderEnabled:settings.totalTokensReminderEnabled===true,
      agentAlwaysBackgroundEnabled:settings.agentAlwaysBackgroundEnabled!==false};
    }});
-   const value={service,managers,scopes:new Map(),browser};owners.set(key,value);return value;
+   const value={service,managers,scopes:createAttachmentScopes(),browser};owners.set(key,value);return value;
  }
- function scoped(){
+ function scoped(run){
   const value=owner(),attachment=runtimeState.nativeAttachmentId,mode=runtimeState.clientMode;
   const key=JSON.stringify([mode,attachment??null]);
-  if(!value.scopes.has(key)&&value.scopes.size>=512)throw Error('Too many original Agent attachments');
-  if(!value.scopes.has(key))value.scopes.set(key,createGloomAgentConnectionScope(value.service,
-   {connectionId:randomUUID(),clientMode:mode,role:attachment?'terminal-client':'trusted-host-relay'}));
-  return value.scopes.get(key).service;
+  return value.scopes.use(key,mode==='web-remote-replayable'&&!!attachment,()=>{
+   const account=runtimeState.account;
+   const scope=createGloomAgentConnectionScope(value.service,
+    {connectionId:randomUUID(),clientMode:mode,role:attachment?'terminal-client':'trusted-host-relay'});
+   return {service:scope.service,dispose:()=>withLocalAccount(account,()=>scope.dispose(),
+    {executor:'zcode',clientMode:mode,nativeAttachmentId:attachment})};
+  },run);
  }
  return {
   methods(){return Object.keys(owner().service).filter(key=>key!=='disposeAllAndWait');},
-  async call(method,args){
-   const service=scoped();if(typeof service[method]!=='function')throw Error('Unknown original Agent method');
+  call(method,args){return scoped(async({scope:{service}})=>{
+   if(typeof service[method]!=='function')throw Error('Unknown original Agent method');
    const result=await service[method](...args);
    if(onSessionChanged&&(['createSession','forkSession'].includes(method)||method==='sendConversationCommandV4'&&
     ['createSession','forkAssistant','createSelectionSideSession'].includes(args[0]?.envelope?.type)&&['accepted','duplicate'].includes(result?.status)))
     await onSessionChanged();
    return result;
-  },
-  service:scoped,
+  });},
+  events(create,method,args){return scoped(row=>(row.events??=create(row.scope.service)).call(method,args));},
   prepareSession:target=>prepareSessionCreation(target),
   async navigate(input){
    input.binding.assertCurrent();input.binding.signal.throwIfAborted();
@@ -152,7 +156,6 @@ export function createNativeAgentFacadeOwner({workspace,readModelView,prepareSes
      sourceServerId:input.binding.sourceServerId,...(input.binding.uiTarget?{uiTarget:input.binding.uiTarget}:{})}},input.binding.signal);
    input.binding.assertCurrent();input.binding.signal.throwIfAborted();return result;
   },
-  scopeKey(){return JSON.stringify([runtimeState.account?.origin??null,runtimeState.account?.userId??null,runtimeState.clientMode,runtimeState.nativeAttachmentId??null]);},
-  async dispose(){for(const value of owners.values()){for(const scope of value.scopes.values())await scope.dispose();await value.service.disposeAllAndWait();}owners.clear();},
+  async dispose(){for(const value of owners.values()){await value.scopes.dispose();await value.service.disposeAllAndWait();}owners.clear();},
  };
 }

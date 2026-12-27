@@ -1,6 +1,6 @@
 import { createNatsumClient, createGloomFileAdapter } from "@natsum/frontend-protocol";
 import {natsumPath} from "./natsum-chat.js";
-import {checkPocketAccess,workspaceHeaders} from "./natsum-workspace.js";
+import {checkPocketAccess,mountedPocket,workspaceHeaders} from "./natsum-workspace.js";
 
 export interface WorkspaceEntry { name: string; path: string; type: "file" | "directory"; isSymbolicLink?: boolean }
 export interface TextSlice { path: string; content: string; offset: number; bytesRead: number; totalBytes: number; truncated: boolean; isBinary: boolean }
@@ -16,7 +16,11 @@ export function subscribeFileServiceDisconnect(listener: () => void): () => void
   disconnectListeners.add(listener);
   return () => { disconnectListeners.delete(listener); };
 }
+export class PocketTransportError extends Error {}
 function disconnected(): never {
+  // 手机切回前台常早于网络恢复。一次目录读取或刷新模型时的握手失败不能销毁
+  // 已连接的会话，否则负责恢复运行快照和核对撤权的订阅也会一起退出。
+  if (mountedPocket()) throw new PocketTransportError("工作区连接暂时中断");
   for (const listener of disconnectListeners) listener();
   throw new Error("文件服务未连接");
 }
@@ -33,11 +37,13 @@ const client = createNatsumClient({
       if (options.signal?.aborted) throw error;
       return disconnected();
     }
-    if (response.status >= 500) return disconnected();
+    if (response.status >= 500 || (mountedPocket() && response.status===408)) return disconnected();
     let body: unknown;
     try { body = await response.json(); } catch { return disconnected(); }
     if (!response.ok) {
       if (operation==="workspace.info") checkPocketAccess(response.status,body);
+      if (mountedPocket() && response.status===409 &&
+          (body as {error?:{code?:unknown}}|null)?.error?.code==="device_reconnected") return disconnected();
       const message = typeof body === "object" && body !== null && "error" in body
         && typeof body.error === "object" && body.error !== null && "message" in body.error
         && typeof body.error.message === "string" ? body.error.message : `HTTP ${response.status}`;
@@ -64,6 +70,7 @@ export async function getWorkspaceInfo(signal?: AbortSignal, workspace?: string)
     method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store", headers:{"Content-Type":"application/json", ...workspaceHeaders(workspace)}, body:"{}", signal,
   }).then(async response => {
     const body = await response.json();
+    if (!response.ok) checkPocketAccess(response.status,body);
     if (!response.ok || !("value" in body)) throw new Error(body?.error?.message ?? "无法打开项目工作区");
     return body.value;
   }) : await client.call("workspace.info", {}, {signal});

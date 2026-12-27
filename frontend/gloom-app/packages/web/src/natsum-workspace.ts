@@ -34,11 +34,49 @@ export function natsumCredentials():RequestCredentials {
   // 本机 DeekSuck 账号与 Pocket 设备凭据均使用 HttpOnly Cookie；接口路径始终限定同源。
   return "same-origin";
 }
+// Gloom 首屏会同时加载多个面板。只限制明确的独立查询，写入、事件登记、运行和权限操作直通。
+const paneQueries = new Set([
+  "clientConfig.getSnapshot", "commands.list", "file.searchWorkspaceFiles", "hooks.loadHooks",
+  "managedWorktree.listCreations", "onboardingRecord.getLatestEntry", "pluginManagement.getPluginReferenceCatalog",
+  "project.readProjects", "project.readTree", "providerSettings.getView", "remoteProject.readDirectory",
+  "session.readWorkspacePresentation", "setting.get", "skills.list", "subagents.list", "system.info",
+  "taskGroup.read", "tasks.getWorkspaceProviderConfigFile", "tasks.listTaskMetas", "windowController.listTaskList",
+]);
+const readQueue: Array<() => void> = [];
+let activeReads = 0;
+export async function pocketQuery<T>(service:string, method:string, signal:AbortSignal|undefined, run:()=>Promise<T>):Promise<T> {
+  if (!mountedPocket() || !paneQueries.has(service+"."+method)) return run();
+  signal?.throwIfAborted();
+  if (activeReads<3) activeReads++;
+  else await new Promise<void>((resolve,reject)=>{
+    const resume=()=>{signal?.removeEventListener("abort",cancel);resolve();};
+    const cancel=()=>{
+      const i=readQueue.indexOf(resume);
+      if(i>=0)readQueue.splice(i,1);
+      reject(signal?.reason);
+    };
+    readQueue.push(resume);
+    signal?.addEventListener("abort",cancel,{once:true});
+  });
+  try {
+    signal?.throwIfAborted();
+    return await run();
+  } finally {
+    const next=readQueue.shift();
+    if(next)next();
+    else activeReads--;
+  }
+}
+
 export function requestLocal(action: string, params: object, signal?: AbortSignal, workspace?: string) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
   const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
+  const background = action==="gloom" && "service" in values && values.service==="events" &&
+    "method" in values && (values.method==="poll" || values.method==="pollBatch");
+  const interactive = action==="modes" || action==="approval" || action==="question" || action==="chat";
   return fetch(natsumPath(endpoint + action), {
+    ...(mountedPocket() && (background || interactive) ? {priority:background?"low" as const:"high" as const}:{}),
     method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
     headers: { "Content-Type": "application/json", ...workspaceHeaders(workspace), ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
   });
@@ -67,10 +105,14 @@ export async function* readEvents(response: Response) {
   }
 }
 
+export function mountedPocket() {
+  return typeof window!=="undefined" && window.__NATSUM_POCKET__===true &&
+    /^\/natsum\/(?:devices\/[a-f0-9]{32}\/)?$/.test(window.__NATSUM_BASE_PATH__??"");
+}
+
 // 只有网站挂载的工作区握手和运行快照可以判定整台设备失权。模型、工具或文件拒绝不能退出账户。
 export function checkPocketAccess(status:number, body:unknown) {
-  if (typeof window==="undefined" || !window.__NATSUM_POCKET__ ||
-      !/^\/natsum\/(?:devices\/[a-f0-9]{32}\/)?$/.test(window.__NATSUM_BASE_PATH__??"")) return;
+  if (!mountedPocket()) return;
   const code=(body as {error?:{code?:unknown}}|null)?.error?.code;
   // 网关与桌面会分别检查设备归属。切换账号时，桌面的拒绝可能先于网关的禁用通知到达。
   if (typeof code==="string" && (
@@ -82,10 +124,17 @@ export function checkPocketAccess(status:number, body:unknown) {
 }
 
 export async function localValue<T>(action: string, params: object): Promise<T> {
-  const response = await requestLocal(action, params, AbortSignal.timeout(15000));
-  const body = await response.json();
-  if (!response.ok && action==="runs" && "op" in params && params.op==="snapshot")
-    checkPocketAccess(response.status,body);
-  if (!response.ok || !body || !("value" in body)) throw serviceError(response.status, body?.error);
-  return body.value;
+  // 网站模式请求还要经过设备隧道和账号校验。为一次写入等回执，超时只读回状态。
+  const timeout = action==="modes" && mountedPocket() ? 45000 : 15000;
+  const invoke = async () => {
+    const response = await requestLocal(action, params, AbortSignal.timeout(timeout));
+    const body = await response.json();
+    if (!response.ok && action==="runs" && "op" in params && params.op==="snapshot")
+      checkPocketAccess(response.status,body);
+    if (!response.ok || !body || !("value" in body)) throw serviceError(response.status, body?.error);
+    return body.value as T;
+  };
+  const rpc=params as {service?:string;method?:string};
+  return action==="gloom" && rpc.service && rpc.method
+    ? pocketQuery(rpc.service,rpc.method,undefined,invoke) : invoke();
 }

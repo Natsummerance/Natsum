@@ -47,8 +47,10 @@ const checkPython=resources=>command(join(resources,'python/bin/python3.13'),
  ['-I','-B',join(root,'packaging/portable_python.py'),'--check',join(resources,'python')],['ignore','ignore','inherit']);
 await checkPython(portable);
 for(const path of ['backend/natsum-electron/packaged-entry.mjs','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html','backend/natsum-electron/dist/main/index.js','backend/natsum-electron/dist/host/index.js'])await access(join(root,path));
-await command(join(portable,'python/bin/python3.13'),['-I','-B','-c',
- "import json,pathlib,sys,zipfile; r=pathlib.Path(sys.argv[1]); p=json.loads((r/'docs/electron-product-entry.json').read_text()); names=p['requiredFiles']+['backend/natsum-version.json','backend/natsum-service/service.py','backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js','backend/natsum-electron/dist/host/index.js','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']; z=zipfile.ZipFile(r/'.release/core.zip'); changed=[name for name in names if name not in z.namelist() or z.read(name)!=(r/name).read_bytes()]; assert not changed,'Rebuild the complete canonical core before packaging: '+','.join(changed)",root]);
+// A portable web core contains the renderer too. Compare the entire Electron
+// dependency closure with the archive, before creating or signing any bundle.
+await command(join(portable,'python/bin/python3.13'),
+ ['-I','-B',join(root,'packaging/core.py'),'--electron','--verify']);
 const checkSharp=(mode,path)=>command(join(portable,'python/bin/python3.13'),
  ['-I','-B',join(root,'packaging/dsh_sharp.py'),mode,path],['ignore','ignore','inherit']);
 if(!shell||check)await checkSharp('--inspect',join(portable,'kernels.tgz'));

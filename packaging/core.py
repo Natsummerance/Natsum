@@ -32,6 +32,21 @@ def dependencies(roots):
         pending += [(pkg,key) for key in manifest.get("peerDependencies",{}) if (MODULES/key/"package.json").is_file()]
     return seen
 
+def verify_archive(path, files):
+    """Check the resolved runtime tree, including nested and optional npm packages."""
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        missing = files.keys() - set(names)
+        extra = set(names) - files.keys()
+        if missing or extra or len(names) != len(files):
+            example = ', '.join(sorted(missing or extra)[:3])
+            raise ValueError(f"Wrong core contents: {len(missing)} missing, {len(extra)} extra "
+                             f"({example or 'duplicate members'}). Rebuild with the matching packaging/core.py flags.")
+        for name, source in files.items():
+            if archive.getinfo(name).file_size != source.stat().st_size or archive.read(name) != source.read_bytes():
+                raise ValueError("Stale core member, rebuild before packaging: " + name)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     files={}
@@ -143,9 +158,17 @@ def main():
     required+=[name for name in source_manifest['required'] if name.startswith('backend/natsum-')
                and not name.startswith('backend/natsum-deeksuck/') and name.endswith(('.py','.ts','.mjs'))]
     if '--electron' in sys.argv:
-        required+=product['requiredFiles']+['frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']
+        required+=product['requiredFiles']+[
+            'backend/natsum-version.json','backend/natsum-service/service.py',
+            'backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js',
+            'backend/natsum-electron/dist/host/index.js','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html',
+            *('node_modules/'+name+'/package.json' for name in product['externalNpmRoots'])]
     missing = [name for name in required if name not in files]
     if missing:raise FileNotFoundError('Missing release input: ' + ', '.join(missing))
+    if '--verify' in sys.argv:
+        verify_archive(OUT/'core.zip', files)
+        print(json.dumps({'application_files':len(files),'verified':True,'electron':'--electron' in sys.argv}))
+        return
     if '--check' in sys.argv:
         print(json.dumps({'application_files':len(files),'required_files':len(required),'archive_written':False}))
         return

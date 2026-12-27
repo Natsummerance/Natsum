@@ -8,11 +8,12 @@ import { useCallback, useEffect, useRef } from "react";
 import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js";
 import { logger } from "@/logger.js";
 import { isRendererReloadNavigation } from "@/lib/rendererNavigation.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 
 const STORAGE_PREFIX = "gloom-v4-last-session:v1:";
 
 function storageKey(workspaceKey: string): string {
-  return `${STORAGE_PREFIX}${workspaceKey}`;
+  return workspaceStorageKey(`${STORAGE_PREFIX}${workspaceKey}`);
 }
 
 export function readPersistedPaneSession(workspaceKey: string): string | null {

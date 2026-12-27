@@ -16,6 +16,9 @@ def unpack(response):
     try:
         data = response.json()
     except ValueError:
+        # New API can reject requests before its JSON handlers run.
+        if response.status_code == 429:
+            raise CoreError("账号服务请求过于频繁，请稍后再试", 429, "account_rate_limited") from None
         raise CoreError("账号服务暂时无法响应", 502, "invalid_upstream_response")
     if response.is_error or (isinstance(data, dict) and data.get("success") is False):
         code = data.get("code", "upstream_error") if isinstance(data, dict) else "upstream_error"

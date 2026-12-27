@@ -4,6 +4,7 @@ The operator supplies a website login on stdin. All model turns use a resident
 local oMLX model. No personal Natsum profile or site content is loaded. Only
 the random installation registered here is eligible for removal.
 """
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -55,6 +56,13 @@ def status(response, code=200):
 
 
 def run(state, credentials):
+    with owned_host(state) as (desktop, phone, binding, name, work):
+        verify(desktop, phone, credentials, binding, name, work)
+
+
+@contextmanager
+def owned_host(state):
+    """One process per profile so even the native kernel homes stay isolated."""
     work = state / 'workspace'
     work.mkdir()
     config = state / 'services.json'
@@ -82,7 +90,7 @@ def run(state, credentials):
                 'Origin':origin, 'X-Natsum-Intent':'1'}) as desktop, httpx.Client(
                 base_url=SITE, trust_env=False, timeout=95, headers={
                 'Origin':SITE, 'X-Natsum-Intent':'1'}) as phone:
-            verify(desktop, phone, credentials, binding, name, work)
+            yield desktop, phone, binding, name, work
     finally:
         binding.stop(revoke=True)
         srv.shutdown()

@@ -1,6 +1,43 @@
+const eventLeaseMs=120000;
+
+// One account owns the runtime. A lost Pocket tab owns only its connection
+// and event listeners. Polls and ordinary calls renew the same lease.
+export function createAttachmentScopes({now=Date.now,leaseMs=eventLeaseMs}={}){
+ const rows=new Map(),closing=new Set();
+ function release(key,row){
+  rows.delete(key);
+  const close=(async()=>{try{row.events?.dispose();}finally{await row.scope.dispose();}})();
+  closing.add(close);
+  close.then(()=>closing.delete(close),()=>{closing.delete(close);console.warn('Original Agent attachment cleanup failed');});
+ }
+ function sweep(){
+  const time=now();
+  for(const [key,row]of rows)if(row.mobile&&!row.pending&&time-row.touched>leaseMs)release(key,row);
+ }
+ const timer=setInterval(sweep,30000);timer.unref?.();
+ return {
+  async use(key,mobile,open,run){
+   let row=rows.get(key);
+   if(!row){
+    if(rows.size>=512)sweep();
+    if(rows.size>=512)throw Error('Too many original Agent attachments');
+    row={scope:open(),mobile,pending:0,touched:now()};rows.set(key,row);
+   }
+   row.pending++;
+   try{return await run(row);}
+   finally{row.pending--;row.touched=now();}
+  },
+  async dispose(){
+   clearInterval(timer);
+   for(const [key,row]of rows)release(key,row);
+   await Promise.allSettled(closing);
+  },
+ };
+}
+
 // The original service channel owns event semantics; this transport only
 // retains acknowledged frames while a browser subscriber reconnects.
-export function createServiceEvents(services,{ProxyChannel,allowed,checkPaths,now=Date.now,leaseMs=120000,maxBufferedBytes=64*1024*1024}){
+export function createServiceEvents(services,{ProxyChannel,allowed,checkPaths,now=Date.now,leaseMs=eventLeaseMs,maxBufferedBytes=64*1024*1024}){
  const subscriptions=new Map(),channels=new Map();
  const channel=name=>{
   if(!services[name])throw Error('Unknown local service');

@@ -203,6 +203,7 @@ def create_app(*, state=None, core_url=None, adapter_url=None, core_transport=No
 
     @app.post('/api/login')
     async def login(request: Request):
+        gateway.allow_mutation(request)
         data = await body(request)
         username, password = data.get('username'), data.get('password')
         if not isinstance(username, str) or not isinstance(password, str) or not 1 <= len(username) <= 20 or not 1 <= len(password) <= 128:
@@ -238,13 +239,28 @@ def create_app(*, state=None, core_url=None, adapter_url=None, core_transport=No
 
     @app.post('/api/logout')
     async def logout(request: Request):
-        sess, _user = await gateway.member(request)
+        gateway.allow_mutation(request)
+        # The origin and this browser's CSRF token have been checked. Close
+        # its local grant before any upstream wait, even if /self is throttled.
+        token = request.cookies.get(COOKIE)
+        sess = gateway.store.session(token)
+        if not sess:
+            raise CoreError('请先登录', 401, 'unauthorized')
+        gateway.store.delete_session(token)
+        outcome = {'success': True}
         try:
-            await gateway.core.call('POST', '/api/user/auth/logout', sess)
-        finally:
-            gateway.store.delete_session(request.cookies[COOKIE])
-        response = JSONResponse({'success': True})
-        response.delete_cookie(COOKIE, path='/')
+            # The desktop's logout request has a ten-second transport budget.
+            async with asyncio.timeout(7):
+                user = await gateway.core.self(sess)
+                if int(user['id']) != sess['user_id']:
+                    raise CoreError('登录身份不匹配', 403, 'account_mismatch')
+                await gateway.core.call('POST', '/api/user/auth/logout', sess)
+        except (CoreError, httpx.HTTPError, TimeoutError) as error:
+            outcome.update(upstream_logout_confirmed=False,
+                           upstream_status=error.status if isinstance(error, CoreError) else 503)
+        response = JSONResponse(outcome)
+        response.delete_cookie(COOKIE, path='/', httponly=True, samesite='strict',
+                               secure=request.url.hostname == 'ai.iphone5.cn')
         return response
 
 

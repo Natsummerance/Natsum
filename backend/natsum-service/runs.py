@@ -348,8 +348,10 @@ class Runs:
         prefs={}
         if getattr(self.server,'preferences',None):
             prefs=self.server.preferences.call({},self.server.history)['values']
+        requested=getattr(active,'requested_executor',None)
         result=self.server.modes.change({'op':'plan','sessionId':row['sessionId'],'active':enabled,
             **({'executor':active.executor} if enabled else {})},expected_plan_revision=revision,
+            **({'requested_executor':requested} if enabled and requested in ('auto','model') else {}),
             **({'expected_activation':active.plan_activation} if not enabled and getattr(active,'plan_activation',None) else {}),
             **({'preferences':prefs} if prefs else {}))
         active.plan_revision=None

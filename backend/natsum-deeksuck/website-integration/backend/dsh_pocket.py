@@ -207,6 +207,9 @@ class PocketMount:
     async def matched_asset(self, request, path):
         return None
 
+    async def recheck_native(self,request,elapsed):
+        await self.authorize(request)
+
     async def authorize_public_content(self,request):
         # The native owner validates the original random active lease. Only
         # already-published public bundles use this cookie-free sandbox path.
@@ -258,7 +261,7 @@ class PocketMount:
                 response = JSONResponse({'error': {'code': error.code, 'message': error.message}}, error.status)
         except ClientDisconnect:
             return
-        except (httpx.HTTPError, OSError, ValueError):
+        except (httpx.HTTPError, OSError, ValueError, TimeoutError):
             response = (unavailable_page(mount=self.mount, product=self.product) if navigation else
                         JSONResponse({'error': {'code': 'dsh_unavailable',
                             'message': f'暂时无法连接 Mac 上的 {self.product}。'}}, 502))
@@ -312,8 +315,10 @@ class PocketMount:
         asset = private_asset(path, mount=self.mount)
         if asset is not None:
             return asset
-        if (self.product == 'Natsum' and request.method == 'GET' and not query
-                and 'range' not in request.headers and BUILD_ASSET.fullmatch(path)):
+        bundle_revision = (path.startswith('/assets/dumps/plugins/@dumps/dumps-client-ui-react/')
+                           and re.fullmatch(r'rev=[0-9a-f]{64}',query))
+        if (self.product == 'Natsum' and request.method == 'GET' and 'range' not in request.headers
+                and (bundle_revision or (not query and (BUILD_ASSET.fullmatch(path) or path.startswith('/assets/dumps/'))))):
             response = await self.matched_asset(request, path)
             if response is not None:
                 return response
@@ -389,10 +394,10 @@ class PocketMount:
         try:
             outgoing = httpx.Request(request.method, self.upstream + path + ('?' + query if query else ''),
                                     headers=headers, content=payload if native_fetch else bytes(payload) if payload is not None else None)
+            began = asyncio.get_running_loop().time()
             if events:
                 # 冷启动时桌面准入和网络隧道都可能在首帧前等待。手机从快照核对回合，不能自动重发提交。
                 native_run = self.product == 'Natsum' and path != PLUGIN_EVENTS
-                began = asyncio.get_running_loop().time()
                 try:
                     async with asyncio.timeout(NATSUM_HEADERS_TIMEOUT if native_run else EVENT_HEADERS_TIMEOUT):
                         result = await client.send(outgoing, stream=True)
@@ -402,10 +407,29 @@ class PocketMount:
                     await client.aclose()
                     return JSONResponse({'error': {'code': 'natsum_admission_timeout',
                         'message': '等待电脑确认超时，请先刷新会话查看原任务进度。'}}, 504)
-                if native_run and asyncio.get_running_loop().time() - began >= self.recheck:
-                    await self.authorize(request)
             else:
                 result = await client.send(outgoing, stream=True)
+            private_reply = (self.product == 'Natsum' and path.startswith('/natsum-files/')
+                             and not public_content_route(path, request.method))
+            buffered = None
+            content_type = result.headers.get('content-type', '').split(';', 1)[0].strip().lower()
+            length = result.headers.get('content-length', '')
+            if (private_reply and request.method != 'HEAD' and content_type == 'application/json'
+                    and 'content-range' not in result.headers and 'location' not in result.headers
+                    and result.headers.get('content-encoding', 'identity') == 'identity'
+                    and re.fullmatch('[0-9]{1,6}',length) and 0 < int(length) <= 262144):
+                # Deliver bounded command receipts together with their headers.
+                # A delayed last chunk may arrive after logout or a new binding.
+                buffered = bytearray()
+                async with asyncio.timeout(30):
+                    async for chunk in result.aiter_raw():
+                        if len(buffered)+len(chunk)>int(length):
+                            raise ValueError('Unexpected desktop response size')
+                        buffered.extend(chunk)
+                if len(buffered)!=int(length):
+                    raise ValueError('Incomplete desktop response')
+            if private_reply:
+                await self.recheck_native(request,asyncio.get_running_loop().time()-began)
             kept = {k: v for k, v in result.headers.items() if k in RESPONSE_HEADERS}
             if self.product=='Natsum' and events:
                 # 手机首帧和桌面使用同一份运行回执。只放行公开状态，设备凭证留在网关。
@@ -443,18 +467,21 @@ class PocketMount:
                     kept.pop('content-length', None)
                     kept.pop('content-encoding', None)
                 response = Response(status_code=result.status_code, headers=kept)
+            elif buffered is not None:
+                await client.aclose()
+                response = Response(bytes(buffered), status_code=result.status_code, headers=kept)
             elif (events and result.status_code == 200
                   and result.headers.get('content-type', '').lower().startswith('text/event-stream')
                   and result.headers.get('content-encoding', 'identity').lower() == 'identity'):
                 kept.pop('content-length', None)
                 kept['x-accel-buffering'] = 'no'
                 response = StreamingResponse(self.plugin_events(request, client, result), headers=kept)
-            elif (self.product == 'Natsum' and result.is_success
-                  and (native_fetch or events and result.headers.get('content-type', '').split(';', 1)[0].strip().lower()
-                       in {'application/x-ndjson', 'application/ndjson'})):
-                # Runs can outlive a phone login or a device grant. Revalidate
-                # the same owner while quiet and under load. Never splice SSE
-                # comments into NDJSON, a native archive, or a range response.
+            elif private_reply:
+                # A history response can also arrive in several chunks. Check
+                # the grant until the last byte, including quiet periods. Keep
+                # binary/range metadata and never insert SSE heartbeats here.
+                if content_type == 'application/json' and 'content-range' not in kept:
+                    kept.pop('content-length', None)
                 kept['x-accel-buffering'] = 'no'
                 response = StreamingResponse(self.plugin_events(request, client, result, keepalive=False),
                                              status_code=result.status_code, headers=kept)

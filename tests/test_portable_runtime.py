@@ -8,10 +8,38 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'packaging/portable_python.py'
 helpers = runpy.run_path(str(TOOL))
+
+
+class DesktopCore(unittest.TestCase):
+    def test_web_core_cannot_pass_for_desktop_and_stale_scripts_are_rejected(self):
+        verify = runpy.run_path(str(ROOT / 'packaging/core.py'))['verify_archive']
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / 'core.zip'
+            renderer = root / 'page.html'
+            module = root / 'croner.js'
+            renderer.write_text('<html></html>')
+            module.write_text('export default 1')
+            members = {'assets/electron/natsum.html': renderer, 'node_modules/croner/dist/croner.js': module}
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.write(renderer, 'assets/electron/natsum.html')
+            with self.assertRaisesRegex(ValueError, '1 missing'):
+                verify(path, members)
+            with zipfile.ZipFile(path, 'a') as archive:
+                archive.write(module, 'node_modules/croner/dist/croner.js')
+            verify(path, members)
+            module.write_text('export default 2')
+            with self.assertRaisesRegex(ValueError, 'Stale core member'):
+                verify(path, members)
+            with zipfile.ZipFile(path, 'a') as archive:
+                archive.writestr('leftover.tmp', 'no')
+            with self.assertRaisesRegex(ValueError, '1 extra'):
+                verify(path, members)
 
 
 class PortableRuntime(unittest.TestCase):

@@ -1,5 +1,5 @@
 {
-  "version": "0.2.17",
+  "version": "0.2.18",
   "purpose": "Explicit source delivery allowlist; never stage the entire working tree.",
   "files": [
     ".gitignore",
@@ -35,7 +35,9 @@
     "reports/natsum-0.2.16-evidence.json",
     "reports/natsum-0.2.16-permissions.png",
     "reports/natsum-0.2.17-pocket.md",
-    "reports/natsum-0.2.17-evidence.json"
+    "reports/natsum-0.2.17-evidence.json",
+    "reports/natsum-0.2.18-pocket.md",
+    "reports/natsum-0.2.18-evidence.json"
   ],
   "removed_files": [
     "frontend/gloom-app/packages/ui/src/app-shell/NatsumDockContents.tsx"

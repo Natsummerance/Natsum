@@ -6,6 +6,7 @@ type ModeState = {
   preset?: "standard"|"ptc"|"minimal"|"cordis"; teamEnabled?: boolean; teamAvailable?: boolean;
   presetLocked?:boolean; presetLockValue?:"standard"|"ptc"|"minimal"|"cordis";
   plan?: { active: boolean; pending: boolean };
+  planExecutor?: string;
   goal?: (GoalRef & { objective: string; phase: "active" | "paused" | "blocked" | "complete"; maxGoalRounds: number }) | null;
   permissions?: { currentValue: string; effectiveValue?: string };
   permissionCatalog?: {
@@ -29,7 +30,8 @@ type ModePolicy = {
   supports: (executor:string, preset:string, feature:string) => boolean;
 };
 
-export function createModes(call: <T>(action: string, params: object) => Promise<T>, changed: () => void, policy?: ModePolicy) {
+export function createModes(call: <T>(action: string, params: object) => Promise<T>,
+    changed: (sessionId: string, planExecutor?: string) => void, policy?: ModePolicy) {
   const listeners = new Set<() => void>();
   let state: ModeState = { connected: false, locked: true, sessionId: "", revision: 0 };
   let running = false;
@@ -37,10 +39,22 @@ export function createModes(call: <T>(action: string, params: object) => Promise
   function publish(next: ModeState) {
     state = next;
     for (const fn of listeners) fn();
-    changed();
+    changed(state.sessionId,planSelection());
   }
   function canPlan(executor=policy?.executor(),preset:string=state.preset??"standard") {
     return !policy||Boolean(executor&&policy.supports(executor,preset,"planMode"));
+  }
+  function planSelection() {
+    // 上一轮可能使用 Pi。恢复或收到对端计划时使用宿主确认的选择，旧计划缺少记录时
+    // 才按能力恢复自动路由。运行中的内核与权限继续由当前回合回执决定。
+    if (!state.connected || state.locked || !state.plan?.active) return;
+    if (state.planExecutor && canPlan(state.planExecutor)) return state.planExecutor;
+    if (!canPlan() && canPlan("auto")) return "auto";
+  }
+  function selectPlanExecutor(sessionId:string, executor:string) {
+    return canPlan(executor)
+      ? change("selectPlanExecutor",{executor},sessionId)
+      : exitPlanReadOnly(sessionId);
   }
   async function exitPlanReadOnly(sessionId:string): Promise<string|null> {
     if(!state.plan?.active)return null;
@@ -75,9 +89,10 @@ export function createModes(call: <T>(action: string, params: object) => Promise
       if(sessionId!==state.sessionId||state.locked||policy?.executor()!==from)return "会话或内核已切换";
     }
     const version = ++generation;
+    const versioned = op === "plan" || op === "exitPlanReadOnly" || op === "permission" || op === "selectPlanExecutor";
     publish(op === "get" && sessionId !== state.sessionId ? { sessionId, locked: true, connected: false, revision: 0 } : { ...state, locked: true, permissionPending: op==="permission" });
     try {
-      const expected = op === "plan" || op === "exitPlanReadOnly" || op === "permission" ? {
+      const expected = versioned ? {
         expectedRevision: state.revision,
         ...((enabling||op==="permission")&&policy?{executor:policy.executor()}:{})
       } : {};
@@ -92,7 +107,7 @@ export function createModes(call: <T>(action: string, params: object) => Promise
       const error = reason instanceof Error ? reason.message : "模式服务不可用";
       if (version === generation) {
         publish({ ...state, locked: running, permissionPending:false, error });
-        if (op === "plan"||op==="exitPlanReadOnly"||op==="permission") await refresh(sessionId).catch(() => {});
+        if (versioned) await refresh(sessionId).catch(() => {});
       }
       return error;
     }
@@ -122,7 +137,7 @@ export function createModes(call: <T>(action: string, params: object) => Promise
       return error ? { ok: false as const, error: { code: "mutation_failed", message: error } } : { ok: true as const, value: state.goal };
     },
   };
-  return { adapter, change, plan, canPlan, exitPlanReadOnly, refresh,
+  return { adapter, change, plan, canPlan, selectPlanExecutor, exitPlanReadOnly, refresh,
     // 普通排队同样绑定授权版本。上传附件后若其他窗口改权，服务端会拒绝旧草稿。
     queuedMode:()=>({expectedModeRevision:state.revision,...(canPlan()&&state.plan?.active?{planEnabled:true}:{})}),
     refreshAfter:(turn:{executor?:string;planActive?:boolean;modeRevision?:number})=>

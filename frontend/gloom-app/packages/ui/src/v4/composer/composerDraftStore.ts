@@ -9,6 +9,7 @@
 // 附件不入草稿（objectUrl/File 不可序列化，localPath 附件重启后归属难校验——
 // 与「v4 composer 不做附件草稿持久化」的裁决一致）。
 import { logger } from "@/logger.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 import {
   modelSelectionSchema,
   remoteHostIdFromWorkspaceIdentity,
@@ -46,7 +47,7 @@ export interface ComposerScope {
 }
 
 export function composerScopeKey(scope: ComposerScope): string {
-  return JSON.stringify([scope.clientNamespace, scope.hostId, scope.projectId]);
+  return JSON.stringify([workspaceStorageKey(scope.clientNamespace), scope.hostId, scope.projectId]);
 }
 
 export interface PendingTaskDraft {
@@ -146,7 +147,7 @@ function workspaceScopeKey(
   identity: string | undefined,
   clientNamespace: string,
 ): string {
-  return `gloom-composer-workspace-scope:v1:${JSON.stringify([clientNamespace, identity?.trim() || path])}`;
+  return workspaceStorageKey(`gloom-composer-workspace-scope:v1:${JSON.stringify([clientNamespace, identity?.trim() || path])}`);
 }
 export function rememberComposerWorkspaceScope(
   path: string,
@@ -221,7 +222,7 @@ export function getV4ComposerDraftStorageKey(
   workspaceIdentity?: string,
 ): string {
   const workspaceKey = workspaceIdentity?.trim() || workspacePath;
-  return `${STORAGE_KEY_PREFIX}${encodeURIComponent(workspaceKey)}`;
+  return workspaceStorageKey(`${STORAGE_KEY_PREFIX}${encodeURIComponent(workspaceKey)}`);
 }
 
 function readDraftFile(key: string): V4DraftFile {

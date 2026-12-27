@@ -5,6 +5,37 @@ const fs=require('node:fs')
 const path=require('node:path')
 const site='https://ai.iphone5.cn'
 let phase='startup'
+async function readProof(page,{sid,rid,model,effort,marker}){
+  return page.evaluate(async({sid,rid,model,effort,marker})=>{
+    const call=async(path,data)=>{
+      const url=new URL('natsum-files/v1/natsum/'+path,document.baseURI)
+      const started=Date.now()
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Natsum-Intent':'1'},
+        body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(92000)})
+      if(!r.ok){
+        const reason=await r.json().then(v=>v?.error?.code).catch(()=>null)
+        const label=/^[a-z_]{1,42}$/.test(reason||'')?reason:'other'
+        return {error:path+' '+r.status+' '+label+' '+(Date.now()-started)+'ms'}
+      }
+      if(path!=='chat')return (await r.json()).value
+      const frames=(await r.text()).trim().split('\n').map(line=>JSON.parse(line))
+      const done=frames.find(f=>f.kind==='run_end')?.turn
+      if(!done||done.id!==rid||done.state!=='completedSuccess'||!done.answer.includes(marker)
+        ||!frames.some(f=>f.kind==='tool'&&f.state==='succeeded'&&f.name?.toLowerCase()==='read'))return {error:'file result'}
+      const h=k=>r.headers.get('X-Natsum-'+k)
+      if(h('Executor')!=='pi'||h('Permission')!=='read-only'||h('Plan-Active')!=='false'
+        ||h('Mode-Revision')!==String(data.modeRevision)||decodeURIComponent(h('Native-Mode'))!==done.nativeMode)
+        return {error:'mode response'}
+      return {ok:true,ms:Date.now()-started}
+    }
+    const mode=await call('modes',{op:'permission',sessionId:sid,value:'read-only'})
+    if(mode.error)return mode
+    const text='只用一次 read 工具读取工作区 proof.txt，只回复其中八位数字。不要执行命令、写入文件或联网。'
+    return call('chat',{sessionId:sid,requestId:rid,executor:'pi',task:'chat',modeRevision:mode.revision,
+      provider:'oMLX',model,effort,messages:[{role:'user',content:text}],clientTurn:{text}})
+  },{sid,rid,model,effort,marker})
+}
+module.exports={readProof}
 async function main(){
   if(process.env.NATSUM_PUBLIC_DEVICE_PROOF!=='1')throw Error('explicit opt-in required')
   const {cookie,prefix,sid,rid,marker,model,effort,signal}=JSON.parse(fs.readFileSync(0,'utf8'))
@@ -55,34 +86,7 @@ async function main(){
     await page.locator('[contenteditable=true]:visible,textarea:visible,[data-natsum-composer-stats]:visible').first().waitFor()
     console.log('pass device-bound Pocket with touch composer in ms',Date.now()-start)
     phase='native read on mobile device'
-    const result=await page.evaluate(async({sid,rid,model,effort,marker})=>{
-      const call=async(path,data)=>{
-        const url=new URL('natsum-files/v1/natsum/'+path,document.baseURI)
-        const started=Date.now()
-        const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Natsum-Intent':'1'},
-          body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(92000)})
-        if(!r.ok){
-          const reason=await r.json().then(v=>v?.error?.code).catch(()=>null)
-          const label=/^[a-z_]{1,42}$/.test(reason||'')?reason:'other'
-          return {error:path+' '+r.status+' '+label+' '+(Date.now()-started)+'ms'}
-        }
-        if(path!=='chat')return (await r.json()).value
-        const frames=(await r.text()).trim().split('\n').map(line=>JSON.parse(line))
-        const done=frames.find(f=>f.kind==='run_end')?.turn
-        if(!done||done.id!==rid||done.state!=='completedSuccess'||!done.answer.includes(marker)
-          ||!frames.some(f=>f.kind==='tool'&&f.state==='succeeded'&&f.name?.toLowerCase()==='read'))return {error:'file result'}
-        const h=k=>r.headers.get('X-Natsum-'+k)
-        if(h('Executor')!=='pi'||h('Permission')!=='read-only'||h('Plan-Active')!=='false'
-          ||h('Mode-Revision')!==String(data.modeRevision)||decodeURIComponent(h('Native-Mode'))!==done.nativeMode)
-          return {error:'mode response'}
-        return {ok:true,ms:Date.now()-started}
-      }
-      const mode=await call('modes',{op:'permission',sessionId:sid,value:'read-only'})
-      if(mode.error)return mode
-      const text='只用一次 read 工具读取工作区 proof.txt，只回复其中八位数字。不要执行命令、写入文件或联网。'
-      return call('chat',{sessionId:sid,requestId:rid,executor:'pi',task:'chat',modeRevision:mode.revision,
-        provider:'oMLX',model,effort,messages:[{role:'user',content:text}],clientTurn:{text}})
-    },{sid,rid,model,effort,marker})
+    const result=await readProof(page,{sid,rid,model,effort,marker})
     if(!result.ok){phase=result.error;throw Error('read')}
     console.log('pass native file proof and all mode receipts on the public tunnel',result.ms,'ms')
     phase='history after reload'
@@ -100,4 +104,4 @@ async function main(){
     console.log('pass revoked device hides old content and preserves desktop work')
   }finally{await browser.close()}
 }
-main().catch(e=>{console.error('failed mobile',phase,e.name);process.exitCode=1})
+if(require.main===module)main().catch(e=>{console.error('failed mobile',phase,e.name);process.exitCode=1})

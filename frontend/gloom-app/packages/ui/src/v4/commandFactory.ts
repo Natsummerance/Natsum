@@ -9,9 +9,10 @@ import {
   type CommandType,
 } from "@gloom/shared/gloom-protocol-v4";
 import { uuidv7 } from "@gloom/shared";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 export { uuidv7 } from "@gloom/shared";
 
-const CLIENT_ID_STORAGE_KEY = "gloom-v4-client-id:v1";
+const CLIENT_ID_STORAGE_KEY = workspaceStorageKey("gloom-v4-client-id:v1");
 let cachedClientId: string | null = null;
 
 /**
@@ -38,7 +39,7 @@ export function getV4ClientId(): string {
   return clientId;
 }
 
-const EDITOR_ID_STORAGE_KEY = "gloom-v4-editor-id:v1";
+const EDITOR_ID_STORAGE_KEY = workspaceStorageKey("gloom-v4-editor-id:v1");
 let cachedEditorId: string | null = null;
 
 /**

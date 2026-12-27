@@ -1,5 +1,5 @@
 import {ProxyChannel, type IChannel, type CancellationToken, type Event} from "@gloom/rpc";
-import {serviceError} from "./natsum-workspace.js";
+import {pocketQuery,serviceError} from "./natsum-workspace.js";
 import {requestLocal} from "./natsum-chat.js";
 
 export function encodeServiceValue(value:unknown):unknown {
@@ -51,24 +51,27 @@ export function createNatsumServiceBridge(options:{
       if(typeof create.cwd!=="string"||!create.cwd)args=[{...create,cwd:options.workspacePath()},...args.slice(1)];
     }
     const eventOwner=service==="events"&&args[0]&&typeof args[0]==="object"&&"service" in args[0]?args[0].service:undefined;
-    const response=await (options.request??requestLocal)("gloom",{service,method,args:encodeServiceValue(args),attachmentId,
-      ...(executor&&scoped.has(typeof eventOwner==="string"?eventOwner:service)?{executor}:{}),
-    },signal??AbortSignal.timeout(15000));
-    const body=await response.json();
-    if(!response.ok||!body||!("value" in body))throw serviceError(response.status,body?.error);
-    return decodeServiceValue(body.value) as T;
+    const payload={service,method,args:encodeServiceValue(args),attachmentId,
+      ...(executor&&scoped.has(typeof eventOwner==="string"?eventOwner:service)?{executor}:{})};
+    return pocketQuery(service,method,signal,async()=>{
+      if(closed && service!=="events")throw new DOMException("服务连接已关闭","AbortError");
+      const response=await (options.request??requestLocal)("gloom",payload,signal??AbortSignal.timeout(15000));
+      const body=await response.json();
+      if(!response.ok||!body||!("value" in body))throw serviceError(response.status,body?.error);
+      return decodeServiceValue(body.value) as T;
+    });
   };
   type Pending<T>={input:object;resolve:(value:T)=>void;reject:(error:unknown)=>void};
   type Poll=Pending<EventPage>&{signal:AbortSignal};
   type Reply<T>={value:T}|{status:number;error:{code?:string;message?:string}};
   type Control="subscribe"|"unsubscribe";
-  async function submitBatch<T>(method:Control|"poll",route:string|undefined,rows:Pending<T>[]){
+  async function submitBatch<T>(method:Control|"poll",route:string|undefined,rows:Pending<T>[],signal?:AbortSignal){
     try{
       if(method!=="poll" && rows.length===1){
         rows[0]!.resolve(await call<T>("events",method,[rows[0]!.input],undefined,route));
         return;
       }
-      const replies=await call<Reply<T>[]>("events",method+"Batch",rows.map(row=>row.input),undefined,route);
+      const replies=await call<Reply<T>[]>("events",method+"Batch",rows.map(row=>row.input),signal,route);
       if(!Array.isArray(replies)||replies.length!==rows.length)throw new Error("事件回执数量不一致");
       rows.forEach((row,i)=>{
         const reply=replies[i];
@@ -97,23 +100,44 @@ export function createNatsumServiceBridge(options:{
       });
     });
   }
+  async function pollRemote(route:string|undefined,rows:Poll[]){
+    // 切核和关页会释放旧监听。仍有一个监听要读这一批时，不能取消共享请求。
+    const controller=new AbortController();
+    const stop=()=>{if(rows.every(row=>row.signal.aborted))controller.abort();};
+    for(const row of rows)row.signal.addEventListener("abort",stop,{once:true});
+    try{
+      await submitBatch("poll",route,rows,AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]));
+    }finally{
+      for(const row of rows)row.signal.removeEventListener("abort",stop);
+    }
+  }
   const queues=new Map<string|undefined,Poll[]>();
   function batchPoll(route:string|undefined,input:object,signal:AbortSignal){
     return new Promise<EventPage>((resolve,reject)=>{
       const item={input,signal,resolve,reject};
       const active=queues.get(route);
-      if(active&&active.length<32){active.push(item);return;}
+      const remote=options.batchEvents==="web-remote-replayable";
+      if(active&&(remote||active.length<32)){active.push(item);return;}
       const group=[item];
       queues.set(route,group);
       setTimeout(async()=>{
-        if(queues.get(route)===group)queues.delete(route);
-        const rows=group.filter(row=>{
-          if(!closed&&!row.signal.aborted)return true;
-          row.reject(new DOMException("取消轮询","AbortError"));
-          return false;
-        });
-        if(!rows.length)return;
-        await submitBatch("poll",route,rows);
+        // 远控端的同一路由只留一批在途轮询。等待期间新订阅继续入队，
+        // 逐批保留各自游标和撤销信号，给权限、问答和发送留出连接。
+        if(!remote&&queues.get(route)===group)queues.delete(route);
+        try{
+          while(group.length){
+            const rows=group.splice(0,32).filter(row=>{
+              if(!closed&&!row.signal.aborted)return true;
+              row.reject(new DOMException("取消轮询","AbortError"));
+              return false;
+            });
+            if(!rows.length)continue;
+            if(remote)await pollRemote(route,rows);
+            else await submitBatch("poll",route,rows);
+          }
+        }finally{
+          if(queues.get(route)===group)queues.delete(route);
+        }
       },32);
     });
   }
@@ -213,10 +237,14 @@ export function createNatsumServiceBridge(options:{
                 }catch(error){
                   if(dead||closed)return;
                   const status=error&&typeof error==="object"&&"status" in error?Number(error.status):0;
-                  if((status>=400&&status<500&&status!==429&&status!==408)||status===501){
+                  // 同一设备重新登记会拒绝旧连接的迟到响应。只续接原订阅与游标，
+                  // 其他冲突或失权仍终止；普通 RPC（含写操作）不进入这个重试循环。
+                  const renewed=options.batchEvents==="web-remote-replayable" && status===409 &&
+                    !!error && typeof error==="object" && "code" in error && error.code==="device_reconnected";
+                  if((status>=400&&status<500&&status!==429&&status!==408&&!renewed)||status===501){
                     report(error);stop();return;
                   }
-                  if(!reported){report(error);reported=true;}
+                  if(!reported&&!renewed){report(error);reported=true;}
                   delay=Math.min(5000,Math.max(500,delay*2));
                 }
                 if(!dead&&!closed)timer=setTimeout(()=>void poll(),delay);

@@ -257,9 +257,7 @@ allowed.fileWatcher=allowed.fileWatcher.filter(key=>key!=='disposeAll');
 allowed.sourceServerManagement=allowed.sourceServerManagement.filter(key=>key!=='dispose');
 allowed.bots=allowed.bots.filter(key=>!['disposeAll','disposeAllAndWait'].includes(key));
 const serviceEvents=createServiceEvents(services,{ProxyChannel,allowed,checkPaths});
-const nativeFacadeEventGroups=new Map();
-function facadeEvents(){const key=nativeFacade.scopeKey();if(!nativeFacadeEventGroups.has(key))nativeFacadeEventGroups.set(key,
- createServiceEvents({agent:nativeFacade.service()},{ProxyChannel,allowed:{agent:nativeFacade.methods()},checkPaths}));return nativeFacadeEventGroups.get(key);}
+const facadeEvents=agent=>createServiceEvents({agent},{ProxyChannel,allowed:{agent:nativeFacade.methods()},checkPaths});
 async function ownedPath(item,hostService=false){
  const registered=projectRepository.readTree({includeDeleted:true,includeTasks:false}).projects
   .filter(project=>!project.hostId||project.hostId==='local')
@@ -538,7 +536,7 @@ async function handleRequest(line){
    }
    if(request.op==='nativeAgentEvents'){
     if(request.executor!=='zcode')throw Error('Original Agent events require ZCode');
-    return facadeEvents().call(request.method,request.args);
+    return nativeFacade.events(facadeEvents,request.method,request.args);
    }
    if(request.op==='worktree'){
     if(request.method==='begin')return worktreeSessionGate.begin(request.params);
@@ -569,7 +567,6 @@ await Promise.allSettled(inFlight);
 
 sendScheduler({type:"scheduler-dispose"});
 serviceEvents.dispose();
-for(const events of nativeFacadeEventGroups.values())events.dispose();
 windowController.dispose();
 await sourceApi?.close();
 await botOwner.dispose();

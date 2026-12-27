@@ -11,10 +11,15 @@ const fixture=(options={})=>{
   const calls=[], errors=[], listeners=new Set()
   let route='dsh', release
   const gate=new Promise(done=>{release=done})
-  const request=async(action,params)=>{
+  const request=async(action,params,signal)=>{
     assert.equal(action,'gloom')
     calls.push(params)
     if(options.hold && params.method.startsWith('subscribe') && params.executor==='dsh')await gate
+    if(options.holdPoll && params.method==='pollBatch' && params.executor==='dsh'){
+      options.pollStarted?.(signal)
+      await gate
+    }
+    if(options.holdQuery && params.method==='readTree')await gate
     const one=row=>params.method.startsWith('subscribe') ? {id:row.id,cursor:7}
       : params.method.startsWith('poll') ? {events:[],cursor:row.after,closed:false} : {closed:true}
     const value=params.method.endsWith('Batch') ? params.args.map((row,i)=>options.fail && params.method==='subscribeBatch' && i===0 ?
@@ -76,4 +81,56 @@ for(const desktop of [true,false]){
   bridge.dispose();second.bridge.dispose();await tick()
   assert.deepEqual(ids(controls(calls,'subscribe')),ids(controls(calls,'unsubscribe')))
 }
-console.log('Pocket subscription ACK, route, disposal, item isolation and desktop checks passed')
+{
+  const {bridge,calls,errors,release}=fixture({holdPoll:true})
+  const wait=ms=>new Promise(done=>setTimeout(done,ms))
+  for(let i=0;i<35;i++)event(bridge)
+  await wait(70)
+  assert.deepEqual(controls(calls,'poll').map(r=>r.args.length),[32])
+  event(bridge,'tasks')
+  await bridge.service('agent').initialize()
+  assert.equal(controls(calls,'initialize').length,1,'regular operations do not wait for slow event delivery')
+  await wait(55)
+  assert.equal(controls(calls,'poll').length,1)
+  release()
+  await tick()
+  assert.deepEqual(controls(calls,'poll').map(r=>r.args.length),[32,4])
+  assert.deepEqual(ids(controls(calls,'poll')),ids(controls(calls,'subscribe')))
+  assert(controls(calls,'poll').every(r=>r.args.every(a=>a.after===7)))
+  bridge.dispose();await tick()
+  assert.deepEqual(errors,[])
+}
+{
+  let signal
+  const f=fixture({holdPoll:true,pollStarted:s=>{signal=s}})
+  const one=event(f.bridge)
+  event(f.bridge,'tasks')
+  await new Promise(done=>setTimeout(done,80))
+  assert.equal(signal.aborted,false)
+  one.dispose()
+  assert.equal(signal.aborted,false,'unsubscribing one observer must not drop a shared response')
+  f.switch()
+  assert.equal(signal.aborted,true,'switching the last observer releases the old in-flight request')
+  f.release()
+  await tick()
+  f.bridge.dispose()
+  await tick()
+  assert.deepEqual(f.errors,[])
+  assert.deepEqual(ids(controls(f.calls,'subscribe')),ids(controls(f.calls,'unsubscribe')))
+}
+for(const remote of [true,false]){
+  if(remote)globalThis.window={__NATSUM_POCKET__:true,__NATSUM_BASE_PATH__:'/natsum/devices/'+'b'.repeat(32)+'/'}
+  const {bridge,calls,release}=fixture({holdQuery:true})
+  const project=bridge.service('project')
+  const reads=Array.from({length:17},(_,i)=>project.readTree({id:i}))
+  await tick()
+  assert.equal(controls(calls,'readTree').length,remote?3:17)
+  await bridge.service('agent').initialize()
+  assert.equal(calls.at(-1).method,'initialize')
+  release()
+  await Promise.all(reads)
+  assert.deepEqual(controls(calls,'readTree').map(row=>row.args[0].id),Array.from({length:17},(_,i)=>i))
+  bridge.dispose()
+  if(remote)delete globalThis.window
+}
+console.log('Pocket subscription ACK, bounded reads, route, disposal, item isolation and desktop checks passed')

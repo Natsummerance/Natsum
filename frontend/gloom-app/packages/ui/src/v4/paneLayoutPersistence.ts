@@ -13,10 +13,11 @@ import {
   type PaneWorkspaceScope,
   type SplitDirection,
 } from "@/v4/paneLayoutTree.js";
+import { workspaceStorageKey } from "@/lib/workspaceKey.js";
 
-export const PANE_LAYOUT_STORAGE_KEY = "gloom-v4-pane-layout:v2";
+export const PANE_LAYOUT_STORAGE_KEY = workspaceStorageKey("gloom-v4-pane-layout:v2");
 /** 一期单值分屏的旧 key（只读迁移，不再写入）。 */
-export const PANE_LAYOUT_STORAGE_KEY_V1 = "gloom-v4-pane-layout:v1";
+export const PANE_LAYOUT_STORAGE_KEY_V1 = workspaceStorageKey("gloom-v4-pane-layout:v1");
 
 /** v1 迁移用的保留 pane id（一期 split pane 固定 id，e2e/testid 契约沿用）。 */
 export const V4_LEGACY_SPLIT_PANE_ID = "split";
