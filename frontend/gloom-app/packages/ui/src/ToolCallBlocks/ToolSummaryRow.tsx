@@ -268,6 +268,10 @@ export function ConsecutiveSummaryGroup({
   collapsedStatistics,
   lastRowId,
   hasActiveItem,
+  rememberedOpen,
+  onOpenChange,
+  revealByDefault = false,
+  liveDetail = true,
 }: {
   summary: ReactNode;
   children: ReactNode;
@@ -278,8 +282,18 @@ export function ConsecutiveSummaryGroup({
   collapsedStatistics?: ReactNode;
   lastRowId: number;
   hasActiveItem: boolean;
+  rememberedOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  revealByDefault?: boolean;
+  liveDetail?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  // 只记住明确的点击或按键。错误可以在后续帧自动露出，但不能覆盖手动收起。
+  const [manualOpen, setManualOpen] = useState(rememberedOpen);
+  const open = manualOpen ?? revealByDefault;
+  function setOpen(next: boolean) {
+    setManualOpen(next);
+    onOpenChange?.(next);
+  }
   const contentId = useId();
   const scroll = useBottomFollowingScroll(open, children);
   const boundary = useContext(SummaryGroupBoundaryContext);
@@ -302,13 +316,15 @@ export function ConsecutiveSummaryGroup({
           aria-controls={contentId}
           data-summary-group-trigger
           aria-label={statistics}
-          onKeyDown={(event) =>
-            handleToolSummaryActionKeyDown(event, () => setOpen((value) => !value))
-          }
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget) {
+              handleToolSummaryActionKeyDown(event, () => setOpen(!open));
+            }
+          }}
           className="summary-hover-text group/tool-summary flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2 text-ui-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused"
         >
           {/* 无活动项只是工具间隙；收起时保留末尾摘要，结构闭合后才切换统计。 */}
-          {open || !groupRunning ? (
+          {open || !groupRunning || !liveDetail ? (
             <>
               <span
                 data-summary-group-icon
@@ -355,7 +371,8 @@ export function ConsecutiveSummaryGroup({
             aria-hidden
             className={cn(
               "size-4 shrink-0 text-foreground-subtlest opacity-0 transition-transform transition-opacity group-hover/tool-summary:opacity-100 group-focus-visible/tool-summary:opacity-100",
-              open && "rotate-90",
+              "[@media(hover:none)]:opacity-100",
+              open && "rotate-90 opacity-100",
             )}
           />
         </div>

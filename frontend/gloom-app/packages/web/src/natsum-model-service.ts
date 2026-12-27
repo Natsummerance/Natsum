@@ -24,6 +24,7 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
   let revision = 0;
   let selection: NatsumSelection | null = null;
   const selectionListeners = new Set<Listener<NatsumSelection | null>>();
+  const preferenceListeners = new Set<Listener<NatsumSelection>>();
   const externalListeners = new Set<Listener<ModelSelection>>();
   const modelListeners = new Set<Listener<ModelSelectionView>>();
 
@@ -91,6 +92,11 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     selection = next;
     for (const listener of selectionListeners) listener(selection && { ...selection });
   }
+  function remember(value:ModelSelection) {
+    const valid=convert(value);
+    if(valid && find(valid.provider,valid.id)?.loaded)
+      for(const listener of preferenceListeners)listener({...valid});
+  }
   function updateModels(input: readonly NatsumModel[]) {
     models = validate(input);
     revision += 1;
@@ -105,7 +111,8 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
   const modelSelectionService: IModelSelectionService & {
     readonly natsumModelBridge: true;
     publishNatsumSelection(value: ModelSelection | null): void;
-    applyNatsumSelection(value: ModelSelection): boolean;
+    rememberNatsumSelection(value: ModelSelection): void;
+    applyNatsumSelection(value: ModelSelection, rememberChoice?:boolean): boolean;
     onNatsumSelection(listener: Listener<ModelSelection>): () => void;
     getNatsumDefaultEffort(provider: string, id: string): string | undefined;
   } = {
@@ -113,9 +120,11 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     getView: async (input) => view(input),
     onDidChange: (listener) => { modelListeners.add(listener); return { dispose: () => { modelListeners.delete(listener); } }; },
     publishNatsumSelection: publish,
-    applyNatsumSelection(value) {
+    rememberNatsumSelection: remember,
+    applyNatsumSelection(value, rememberChoice=false) {
       const next = convert(value);
       if (!next || !find(next.provider,next.id)?.loaded) return false;
+      if(rememberChoice)remember(value);
       if (JSON.stringify(selection) === JSON.stringify(next)) return true;
       publish(value);
       for (const listener of externalListeners) listener(value);
@@ -133,6 +142,7 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     getSelection: () => selection && { ...selection },
     // 离开聊天页时原生输入框会释放草稿。中枢只使用仍可用的选项或模型服务的首选项。
     getWorkflowSelection: () => selection ? { ...selection } : convert(preferred() ?? null),
+    onPreference: (listener:Listener<NatsumSelection>) => {preferenceListeners.add(listener);return ()=>{preferenceListeners.delete(listener);};},
     subscribeSelection: (listener: Listener<NatsumSelection | null>) => { selectionListeners.add(listener); return () => { selectionListeners.delete(listener); }; },
   };
 }

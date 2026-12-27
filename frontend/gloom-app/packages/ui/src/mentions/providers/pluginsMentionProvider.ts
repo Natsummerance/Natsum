@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import {
   sortPluginStoreEntries,
-  isPublicStoreMarketplaceId,
   type PluginStoreModeOrder,
   resolvePluginDisplayName,
   resolveLocalizedText,
   type GloomPluginReferenceCatalogEntry,
 } from "@gloom/shared";
+import { isPublicStoreMarketplaceId } from "@/lib/pluginStoreNavigation.js";
 import type { MentionCategoryResult, MentionItem } from "@/mentions/mentionTypes.js";
 import { filterMentionItemsWithOptions } from "@/mentions/mentionSearch.js";
 import { buildPluginMentionMarkdown } from "@/mentions/mentionMarkdown.js";

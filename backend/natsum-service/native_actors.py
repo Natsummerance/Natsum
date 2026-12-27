@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import queue
@@ -11,10 +12,12 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
+from native_admission import registering
 from omlx import ModelError
+from native_plugin_live import PluginUiFeeds
 
 
-def identity(bridge, active, payload):
+def identity(bridge, active, payload, *, freeze_route=False):
     """Freeze model routing and authority, including an opaque account digest.
 
     Credentials participate only in this digest. They are never written to a
@@ -34,9 +37,28 @@ def identity(bridge, active, payload):
         "modelOptionValues": getattr(active, "model_option_values", None),
         "instructions": [message.get("content") for message in payload.get("messages", []) if message.get("role") == "system"],
         "hooks": getattr(active, "native_hooks", {}),
+        # Owner identity and native storage remain stable across worktrees.
+        # The spawned process and its OS write grants belong to the actual cwd.
+        "workspace": str(Path(context["workspace"]).resolve()),
         "permission": context.get("permission"), "preset": context.get("preset"),
         "planMode": context.get("planMode"), "teamEnabled":context.get("teamEnabled"),
+        **({"branch":context["branch"]} if context.get("branch") else {}),
+        # 授权交互策略随常驻进程初始化。更改时重建进程，原生账本归属不变。
+        "approvalPrompts": bool(context.get("approvalPrompts")),
     }
+    if active.executor == "loop":
+        # Loop 在启动时读取项目设置和 hooks。Pocket 与本机复用账本，但
+        # 不复用载入了本机可执行配置的进程。菜单查询仍仅读取现有 actor。
+        config["remoteClient"] = bool(getattr(active, "remote_client", False))
+        config["workflow"] = bool(context.get("parentWorkflowSession"))
+    if active.executor in ("claude", "codex") and context.get("dataRoot"):
+        # cc-switch 改变的是下次发送的目的地。保留原生账本，切换时重建进程；
+        # 加入签名的只有目标摘要，不能把密钥放进可见的 runtime 和事件里。
+        from cc_switch import route_snapshot
+        route = route_snapshot(context["dataRoot"], active.executor)
+        config["ccSwitch"] = route[1]
+        if freeze_route:
+            active.cc_switch_route = route
     signature = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"),
                                           ensure_ascii=False).encode()).hexdigest()
     return (str(Path(context.get("ownerWorkspace", context["workspace"])).resolve()), context["sessionId"], active.executor, signature)
@@ -69,8 +91,13 @@ class NativeActors:
 
     def stream(self, bridge, request_id, active, payload):
         try:
-            key = identity(bridge, active, payload)
-            with self.lock:
+            if active.cancelled.is_set():
+                yield {"kind": "done", "cancelled": True}
+                return
+            key = identity(bridge, active, payload, freeze_route=True)
+            # A menu can still be opening this session when the user submits.
+            # Only wait for its initialize handshake, never another chat turn.
+            with registering(self.owner, key[1]), self.lock:
                 if self.closed:
                     raise ModelError(503, "native_closed", "原生会话服务正在退出")
                 self._preset(active)
@@ -118,6 +145,10 @@ class NativeActors:
                         observer = self.owner.native_services
                 if observer is not None:
                     observer.attach_actor(actor, key)
+                # Pin the dispatch result before leaving the pool. A sibling
+                # read or a changed preset may replace a settled actor before
+                # the stream consumer can look it up again.
+                active.natsum_actor = actor
             if observer is not None and active.executor=='zcode':observer.prepare_original_host(actor,bridge,active)
             yield from actor.stream(request_id, active, payload)
         except ModelError as error:
@@ -133,8 +164,14 @@ class NativeActors:
             self.closed = True
             actors = list(self.actors.values())
             self.actors.clear()
-        for actor in actors:
-            actor.close()
+        if len(actors)<2:
+            for actor in actors:actor.close()
+            return
+        # Independent process groups and relays can all begin their graceful
+        # shutdown now. Serial two-second waits left a stale workspace lease
+        # when a window had used multiple kernels and was reopened promptly.
+        with ThreadPoolExecutor(max_workers=min(8,len(actors)),thread_name_prefix='natsum-actor-close') as pool:
+            list(pool.map(lambda actor:actor.close(),actors))
 
 
 class NativeActor:
@@ -149,6 +186,7 @@ class NativeActor:
         self.ready.set()  # A newly launched wrapper is waiting for its first input.
         self.requests, self.current_id = {}, None
         self.control_requests = {}
+        self.plugin_ui = PluginUiFeeds(self.request)
         self.native_session_id = None
         self.native_snapshots = {}
         self.native_rows = {}
@@ -285,6 +323,8 @@ class NativeActor:
                 return
             event = {**event, "requestId": request_id}
             kind = event.get("kind")
+            if kind == "tool" and getattr(row.get("active"), "executor", None):
+                event["executor"] = row["active"].executor
             if kind == "background":
                 signature = tuple(event.get(key) for key in ("active", "count", "unknown", "scope"))
                 if row.get("background_signature") == signature:
@@ -328,6 +368,13 @@ class NativeActor:
                     if row is not None:
                         row.update(event)
                         row["ready"].set()
+                    continue
+                if (event.get('kind')=='native' and event.get('method')=='v4/conversation/frame'
+                        and self.plugin_ui.accept(event.get('params',{}))):
+                    continue
+                if event.get('kind')=='native_mcp_ui_permission':
+                    service=vars(self.owner).get('native_services')
+                    if service is not None:service._mcp_ui_permission(self,event['packet'])
                     continue
                 if event.get('kind')=='native_host_request':
                     service=vars(self.owner).get('native_services')
@@ -414,6 +461,12 @@ class NativeActor:
                     return
                 if time.monotonic() > deadline:
                     raise ModelError(409, "native_busy", "原生内核尚未准备好接收下一轮，请稍后重试")
+            # The first request of a cold workflow role may already have
+            # stopped while the runtime, private relay and Host were opening.
+            # Never clear the ready flag or submit that prompt in this case.
+            if active.cancelled.is_set():
+                yield {"kind": "done", "cancelled": True}
+                return
             if self.dead.is_set() or self.closing.is_set():
                 raise ModelError(503, "native_exited", "原生会话进程已退出，未自动重发")
             with self.lock:

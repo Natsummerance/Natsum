@@ -25,6 +25,7 @@ import type {
   SyncSubagentSessionTabsRequest,
 } from "@/lib/workspaceSidePane.js";
 import { logger } from "@/logger.js";
+import { useNatsumSessionId } from "@/v4/NatsumConversation.js";
 import {
   effectiveFocusedPaneId,
   paneWorkspaceKey,
@@ -232,7 +233,11 @@ export function V4WorkspaceChatArea({
   }, [activeGroup, compactForRemoteControl, paneBindings, sessionId, shellWorkspaceKey]);
   // 修复原因：primary draft 没有自己的 sessionId；拖入 session 时 shell active
   // 可能已经切到右侧 pane 的 session，不能再把这个 sessionId 下发给 primary。
-  const primaryPaneSessionId = shellSessionOwnedBySplitPane ? null : sessionId;
+  // 自动化中枢打开产物时会提交 activeTaskId，侧栏和右侧页签仍须保留它。
+  // 已由本机 Runs 接管的主会话不能再订阅一次 Gloom，否则会丢失输入区和产物回调。
+  const localSessionId = useNatsumSessionId(true);
+  const ownedByLocal = !remoteSessionId && !workspaceIdentity?.trim() && sessionId === localSessionId;
+  const primaryPaneSessionId = shellSessionOwnedBySplitPane || ownedByLocal ? null : sessionId;
 
   // 占比接线：store 值只在提交（pointerup/恢复）时变化；拖动中由分隔条直写 CSS 变量。
   const containerStyle = useMemo<CSSProperties>(() => {

@@ -567,13 +567,14 @@ export function AnimatedSidePanePanel({
   const isWindowResizeSettling = useWindowResizeSettling(hasRenderedSidePane);
   const panelLayout = resolveAnimatedSidePanePanelLayout({ mobileOverlay });
   const canOpenSelectionSideConversation = shouldOfferSelectionSideConversation({
-    activeTaskId,
+    activeTaskId: sidePaneOwnerId,
     isMobileTextInputViewport,
     mobileOverlay,
   });
   // Sites 面板是会话级 UI 插件，和辅助对话同样需要正式会话；远端工作区不支持插件面板。
   const canOpenSites =
     canOpenSelectionSideConversation &&
+    Boolean(activeTaskId) &&
     !workspaceRemoteSessionId &&
     !isRemoteWorkspaceIdentity(workspaceIdentity ?? "");
   const sitesPluginUi = useMarketPluginUi({

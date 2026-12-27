@@ -47,7 +47,13 @@ export function createNativeDumpsTransport(control:Control,subscribe:Subscribe,o
     let wake:()=>void=()=>{},ended=false,failure:Error|undefined,buffered=0;
     let uplinkTask:Promise<void>|undefined;
     const iterator=uplink?.[Symbol.asyncIterator]();
-    const cancel=()=>{ended=true;wake();void command("stream/cancel",{id}).catch(()=>{});};
+    let opened=false,released=false;
+    const cancel=()=>{
+      ended=true;wake();
+      if(!opened||released)return;
+      released=true;
+      void command("stream/cancel",{id}).catch(()=>{});
+    };
     const unsubscribe=subscribe(frame=>{
       if(frame.id!==id||ended)return;
       if(frame.kind==="data"){
@@ -55,13 +61,17 @@ export function createNativeDumpsTransport(control:Control,subscribe:Subscribe,o
         const size=new TextEncoder().encode(JSON.stringify(frame.value)??"").byteLength;
         if(buffered+size>64*1024*1024){failure=nativeError({code:"native_remote_overflow",message:"DSH 流缓冲超出容量，请重新连接；原生任务没有被取消"});cancel();return;}
         buffered+=size;queue.push(frame);
-      }else{ended=true;if(frame.kind==="error")failure=nativeError(frame.error);}
+      }else{released=true;ended=true;if(frame.kind==="error")failure=nativeError(frame.error);}
       wake();
     });
     streams.set(id,{cancel});signal.addEventListener("abort",cancel,{once:true});
     try{
       // Host 的同服务 ACK 屏障保证事件监听先于 open，首帧不会落在监听之外。
-      await command("stream/open",{id,endpoint,payload},signal);
+      // 保留开流回执。用户在等待回执时退出，只在宿主确实接管后释放一次。
+      await command("stream/open",{id,endpoint,payload});
+      opened=true;
+      if(ended&&!released)cancel();
+      signal.throwIfAborted();
       if(iterator)uplinkTask=(async()=>{
         try{
           while(!ended&&!signal.aborted){
@@ -85,8 +95,7 @@ export function createNativeDumpsTransport(control:Control,subscribe:Subscribe,o
         await new Promise<void>(resolve=>{wake=resolve;});
       }
     }finally{
-      ended=true;unsubscribe();streams.delete(id);signal.removeEventListener("abort",cancel);
-      void command("stream/cancel",{id}).catch(()=>{});
+      unsubscribe();streams.delete(id);signal.removeEventListener("abort",cancel);cancel();
       // 不等待可能仍在阻塞的用户 uplink.next()；原 signal 已释放该流。
       if(iterator?.return)void Promise.resolve(iterator.return()).catch(()=>{});void uplinkTask;
     }

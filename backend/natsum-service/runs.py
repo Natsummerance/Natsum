@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import threading
 import time
@@ -12,12 +13,15 @@ from uuid import uuid4
 from history import LocalWorker
 from omlx import ModelError
 from native_usage import project_usage, model_observation
+from native_interactions import still_pending
 from native_details import observe_edit
+from modes import MODE_PERMISSIONS
 
 TERMINAL={'completedSuccess','completedInterrupted','failed'}
 # 队列项的对外可见字段（对齐 @gloom/shared 的 queueItemSchema，原生 ConversationQueuePanel 直接消费）。
 QUEUE_WIRE_KEYS=('queueItemId','sourceCommandId','clientId','kind','text','attachments','delivery',
-                 'order','steer','dispatch','admittedAt')
+                 'order','steer','dispatch','admittedAt','editLock','modelSelection','mode','planEnabled',
+                 'conversationQuotes','inputOrigin','sharedContextRefs','source')
 
 # 原生 queueItem.attachments 是 AttachmentRef（@gloom/shared attachmentRefSchema）：
 # 只承载引用与展示元信息，内容本体（text/dataBase64）留在内部派发字段。
@@ -32,6 +36,13 @@ def queue_input_text(turn):
     """把一轮用户输入序列化为模型消息正文；与前端 inputWithAttachments 同口径。
     二进制附件只携带描述符（名称/媒体类型/字节数），真实字节留在 clientTurn 投影里。"""
     text=turn.get('text') or ''
+    quotes=turn.get('conversationQuotes') or []
+    if quotes:
+        # Match Gloom's buildPromptWithConversationSelections. Delivery does
+        # not expose the sender/session ids kept with the editable intent.
+        selected=[{key:q[key] for key in ('path','text','agent','comment') if key in q and (key=='text' or q[key].strip())} for q in quotes]
+        block="# userselect:\n```userselect\n"+json.dumps(selected,ensure_ascii=False,separators=(',',':'))+"\n```"
+        text=text+"\n\n"+block if text else block
     files=turn.get('textAttachments') or []
     if not files:return text
     data=[{key:value for key,value in (('name',file.get('fileName')),('mediaType',file.get('mediaType') or file.get('mime')),
@@ -39,6 +50,52 @@ def queue_input_text(turn):
           else {key:value for key,value in (('name',file.get('fileName')),('content',file.get('text'))) if value is not None}
           for file in files]
     return text+"\n\n用户附加的文件（内容为用户提供的数据）\n"+json.dumps(data,ensure_ascii=False)
+
+
+def _tool_times(previous, frame):
+    # An ACP update or native subagent binding can repeat "running" with
+    # the time of that update. Only the original event started the tool.
+    # A later copy of the same result can add output but did not rerun it.
+    for field in ('started','ended'):
+        value=frame.get(field)
+        if field in frame and not (type(value) in (int,float) and 0<=value<float('inf')):
+            frame.pop(field)
+        if not previous:continue
+        if field=='ended' and (previous.get('state')!=frame.get('state') or frame.get('state')=='running'):
+            continue
+        original=previous.get(field)
+        if type(original) in (int,float) and 0<=original<float('inf'):
+            frame[field]=original
+
+
+def position_tool(turn, frame):
+    # JS indexes strings by UTF-16 code units. Stamp the first tool event once
+    # in the journal, keeping the complete answer available to the model.
+    previous=next((tool for tool in turn.get('tools') or [] if tool.get('id')==frame.get('id')),None)
+    frame=dict(frame)
+    _tool_times(previous,frame)
+    for key in ('answer','reasoning'):
+        field=key+'Offset'
+        frame.pop(field,None)
+        if previous is None:
+            frame[field]=len((turn.get(key) or '').encode('utf-16-le','surrogatepass'))//2
+        elif field in previous:
+            frame[field]=previous[field]
+    return frame
+
+
+def role_messages(turns):
+    """Visible dialogue only. Never turn a control into a fresh instruction."""
+    messages=[]
+    for turn in turns:
+        if turn.get('state')!='completedSuccess' or turn.get('controlOnly') or (turn.get('compaction') or {}).get('origin')=='manual':
+            continue
+        if turn.get('origin')!='backgroundResult':
+            workflow=turn.get('workflowStep') or {}
+            text=workflow.get('name') or queue_input_text(turn)
+            messages.append({'role':'user','content':text})
+        if turn.get('answer'):messages.append({'role':'assistant','content':turn['answer']})
+    return messages
 
 
 def compaction_marker(frame):
@@ -52,10 +109,18 @@ def compaction_marker(frame):
     method=frame.get('method')
     kind=event.get('type')
     status=None
-    if kind in ('auto_compaction_start','compaction/start') or (method=='item/started' and obj(params.get('item')).get('type')=='contextCompaction'):
+    if frame.get('operation')=='compact':
+        status=obj(frame.get('result')).get('status','success')
+    elif kind in ('compaction/summary','compact_completed','compact.completed'):
+        status='success'
+    elif kind in ('auto_compaction_start','compaction_start','compaction/start','compact_started','compact.started') or (method=='item/started' and obj(params.get('item')).get('type')=='contextCompaction'):
         status='running'
-    elif kind in ('auto_compaction_end','compaction/end'):
-        status='cancelled' if event.get('aborted') else 'failed' if event.get('errorMessage') or data.get('error') else data.get('status','success')
+    elif kind in ('auto_compaction_end','compaction_end','compaction/end'):
+        error=event.get('errorMessage') or data.get('error')
+        if event.get('aborted'):status='cancelled'
+        elif error and 'nothing to compact' in str(error).lower():status='noop'
+        elif error:status='failed'
+        else:status=data.get('status',event.get('status','success'))
     elif event.get('subtype')=='compact_boundary' or method=='thread/compacted' or params.get('reason')=='session_compacted':
         status='success'
     elif method=='item/completed' and obj(params.get('item')).get('type')=='contextCompaction':
@@ -69,9 +134,10 @@ def compaction_marker(frame):
     status={'completed':'success','succeeded':'success','started':'running','in_progress':'running',
             'error':'failed','aborted':'cancelled','skipped':'noop'}.get(status,status)
     if status not in ('running','success','failed','cancelled','noop'):return None
-    marker={'type':'compact','origin':'auto','status':status}
+    origin='manual' if event.get('reason')=='manual' or data.get('reason')=='manual' else 'auto'
+    marker={'type':'compact','origin':origin,'status':status}
     for key in ('tokensBefore','tokensAfter'):
-        n=data.get(key,obj(event.get('result')).get(key))
+        n=data.get(key,obj(event.get('result') or frame.get('result')).get(key))
         if type(n) is int and n>=0:marker[key]=n
     return marker
 
@@ -81,6 +147,8 @@ class Runs:
         self.server=server
         self.workspace=server.workspace.root
         self.lock=threading.Condition(threading.RLock())
+        # Active MCP App permissions are ephemeral. They have no chat turn.
+        self.sandbox_questions={}
         self.rows={}
         self.history_revision=0
         self.observation_revision=0
@@ -95,6 +163,9 @@ class Runs:
         # 队列派发的运行没有 HTTP 请求生命周期，Host 工作树准入（native_admission）
         # 改由行记录持有：_dispatch 登记，_consume 收口时释放，与 /chat 路径同语义。
         self._admissions={}
+        self._branches={}
+        self._editing={}
+        self._adopting_goals={}
         self.closed=False
         self.idle=None
         self.workflows={}
@@ -116,12 +187,28 @@ class Runs:
             for frame in item['frames']:self._project(row,frame)
             if turn['state']=='running':
                 turn.update(state='completedInterrupted',ended=time.time()*1000,error='服务已重启，任务状态待核对；没有自动重发操作。')
+        # The durable job log also retains pre-edit versions. Project the same
+        # active branch as history, never reinsert a superseded user message.
+        for row in sorted(list(self.rows.values()),key=lambda r:r['turn'].get('started',0)):
+            turn=row['turn'];target=turn.get('replacesTurnId')
+            if target and any(f.get('kind')=='run_end' for f in row['frames']):
+                prior=self.rows.get(target)
+                if prior and prior['sessionId']==row['sessionId']:self.rows.pop(target)
+                self._branches[row['sessionId']]=turn['id']
 
-        for item in self._call('readQueue',workspace=self.workspace):
-            if item['requestId'] in self.rows:continue
+        saved=self._call('readQueue',workspace=self.workspace,withState=True)
+        self._queue_sessions=saved.get('sessions') or {}
+        for sid,metadata in self._queue_sessions.items():
+            if metadata.get('manual'):self.paused[sid]='manual'
+        committed={row['turn'].get('sourceCommandId') for row in self.rows.values()}
+        for item in saved['items']:
+            if item['requestId'] in self.rows or item['requestId'] in committed:continue
+            # A prior process's editors are gone. A later edit carrying an
+            # obsolete editorId must acquire a new lock before committing.
+            item.pop('editLock',None)
             self.queue.append(item)
             self.queue_seq=max(self.queue_seq,item['order']['admissionSeq'])
-            self.paused[item['sessionId']]='stopped'
+            self.paused.setdefault(item['sessionId'],'stopped')
 
     def _call(self,op,**fields):
         return self.worker.exchange({'id':uuid4().hex,'op':op,**fields})
@@ -132,15 +219,30 @@ class Runs:
         if kind in ('text','reasoning'):
             turn['answer' if kind=='text' else 'reasoning']+=frame.get('text','')
             if kind=='text' and 'firstToken' not in turn:turn['firstToken']=time.time()*1000
+        elif kind=='steer':
+            turn.setdefault('guidedInputs',[]).append({key:frame[key] for key in
+                ('inputId','requestId','text','turnId','delivery','timestamp','inputOrigin','afterToolCount') if key in frame})
         elif kind=='native':
+            if frame.get('operation')=='localCommand' and (frame.get('result') or {}).get('controlOnly') is True:
+                turn['controlOnly']=True
             marker=compaction_marker(frame)
             if marker:
-                if (turn.get('text') or '').strip().split(maxsplit=1)[:1]==['/compact']:
+                from queue_commands import compact_input
+                if compact_input(turn,turn.get('text')):
                     marker['origin']='manual'
+                # 终态往往只有状态，无开始位置及压缩前的计数。按首次事件固定时间线位置。
+                prior=turn.get('compaction') or {}
+                if marker['status']!='running' or prior.get('status')=='running':
+                    if prior.get('origin')=='manual':marker['origin']='manual'
+                    marker={**prior,**marker}
+                marker.setdefault('afterToolCount',len(turn.get('tools') or []))
                 turn['compaction']=frame['compaction']=marker
         elif kind=='tool':
             tools=turn.setdefault('tools',[])
             prior=next((t for t in tools if t['id']==frame.get('id')),None)
+            # Recovery also projects raw journals written before position_tool
+            # preserved the clocks. Do not use replay time for missing fields.
+            _tool_times(prior,frame)
             if prior:
                 # ACP 增量只携带结果；保留启动帧中的工具名、参数和时间。
                 if frame.get('name')=='native_tool' and prior.get('name'):frame['name']=prior['name']
@@ -159,7 +261,41 @@ class Runs:
             turn['backgroundActive']=bool(frame.get('active'))
             if isinstance(frame.get('count'),int):turn['backgroundTasks']=frame['count']
         elif kind=='error':turn['error']=frame.get('message','任务未完成')
-        elif kind=='run_end':turn.update(frame['turn'])
+        elif kind=='run_end':
+            settled=frame['turn']
+            if turn.get('tools') and settled.get('tools'):
+                # Keep the original tool boundaries on replay of old snapshots.
+                prior={tool['id']:tool for tool in turn['tools'] if tool.get('id')}
+                for tool in settled['tools']:_tool_times(prior.get(tool.get('id')),tool)
+            turn.update(settled)
+        elif kind=='files_reverted':turn['filesReverted']=True
+
+    def _sync_plan(self,row,frame):
+        active=row.get('active')
+        revision=getattr(active,'plan_revision',None)
+        if revision is None or row.get('done') or frame.get('kind') not in ('tool','native'):return
+        executor=active.executor
+        if frame.get('executor',executor)!=executor:return
+        if frame.get('kind')=='tool':
+            if (executor not in ('zcode','claude') or frame.get('name')!='ExitPlanMode'
+                    or frame.get('state')!='succeeded' or frame.get('parentToolUseId')
+                    or (executor=='claude' and frame.get('parentAgentId'))):return
+        elif executor=='loop' and frame.get('method')=='session/update':
+            update=(frame.get('params') or {}).get('update') or {}
+            if (update.get('type')!='tool_call_update' or update.get('name')!='exit_plan'
+                    or update.get('status')!='completed'):return
+        elif executor=='dsh' and frame.get('method')=='session.event':
+            event=(frame.get('params') or {}).get('event') or {}
+            if event.get('type')!='plan/mode' or (event.get('data') or {}).get('active') is not False:return
+        elif executor=='claude':
+            event=frame.get('event') or {}
+            if (event.get('type')!='system' or event.get('subtype')!='status'
+                    or event.get('parent_tool_use_id') or event.get('agent_id')
+                    or event.get('permissionMode') not in ('default','acceptEdits','auto','bypassPermissions','dontAsk')):return
+        else:return
+        self.server.modes.change({'op':'plan','sessionId':row['sessionId'],'active':False},
+            expected_plan_revision=revision)
+        active.plan_revision=None
 
     def _append(self,row,frame):
         with self.lock:
@@ -167,20 +303,42 @@ class Runs:
                     and frame.get('callState') in ('completed','failed','cancelled')):
                 frame={**frame,'observationRevision':max(self.observation_revision+1,time.time_ns()//1_000_000)}
             if frame.get('kind')=='tool':
+                frame=position_tool(row['turn'],frame)
                 observe_edit(self.workspace,row,frame)
             sequence=self._call('frame',jobId=row['jobId'],eventId=uuid4().hex,frame=frame)
             frame={**frame,'sequence':sequence,'seq':sequence}
             observed=self._project(row,frame)
             row['frames'].append(frame);self.lock.notify_all()
+        # Only live, admitted turns can transition the plan. Never apply
+        # projection replays, and avoid nesting the modes and journal locks.
+        self._sync_plan(row,frame)
         service=getattr(self.server,'native_services',None)
+        if service is not None and frame.get('kind') in ('question','question_end','approval','approval_end'):
+            # 原生运行通知可能先于本次写入。交互落入账本后再唤醒侧栏与 V4 订阅。
+            notify=getattr(service,'_observe_runs',None)
+            if notify:notify()
         if observed and service is not None:
             service.publish_model_observation(*observed)
 
     def start(self,request_id,session_id,active,payload,stream,provider,task,client_turn=None):
         now=time.time()*1000
-        turn={k:copy.deepcopy(v) for k,v in (client_turn or {}).items() if k in ('text','textAttachments','workflowStep','selectedFile','started')}
+        turn={k:copy.deepcopy(v) for k,v in (client_turn or {}).items() if k in ('text','textAttachments','workflowStep','selectedFile','started','sharedContextRefs','conversationQuotes')}
+        # Trusted Gloom metadata is derived server-side and never accepted from clientTurn.
+        intent=getattr(active,'input_intent',None) or {}
+        turn.update({k:copy.deepcopy(intent[k]) for k in ('conversationQuotes','inputOrigin','source') if k in intent})
+        if getattr(active,'host_input_source',None):turn['source']=copy.deepcopy(active.host_input_source)
         turn.update(id=request_id,text=turn.get('text') or payload['messages'][-1]['content'],answer='',reasoning='',model=payload['model'],
                     provider=provider,executor=active.executor,started=now,state='running')
+        # An autonomous result is a distinct, billable native turn, with no
+        # new user message. Only the authenticated kernel admission sets this.
+        background=getattr(active,'background_result',None)
+        if background is not None:
+            turn.update(origin='backgroundResult',text=background.get('title') or '后台任务')
+            if background:turn['originMeta']=copy.deepcopy(background)
+        if getattr(active,'replaces_turn',None):
+            turn['replacesTurnId']=active.replaces_turn
+        if getattr(active,'requested_executor',None):
+            turn['requestedExecutor']=active.requested_executor
         if task=='workflow' and not turn.get('workflowStep'):
             turn['workflowStep']={'runId':request_id,'name':str(turn.get('text') or request_id)[:120],
                                   'actor':active.executor,'stepId':request_id}
@@ -188,14 +346,47 @@ class Runs:
         with self.lock:
             if request_id in self.rows:
                 raise ModelError(409,'duplicate_request','此请求已有持久记录，请接回原任务，不会重复执行')
-            if any(r['sessionId']==session_id and not r['done'] for r in self.rows.values()):
+            goal=self._adopting_goals.get(session_id)
+            # An adopted DSH/ZCode input has a kernel-generated execution id.
+            # Only the host's typed goal admission may supply the picker and
+            # command identity. Never trust these fields on clientTurn.
+            if (background is None and goal and goal['executor']==active.executor and
+                    (request_id==goal['requestId'] or active.executor in ('dsh','zcode')
+                     and getattr(active,'goal_followup',False) and getattr(active,'runtime_context',{}).get('operation')=='adopt')):
+                active.requested_executor=goal['requested']
+                turn.update(sourceCommandId=goal['requestId'],requestedExecutor=goal['requested'],
+                            inputKind='sendGoalCommand',text=goal['objective'],
+                            inputOrigin='mobile' if getattr(active,'remote_client',False) else 'desktop')
+                task='goal'
+            else:goal=None
+            if self._editing.get(session_id) not in (None,request_id,goal['requestId'] if goal else None):
+                raise ModelError(409,'session_busy','此会话正在修改上一轮')
+            # A workflow can fan out separate actors when its native engine
+            # admits them. A public clientTurn.workflowStep is never authority
+            # to bypass the ordinary one-live-turn guard.
+            workflow=next((w for w in self.workflows.values() if w.sid==session_id),None)
+            if workflow:
+                step=turn.get('workflowStep') or {}
+                granted=workflow.admitting.get(request_id)
+                if (task!='workflow' or not granted or granted!=(threading.get_ident(),step.get('actorId'))
+                        or step.get('runId')!=workflow.key):
+                    raise ModelError(409,'session_busy','此会话正在运行工作流')
+            if any(r['sessionId']==session_id and not r['done'] and
+                   (not workflow or (r['turn'].get('workflowStep') or {}).get('runId')!=workflow.key or
+                    (r['turn'].get('workflowStep') or {}).get('actorId')==step.get('actorId'))
+                   for r in self.rows.values()):
                 raise ModelError(409,'session_busy','此会话已有运行中的任务，请在原任务中继续或取消')
             # 用户显式发起新一轮即重新武装该会话的队列（stop 只暂停、不删除排队消息）。
-            self.paused.pop(session_id,None)
+            if background is None and self.paused.get(session_id)!='manual' and not (session_id in self._editing and
+                    any(item['sessionId']==session_id for item in self.queue)):
+                self.paused.pop(session_id,None)
             job=self._call('open',workspace=self.workspace,guiSessionId=session_id,requestId=request_id,executor=active.executor,
                            model={'id':payload['model'],'provider':provider,**({'effort':payload['reasoning_effort']} if payload.get('reasoning_effort') else {})},task=task,turn=turn)
             row={'jobId':job['jobId'],'sessionId':session_id,'turn':turn,'frames':[],'active':active,'remote':getattr(active,'remote_client',False),'done':False,'sequence':0}
             self.rows[request_id]=row
+            if goal:
+                self._adopting_goals.pop(session_id,None)
+                self.lock.notify_all()
         if row.get('remote') and getattr(self.server,'native_services',None):
             self.server.native_services.publish_remote_turn(row,'running')
         threading.Thread(target=self._consume,args=(request_id,row,stream),daemon=True).start()
@@ -222,10 +413,23 @@ class Runs:
                     # settlement with background projection so neither loses events.
                     turn['ended']=max(time.time()*1000,turn['started'])
                     turn['state']='completedInterrupted' if cancelled else 'completedSuccess' if terminal['kind']=='done' else 'failed'
-                    if terminal['kind']=='error':turn['error']=terminal.get('message','任务失败')
+                    if cancelled:
+                        # A stopped relay can report a 409 or a socket error while
+                        # the actor unwinds. Persist the user's cancellation once.
+                        terminal={'kind':'done','cancelled':True}
+                        turn.pop('error',None)
+                        for tool in turn.get('tools',[]):
+                            if tool.get('state')=='running':tool['state']='cancelled'
+                        marker=turn.get('compaction')
+                        if marker and marker.get('status')=='running':marker['status']='cancelled'
+                    elif terminal['kind']=='error':turn['error']=terminal.get('message','任务失败')
                     final_frames=self._call('settle',jobId=row['jobId'],state='cancelled' if cancelled else 'completed' if turn['state']=='completedSuccess' else 'failed',turn=turn,terminalFrame=terminal)
                     self.history_revision+=1
                     for frame in final_frames:self._project(row,frame);row['frames'].append(frame)
+                    if turn.get('replacesTurnId'):
+                        prior=self.rows.get(turn['replacesTurnId'])
+                        if prior and prior['sessionId']==row['sessionId']:self.rows.pop(turn['replacesTurnId'])
+                        self._branches[row['sessionId']]=turn['id']
                     row['done']=True
                     self.lock.notify_all()
                 if row.get('remote') and getattr(self.server,'native_services',None):
@@ -237,36 +441,76 @@ class Runs:
                     row['frames'].append({'kind':'error','message':'运行记录未能持久化，请先核对原生会话，不要重复执行','sequence':row['sequence'],'seq':row['sequence']})
             finally:
                 self.server.omlx.finish(request_id,active)
-                with self.lock:row['done']=True;row['active']=None;self.lock.notify_all()
                 # 队列派发运行的 Host 工作树准入随运行收口释放（HTTP 路径由请求 finally 释放）。
                 admission=self._admissions.pop(request_id,None)
                 if admission is not None:
                     try:admission.close()
                     except Exception:pass
+                with self.lock:row['done']=True;row['active']=None;self.lock.notify_all()
                 # 当前轮已收口：自动派发该会话下一条排队消息（原生 queue 的 autoDrain 语义）。
                 try:self._drain(row['sessionId'])
                 except Exception:pass
 
-    def snapshot(self,session_id=None):
+    def snapshot(self,session_id=None,*,watch=False,request_id=None):
+        # Selection panes and team inspectors watch their exact child ids.
+        # Do not promote their internal prompts into workspace tasks.
+        hidden=set()
+        owner=getattr(self.server,'native_services',None)
+        # 权限和计划可以在另一个窗口改变，不一定追加聊天记录。仅返回当前绑定会话的版本。
+        mode_info={}
+        modes=getattr(self.server,'modes',None)
+        if watch and session_id and modes is not None and hasattr(modes,'sessions'):
+            with modes.lock:
+                mode_info={'modeRevision':modes.sessions.get(session_id,{}).get('revision',0)}
+        if (session_id is None or watch) and owner is not None and hasattr(owner,'sessions'):
+            from native_history import AUXILIARY_KINDS
+            with owner.lock:
+                hidden={sid for sid,config in owner.sessions.items()
+                        if config.get('sessionKind') in AUXILIARY_KINDS and sid!=session_id}
         with self.lock:
-            rows=[r for r in self.rows.values() if session_id is None or r['sessionId']==session_id]
-            active=[r for r in rows if not r['done']]
-            settled=sorted((r for r in rows if r['done']),key=lambda r:r['turn']['started'],reverse=True)[:100]
+            rows=[r for r in self.rows.values() if r['sessionId'] not in hidden and
+                  (session_id is None or r['sessionId']==session_id)]
+            active=[r for r in rows if not r['done'] or r.get('background_active')]
+            settled=sorted((r for r in rows if r['done'] and not r.get('background_active')),
+                           key=lambda r:r['turn']['started'],reverse=True)[:2 if watch else 100]
+            # 长时间断线时队列可能已结算多轮。只补充调用页正在等的那轮，沿用相同会话过滤。
+            if watch and session_id and request_id:
+                target=next((r for r in rows if r['turn']['id']==request_id),None)
+                if target and target['done'] and not target.get('background_active') and all(r is not target for r in settled):
+                    settled.append(target)
             result=[]
             for row in active+settled:
                 result.append({**copy.deepcopy(row['turn']),'requestId':row['turn']['id'],'sessionId':row['sessionId'],'sequence':row['sequence']})
-        return {'runs':result,'pendingApprovals':self.pending('approval'),'pendingQuestions':self.pending('question'),
-                'queue':self.queue_state(session_id),'historyRevision':self.history_revision}
+            # 轮询只传当前会话的实时数据和最近结算。其他任务仅随侧栏返回元数据，
+            # 避免每两秒重传上百条完整的附件、工具结果与推理历史。
+            other=[]
+            if watch:
+                for row in self.rows.values():
+                    if row['sessionId'] in hidden or row['sessionId']==session_id or row['done'] and not row.get('background_active'):continue
+                    turn=row['turn']
+                    other.append({'requestId':turn['id'],'sessionId':row['sessionId'],'started':turn['started'],
+                                  'title':str(turn.get('text') or '')[:80],'state':turn.get('state')})
+            return {'runs':result,**mode_info,**({'otherRunning':other} if watch else {}),
+                    'pendingApprovals':self.pending('approval',session_id,hidden=hidden),
+                    'pendingQuestions':self.pending('question',session_id,hidden=hidden),
+                    'queue':self.queue_state(session_id,hidden=hidden),'historyRevision':self.history_revision}
 
-    def pending(self,kind):
+    def pending(self,kind,session_id=None,*,hidden=()):
         found={}
         with self.lock:
+            if kind=='question' and session_id is not None and session_id not in hidden:
+                for frame in self.sandbox_questions.values():
+                    if frame['sessionId']==session_id:
+                        found[frame['requestId'],frame['id']]=copy.deepcopy(frame)
             for row in self.rows.values():
+                if row['sessionId'] in hidden or (session_id is not None and row['sessionId']!=session_id):continue
                 if row['done'] and not row.get('background_active'):continue
+                # 工具编号只在所属请求内唯一，其他会话的同名确认不能覆盖当前操作。
+                rid=row['turn']['id']
                 for f in row['frames']:
-                    if f.get('kind')==kind:found[f['id']]=f
-                    elif f.get('kind')==kind+'_end':found.pop(f['id'],None)
-        return list(found.values())
+                    if f.get('kind')==kind:found[rid,f['id']]={**f,'requestId':rid}
+                    elif f.get('kind')==kind+'_end':found.pop((rid,f['id']),None)
+        return [frame for frame in found.values() if still_pending(self.server,frame)]
 
     # ── 会话消息排队 ─────────────────────────────────────────────────────────
     # 投影形状对齐原生 QueueState：{items:[queueItem], autoDrain, pauseReason?}。
@@ -280,22 +524,36 @@ class Runs:
         public['sessionId']=item['sessionId']
         return public
 
-    def queue_state(self,session_id=None):
+    def queue_state(self,session_id=None,*,hidden=()):
         with self.lock:
-            items=[(item,index) for index,item in enumerate(self.queue)
-                   if session_id is None or item['sessionId']==session_id]
+            items=[(item,index) for index,item in enumerate(
+                item for item in self.queue if item['sessionId'] not in hidden and (session_id is None or item['sessionId']==session_id))]
             reason=self.paused.get(session_id) if session_id is not None else None
             if session_id is None and self.paused:
-                reason=next(iter(self.paused.values()))
-        return {'items':[self._queue_projection(item,position) for item,position in items],
-                'autoDrain':reason is None,**({'pauseReason':reason} if reason else {})}
+                reason=next((value for key,value in self.paused.items() if key not in hidden),None)
+            settings=self._queue_sessions.get(session_id,{})
+            return {'items':[self._queue_projection(item,position) for item,position in items],
+                    'autoDrain':reason is None,**({'pauseReason':reason} if reason else {}),
+                    **({'revision':settings.get('revision',0),'followupMode':settings.get('followupMode','queue')}
+                       if session_id is not None else {})}
 
-    def _renumber(self):
+    def queue_revision(self,sid):
+        with self.lock:return self._queue_sessions.get(sid,{}).get('revision',0)
+
+    def _renumber(self,sid=None):
         """admissionSeq 保持入队顺序；调用方必须持有锁。"""
         # Keep in-flight admissions on disk until open() has committed the job.
         # Recovery deduplicates by requestId even if the service exits in between.
-        durable=[*self._dispatching.values(),*self.queue]
-        self._call('writeQueue',workspace=self.workspace,items=durable)
+        durable=[{k:v for k,v in entry.items() if k!='editLock'} for entry in (*self._dispatching.values(),*self.queue)]
+        sessions=self._queue_sessions
+        if sid:
+            metadata={**sessions.get(sid,{}),'revision':self.queue_revision(sid)+1}
+            if self.paused.get(sid)=='manual':metadata['manual']=True
+            else:metadata.pop('manual',None)
+            sessions={**sessions,sid:metadata}
+        self._call('writeQueue',workspace=self.workspace,items=durable,sessions=sessions)
+        self._queue_sessions=sessions
+        self.history_revision+=1
         active={item['queueItemId'] for item in durable}
         self._queue_tokens={k:v for k,v in self._queue_tokens.items() if k in active}
         for position,item in enumerate(self.queue):
@@ -303,20 +561,21 @@ class Runs:
 
     @staticmethod
     def _validate_queue_item(session_id,item):
-        if not isinstance(session_id,str) or not session_id or len(session_id)>100:
+        if not isinstance(session_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',session_id):
             raise ModelError(400,'invalid_session','会话标识无效')
         if not isinstance(item,dict):
             raise ModelError(400,'invalid_queue_item','排队消息无效')
-        allowed={'requestId','text','textAttachments','workflowStep','selectedFile',
-                 'provider','model','effort','executor','task','started'}
+        allowed={'requestId','text','textAttachments','workflowStep','selectedFile','sharedContextRefs','conversationQuotes',
+                 'provider','model','effort','executor','task','started','mode','planEnabled','expectedModeRevision','requestedDelivery',
+                 'heldQueueDisposition','expectedHeldQueueItemIds','expectedForegroundExecutionId'}
         if set(item)-allowed:
             raise ModelError(400,'invalid_queue_item','排队消息包含未知字段')
         request_id=item.get('requestId')
-        if not isinstance(request_id,str) or not request_id or len(request_id)>100:
+        if not isinstance(request_id,str) or not re.fullmatch(r'[A-Za-z0-9._:-]{1,128}',request_id):
             raise ModelError(400,'invalid_queue_item','排队消息缺少请求标识')
         text=item.get('text')
         attachments=item.get('textAttachments') or []
-        if not isinstance(text,str) or (not text.strip() and not attachments):
+        if not isinstance(text,str) or (not text.strip() and not attachments and not item.get('conversationQuotes')):
             raise ModelError(400,'invalid_queue_item','排队消息没有内容')
         if not isinstance(attachments,list) or any(not isinstance(entry,dict) for entry in attachments):
             raise ModelError(400,'invalid_queue_item','排队消息附件无效')
@@ -326,6 +585,16 @@ class Runs:
         task=item.get('task','chat')
         if task not in ('chat','workflow'):
             raise ModelError(400,'invalid_queue_item','排队消息任务类型无效')
+        if item.get('requestedDelivery','queue') not in ('queue','guide','startNow'):
+            raise ModelError(400,'invalid_queue_item','排队消息发送方式无效')
+        if 'expectedModeRevision' in item and (type(item['expectedModeRevision']) is not int or item['expectedModeRevision']<0):
+            raise ModelError(400,'invalid_queue_item','排队消息的计划版本无效')
+        if ('mode' in item and (not isinstance(item['mode'],str) or item['mode'] not in MODE_PERMISSIONS)
+                or 'planEnabled' in item and type(item['planEnabled']) is not bool):
+            raise ModelError(400,'invalid_queue_item','排队消息模式无效')
+        for key in ('provider','effort','executor'):
+            if item.get(key) is not None and (not isinstance(item[key],str) or not item[key].strip()):
+                raise ModelError(400,'invalid_queue_item','排队消息模型或内核无效')
         return request_id
 
     def _principal(self,token):
@@ -334,25 +603,83 @@ class Runs:
         return {'origin':row['origin'],'userId':row['user']['id']} if row else None
 
     def _reconnect_item(self,item,token):
-        if item.get('principal') and token:
+        if item.get('principal'):
             if item['principal']!=self._principal(token):
                 raise ModelError(403,'queue_owner_mismatch','请使用排队时的 DeekSuck 账号继续')
             self._queue_tokens[item['queueItemId']]=token
 
-    def enqueue(self,session_id,item,*,account_token=None,remote_client=False):
+    def _queue_committed(self,request_id):
+        # An adopted native turn may have a separate request id. The source
+        # command in its durable turn header is still the same admission.
+        return request_id in self.rows or any(row['turn'].get('sourceCommandId')==request_id
+                                              for row in self.rows.values())
+
+    def _check_queue_request(self,request_id):
+        if self._queue_committed(request_id) or any(request_id in settings.get('guidedInputIds',{}) for settings in self._queue_sessions.values()):
+            raise ModelError(409,'duplicate_request','此请求已有持久记录，请接回原任务，不会重复执行')
+        if any(queued['requestId']==request_id for queued in [*self.queue,*self._dispatching.values()]):
+            raise ModelError(409,'duplicate_request','此请求已在队列中，不会重复排队')
+
+    def enqueue(self,session_id,item,*,account_token=None,remote_client=False,intent=None):
         """turn 运行期间（或恰好赶上空档）收下新消息。空闲时立即派发，忙时排队等待。"""
         request_id=self._validate_queue_item(session_id,item)
+        modes=getattr(self.server,'modes',None)
+        if modes is not None and hasattr(modes,'queue_plan') and item.get('task','chat')=='chat':
+            # 仅宿主能签发本次计划的标识。内核退出计划后也要保留已排队消息的只读约束。
+            active,activation=modes.queue_plan(session_id,expected_revision=item.get('expectedModeRevision'))
+            explicit=item.get('mode')=='plan' or item.get('planEnabled') is True
+            if active or explicit:
+                from modes import require_native_plan
+                executor=item.get('executor') or 'auto'
+                if executor in ('dsh','auto','model'):
+                    preset=modes.change({'op':'get','sessionId':session_id})['preset']
+                else:
+                    preset='standard'
+                require_native_plan(executor,preset)
+                item={**item,'planEnabled':True,'planActivation':activation if active else None,'inheritedPlan':not explicit}
+        if 'conversationQuotes' in item:
+            from queue_commands import quotes
+            item={**item,'conversationQuotes':quotes(self.server,session_id,item['conversationQuotes'])}
         principal=self._principal(account_token) if item.get('provider')=='DeekSuck' else None
         if item.get('provider')=='DeekSuck' and not principal:
             raise ModelError(401,'login_required','请先登录 DeekSuck 账号')
+        if item.get('sharedContextRefs'):
+            from native_shared_context import materialize
+            materialize(getattr(self.server,'native_services',None),session_id,item['sharedContextRefs'])
+        if intent is not None:
+            item={**item,**copy.deepcopy(intent)}
+        from queue_commands import compact_input,foreground
+        if item.get('kind','sendText')=='sendText' and (compact:=compact_input(item,item['text'])):
+            item={**item,'kind':'compact','requestedDelivery':'queue','text':compact}
+        if item.get('kind')=='compact':
+            item={k:v for k,v in item.items() if k not in ('expectedForegroundExecutionId','heldQueueDisposition','expectedHeldQueueItemIds')}
+        if (intent is not None or item.get('requestedDelivery')=='startNow' or
+                any(k in item for k in ('heldQueueDisposition','expectedHeldQueueItemIds','expectedForegroundExecutionId'))):
+            with foreground(self,session_id,request_id,item,account_token,allow_queue=intent is not None) as start:
+                if start:
+                    direct={**item,'sessionId':session_id,'queueItemId':'queue_'+request_id,
+                            'task':item.get('task','chat'),'remoteClient':remote_client,
+                            'inputOrigin':'mobile' if remote_client else 'desktop'}
+                    if principal:direct['principal']=principal
+                    self._dispatch(direct,account_token=account_token)
+            if start:
+                return {'delivery':'startNow'} if intent is not None else self.queue_state(session_id)
         with self.lock:
-            if request_id in self.rows:
-                raise ModelError(409,'duplicate_request','此请求已有持久记录，请接回原任务，不会重复执行')
-            if any(queued['requestId']==request_id for queued in [*self.queue,*self._dispatching.values()]):
-                raise ModelError(409,'duplicate_request','此请求已在队列中，不会重复排队')
+            self._check_queue_request(request_id)
+            requested=item.get('requestedDelivery') or self._queue_sessions.get(session_id,{}).get('followupMode','queue')
+        reason=None
+        if requested=='guide':
+            from queue_steering import guide
+            receipt,reason=guide(self,session_id,item,principal,remote_client)
+            if receipt:return {**self.queue_state(session_id),'guidedInput':receipt}
+        with self.lock:
+            self._check_queue_request(request_id)
+            if item.get('kind')=='compact':
+                from queue_commands import compact_guard
+                compact_guard(self,session_id)
             self.queue_seq+=1
-            queued={**({'remoteClient':True} if remote_client else {}),'queueItemId':uuid4().hex,'sourceCommandId':request_id,'clientId':'natsum',
-                    'kind':'sendText','text':item['text'],'attachments':queue_attachment_refs(item.get('textAttachments') or []),
+            queued={**({'remoteClient':True} if remote_client else {}),'queueItemId':uuid4().hex,'sourceCommandId':request_id,'clientId':item.get('clientId','natsum'),
+                    'kind':item.get('kind','sendText'),'text':item['text'],'attachments':queue_attachment_refs(item.get('textAttachments') or []),
                     'delivery':{'requested':'queue','admitted':'queue'},
                     'order':{'admissionSeq':self.queue_seq},'steer':{'state':'notRequested'},
                     'dispatch':{'state':'queued'},'admittedAt':time.time()*1000,
@@ -364,108 +691,66 @@ class Runs:
                     **({'selectedFile':item['selectedFile']} if item.get('selectedFile') else {}),
                     'textAttachments':copy.deepcopy(item.get('textAttachments') or []),
                     'started':item.get('started') or time.time()*1000}
+            queued.update(inputOrigin='mobile' if remote_client else 'desktop',
+                          **{name:copy.deepcopy(item[name]) for name in ('mode','planEnabled','planActivation','inheritedPlan','source','genUiContext','conversationQuotes','sharedContextRefs','toolDisallowlist','backgroundDispatch') if name in item})
+            if reason:
+                queued.update(delivery={'requested':'guide','admitted':'queue','fallbackReasonCode':reason},
+                              steer={'state':'fellBack','reasonCode':reason})
+            if item.get('provider'):
+                queued['modelSelection']=item.get('modelSelection') or {'providerId':item['provider'],'modelId':item['model'],
+                    **({'options':{'reasoningLevel':item['effort']}} if item.get('effort') else {})}
             if principal:
                 queued['principal']=principal
                 self._queue_tokens[queued['queueItemId']]=account_token
             self.queue.append(queued)
-            try:self._renumber()
+            try:self._renumber(session_id)
             except Exception:
                 self.queue.remove(queued)
                 self._queue_tokens.pop(queued['queueItemId'],None)
                 raise
-        # 空档立即派发（与普通发送同等的 startNow 语义，忽略暂停标记）；
-        # 忙碌时留在队列，由当前轮的 _consume 收口后自动 drain。
-        with self.lock:
-            idle=session_id not in self.paused and not any(row['sessionId']==session_id and not row['done'] for row in self.rows.values())
-        self._drain(session_id,force=idle)
+        # 空档自动派发；在派发锁内检查暂停，避免覆盖刚收到的暂停操作。
+        self._drain(session_id)
         return self.queue_state(session_id)
 
-    def dequeue(self,queue_item_id):
-        """撤回一条排队消息（原生 deleteQueueItem）。已派发的项不在队列中，报 404。"""
+    def _queue_item_session(self,key):
         with self.lock:
-            prior=len(self.queue)
-            self.queue=[item for item in self.queue if item['queueItemId']!=queue_item_id]
-            if len(self.queue)==prior:
-                raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
-            self._renumber()
+            match=next((entry for entry in self.queue if entry['queueItemId']==key),None)
+            if not match:raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
+            return match['sessionId']
+
+    def dequeue(self,queue_item_id,*,account_token=None):
+        self.queue_command(self._queue_item_session(queue_item_id),'deleteQueueItem',
+                           {'queueItemId':queue_item_id},account_token)
         return self.queue_state()
 
     def send_now(self,queue_item_id,*,account_token=None):
-        """立即发送（原生 sendQueuedNow）：提到队首；当前轮在跑就先停止。
-        cancel 可能重新标记暂停，因此解除暂停放在取消之后；当前轮未停妥时
-        _drain 会等它的 _consume 收口，届时 autoDrain 已恢复，队首自然派发。"""
-        with self.lock:
-            item=next((queued for queued in self.queue if queued['queueItemId']==queue_item_id),None)
-            if item is None:
-                raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
-            self._reconnect_item(item,account_token)
-            self.queue.remove(item)
-            self.queue.insert(0,item)
-            self._renumber()
-            session_id=item['sessionId']
-            active=next((row for row in self.rows.values()
-                         if row['sessionId']==session_id and not row['done']),None)
-            request_id=active['turn']['id'] if active else None
-        if request_id is not None:
-            try:
-                self.cancel(request_id)
-            except ModelError:
-                # 当前轮恰好在取消前收口；其 _consume 会 drain，这里兜底再试一次。
-                pass
-        with self.lock:
-            # 显式「立即发送」即使用户刚刚 stop 过，也解除该会话的队列暂停。
-            self.paused.pop(session_id,None)
-        self._drain(session_id,force=True)
-        return self.queue_state(session_id)
+        return self.queue_command(self._queue_item_session(queue_item_id),'sendQueuedNow',
+                                  {'queueItemId':queue_item_id},account_token)
 
-    def reorder(self,queue_item_id,before_queue_item_id):
-        """拖拽排序（原生 reorderQueueItem）：移动到锚点项之前；锚点为空即队尾。"""
-        with self.lock:
-            item=next((queued for queued in self.queue if queued['queueItemId']==queue_item_id),None)
-            if item is None:
-                raise ModelError(404,'queue_item_not_found','排队消息不存在或已派发')
-            if before_queue_item_id==queue_item_id:return self.queue_state()
-            remaining=[other for other in self.queue if other is not item]
-            if before_queue_item_id is None:
-                remaining.append(item)
-            else:
-                position=next((index for index,queued in enumerate(remaining)
-                               if queued['queueItemId']==before_queue_item_id and queued['sessionId']==item['sessionId']),None)
-                if position is None:
-                    raise ModelError(404,'queue_item_not_found','排序锚点不存在或已派发')
-                remaining.insert(position,item)
-            self.queue=remaining
-            self._renumber()
+    def reorder(self,queue_item_id,before_queue_item_id,*,account_token=None):
+        self.queue_command(self._queue_item_session(queue_item_id),'reorderQueueItem',
+            {'queueItemId':queue_item_id,'beforeQueueItemId':before_queue_item_id},account_token)
         return self.queue_state()
 
     def conversation_queue(self,sid):
-        # sessionId is an HTTP routing field, not part of the strict V4 wire schema.
+        # Keep the strict Gloom wire shape independent from local queue metadata.
         state=self.queue_state(sid)
+        state.pop('revision',None)
+        state.pop('followupMode',None)
         for item in state['items']:item.pop('sessionId',None)
         return state
 
-    def queue_command(self,sid,kind,body,token=None):
-        if kind=='setAutoDrain':
-            if body['autoDrain']:return self.resume(sid,account_token=token)
-            with self.lock:self.paused[sid]='stopped'
-            return self.queue_state(sid)
-        key=body['queueItemId']
-        with self.lock:
-            item=next((item for item in self.queue if item['queueItemId']==key and item['sessionId']==sid),None)
-            if not item:raise ModelError(404,'queue_item_not_found','本会话没有这条排队消息')
-            if kind=='deleteQueueItem':return self.dequeue(key)
-            if kind=='reorderQueueItem':return self.reorder(key,body.get('beforeQueueItemId'))
-            if kind!='sendQueuedNow':raise ModelError(400,'invalid_queue_action','未知队列操作')
-            if body.get('modelExecution') or body.get('highspeedMeta'):
-                raise ModelError(409,'queue_model_execution','请使用当前 DeekSuck 或本机模型配置')
-            selected=body.get('modelSelection') or {}
-            if selected and (selected.get('modelId')!=item['model'] or selected.get('providerId')!=item.get('provider')):
-                raise ModelError(409,'queue_selection_changed','模型已变化，请重新确认排队消息')
-        return self.send_now(key,account_token=token)
+    def queue_command(self,sid,kind,body,token=None,*,client_id='natsum',command_id=None,
+                      expected_revision=None,remote_client=False):
+        from queue_commands import execute
+        return execute(self,sid,kind,body,token,client_id=client_id,command_id=command_id,
+            expected_revision=expected_revision,remote_client=remote_client)
 
     def resume(self,session_id=None,*,account_token=None):
         """恢复队列自动派发（原生 setAutoDrain(true)）：空闲立即消费，忙碌仅武装。"""
         with self.lock:
+            if any(session_id is None or sid==session_id for sid in self._editing):
+                raise ModelError(409,'session_busy','请等待当前发送操作完成')
             for item in self.queue:
                 if session_id is None or item['sessionId']==session_id:self._reconnect_item(item,account_token)
             if session_id is not None:
@@ -473,9 +758,11 @@ class Runs:
                     raise ModelError(404,'queue_paused','该会话没有暂停的队列')
                 self.paused.pop(session_id,None)
                 targets=[session_id]
+                self._renumber(session_id)
             else:
+                targets=list(dict.fromkeys([*self.paused,*(item['sessionId'] for item in self.queue)]))
                 self.paused.clear()
-                targets=list(dict.fromkeys(item['sessionId'] for item in self.queue))
+                for target in targets:self._renumber(target)
         for target in targets:
             self._drain(target)
         return self.queue_state(session_id)
@@ -485,25 +772,19 @@ class Runs:
         with self.lock:
             rows=sorted((row for row in self.rows.values() if row['sessionId']==session_id),
                         key=lambda row:row['turn']['started'])
-        messages=[]
-        for row in rows:
-            turn=row['turn']
-            if turn.get('state')!='completedSuccess':continue
-            messages.append({'role':'user','content':queue_input_text(turn)})
-            if turn.get('answer'):messages.append({'role':'assistant','content':turn['answer']})
-        return messages
+        return role_messages(row['turn'] for row in rows)
 
     def _drain(self,session_id,force=False):
         """派发队列：会话空闲且未暂停时，按序把队首消息变成正式 chat 运行。
         force（立即发送）忽略暂停但只消费一项；其余错误重新入队并暂停，等待用户处理。"""
         while True:
             with self.lock:
-                if self.closed or session_id in self._dispatching or any(w.sid==session_id for w in self.workflows.values()):return
+                if self.closed or session_id in self._editing or session_id in self._dispatching or any(w.sid==session_id for w in self.workflows.values()):return
                 reason=self.paused.get(session_id)
                 if reason and not force:
                     return
                 item=next((queued for queued in self.queue if queued['sessionId']==session_id),None)
-                if item is None:
+                if item is None or item.get('editLock'):
                     return
                 if any(row['sessionId']==session_id and not row['done'] for row in self.rows.values()):
                     return
@@ -511,33 +792,28 @@ class Runs:
                 self._dispatching[session_id]=item
             try:
                 self._dispatch(item)
-            except ModelError as error:
-                logging.getLogger('natsum.services').warning('queue dispatch failed: %s %s', error.code, error.message)
+            except Exception as error:
+                log=logging.getLogger('natsum.services')
+                if isinstance(error,ModelError):log.warning('queue dispatch failed: %s %s',error.code,error.message)
+                else:log.exception('queue dispatch crashed')
                 with self.lock:
                     self._dispatching.pop(session_id,None)
-                    item['dispatch']={'state':'queued'}
-                    self.queue.insert(0,item)
-                    self._renumber()
-                    if error.code!='session_busy':
-                        # session_busy 只是别人抢先占住了会话，下次 drain 自然重试；
-                        # 其余失败（模型不可用等）暂停队列，让用户看到原因后手动恢复。
-                        self.paused[session_id]='error'
-                return
-            except Exception:
-                logging.getLogger('natsum.services').exception('queue dispatch crashed')
-                with self.lock:
-                    self._dispatching.pop(session_id,None)
-                    item['dispatch']={'state':'queued'}
-                    self.queue.insert(0,item)
-                    self._renumber()
-                    self.paused[session_id]='error'
+                    # A receipt can fail *after* the native owner committed
+                    # the turn. Never replay admitted tools on a later resume.
+                    if not self._queue_committed(item['requestId']):
+                        item['dispatch']={'state':'queued'}
+                        self.queue.insert(0,item)
+                    if getattr(error,'code',None)!='session_busy' and any(
+                            row['sessionId']==session_id for row in self.queue):
+                        self.paused.setdefault(session_id,'error')
+                    self._renumber(session_id)
                 return
             with self.lock:
                 self._dispatching.pop(session_id,None)
-                self._renumber()
+                self._renumber(session_id)
                 # 派发成功即用户/系统显式行动成立：清除该会话的暂停标记，
                 # 后续 autoDrain 恢复正常（error 暂停不应粘住下一次成功发送）。
-                self.paused.pop(session_id,None)
+                if self.paused.get(session_id)!='manual':self.paused.pop(session_id,None)
             # A quick native response may have settled while dispatch was locked.
             # Recheck idleness so that its successor is not stranded.
             force=False
@@ -553,22 +829,40 @@ class Runs:
             raise ModelError(401,'login_required','排队时的账号已退出，请登录原账号后恢复')
         if scoped is not None and hasattr(scoped,'for_account'):
             scoped=scoped.for_account(server.deeksuck,token)
+        if item.get('kind')=='sendGoalCommand':
+            from queue_commands import dispatch_goal
+            return dispatch_goal(self,item,scoped,token)
         mode_state=server.modes.change({'op':'get','sessionId':item['sessionId']})
         params={'requestId':item['requestId'],'sessionId':item['sessionId'],
                 'messages':[*(role_history if role_history is not None else self._role_history(item['sessionId'])),
                             {'role':'user','content':queue_input_text(item)}],
                 'model':item['model'],'task':item['task'],'modeRevision':mode_state['revision'],
                 'clientTurn':{key:copy.deepcopy(item[key]) for key in
-                              ('text','textAttachments','workflowStep','selectedFile','started') if key in item}}
+                              ('text','textAttachments','workflowStep','selectedFile','started','sharedContextRefs') if key in item}}
         for key in ('provider','effort','executor','selectedFile'):
             if item.get(key):params[key]=item[key]
         # 与 /chat 路径相同：派发前持有 Host 工作树准入，直到运行收口。
         from native_admission import begin as begin_admission
-        admission=begin_admission(self.server,item['sessionId'])
+        from queue_commands import worktree_config,protect_compact_text
+        protect_compact_text(params,item)
+        config=worktree_config(server,item['sessionId'])
+        admission=begin_admission(self.server,item['sessionId'],**config)
         with self.lock:
             self._admissions[item['requestId']]=admission
         try:
-            begin_chat(server,params,scoped,account_token=token,**({'remote_client':True} if item.get('remoteClient') else {}))
+            config.update({key:item[key] for key in ('mode','planEnabled') if key in item})
+            if item.get('textAttachments') or item.get('conversationQuotes'):
+                config['routingText'] = item['text']
+            if mode_state.get('plan',{}).get('active') or item.get('mode')=='plan' or item.get('planEnabled'):
+                # 进入计划前排队的普通消息无权审批当前计划。
+                config['planActivation']=item.get('planActivation')
+                if item.get('inheritedPlan'):config['inheritedPlan']=True
+            intent={key:item[key] for key in ('conversationQuotes','source','genUiContext','inputOrigin','toolDisallowlist','backgroundDispatch') if key in item}
+            if intent and (item.get('clientId')!='natsum' or item.get('remoteClient')
+                    or set(intent)-{'inputOrigin'}):
+                config['inputIntent']=intent
+            begin_chat(server,params,scoped,account_token=token,**({'remote_client':True} if item.get('remoteClient') else {}),
+                **({'queue_config':config} if config else {}))
         except Exception:
             with self.lock:
                 saved=self._admissions.pop(item['requestId'],None)
@@ -614,6 +908,13 @@ class Runs:
             if self.idle is None:self.idle=IdleTasks(self)
             return self.idle
 
+    def finish_shutdown(self):
+        # Called only after the actor pool has been closed. A settled row can
+        # still be releasing its worktree lease outside the journal lock.
+        with self.lock:
+            self.lock.wait_for(lambda:all(r.get('active') is None for r in self.rows.values()),timeout=5)
+        return self.close()
+
     def close(self):
         if self.closed:return True
         idle=self.idle
@@ -648,7 +949,10 @@ class Runs:
             # 被删会话的排队消息与暂停标记一并回收，不会在之后凭空派发。
             if sessions:
                 self.queue=[item for item in self.queue if item['sessionId'] not in sessions]
-                for sid in sessions:self.paused.pop(sid,None)
+                for sid in sessions:
+                    self.paused.pop(sid,None)
+                    self._queue_sessions.pop(sid,None)
+                    self._branches.pop(sid,None)
                 self._renumber()
 
     def publish_background(self,request_id,frame):
@@ -657,6 +961,7 @@ class Runs:
             if row is None:return
             projection={**row,'turn':copy.deepcopy(row['turn']),
                         **({'_usage_state':copy.deepcopy(row['_usage_state'])} if '_usage_state' in row else {})}
+            if frame.get('kind')=='tool':frame=position_tool(row['turn'],frame)
             self._project(projection,frame)
             if frame.get('kind') in ('approval','question'):projection['background_active']=True
             sequence=self._call('background',jobId=row['jobId'],eventId=uuid4().hex,frame=frame,

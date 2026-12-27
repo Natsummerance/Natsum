@@ -29,6 +29,127 @@ class RunOwnershipTest(unittest.TestCase):
         self.owner.start(name,session,active,{'model':'fixture','messages':[{'role':'user','content':'synthetic task'}]},stream,'oMLX','chat')
         return active
 
+    def test_plan_exit_belongs_to_one_live_revision_and_preserves_access(self):
+        from modes import Modes
+        modes=self.server.modes=Modes()
+        for kernel,frame in (
+            ('dsh',dict(kind='native',method='session.event',params={'event':{'type':'plan/mode','data':{'active':False}}})),
+            ('zcode',dict(kind='tool',name='ExitPlanMode',state='succeeded')),
+            ('loop',dict(kind='native',method='session/update',params={'update':{'type':'tool_call_update','name':'exit_plan','status':'completed'}})),
+            ('claude',dict(kind='native',event={'type':'system','subtype':'status','permissionMode':'default'}))):
+            def change(op='get',**kw):
+                return modes.change(dict(op=op,sessionId=kernel,**kw))
+            change('permission',value='workspace-write')
+            old=change('plan',active=True)['revision']
+            active=SimpleNamespace(executor=kernel,plan_revision=old)
+            row={'sessionId':kernel,'active':active,'done':False}
+            self.owner._sync_plan(row,dict(kind='tool',name='ExitPlanMode',state='cancelled'))
+            self.owner._sync_plan(row,{**frame,'executor':'other'})
+            self.assertTrue(change()['plan']['active'])
+            change('plan',active=False)
+            revision=change('plan',active=True)['revision']
+            self.owner._sync_plan(row,frame)
+            self.assertTrue(change()['plan']['active'])
+            active.plan_revision=revision
+            self.owner._sync_plan(row,frame)
+            self.owner._sync_plan(row,frame)
+            final=change()
+            self.assertFalse(final['plan']['active'])
+            self.assertEqual(final['permissions']['currentValue'],'workspace-write')
+            self.assertEqual(final['revision'],revision+1)
+
+    def test_first_tool_position_survives_updates_replay_and_late_background(self):
+        self.start('offsets',iter([
+            {'kind':'reasoning','text':'🌕'},
+            {'kind':'text','text':'先看🔎'},
+            {'kind':'tool','name':'read','id':'first','state':'running','answerOffset':999},
+            {'kind':'text','text':'中间'},
+            {'kind':'tool','name':'read','id':'first','state':'succeeded','result':'ok'},
+            {'kind':'tool','name':'read','id':'second','state':'succeeded','result':'ok'},
+            {'kind':'text','text':'最后'},
+            {'kind':'done'}]))
+        events=list(self.owner.events('offsets'))
+        self.assertEqual([(e['answerOffset'],e['reasoningOffset']) for e in events if e['kind']=='tool'],
+                         [(4,2),(4,2),(6,2)])
+        self.owner.publish_background('offsets',dict(kind='tool',id='second',name='read',state='succeeded',result='late'))
+        history=History(str(self.path),str(self.workspace.root),None)
+        try:
+            saved=history.call({'op':'load','sessionId':'shared'})['turns'][0]
+            self.assertEqual(saved['answer'],'先看🔎中间最后')
+            self.assertEqual([t['answerOffset'] for t in saved['tools']],[4,6])
+        finally:history.close()
+
+    def test_tool_timestamps_follow_native_call_id_across_updates_and_replay(self):
+        def tool(ident,state,**metadata):
+            return dict(kind='tool',name='Agent',id=ident,state=state,**metadata)
+        self.start('clock',iter([
+            tool('a','running',started=1000),tool('b','running',started=1020),
+            tool('a','running',started=1050,childSessionId='child-a'),
+            tool('b','succeeded',started=1070,ended=1072,result='b'),
+            tool('a','succeeded',ended=1120,result='a'),
+            tool('c','succeeded',ended=1122,result='terminal only'),
+            {'kind':'done'}]))
+        frames=[e for e in self.owner.events('clock') if e['kind']=='tool']
+        self.assertEqual([(e['id'],e.get('started')) for e in frames],
+            [('a',1000),('b',1020),('a',1000),('b',1020),('a',1000),('c',None)])
+        self.owner.publish_background('clock',tool('a','succeeded',started=1150,ended=1180,result='details'))
+        def check(turn):
+            a,b,c=turn['tools']
+            self.assertEqual((a['started'],a['ended'],a['result'],a['childSessionId']),
+                             (1000,1120,'details','child-a'))
+            self.assertEqual((b['started'],b['ended']),(1020,1072))
+            self.assertNotIn('started',c)
+            self.assertEqual(c['ended'],1122)
+        check(self.owner.snapshot()['runs'][0])
+        history=History(str(self.path),str(self.workspace.root),None)
+        try:check(history.call({'op':'load','sessionId':'shared'})['turns'][0])
+        finally:history.close()
+        # Older journals saved the latest "running" time in run_end.
+        replay={'sequence':0,'turn':{}}
+        for frame in [tool('a','running',started=1000),tool('a','running',started=1050),
+                      tool('a','succeeded',started=1070,ended=1120),
+                      {'kind':'run_end','turn':{'tools':[tool('a','succeeded',started=1070,ended=1120)]}}]:
+            self.owner._project(replay,frame)
+        self.assertEqual(replay['turn']['tools'][0]['started'],1000)
+        self.owner.close()
+        reopened=Runs(self.server,self.path)
+        try:check(reopened.snapshot()['runs'][0])
+        finally:reopened.close()
+
+    def test_project_pi_native_compaction_and_skip(self):
+        from runs import compaction_marker
+        def marker(kind, **data):
+            return compaction_marker({'kind':'native','executor':'pi','event':dict(type=kind, **data)})
+        self.assertEqual(marker('compaction_start',reason='manual'),
+                         {'type':'compact','origin':'manual','status':'running'})
+        self.assertEqual(marker('compaction_end',reason='manual',errorMessage='Nothing to compact')['status'],'noop')
+        self.assertEqual(marker('compaction_end',errorMessage='network failure')['status'],'failed')
+        self.assertEqual(marker('compaction_end',errorMessage='Nothing to compact',aborted=True)['status'],'cancelled')
+        self.assertEqual(marker('compaction_end',result={'tokensBefore':1024})['tokensBefore'],1024)
+
+    def test_snapshot_isolates_parallel_questions_and_pause_state_by_session(self):
+        with self.owner.lock:
+            for sid in ('work-a','work-b'):
+                self.owner.rows[sid]={'sessionId':sid, 'done':False, 'turn':{'id':sid,'started':1},
+                    'sequence':1,'frames':[{'kind':'approval','requestId':sid,'id':'same'},
+                       {'kind':'question','requestId':sid,'id':'a'},
+                       {'kind':'question','requestId':sid,'id':'b'},
+                       {'kind':'question_end','requestId':sid,'id':'a'}]}
+            self.owner.paused['work-b']='stopped'
+        try:
+            a=self.owner.snapshot('work-a')
+            self.assertTrue(a['queue']['autoDrain'])
+            self.assertEqual([x['requestId'] for x in a['pendingApprovals']],['work-a'])
+            self.assertEqual([(x['requestId'],x['id']) for x in a['pendingQuestions']],[('work-a','b')])
+            self.assertEqual(len(self.owner.snapshot()['pendingApprovals']),2)
+            watch=self.owner.snapshot('work-a',watch=True)
+            self.assertEqual([r['sessionId'] for r in watch['runs']],['work-a'])
+            self.assertEqual(watch['otherRunning'][0]['sessionId'],'work-b')
+            self.assertNotIn('answer',watch['otherRunning'][0])
+            self.assertNotIn('tools',watch['otherRunning'][0])
+        finally:
+            self.owner.rows.clear()
+
     def test_model_observations_replay_last_context_without_republishing(self):
         from native_usage import context_measurements
         observations=[]
@@ -41,7 +162,10 @@ class RunOwnershipTest(unittest.TestCase):
                     'usage':{'prompt_tokens':tokens,'completion_tokens':3,'cached_tokens':2}}
         self.start('observe',iter([call('a',10),call('b',9),call('c',0,'failed'),
                                    {'kind':'text','text':'done'},{'kind':'done'}]))
-        list(self.owner.events('observe'))
+        deltas=[frame['modelCall'] for frame in self.owner.events('observe') if frame.get('kind')=='usage']
+        self.assertEqual([entry['callId'] for entry in deltas],['a','b','c'])
+        self.assertEqual(self.owner.snapshot()['runs'][0]['modelCalls'],deltas)
+        self.assertNotIn('private-prompt',json.dumps(deltas))
         self.assertEqual(len(observations),3)
         first,second,failed=observations
         self.assertLess(first[1]['revision'],second[1]['revision'])
@@ -55,6 +179,7 @@ class RunOwnershipTest(unittest.TestCase):
         recovered=Runs(self.server,self.path)
         try:
             self.assertEqual(recovered.rows['observe']['composition'],second[1])
+            self.assertEqual(recovered.rows['observe']['turn']['modelCalls'],deltas)
             self.assertEqual(len(observations),3)
         finally:recovered.close()
 
@@ -296,8 +421,9 @@ class QueueDeliveryTest(unittest.TestCase):
             data_root=None,titles=None,modes=SimpleNamespace(change=lambda params:{'revision':0,'sessionId':params['sessionId']}))
         self.path=self.root/'history.sqlite'
         self.owner=Runs(self.server,self.path);self.addCleanup(self.owner.close)
-        self.actives={};self.dispatched=[];self.releases={}
-        def fake_begin_chat(server,params,scoped,account_token=None):
+        self.actives={};self.dispatched=[];self.releases={};self.route_text={}
+        def fake_begin_chat(server,params,scoped,account_token=None,*,queue_config=None):
+            self.route_text[params["requestId"]]=(queue_config or {}).get("routingText")
             request_id=params['requestId'];session_id=params['sessionId']
             self.dispatched.append(request_id)
             active=ActiveRequest();active.executor='pi'
@@ -417,6 +543,7 @@ class QueueDeliveryTest(unittest.TestCase):
         self.wait_state('r7','completedSuccess')
         self.assertEqual(self.queued_ids(),[])
         self.assertEqual(self.dispatched,['r5','r7'])
+        self.assertEqual(self.route_text, {'r5':'fifth','r7':None})
 
     def test_cancel_active_run_pauses_queue_until_resume(self):
         self.start_run('r3')

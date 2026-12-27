@@ -225,24 +225,8 @@ def file_summary(turn):
 
 
 def preview(workspace,turns):
-    groups={}
-    for turn in turns:
-        for tool in turn.get('tools') or []:
-            for change in tool.get('observedEdits') or []:
-                groups.setdefault(change['path'],[]).append((tool['name'],change))
-    safe=[];unsafe=[]
-    for path,ops in groups.items():
-        info=dict(path=path,operationCount=len(ops),toolNames=list(dict.fromkeys(k for k,v in ops)))
-        try:current=file_at(workspace,path)
-        except (OSError,UnicodeError,ValueError,RuntimeError):current=None
-        reason=None
-        if not current:reason='file_read_failed'
-        elif any('unsupported' in (c['before'],c['after']) for _,c in ops):reason='unsupported_checkpoint'
-        elif current[2]!=ops[-1][1]['after'] or any(a[1]['after']!=b[1]['before'] for a,b in zip(ops,ops[1:])):reason='external_modified'
-        elif any(not c['patches'] and c['before'] is not None for _,c in ops):reason='checkpoint_missing'
-        if reason:unsafe.append(dict(**info,reason=reason))
-        else:safe.append(dict(**info,action='restore' if ops[0][1]['before'] is not None else 'delete'))
-    return dict(canApply=bool(safe) and not unsafe,safeFiles=safe,unsafeFiles=unsafe,ignoredFiles=[])
+    from native_rewind import plan
+    return plan(workspace,turns)[0]
 
 
 def workflow_instance(value,site,n):
@@ -297,9 +281,11 @@ def workflow(projection,sid,turns,method,p):
     key=p.get('runId')
     check(isinstance(key,str) and 0<len(key)<=128)
     steps=[t for t in turns if isinstance(t.get('workflowStep'),dict) and t['workflowStep'].get('runId')==key]
-    from saved_workflows import directory,journal
+    from saved_workflows import directory,journal,engine_snapshot
     runs=getattr(getattr(projection,'server',None),'runs',None)
     saved=journal(runs,key,sid)
+    checkpoint=engine_snapshot(runs,saved) if method in ('conversationWorkflowRunEventsV4',
+        'conversationWorkflowRunWorkspaceV4','conversationWorkflowRunNodeResultV4') else None
     events=[];nodes=[];outputs={};artifacts={};versions={}
     def event(kind,data):
         raw=as_text(data)
@@ -350,6 +336,40 @@ def workflow(projection,sid,turns,method,p):
             result(ask_site,ask_ord,'ask','ask','completed' if t['state']=='completedSuccess' else 'running' if not t.get('ended') else 'failed',
                    t.get('answer'),t['started'],t.get('ended'),t.get('text'))
     if saved:
+        if checkpoint:
+            # The Gloom event cursor belongs to the engine, not to chat turns.
+            # A resumed ask keeps its original graph coordinate and appends
+            # native events without renumbering any prior event.
+            events.clear()
+            times={}
+            for record in checkpoint['events']:
+                item=record['event']
+                event(item['type'],item)
+                instance=item.get('instance')
+                if instance:
+                    path=(instance['siteId'],instance['ordinal'])
+                    stamp=record.get('timeCreated',saved['createdAt'])
+                    times.setdefault(path,[stamp,stamp])[1]=stamp
+            for entry in checkpoint['nodes']:
+                site,n=entry['siteId'],entry['ordinal']
+                kind=entry['kind']
+                if kind not in ('world-read','world-run','ask'):continue
+                detail=entry.get('input') or {}
+                start,end=times.get((site,n),(saved['createdAt'],saved['updatedAt']))
+                value=entry.get('result')
+                result(site,n,kind,detail.get('op',kind),entry['status'],value,start,end,None)
+                node=nodes[-1]
+                if 'args' in detail:node['args']=detail['args'][:16]
+                if detail.get('truncated'):node['inputTruncated']=True
+                if entry.get('error'):
+                    error=entry['error']
+                    node['error']=dict(code=error.get('code','workflow_error')[:64],message=error.get('message','')[:2000])
+                if isinstance(value,list):node['summary']['resultCount']=len(value)
+                if isinstance(value,dict) and kind=='world-run':
+                    if type(value.get('exitCode')) is int:node['summary']['exitCode']=value['exitCode']
+                    for key_name in ('stdout','stderr'):
+                        if isinstance(value.get(key_name),str):
+                            node['summary'][key_name+'Bytes']=len(value[key_name].encode())
         # 直接启动只展示引擎发布的产物，角色回复保留在节点详情。
         for pos,entry in enumerate(saved['artifacts']):
             try:f=json.loads((directory(runs)/(key+'-'+str(pos)+'.artifact')).read_text())
@@ -387,7 +407,11 @@ def workflow(projection,sid,turns,method,p):
                 artifact(site,n,title,as_text(value),stamp)
     if not events:raise ModelError(404,'workflow_not_found','该会话没有此工作流记录')
     if method=='conversationWorkflowRunEventsV4':return page(events,p,True)
-    if method=='conversationWorkflowRunWorkspaceV4':return dict(nodes=nodes[:2000],truncated=len(nodes)>2000)
+    if method=='conversationWorkflowRunWorkspaceV4':
+        # The strict workspace schema only admits real workspace operations.
+        # Ask output is available through the node-result query and timeline.
+        nodes=[node for node in nodes if node['kind'] in ('world-read','world-run')]
+        return dict(nodes=nodes[:2000],truncated=len(nodes)>2000)
     if method=='conversationWorkflowRunNodeResultV4':
         site=p.get('siteId')
         check(isinstance(site,str))

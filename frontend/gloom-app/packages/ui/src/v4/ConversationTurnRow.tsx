@@ -68,6 +68,13 @@ export function resolveAssistantCopyText(unit: ConversationTurnRenderUnit): stri
   if (!unit.latestAssistantTextRow) {
     return undefined;
   }
+  // Natsum 的工具前说明在「已工作」中单独展示。主回复只复制最后的正文，
+  // 不把过程说明和 JSON 贴回去。原始 Gloom 投影继续使用下方完整回答规则。
+  const latest = unit.latestAssistantTextRow;
+  if (latest.entityId === latest.turnId &&
+    unit.assistantTextRows.some(row => row.assistantResponseId?.startsWith(row.turnId + "/tool/"))) {
+    return latest.text;
+  }
 
   const segments =
     unit.assistantTextRows.length > 0

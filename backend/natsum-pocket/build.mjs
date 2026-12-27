@@ -9,6 +9,9 @@ await mkdir(new URL('dist/',root),{recursive:true});
 await build({entryPoints:{main:fileURLToPath(new URL('main.ts',root)),gateway:fileURLToPath(new URL('src/host/gateway.ts',root))},
  outdir:fileURLToPath(new URL('dist/',root)),outExtension:{'.js':'.mjs'},bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:true,
  banner:{js:'import {createRequire as natsumRequire} from "node:module";import {fileURLToPath as pocketFilePath} from "node:url";import {dirname as pocketDirname} from "node:path";const require=natsumRequire(import.meta.url);const __filename=pocketFilePath(import.meta.url);const __dirname=pocketDirname(__filename);'}});
+if(process.argv.includes('--bundle-only')){
+ console.log('Natsum Pocket gateway built from source');
+}else{
 await mkdir(new URL('assets/',root),{recursive:true});
 const icon=await readFile(new URL('../../frontend/gloom-app/packages/ui/src/assets/natsum-app-icon.png',root));
 const artwork='<img src="data:image/png;base64,'+icon.toString('base64')+'" />';
@@ -22,3 +25,4 @@ try{
  }
 }finally{await browser.close();}
 console.log('Natsum Pocket source build complete');
+}

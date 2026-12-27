@@ -75,6 +75,19 @@ export function buildSkillMentionMarkdown(label: string, skillPath?: string): st
   return `[${escapeMarkdownLabel(`$${label}`)}](${escapeMarkdownDestination(normalizeMarkdownDestination(skillPath))})`;
 }
 
+// Share the composer's escaping rules with the local skill resolver. Display
+// tokens intentionally carry labels only and cannot identify installed files.
+export function readSkillMentionLinks(content: string): { markdown: string; path: string }[] {
+  const links: { markdown: string; path: string }[] = [];
+  LINK_MENTION_MARKDOWN_PATTERN.lastIndex = 0;
+  for (const match of content.matchAll(LINK_MENTION_MARKDOWN_PATTERN)) {
+    if (match[1]?.startsWith("$")) {
+      links.push({ markdown: match[0], path: unescapeMarkdownText(match[2] ?? match[3] ?? "") });
+    }
+  }
+  return links;
+}
+
 export function buildSubagentMentionMarkdown(label: string): string {
   return `@${label}`;
 }

@@ -8,11 +8,11 @@ Natsum 是一款本地编程工作台。Gloom 提供聊天、模型选择、思�
 | --- | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，把 Natsum 拖入「应用程序」 | 原生窗口，自带 Python 和 Node.js。应用采用本地签名，未进行 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，在开始菜单打开 Natsum | 需要已配置的 WSL 2 x64 Linux 发行版和 Python 3.11+。本地服务在 WSL 内运行，界面在 Windows 打开。 |
-| Linux amd64 | `sudo apt install ./Natsum-0.2.12-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
+| Linux amd64 | `sudo apt install ./Natsum-0.2.15-linux-amd64.deb` | Debian / Ubuntu 系列，Python 3.11+。从应用菜单或 `natsum` 启动。 |
 
 在会话输入框下方选择内核、切换模式并查看 TPS。空闲时可为下一轮选择当前内核支持的模式。例如，DSH 支持标准、PTC、极简和创造模式。计划、团队和会话目标的可用性取决于内核。通过输入框加号或「自动化 → 工作流」打开 Gloom 工作流，运行卡支持查看结果和停止执行。项目文件树从左侧项目目录展开。运行记录使用 Dumps 的会话视图，查看后可返回原草稿。
 
-Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发，必要运行依赖、文件搜索工具和 Chisel 一并提供。Claude 保留可选适配代码，专有 CLI／SDK 不随本版分发或镜像，也不因选中适配器自动下载安装；用户自行管理的官方运行时仍须遵守其许可和认证条件，见 NOTICE。DeekSuck 账号不等于 Claude Code 授权。交互终端与工作流脚本沙箱当前使用 macOS 系统接口。
+Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随各平台安装包分发，必要运行依赖、文件搜索工具和 Chisel 一并提供。Claude Code 保留可选适配器。安装包不分发专有 CLI／SDK。用户在桌面端明确选中标有「首次选择时下载」的 Claude Code 后，应用才会从 npm 官方源下载锁定版本到独立目录。账号授权要求见 [NOTICE](../NOTICE.md)。Linux 与 WSL 的 Gloom 终端使用随包的 node-pty。工作流脚本沙箱依赖 macOS 系统接口。
 
 自动路由支持精确模型和编程、办公、文件、计划、目标、工作流等任务规则，可选质量、耗时或 Token 偏好。只在同模型、同任务的有效记录内比较指标。当前随包记录来自 Qwen4 的一次算术短请求，只用于算术任务；编程、办公的初始内核顺序是配置策略。可在内核菜单选择「模型自主选择」，由当前模型发起一次短请求决定本次内核。自有可比较记录可通过 `desktop.json` 的 `routingEvidence` 路径接入，格式见 `backend/natsum-service/routing-evidence.json`。
 
@@ -36,7 +36,18 @@ macOS 原生窗口控制嵌入顶栏。插件设置直接使用 Dumps PluginMana
 
 oMLX、独立 Splash 使用本机回环地址；独立 Splash 从原生 `/v1/models` 和 `/status` 读取模型、上下文与思考档位，不固定模型 ID。省略独立 Splash 地址时使用 oMLX 管理的 Splash 条目。Deeksuck 默认使用 `https://ai.iphone5.cn`，也可在设置中改用自己的 HTTPS 站点或本机服务。
 
-界面按已适配的内核能力显示控件：Dumps 标准／PTC／极简／创造选择器只在 DSH 下显示；Claude 用户钩子设置只在 Claude 下显示。自动路由在选择前显示各候选共有功能。共享计划、目标、团队工具和工作流由 Natsum 公共层适配到内核，不能据此声称所有上游原生功能均已移植。
+界面按已适配的内核能力显示控件：Dumps 标准／PTC／极简／创造选择器只在 DSH 下显示；Claude 用户钩子设置只在 Claude 下显示。自动路由只在存在可用候选时提供对应入口。Pi 和 DSH 极简预设不接收原生计划。手动切到不支持计划的内核时，应用会同步退出计划并把当前会话收紧到只读。普通退出恢复先前权限。
+
+| 前端模式 | 执行范围 | Claude Code |
+| --- | --- | --- |
+| 仅可查看 | 保留读取和提问，限制写入 | `default` 加只读限制 |
+| 工作区内修改 | 可修改选定工作区，按设置确认 | `acceptEdits` 加工作区和审批约束 |
+| 计划 | 仅可用原生计划的内核参与，临时只读 | `plan` |
+| 完全权限 | 明确选中后按内核的完整权限执行 | `bypassPermissions` |
+
+macOS 下，Pi、ZCode、Claude Code、OpenCode 与 Loop 使用进程级写入限制，Codex 和 DSH 采用内核自带的沙盒。内核还可写入必需的私有状态和临时目录。Linux 和 WSL 依赖各内核的原生权限与文件工具检查。完全权限应仅用于信任的项目和插件。
+
+定时和闲时任务沿用同一组模式。向已有会话派发时保留更严格的权限。手机和其他窗口若在选核期间修改权限，本次发送会停止，刷新到新状态后再发。
 
 记忆、技能、命令、定时任务及会话组织复用 Gloom 原服务和仓库，数据保存在 Natsum 自有目录；自动化结果写回共享会话。界面继续使用原组件。原生 CLI 会话恢复、浏览器／电脑控制、云同步及没有宿主实现的插件扩展目前不作为已支持功能展示。
 

@@ -1,3 +1,44 @@
+import {choosePermission,question} from '../native-runtime.mjs';
+
+// Preserve the original option labels on the wire. In DSH a missing custom
+// value means "approved", whereas even an empty custom value means "revise".
+export async function dshQuestion(params,context){
+ const rows=params.questions.map(({id,header,question,detail,intent,options,multiSelect})=>({
+  id,header,question,detail,intent,multiple:multiSelect,allowFreeText:intent?.kind!=='approval',
+  options:options?.map(({label,description})=>({id:label,label,description})),
+ }));
+ const result=await question(rows,params,context);
+ if(result.cancelled)return {cancelled:true};
+ return {answers:rows.map(row=>{
+  const answer=result.answers[row.id],values=Array.isArray(answer)?answer:[answer];
+  const labels=new Set(row.options?.map(o=>o.id)),custom=values.filter(v=>!labels.has(v)).join('\n');
+  return {id:row.id,selected:values.filter(v=>labels.has(v)),...(custom?{custom}:{})};
+ })};
+}
+
+export async function dshApproval(params,context){
+ const selected=await choosePermission({id:params.callId,name:params.toolName,summary:params.reason||params.toolName,
+  detail:params.detail,preview:params,options:[{id:'allowed-once',label:'允许本次'},{id:'rejected',label:'拒绝'},{id:'cancelled',label:'取消'}]},context);
+ return {outcome:selected??'cancelled'};
+}
+
+// DSH puts relay messages and completion notices into the parent's inbox.
+// A late notice starts a separate native turn. Only trust the durable source
+// on the actual messages, never words in a user-authored prompt.
+function backgroundNotice(messages,session){
+ if(session.header.origin==='subagent'||!messages.length)return;
+ const sources=messages.map(message=>message.source);
+ if(!sources.every(s=>s?.senderSessionId&&(
+  s.kind==='subagent-settled'&&s.form==='notice'||s.kind==='agent-message'&&s.form==='relay'
+ )))return;
+ const workId=sources[0].senderSessionId;
+ // Multiple children may be delivered together. This has no single workId.
+ if(!sources.every(s=>s.senderSessionId===workId))return {};
+ const reason=sources.findLast(s=>s.kind==='subagent-settled')?.stopReason;
+ const status=reason==='completed'?'completed':reason==='aborted'?'killed':'failed';
+ return {backgroundSource:'subagent',workId,...(reason?{subagentResult:{status}}:{})};
+}
+
 // Original Cordis admission/header hooks; this adapter never drives a turn.
 export function installNativeAdmission(ctx){
  const bindings=new Map(),admitted=new Map();
@@ -14,6 +55,33 @@ export function installNativeAdmission(ctx){
   const binding=bindings.get(String(request.sessionId));
   if(binding)result.set('X-Natsum-Request-Id',binding.requestId);
   return result;
+ });
+ // 原生分支由 Web Controller 写入，没有 SDK handle。只接管已由 /remote-admit
+ // 确认归属的交互，未绑定的远程请求仍由 Gateway 处理。
+ const owner=request=>{
+  const session=request.agent?.session;
+  if(!session)return;
+  const parent=session.header.origin==='subagent'&&session.header.parentSession;
+  return (parent&&bindings.get(String(parent))||bindings.get(String(session.id)))?.requestId;
+ };
+ const offQuestion=ctx.on('user-questions/request',async(request,next)=>{
+  const requestId=owner(request);
+  if(!requestId)return next();
+  const result=await dshQuestion({questions:request.questions,sessionId:String(request.agent.session.id),
+   callId:request.wait?.callId},{requestId,signal:request.signal});
+  if(result.cancelled){
+   const {dshRequire}=await import('./dsh-dependencies.mjs');
+   const {UserQuestionError}=await import(dshRequire.resolve('@deepseek-ai/dsh-user-questions'));
+   throw new UserQuestionError('The user dismissed the question','ASK_CANCELLED');
+  }
+  return result;
+ });
+ const offApproval=ctx.on('approval/request',async(request,next)=>{
+  const requestId=owner(request);
+  if(!requestId)return next();
+  const {callId,toolName,reason,signal}=request;
+  const result=await dshApproval({callId,toolName,reason},{requestId,signal});
+  return result.outcome;
  });
  const offStep=ctx.on('agent/pre-step',async(payload,next)=>{
   if(process.env.NATSUM_NATIVE_ADOPTION_ENABLED!=='1')return next();
@@ -36,7 +104,9 @@ export function installNativeAdmission(ctx){
      body:JSON.stringify({sessionId,requestId:nativeRequestId,nativeRequestIds:ids,
       modelId:modelSelection.model,providerId:modelSelection.provider,reasoningEffort:modelSelection.reasoningEffort,
       cwd:agent.session.header.cwd,content:inputs.flatMap(message=>message.content),
-      parentSessionId:agent.session.header.parentSession,turn:payload.turn,step:payload.step})});
+      parentSessionId:agent.session.header.parentSession,sessionOrigin:agent.session.header.origin,
+      originMeta:ids.length?undefined:backgroundNotice(inputs,agent.session),
+      turn:payload.turn,step:payload.step})});
     const result=await response.json();
     if(!response.ok)throw Object.assign(Error(result.error?.message??'Native turn admission failed'),{code:result.error?.code});
     bind({sessionId,requestId:result.requestId,nativeRequestId,turn:payload.turn});
@@ -54,5 +124,5 @@ export function installNativeAdmission(ctx){
    for(const key of admitted.keys())if(key.startsWith(prefix))admitted.delete(key);
   }
  });
- return {bind,dispose(){offHeaders();offStep();offTurn();bindings.clear();admitted.clear();}};
+ return {bind,dispose(){offHeaders();offQuestion();offApproval();offStep();offTurn();bindings.clear();admitted.clear();}};
 }

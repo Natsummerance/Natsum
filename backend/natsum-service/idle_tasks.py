@@ -8,13 +8,11 @@ import time
 from uuid import uuid4
 
 from omlx import ModelError
+from modes import MODE_PERMISSIONS, require_native_plan
 
 METHODS = ('getCodingPlanSupport','getTakeNumberAvailability','createTask','cancelTask',
            'pauseTask','continueTask','deleteTask','deleteHistory','updateTask','get','list')
 END = {'completed','failed','cancelled'}
-PERMISSIONS = {'plan':'read-only','guarded':'read-only','default':'workspace-write',
-               'build':'workspace-write','edit':'workspace-write','acceptEdits':'workspace-write',
-               'yolo':'danger-full-access','bypassPermissions':'danger-full-access'}
 LIMIT = 100
 def now():
     return int(time.time()*1000)
@@ -52,7 +50,9 @@ class IdleTasks:
 
     @staticmethod
     def _public(row):
-        return deepcopy({k:v for k,v in row.items() if not k.startswith('_')}) if row else None
+        if not row:return None
+        return deepcopy({**{k:v for k,v in row.items() if not k.startswith('_')},
+                         "executor":row.get("_executor") or "auto"})
 
     def _reconcile(self,row,recover=False):
         with self.runs.lock:
@@ -71,7 +71,9 @@ class IdleTasks:
         for field,limit in [('title',256),('prompt',100000)]:
             v=row.get(field)
             require(isinstance(v,str) and v.strip() and len(v)<=limit)
-        require(isinstance(row.get('permissionMode'),str) and row['permissionMode'] in PERMISSIONS,'当前内核不支持此权限模式')
+        require(isinstance(row.get('permissionMode'),str) and row['permissionMode'] in MODE_PERMISSIONS,'当前内核不支持此权限模式')
+        if row['permissionMode']=='plan':
+            require_native_plan(row['_executor'])
         sel=row.get('modelSelection')
         require(isinstance(sel,dict) and isinstance(sel.get('modelId'),str) and sel['modelId'].strip())
         require(sel.get('providerId') in ('oMLX','DeekSuck'),'请选择 oMLX 或 DeekSuck 模型')
@@ -109,7 +111,8 @@ class IdleTasks:
                 ident=uuid4().hex
                 row={k:p[k] for k in ('title','prompt','permissionMode','modelSelection','projectId','hostId','workspaceIdentity') if k in p}
                 row.update(offPeakTaskId=ident,workspacePath=root,workspaceKey=p.get('workspaceKey') or root,
-                           createdAt=now(),_owner=owner,_executor=executor or 'auto',_remote=remote,_request=uuid4().hex)
+                           createdAt=now(),_owner=owner,_executor=executor or 'auto',_remote=remote,_request=uuid4().hex,
+                           _modeVersion=2)
                 self._validate(row)
                 self._queue(row,token)
                 self.rows[ident]=row
@@ -145,6 +148,8 @@ class IdleTasks:
                     require(set(args[1])<={'title','prompt','permissionMode','modelSelection'})
                     updated={**row,**args[1]}
                     self._validate(updated)
+                    if updated['permissionMode']!=row['permissionMode']:
+                        updated['_modeVersion']=2
                     row.update(updated)
                 row['updatedAt']=now()
                 if row['status']!='queued':self.tokens.pop(ident,None)
@@ -200,9 +205,17 @@ class IdleTasks:
                    startedAt=now(),updatedAt=now())
         self._save()
         modes=self.runs.server.modes
-        modes.change(dict(op='permission',sessionId=sid,value=PERMISSIONS[row['permissionMode']]))
-        if row['permissionMode']=='plan':modes.change(dict(op='plan',sessionId=sid,active=True))
+        mode=row['permissionMode']
+        # Previously queued guarded tasks carried a read-only ceiling. Reopening
+        # an old queue must not grant new file privileges after an upgrade.
+        permission=MODE_PERMISSIONS[mode]
+        if mode=='guarded' and row.get('_modeVersion',1)<2:
+            permission='read-only'
+        modes.change(dict(op='permission',sessionId=sid,value=permission))
+        if mode=='plan':
+            modes.change(dict(op='plan',sessionId=sid,active=True,executor=row['_executor']))
         item=dict(queueItemId=ident,requestId=row['_request'],sessionId=sid,provider=model['providerId'],
                   model=model['modelId'],effort=model['options'].get('reasoningLevel'),text=row['prompt'],
-                  task='chat',executor=row['_executor'],principal=row['_owner'],remoteClient=row['_remote'])
+                  task='chat',executor=row['_executor'],principal=row['_owner'],remoteClient=row['_remote'],
+                  backgroundDispatch=True,toolDisallowlist=['OffPeakCreate'])
         self.runs._dispatch(item,account_token=token)

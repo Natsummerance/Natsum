@@ -21,8 +21,6 @@ function toWebResult(result, maxResults) {
 
 function apply(ctx, config) {
   const limits = config ?? {}
-  // 诊断日志：确认插件在 dsh 运行时确实装载并注册（stderr 进 /tmp/dsh-sdk-stderr.log）。
-  try { process.stderr.write('[natsum-web-search] applying; ctx.web=' + typeof ctx.web + '\n') } catch {}
   const provider = {
     id: 'natsum-keyless',
     title: 'Natsum 内置搜索',
@@ -55,6 +53,7 @@ function apply(ctx, config) {
     },
   }
   ctx.web.registerSearchProvider(provider)
+  if (process.env.NATSUM_NATIVE_DEBUG !== '1') return
   try { process.stderr.write('[natsum-web-search] search provider registered: natsum-keyless\n') } catch {}
   // 诊断：注册后与稍后各打印一次完整路由状态——provider 目录、各路由实际选中的
   // provider、就绪状态与环境变量。定位「provider 已注册但 web_search 不出现」类问题。

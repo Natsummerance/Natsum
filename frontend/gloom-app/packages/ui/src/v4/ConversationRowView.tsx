@@ -23,6 +23,7 @@ import {
   FileIcon,
   InfoIcon,
   PencilIcon,
+  RotateCwIcon,
   TrendingUpDownIcon,
   XIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import {
   TID_V4_EDIT_ATTACHMENT_REMOVE,
   TID_V4_EDIT_IN_COMPOSER_HINT,
   TID_V4_FORK,
+  TID_V4_RETRY,
   TID_V4_ROW,
   TID_V4_ROW_ATTACHMENTS,
   testId,
@@ -1136,6 +1138,7 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   const hasAttachmentArea = hasAttachments || hasContextReferences;
   const hasAttachmentPills =
     hasFileAttachments ||
+    pluginUiContexts.length > 0 ||
     codeCommentContexts.length > 0 ||
     webElementContexts.length > 0 ||
     pptxElementReferences.length > 0 ||
@@ -1363,6 +1366,7 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   turnId,
   sourceCommandIds = EMPTY_SOURCE_COMMAND_IDS,
   onFork,
+  onRetry,
   className,
 }: {
   rowId: number;
@@ -1380,6 +1384,7 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   const { intl, locale } = useGloomIntl();
   const copyLabel = intl.formatMessage({ id: "chat.message.copy" });
   const forkLabel = intl.formatMessage({ id: "chat.message.fork" });
+  const retryLabel = intl.formatMessage({ id: "common.retry" });
   const timeLabel = formatMessageTimeLabel(createdAt, locale, intl);
   const resolveTooltip = (label: string): string | undefined =>
     compactForRemoteControl ? undefined : label;
@@ -1429,6 +1434,16 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
             <TrendingUpDownIcon className="size-3.5" />
           </MessageAction>
         )
+      ) : null}
+      {onRetry && entityId ? (
+        <MessageAction
+          label={retryLabel}
+          tooltip={resolveTooltip(retryLabel)}
+          data-testid={testId(TID_V4_RETRY, String(rowId))}
+          onClick={() => onRetry({ rowId, entityId })}
+        >
+          <RotateCwIcon className="size-3.5" />
+        </MessageAction>
       ) : null}
       {/* DSH 风格：本轮 token 用量与复制/fork/时间同排（原轮尾独立用量行已并入这里）；
           点赞/点踩反馈已移除，turnUsage 缺席（旧快照）时用量自然不显示。 */}

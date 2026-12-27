@@ -21,7 +21,7 @@ async function main(){
  })
  await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve))
  const local='http://127.0.0.1:'+proxy.address().port
- const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+ const browser=await chromium.launch({executablePath:process.platform==='darwin'?require('node:path').join(__dirname,'chrome-mac-fixture.sh'):process.env.NATSUM_CHROME,headless:true})
  try{
   const context=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:390,height:844},serviceWorkers:'block'})
   const page=await context.newPage()

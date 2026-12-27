@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import {
   compareDocumentPluginPriority,
-  isPublicStoreMarketplaceId,
   resolvePluginDisplayName,
   sortPluginStoreEntries,
 } from "@gloom/shared";
+import { isPublicStoreMarketplaceId } from "@/lib/pluginStoreNavigation.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 import {
   Command,

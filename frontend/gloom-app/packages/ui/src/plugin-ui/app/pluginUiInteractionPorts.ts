@@ -19,7 +19,11 @@ export interface PluginUiInteractionCallbacks {
       content?: Array<Record<string, unknown>>;
       structuredContent?: unknown;
     },
-    context: { consumeUserGesture(): Promise<boolean>; assertCurrent(): void },
+    context: {
+      consumeUserGesture(): Promise<boolean>;
+      assertCurrent(): void;
+      sandbox?: Pick<PluginSandboxHandle, "sandboxId" | "initId">;
+    },
   ): Promise<void>;
   onUpdateModelContext?(payload: {
     content: Array<Record<string, unknown>>;
@@ -88,6 +92,7 @@ export function wirePluginUiInteractions(
           },
           {
             assertCurrent,
+            sandbox: { sandboxId: handle!.sandboxId, initId: handle!.initId },
             consumeUserGesture: () =>
               handle ? platform.consumeUserGesture(handle.sandboxId) : Promise.resolve(false),
           },

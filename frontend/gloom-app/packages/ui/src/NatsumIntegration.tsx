@@ -2,6 +2,11 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { GloomTaskListQuery, WindowHostControllerTaskListResult } from "@gloom/services";
 import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 
+export type NatsumSubagent = Pick<import("./v4/NatsumConversation.js").LocalSnapshot,"sessionId"|"rows"|"phase">;
+export type ReadNatsumSubagent = (params: {
+  workspacePath:string; parentSessionId:string; childSessionId:string;
+}, signal:AbortSignal) => Promise<NatsumSubagent>;
+
 export interface NatsumChatPresentation {
   mode: "compact" | "standard" | "detailed" | "verbose";
   collapseTiming: "completion" | "next-input";
@@ -12,6 +17,8 @@ export interface NatsumChatPresentation {
   settledReasoningPreview: boolean;
   programCallsOpen: boolean;
   performanceUsage: "compact" | "detailed";
+  /** 只保存当前会话手动切换的工作段，实时行转入虚拟列表时复用。 */
+  workDisclosure?: Map<string, boolean>;
 }
 export interface NatsumTurnUsage {
   prompt_tokens?: number;
@@ -70,6 +77,8 @@ export interface NatsumModelSelectionFooterAction {
 
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
 export const NatsumIntegration = createContext<{
+  /** Gloom 拥有标签、输入框及时间线。宿主仅为该标签装配独立的本地会话和模型。 */
+  renderSelectionSideChat?: (parentId:string, childId:string, onUnavailable:()=>void, pane:ReactNode)=>ReactNode;
   conversationInline?: ReactNode;
   workflows?: {
     importDefinition(workspace:string,file:File):Promise<void>;
@@ -79,6 +88,9 @@ export const NatsumIntegration = createContext<{
   };
   workflowSupported?: boolean;
   conversationPage?: ReactNode;
+  /** Only supplied for sessions with a real Dumps team board. */
+  openTeam?: () => void;
+  readSubagent?: ReadNatsumSubagent;
   /** 会话框顶行视图切换（对话/轨迹/统计）；与顶行右端图标共用同一行。 */
   conversationViewTabs?: ReactNode;
   /** 输入框＋菜单的会话级动作（计划模式等）；计划标识只随 composer 内 ConversationBadges 显示。 */
@@ -88,6 +100,8 @@ export const NatsumIntegration = createContext<{
     submit(orderId:string,reference:string): Promise<unknown>;
   };
   composerSessionActions?: NatsumComposerSessionAction[];
+  /** 缺省为当前选中的闲时内核。定时任务固定传 auto。 */
+  taskPlanSupported?: (executor?:string)=>boolean;
   /** 模型选择下拉的协作选项（多智能体协作），不放 footer。 */
   modelSelectionFooterActions?: readonly NatsumModelSelectionFooterAction[];
   localProject?: {root:string;tree:ReactNode};

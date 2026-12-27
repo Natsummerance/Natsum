@@ -5,6 +5,7 @@
 // ~/.claude/settings.json 与 ~/.codex/config.toml 的做法一致。
 // 没有选择或状态文件不可读时默认 relay（deeksuck-omlx 前端接入的本机中转）。
 import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {dirname, join} from 'node:path';
 
 function readState(file){
@@ -14,18 +15,28 @@ function readState(file){
  }catch{return null;}
 }
 
-export function ccSwitchTarget(kernel){
+function selectedTarget(kernel){
  const file=process.env.NATSUM_CC_SWITCH_FILE;
  if(file){
   const state=readState(file);
   const id=state?.selections?.[kernel];
   const rows=Array.isArray(state?.custom?.[kernel])?state.custom[kernel]:[];
-  const custom=rows.find(row=>row&&row.id===id);
+  const custom=rows.find(row=>row&&row.id===id&&id!=='official'&&id!=='deeksuck-omlx');
   if(custom&&typeof custom.baseUrl==='string'&&/^https?:\/\//.test(custom.baseUrl))
    return {mode:'custom',baseUrl:custom.baseUrl.replace(/\/+$/,''),apiKey:typeof custom.apiKey==='string'?custom.apiKey:''};
   if(id==='official')return {mode:'official',baseUrl:'',apiKey:''};
  }
  return {mode:'relay',baseUrl:'',apiKey:''};
+}
+
+export function ccSwitchTarget(kernel){
+ const target=selectedTarget(kernel),expected=process.env.NATSUM_CC_SWITCH_DIGEST;
+ if(expected){
+  const snapshot=JSON.stringify([target.mode,target.baseUrl,target.apiKey]);
+  if(createHash('sha256').update(snapshot).digest('hex')!==expected)
+   throw Error('供应商在内核启动期间已切换，请重新发送');
+ }
+ return target;
 }
 
 function readJson(file){
@@ -78,7 +89,7 @@ export function ccSwitchProfile(kernel,profile,target,baseUrl='',apiKey=''){
   const url=base.endsWith('/v1')?base:base+'/v1';
   kept.unshift('model_provider = "natsum"');
   kept.push('','[model_providers.natsum]','name = "Natsum"','base_url = '+JSON.stringify(url),
-   'env_key = "NATSUM_OPENAI_API_KEY"','wire_api = "responses"','supports_websockets = false',
+   ...(target.mode==='custom'&&!key?[]:['env_key = "NATSUM_OPENAI_API_KEY"']),'wire_api = "responses"','supports_websockets = false',
    'request_max_retries = 0','stream_max_retries = 0','');
  }
  mkdirSync(profile,{recursive:true});

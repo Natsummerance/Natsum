@@ -21,6 +21,18 @@ DATA = (Path.home() / "Library/Application Support/Natsum" if MAC else
         Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "Natsum")
 DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 
+def link_linux_terminal(staging):
+    # Gloom resolves from its frontend package. Reuse the *whole* matching
+    # Linux node-pty package from the locked DSH tree, never mix native ABIs.
+    pty = staging / 'backend/natsum-dsh/node_modules/node-pty'
+    required = ('package.json', 'lib/index.js', 'prebuilds/linux-x64/pty.node')
+    if not all((pty / name).is_file() for name in required):
+        raise ValueError('Linux terminal runtime is incomplete')
+    target = staging / 'frontend/gloom-app/node_modules/node-pty'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(os.path.relpath(pty, target.parent), target_is_directory=True)
+
+
 def install_code():
     digest = (HERE / "core.sha256").read_text().split()[0]
     kernel_digest = (HERE/"kernels.sha256").read_text().strip()
@@ -56,6 +68,8 @@ def install_code():
                         or ".." in Path(entry.name).parts):
                     raise ValueError("Invalid kernel archive entry")
                 bundle.extract(entry,staging)
+        if sys.platform == 'linux':
+            link_linux_terminal(staging)
         sys.path.insert(0,str(staging/"backend/natsum-service"))
         from kernel_install import destination
         claude = staging/"backend/natsum-claude"
@@ -63,7 +77,35 @@ def install_code():
         staging.rename(target)
     return target
 
-def start(workspace=None):
+def record_process(path, record):
+    # The launcher lock covers both the hand-off and the PID update. Readers
+    # (including the newly attached Electron process) see a complete document.
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            json.dump(record, stream)
+            stream.close()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def reclaim_desktop(record, parent):
+    # Only a previous packaged desktop owner can hand its detached worker to
+    # the next window. Never claim a CLI worker or a second, still-live window.
+    previous = record.get("desktopPid")
+    if not parent or parent <= 1 or type(previous) is not int or previous <= 1:
+        return False
+    try:
+        os.kill(previous, 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, OverflowError):
+        pass
+    return False
+
+
+def start(workspace=None, desktop_pid=None):
     lock = (DATA / "launcher.lock").open("a+")
     fcntl.flock(lock, fcntl.LOCK_EX)
     cfg_file = DATA / "desktop.json"
@@ -88,6 +130,9 @@ def start(workspace=None):
                     connection.request("POST", "/natsum-files/v1/workspace/info", "{}", {"Origin": url, "Content-Type":"application/json"})
                     reply = connection.getresponse()
                     if reply.status == 200 and json.load(reply)["value"]["root"] == str(selected.resolve()):
+                        if previous.get("workspace")==str(selected.resolve()) and reclaim_desktop(previous, desktop_pid):
+                            record_process(status, {**previous,"desktopPid":desktop_pid})
+                            return url, previous["pid"], True
                         return url, previous["pid"], False
                 finally:
                     connection.close()
@@ -130,15 +175,17 @@ def start(workspace=None):
             if proc.poll() is None: proc.terminate()
             raise RuntimeError("Natsum 服务启动失败，请查看 "+str(DATA/"desktop.log"))
     record={"url":url,"pid":proc.pid,"workspace":str(selected.resolve()),"version":root.name}
-    status.write_text(json.dumps(record))
+    if desktop_pid and desktop_pid>1:record["desktopPid"]=desktop_pid
+    record_process(status, record)
     return url,proc.pid,True
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--electron-parent", action="store_true")
     parser.add_argument("--workspace")
     args=parser.parse_args()
-    url,pid,owner=start(args.workspace)
+    url,pid,owner=start(args.workspace, os.getppid() if args.electron_parent else None)
     if args.open: webbrowser.open(url)
     print(json.dumps({"url":url,"pid":pid,"owner":owner}) if args.json else url,flush=True)

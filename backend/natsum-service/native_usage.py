@@ -47,6 +47,9 @@ class UsageObserver:
     def __init__(self, path, content_type, emit):
         self.path, self.emit = path, emit
         self.started = time.monotonic()
+        self.started_at = time.time_ns()//1_000_000
+        self.first_token_at = None
+        self.tool_ids = {}
         self.sse = 'text/event-stream' in content_type.lower()
         self.pending = b''
         self.lines = []
@@ -59,11 +62,56 @@ class UsageObserver:
     def update(self, usage, state='running'):
         self.emit({'kind':'usage', 'scope':'model-call', 'source':'model-relay',
             'callId':self.call_id, 'callState':state, 'usage':usage,
-            'measuredAt':time.time_ns()//1_000_000,
+            'startedAt':self.started_at, 'measuredAt':time.time_ns()//1_000_000,
+            **({'firstTokenAt':self.first_token_at} if self.first_token_at is not None else {}),
+            **({'toolCallIds':list(self.tool_ids)} if self.tool_ids else {}),
             'durationMs':round((time.monotonic()-self.started)*1000,3)})
+
+    def _observe_output(self,event):
+        # Keep only identifiers and the first observed model delta. Never store
+        # response bodies, arguments, reasoning or request headers in statistics.
+        def remember(item):
+            if not isinstance(item,dict):return
+            for key in ('id','call_id','callId'):
+                ident=item.get(key)
+                if isinstance(ident,str) and 0<len(ident)<=512 and len(self.tool_ids)<512:
+                    self.tool_ids.setdefault(ident,None)
+        def items(value):
+            return value if isinstance(value,list) else ()
+        def mapping(value):
+            return value if isinstance(value,dict) else {}
+        kind=event.get('type')
+        delta=event.get('delta')
+        produced=kind in ('response.output_text.delta','response.reasoning_text.delta',
+                          'response.reasoning_summary_text.delta','response.function_call_arguments.delta') and bool(delta)
+        if kind=='content_block_delta' and isinstance(delta,dict):
+            produced=any(delta.get(k) for k in ('text','thinking','partial_json'))
+        block=mapping(event.get('content_block'))
+        if block.get('type') in ('tool_use','server_tool_use'):remember(block)
+        for block in items(event.get('content')):
+            if mapping(block).get('type') in ('tool_use','server_tool_use'):remember(block)
+        response=mapping(event.get('response')) or event
+        for item in (*items(response.get('output')),event.get('item')):
+            if mapping(item).get('type') in ('function_call','custom_tool_call','local_shell_call','web_search_call'):
+                remember(item)
+        for choice in items(event.get('choices')):
+            part=mapping(mapping(choice).get('delta')) or mapping(mapping(choice).get('message'))
+            for call in items(part.get('tool_calls')):
+                remember(call)
+                if mapping(mapping(call).get('function')).get('arguments'):produced=True
+            if any(part.get(k) for k in ('content','reasoning_content','reasoning')):produced=True
+        for candidate in items(event.get('candidates')):
+            for part in items(mapping(mapping(candidate).get('content')).get('parts')):
+                if mapping(part).get('text'):produced=True
+                if mapping(part).get('functionCall'):
+                    remember(part['functionCall'])
+                    produced=True
+        if self.sse and self.first_token_at is None and produced:
+            self.first_token_at=time.time_ns()//1_000_000
 
     def event(self, event):
         if not isinstance(event, dict): return
+        self._observe_output(event)
         if event.get('error') or event.get('type') in ('error', 'response.failed') or event.get('event_type') == 'interaction.failed':
             self.failed = True
         for obj in (event, event.get('message'), event.get('response'), event.get('interaction')):
@@ -175,6 +223,30 @@ def model_observation(row, frame):
     return fact,value
 
 
+def _project_call(row,frame,current,prior):
+    """One entry per observed HTTP call. SSE carries one delta, not the full list."""
+    at,duration=frame.get('measuredAt'),frame.get('durationMs')
+    if not number(at) or not number(duration):return
+    previous=prior.get('detail',{})
+    started=previous.get('startedAt',frame.get('startedAt'))
+    if not number(started):started=max(0,round(at-duration))
+    state=current.get('callState') or 'running'
+    detail={**previous,'callId':frame['callId'],'state':state,
+            'startedAt':started,'durationMs':duration,'usage':current['usage'].copy()}
+    if state in ('completed','failed','cancelled'):detail['endedAt']=max(at,started)
+    first=frame.get('firstTokenAt')
+    if number(first) and started<=first<=at:detail.setdefault('firstTokenAt',first)
+    ids=frame.get('toolCallIds')
+    if isinstance(ids,list):
+        detail['toolCallIds']=[k for k in ids[:512] if isinstance(k,str) and 0<len(k)<=512]
+    calls=row['turn'].setdefault('modelCalls',[])
+    index=prior.get('index',len(calls))
+    if index>=len(calls):calls.append(detail)
+    else:calls[index]=detail
+    current.update(index=index,detail=detail)
+    frame['modelCall']=detail
+
+
 def project_usage(row, frame):
     """Prefer observed HTTP calls; never add an SDK aggregate to those calls.
 
@@ -194,6 +266,8 @@ def project_usage(row, frame):
         state[source][call_id] = {'usage':{**prior.get('usage', {}), **usage},
             'callState':frame.get('callState', prior.get('callState')),
             'weights':frame.get('contextWeights',prior.get('weights'))}
+        if source=='relay':
+            _project_call(row,frame,state[source][call_id],prior)
     else:
         state['aggregate'] = {'usage':usage, 'scope':scope}
     calls = state['relay'] or state['native']

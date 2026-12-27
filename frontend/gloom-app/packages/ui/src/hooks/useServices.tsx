@@ -5,6 +5,7 @@
  */
 import { createContext, useContext, type ReactNode } from "react";
 import type { IServiceAccessor } from "@gloom/services";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 
 const ServiceContext = createContext<IServiceAccessor | null>(null);
 const ComposerClientNamespaceContext = createContext("desktop");
@@ -51,4 +52,11 @@ export function useServices(): IServiceAccessor {
 
 export function useOptionalServices(): IServiceAccessor | null {
   return useContext(ServiceContext);
+}
+
+/** 本机未关联账号时使用插件目录原始顺序，不申请站点分发的展示和迁移规则。 */
+export function usePublishedClientConfig() {
+  const host = useContext(NatsumIntegration);
+  const service = useOptionalServices()?.clientConfigService;
+  return host && !host.username ? undefined : service;
 }

@@ -6,6 +6,26 @@ const require=createRequire(new URL("../../frontend/gloom-app/package.json",impo
 const options={bundle:true,platform:"node",format:"esm",target:"node24",external:["*.node"],
  banner:{js:'import {createRequire as natsumCreateRequire} from "node:module";const require=natsumCreateRequire(import.meta.url);'},
  plugins:[{name:"owned-profile",setup(build){
+  // Keep the original Gloom hook service for user settings and old .gloom
+  // projects. The second factory must inspect the exact paths whose digests
+  // the original ZCode host authorizes. It never writes user/trust settings.
+  build.onResolve({filter:/^natsum:hook-(service|discovery)$/},({path})=>({
+   path:fileURLToPath(new URL('../../frontend/gloom-app/packages/'+(path.endsWith('service')?
+    'services/src/hooks/hooksService.ts':'shared/src/workspace-hook-config.ts'),import.meta.url)),suffix:'?zcode-hooks'}));
+  build.onLoad({filter:/(hooksService|workspace-hook-config)\.ts$/},async args=>{
+   if(args.suffix!=='?zcode-hooks')return;
+   const original=await readFile(args.path,'utf8');
+   let contents=original.replaceAll('.gloom','.zcode').replaceAll('gloom.json','zcode.json');
+   if(args.path.endsWith('hooksService.ts')){
+    contents='import {readWorkspaceHookProjectSources, createWorkspaceHookSourceInput} from "natsum:hook-discovery";\n'+
+      contents.replace('  readWorkspaceHookProjectSources,','').replace('  createWorkspaceHookSourceInput,','')
+        .replace('return envHome && envHome.length > 0 ? envHome : homedir();',
+          'return resolve(process.env.NATSUM_AUX_ROOT!, "..", "kernel-homes", "zcode");')
+        .replace('await writeGloomHooksConfig(undefined, userHooks);','');
+    if(!contents.includes('kernel-homes')||contents.includes('writeGloomHooksConfig(undefined,'))throw Error('Unrecognized Hook factory');
+   }
+   return {contents,loader:'ts'};
+  });
   build.onLoad({filter:/desktop[\\/]src[\\/]scheduler[\\/]index\.ts$/},async args=>({contents:(await readFile(args.path,'utf8'))+'\nexport {offPeakRepo as natsumHostOffPeakRepo};\n',loader:'ts'}));
   build.onLoad({filter:/project[\\/]data[\\/]project-data\.ts$/},async args=>({contents:(await readFile(args.path,'utf8'))+'\nexport {deletableDirectories};\n',loader:'ts'}));
   build.onLoad({filter:/gloomAgentService\.ts$/},async args=>{

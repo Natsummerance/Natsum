@@ -1,6 +1,7 @@
 import { getPathLeaf, isAbsoluteFilePath, joinFilePath } from "@/lib/path.js";
 
 export interface PlanToolCallSource {
+  toolName?: string;
   input?: unknown;
   inputText?: string;
   output?: unknown;
@@ -65,6 +66,9 @@ export function extractPlanToolCallContent(
     }
   }
 
+  // 无正文退出计划时，原生工具返回的是“审批通过”回执。仍展示工具结果，
+  // 但不能把这行回执当作计划正文、复制内容或可打开的计划卡。
+  if (toolCall.toolName === "ExitPlanMode" && typeof toolCall.output === "string") return {};
   const outputContent = extractPlanMarkdown(toolCall.output, workspacePath);
   if (outputContent.markdown) return outputContent;
 

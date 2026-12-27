@@ -67,6 +67,19 @@ class ZCodeAttribution:
             if source not in ('main_turn', 'subagent', 'workflow_child'):
                 return actor.lookup(explicit)
             event, snapshot = self._started(actor, native_sid, query)
+            if event['type']=='turn.steerDrained':
+                # ZCode gives an inline guide a fresh queryId but keeps the
+                # running turn. Bind only the original target, never the most
+                # recent request or a same-name session under another actor.
+                identifier=actor.request('natsum/host/turn-binding',{
+                    'sessionId':native_sid,'turnId':event['payload']['targetTurnId']})
+                with actor.lock:
+                    request=actor.requests.get(identifier)
+                    if (not request or request.get('settled')
+                            or getattr(request['active'],'session_id',None)!=gui_sid):
+                        raise ModelError(409,'native_guide_stale','引导所属的原生任务已变化')
+                    self.bindings[key]=identifier
+                    return actor.lookup(identifier)
             return self._adopt(actor, native_sid, gui_sid, query, key, event, snapshot)
 
     def _session(self, actor, native_id, source=None):
@@ -79,24 +92,13 @@ class ZCodeAttribution:
             # 子智能体的子会话 ID 由 agentId 确定性派生（sess_subagent_agent_<agentId>），
             # 而运行时的 session/list 只列顶层会话、native_snapshot 事件也不覆盖子会话；
             # 直接探测构造 ID，命中即视为唯一身份。
-            import sys as _sys
-            notes = []
             for candidate in ('sess_subagent_agent_' + native_id, 'subagent_agent_' + native_id):
                 try:
                     actor.request('session/read', {'sessionId': candidate})
-                except Exception as error:
-                    notes.append('%s:%s/%s' % (candidate, getattr(error, 'code', ''), getattr(error, 'message', error)))
+                except ModelError:
                     continue
                 known = [candidate]
                 break
-            try:
-                with actor.lock:
-                    snapshot_ids = sorted(session_key(key) for key in actor.native_snapshots)
-                _sys.stderr.write("ZCODE-ATTRIB subagent-probe native=%s snapshots=%s notes=%s\n" % (
-                    native_id, snapshot_ids, notes))
-                _sys.stderr.flush()
-            except Exception:
-                pass
         if not known:
             workspace = self.services.server.workspace.root
             result = actor.request('session/list', {'workspace': {'workspacePath': workspace, 'workspaceKey': workspace}})
@@ -139,13 +141,6 @@ class ZCodeAttribution:
                             or getattr(self.services.server, 'payload', None) or {})
             if base is None:
                 raise ModelError(503, 'native_context_unavailable', '子智能体模型请求缺少可用的原生运行上下文')
-            try:
-                import sys as _sys
-                _sys.stderr.write("ZCODE-ATTRIB base-fallback actor=%s current=%s rows=%s\n" % (
-                    id(actor), getattr(actor, 'current_id', None), [rid for rid, _ in rows][-3:]))
-                _sys.stderr.flush()
-            except Exception:
-                pass
             return base, base_payload
 
     def _adopt_subagent(self, actor, fact, native_sid, query, key):
@@ -184,47 +179,95 @@ class ZCodeAttribution:
         snapshot = {'session': {
             'model': {'providerId': 'natsum', 'modelId': model},
             'workspace': {'workspacePath': workspace, 'workspaceKey': workspace},
+            'sessionKind': 'subagent_child',
             'parentSessionId': fact.get('parentSessionId'),
             'createdAt': int(time.time() * 1000),
         }}
-        result = self._adopt(actor, native_sid, gui_sid, query, key, event, snapshot)
-        try:
-            import sys as _sys
-            _sys.stderr.write("ZCODE-ATTRIB subagent-adopted child=%s query=%s parent=%s\n" % (
-                native_sid, query, fact.get('parentSessionId')))
-            _sys.stderr.flush()
-        except Exception:
-            pass
-        return result
+        return self._adopt(actor, native_sid, gui_sid, query, key, event, snapshot,
+                           child_key=self._execution(fact.get('parentSessionId'),fact),
+                           parent_call=fact.get('parentToolCallId'))
+
+    @staticmethod
+    def _execution(parent,fact):
+        key=(parent,fact.get('childSessionId'),fact.get('agentId'),fact.get('executionId'))
+        return key if all(isinstance(v,str) and v for v in key) else None
+
+    def _child_answer(self,actor,sid,remote):
+        """Read the last committed child turn, including long tool runs spanning pages."""
+        workspace=self.services.server.workspace.root
+        params={'sessionId':sid,'workspace':{'workspacePath':workspace,'workspaceKey':workspace},
+                'clientMode':'web-remote-replayable' if remote else 'desktop-continuous','limit':200}
+        chunks=[]
+        revision=None
+        while True:
+            page=actor.request('v4/conversation/rowsRange',params)
+            current=(page['atLogEpoch'],page['atRevision'],page['atSeq'])
+            if revision is not None and revision!=current:return ''
+            revision=current
+            rows=page['rows']
+            for item in reversed(rows):
+                if item.get('kind')=='turnHeader':
+                    return '\n\n'.join(reversed(chunks)) if item.get('state')=='completedSuccess' else ''
+                if item.get('kind')=='assistantText' and item.get('state')=='complete' and item.get('text'):
+                    chunks.append(item['text'])
+            if not rows or not page.get('hasMore'):return ''
+            cursor=rows[0]['rowId']
+            if 'beforeRowId' in params and cursor>=params['beforeRowId']:return ''
+            params['beforeRowId']=cursor
+
+    def child_terminal(self,actor,parent,fact):
+        """A gated child cannot subscribe. Only the parent's exact execution can finish it."""
+        status=fact.get('status')
+        if fact.get('parked') or status not in ('completed','failed','cancelled','stopped','aborted'):return
+        key=self._execution(parent,fact)
+        if key is None:return
+        with actor.lock:
+            matches=[(rid,row) for rid,row in actor.requests.items()
+                     if row.get('adopted') and not row['settled'] and getattr(row['active'],'zcode_child_key',None)==key]
+            if len(matches)!=1:return
+            rid,row=matches[0]
+            if row.get('pending') or row.get('finishing_child'):return
+            row['finishing_child']=True
+        # The notification reader must remain free to deliver the rowsRange response.
+        def finish():
+            text=''
+            if status=='completed':
+                try:
+                    text=self._child_answer(actor,key[1],getattr(row['active'],'remote_client',False))
+                except (ModelError, KeyError, TypeError, AttributeError, OSError):
+                    pass  # the original terminal is authoritative even if the view is no longer resident
+            with actor.lock:
+                if actor.requests.get(rid) is not row or row['settled'] or row.get('pending'):return
+                if text:actor.publish(rid,{'kind':'text','text':text})
+                if status=='failed':actor.publish(rid,{'kind':'error','message':fact.get('errorMessage') or 'ZCode 子任务失败'})
+                else:actor.publish(rid,{'kind':'done','cancelled':status!='completed'})
+        threading.Thread(target=finish,name='natsum-zcode-child-terminal',daemon=True).start()
 
     def _started(self, actor, sid, query):
         snapshot = actor.request('session/read', {'sessionId': sid})
         sequence = snapshot.get('runtime', {}).get('eventSeq', 0)
         result = actor.request('session/events', {'sessionId': sid, 'afterSeq': max(0, sequence - 128), 'limit': 128})
-        events = []
+        events,drained = [],[]
         for event in result.get('events', []):
             payload = event.get('payload', {})
             identifiers = (payload.get('queryId'), payload.get('inputId'), payload.get('intent', {}).get('sourceCommandId'))
             if event.get('type') == 'turn.started' and any(isinstance(value, str) and query_key(value) == query for value in identifiers):
                 events.append(event)
-        if not events:
-            # 诊断：turn.started 事实缺失时记录会话内实际出现的事实标识，
-            # 便于对照运行时侧的 query/input 关联方式。
-            try:
-                import sys as _sys
-                seen = [(event.get('type'), (event.get('payload') or {}).get('queryId'),
-                         (event.get('payload') or {}).get('inputId'))
-                        for event in result.get('events', [])
-                        if event.get('type') in ('turn.started', 'turn.completed', 'message.created')]
-                _sys.stderr.write("ZCODE-ATTRIB started-miss session=%s query=%s seq=%s facts=%s\n" % (sid, query, sequence, seen[-6:]))
-                _sys.stderr.flush()
-            except Exception:
-                pass
+            if (event.get('type')=='turn.steerDrained' and payload.get('targetTurnId')
+                    and any(isinstance(value,str) and query_key(value)==query for value in payload.get('queryIds',[]))):
+                drained.append(event)
+        if not events and len(drained)==1:return drained[0],snapshot
+        # A native /goal emits a completed control turn and a model turn
+        # sharing the same inputId. Only the latter carries the model queryId.
+        # Never choose the latest event when two actual model queries collide.
+        exact=[event for event in events if isinstance(event['payload'].get('queryId'),str)
+               and query_key(event['payload']['queryId'])==query]
+        if exact:events=exact
         if len(events) != 1:
             raise ModelError(409, 'native_turn_fact_unavailable', '缺少唯一的原生 turn.started 事实，未捏造输入或启动新推理')
         return events[0], snapshot
 
-    def _adopt(self, actor, native_sid, gui_sid, query, key, event, snapshot):
+    def _adopt(self, actor, native_sid, gui_sid, query, key, event, snapshot, *, child_key=None, parent_call=None):
         service, server = self.services, self.services.server
         base, base_payload = self._lookup_base(actor)
         header, fact = snapshot['session'], event['payload']
@@ -246,11 +289,15 @@ class ZCodeAttribution:
                     runs.lock.wait(.05)
         bridge = getattr(base, 'catalog_bridge', None) or server.omlx
         parent = actor.resources.context.get('nativeProfileOwner') or actor.resources.context['sessionId']
-        selection = copy.deepcopy(service.sessions.get(parent, {}).get('selection', {}))
+        # A fork shares storage with its parent, not the parent's subsequent
+        # model choices. Prefer the relay's immutable authenticated selection.
+        selection = copy.deepcopy(getattr(base,'zcode_selection',None)
+                                  or service.sessions.get(gui_sid,{}).get('selection')
+                                  or service.sessions.get(parent,{}).get('selection',{}))
         protocol=vars(service).get('protocol_owner')
         if not selection and protocol is not None:
             with protocol.lock:selection=copy.deepcopy(protocol.pending_creates.get(parent,{}).get('selection',{}))
-        if not selection:
+        if not selection or selection.get('modelId')!=selected_native.get('modelId'):
             raise ModelError(409, 'native_model_route_unavailable', '原生任务缺少已冻结的供应商选择')
         selection['options'] = copy.deepcopy(selected_native.get('options', selection.get('options', {})))
         if selection['options'].get('reasoningLevel') == 'none' and not base_payload.get('reasoning_effort'):
@@ -265,7 +312,9 @@ class ZCodeAttribution:
         with admit(server, gui_sid, cwd=cwd):
             _rid, active, payload, _selection = service._prepare({'selection': selection}, gui_sid, bridge, 'zcode',
                 request_id=identifier, operation='adopt', cwd=cwd)
-            for field in ('service_endpoint', 'service_headers', 'model_bridge', 'model_api_type', 'native_model_config'):
+            # The relay adopts on a different thread. Inherit the initiating
+            # client's scope from the authenticated actor, not a ContextVar.
+            for field in ('service_endpoint', 'service_headers', 'model_bridge', 'model_api_type', 'native_model_config', 'remote_client'):
                 if hasattr(base, field):
                     value = getattr(base, field)
                     setattr(active, field, copy.deepcopy(value) if isinstance(value, (dict, list)) else value)
@@ -277,6 +326,27 @@ class ZCodeAttribution:
                 bridge.finish(identifier, active)
                 raise ModelError(409, 'native_input_fact_unavailable', '原生任务尚未提供可投影的输入事实')
             payload['messages'] = [{'role': 'user', 'content': text}]
+            visible=text
+            if fact.get('inputSource')=='background_task' and fact.get('inputVisibility')=='model-only':
+                # A batch does not have a single originMeta. Preserve that
+                # distinction without showing the model-only XML as a prompt.
+                active.background_result={}
+                meta=fact.get('originMeta')
+                if (isinstance(meta,dict) and meta.get('backgroundSource') in ('subagent','bash','workflow')
+                        and all(isinstance(meta.get(k),str) and meta[k].strip() for k in ('workId','title'))):
+                    active.background_result={k:copy.deepcopy(meta[k]) for k in (
+                        'backgroundSource','workId','title','subagentResult','workflowNotification','workflowBlocked') if k in meta}
+            if fact.get('inputSource')=='goal-continuation' and fact.get('inputVisibility')=='model-only':
+                service._goal_followup(gui_sid,active)
+                # The continuation prompt is private runtime context. Keep
+                # the unchanged prompt in the native relay, but persist only
+                # the submitted objective in the visible conversation.
+                intent=fact.get('intent') or {}
+                target=snapshot.get('projection',{}).get('target') or {}
+                visible=(intent.get('text') if intent.get('kind')=='sendGoalCommand' else None)
+                if not visible and fact.get('targetId')==target.get('targetId'):
+                    visible=target.get('objective')
+                visible=visible or '/goal resume'
             from runs import Runs
             with server.runs_lock:
                 if server.runs is None:
@@ -285,18 +355,25 @@ class ZCodeAttribution:
             with service.lock:
                 previous = service.sessions.get(gui_sid, {})
                 native_parent=header.get('parentSessionId')
-                parent_aliases=[sid for sid,descriptor in service.sessions.items() if descriptor.get('nativeSessionId')==native_parent]
+                parent_aliases=[sid for sid,descriptor in service.sessions.items() if native_parent and descriptor.get('nativeSessionId')==native_parent]
                 public_parent=parent_aliases[0] if len(parent_aliases)==1 else native_parent
                 service.sessions[gui_sid] = {**previous, 'executor': 'zcode', 'selection': selection,
                     'nativeSessionId': native_sid, 'nativeProfileOwner': parent, 'workspacePath': server.workspace.root,
                     'cwd': cwd, 'parentSessionId': public_parent or (parent if gui_sid != parent else None),
+                    **({'sessionKind':'subagent_child'} if header.get('sessionKind')=='subagent_child' else {}),
                     'createdAt': previous.get('createdAt', header['createdAt']), 'closed': False}
                 service._write_descriptor(gui_sid)
             events = actor.adopt(identifier, active, payload, cancel=lambda: actor.request('session/stop', {'sessionId': native_sid}))
             try:
-                actor.request('natsum/host/adopt', {'nativeSessionId': native_sid, 'requestId': identifier,
-                    'queryId': query, 'turnId': event.get('turnId'), 'adopted': True})
-                runs.start(identifier, gui_sid, active, payload, events, selection['providerId'], 'chat', {'text': text})
+                binding={'nativeSessionId': native_sid, 'requestId': identifier,
+                         'queryId': query, 'turnId': event.get('turnId'), 'adopted': True}
+                if child_key and parent_call:
+                    binding['subagent']={'parentSessionId':child_key[0],'agentId':child_key[2],
+                                         'executionId':child_key[3],'parentToolCallId':parent_call}
+                receipt=actor.request('natsum/host/adopt',binding)
+                if child_key and isinstance(receipt,dict) and receipt.get('subscribeError'):
+                    active.zcode_child_key=child_key
+                runs.start(identifier, gui_sid, active, payload, events, selection['providerId'], 'chat', {'text': visible})
                 self.bindings[key] = identifier
                 actor.publish(identifier, {'kind': 'native', 'executor': 'zcode', 'method': 'session/event', 'params': event})
             except Exception:

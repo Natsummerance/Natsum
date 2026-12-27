@@ -8,7 +8,8 @@ import type {
   GloomPluginStoreListing,
   GloomPluginStoreRegion,
 } from "@gloom/shared";
-import { GLOOM_CN_PROVIDER_ID, GLOOM_DOMESTIC_PROVIDER_ID, GLOOM_PROVIDER_ID, sortPluginStoreEntries, compareDocumentPluginPriority, resolvePluginStoreCategory as resolveStoreCategory, FALLBACK_PLUGIN_STORE_CATEGORY as FALLBACK_CATEGORY, formatCanonicalPluginName, isPublicStoreMarketplaceId, resolveLocalizedText, resolvePluginDisplayName, GLOOM_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@gloom/shared";
+import { GLOOM_CN_PROVIDER_ID, GLOOM_DOMESTIC_PROVIDER_ID, GLOOM_PROVIDER_ID, sortPluginStoreEntries, compareDocumentPluginPriority, resolvePluginStoreCategory as resolveStoreCategory, FALLBACK_PLUGIN_STORE_CATEGORY as FALLBACK_CATEGORY, formatCanonicalPluginName, resolveLocalizedText, resolvePluginDisplayName, GLOOM_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@gloom/shared";
+import { isPublicStoreMarketplaceId } from "@/lib/pluginStoreNavigation.js";
 import { isExtensionEngineCompatible } from "@gloom/shared/extension-host";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
 import { pluginSearchMatches } from "@/settings/pluginSearch.js";
@@ -275,8 +276,8 @@ export function sortMarketplaceSources(
 ): GloomPluginMarketplaceSummary[] {
   const officialRank = new Map(OFFICIAL_MARKETPLACE_ORDER.map((id, index) => [id, index]));
   return marketplaces.toSorted((left, right) => {
-    const leftRank = officialRank.get(left.id);
-    const rightRank = officialRank.get(right.id);
+    const leftRank = isPublicStoreMarketplaceId(left.id) ? 0 : officialRank.get(left.id);
+    const rightRank = isPublicStoreMarketplaceId(right.id) ? 0 : officialRank.get(right.id);
     if (leftRank !== undefined || rightRank !== undefined) {
       if (leftRank === undefined) return 1;
       if (rightRank === undefined) return -1;

@@ -281,9 +281,13 @@ export function ReadToolCallBlock(context: ToolCallBlockRenderContext) {
         icon={READ_TOOL_ICON}
         showIcon={context.showIcon !== false}
         canToggle={false}
-        kindLabel={intl.formatMessage({
-          id: isRunning ? "chat.toolCall.read.reading" : "chat.toolCall.read.read",
-        })}
+        kindLabel={
+          context.isPermissionPreview && context.kindLabelOverride != null
+            ? context.kindLabelOverride
+            : intl.formatMessage({
+                id: isRunning ? "chat.toolCall.read.reading" : "chat.toolCall.read.read",
+              })
+        }
         sourceLabel={context.sourceLabel}
         primaryText={primaryText}
         prioritizePrimaryText

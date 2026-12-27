@@ -2,7 +2,7 @@ import type { Runtime } from "./natsum-offline.js";
 import { dumpsChat } from "./natsum-dumps-chat-schema.js";
 import { schemas } from "./natsum-dumps-schemas.js";
 import {localValue} from "./natsum-chat.js";
-import {kernelCapability} from "./natsum-capabilities.js";
+import {kernelCapabilityAny} from "./natsum-capabilities.js";
 
 export const permissionPresets = ["read-only", "workspace-write", "danger-full-access"] as const;
 export type PermissionPreset = typeof permissionPresets[number];
@@ -52,10 +52,10 @@ export async function dumpsSettingsRequest(runtime: Runtime, action: string, arg
   if (action === "commands/list") {
     const {values} = adapter.getSnapshot();
     const local=await localValue<{commands:{name:string;description?:string;enabled:boolean}[]}>("gloom",{service:"commands",method:"list",args:[{workspacePath:runtime.info.root}]});
-    return ok([...local.commands.filter(c=>c.enabled).map(({name,description})=>({name:name.replace(/^\//,""),description})),...[{name:"plan",description:"切换计划模式，支持 on 和 off",plugin:"ui-plan",capability:"planMode"},
+    return ok([...local.commands.filter(c=>c.enabled&&!/^\/*plan$/i.test(c.name.trim())).map(({name,description})=>({name:name.replace(/^\//,""),description})),...[{name:"plan",description:"切换计划模式，支持 on 和 off",plugin:"ui-plan",capability:"planMode"},
       {name:"permission",description:"切换本会话工作区权限",plugin:"ui-permission-presets"},
       {name:"goal",description:"设定当前会话目标",plugin:"ui-goal",capability:"goals"}]
-      .filter(command=>values["plugin."+command.plugin]!==false && (!command.capability || kernelCapability(runtime,command.capability))).map(({name,description})=>({name,description}))]);
+      .filter(command=>values["plugin."+command.plugin]!==false && (!command.capability || kernelCapabilityAny(runtime,command.capability))).map(({name,description})=>({name,description}))]);
   }
   // Local oMLX authentication is retained by the server. No credential references are exposed.
   if (action === "credentials/describe") return ok({});

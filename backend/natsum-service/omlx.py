@@ -171,6 +171,8 @@ class OmlxBridge:
                   "loaded":ready,"loading":status.get("recovering") is True,
                   "efforts":efforts,"defaultEffort":reasoning.get("default") if reasoning.get("default") in efforts else None}
             context=row.get("context_length") or row.get("max_model_len")
+            if (status.get("capabilities") or {}).get("vision") is True:
+                item["inputFormats"]=["text","image"]
             if type(context) is int and context>0:item["contextWindow"]=context
             maximum=row.get("max_tokens") or (status.get("capabilities") or {}).get("max_output_tokens")
             if type(maximum) is int and maximum>0:item["maxOutputTokens"]=maximum
@@ -218,6 +220,11 @@ class OmlxBridge:
                 "engine": settings.get("external_engine") or "oMLX",
                 "tools": "unknown", "toolExecution": False,
             }
+            # Read the running engine's metadata. A model family may ship both
+            # text-only and VLM variants, including a disabled image encoder.
+            if (model.get("engine_type", model.get("model_type")) == "vlm"
+                    and not settings.get("skip_vision_encoder") and not model.get("skip_vision_encoder")):
+                item["inputFormats"] = ["text", "image"]
             acceleration = {"configuredEngine": settings.get("external_engine") or "oMLX", "engineVersion": None}
             for source, target in (("dflash_enabled", "dflashEnabled"), ("mtp_enabled", "mtpEnabled")):
                 if isinstance(settings.get(source), bool):
@@ -273,6 +280,8 @@ class OmlxBridge:
         # 不受支持的思考档位不再 400：钳制到模型支持的最近档位（序数就近），
         # 无档位信息的模型清空档位。设置页的显式选择仍在 service.py 校验报错。
         if model["efforts"]:
+            if effort == "none":
+                raise ModelError(400, "invalid_effort", "此模型不支持关闭思考，请从可用档位中选择")
             effort=_clamp_effort(effort, model["efforts"], model.get("defaultEffort"))
         else:
             effort=None
@@ -290,6 +299,8 @@ class OmlxBridge:
         active.service_headers=self._headers()
         active.executor = route(model) if route else "pi"
         active.model_limits = {k: model[k] for k in ("maxOutputTokens", "contextWindow", "backendContextWindow", "backendDefaultOutputTokens", "hardMaxOutputTokens") if k in model}
+        if isinstance(model.get("inputFormats"), list) and "image" in model["inputFormats"]:
+            active.model_limits["supportsImage"] = True
         with self.lock:
             if request_id in self.seen:
                 raise ModelError(409, "duplicate_request", "requestId 已使用，不会重复执行")

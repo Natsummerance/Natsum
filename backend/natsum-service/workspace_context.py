@@ -99,7 +99,8 @@ class WorkspaceContext:
                      'workflow', 'local_features', 'history'):
             item = getattr(self, name, None)
             if item is not None:
-                item.close()
+                if name=='runs' and hasattr(item,'finish_shutdown'):item.finish_shutdown()
+                else:item.close()
         self.workspace.close()
 
 

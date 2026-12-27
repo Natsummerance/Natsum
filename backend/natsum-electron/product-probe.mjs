@@ -14,10 +14,13 @@ app.on('browser-window-created',(_event,window)=>{
  window.webContents.on('preload-error',(_event,_path,error)=>errors.push(String(error)));
  window.webContents.on('did-fail-load',(_event,code,message,url)=>loadErrors.push({code,message,url}));
 });
+// Only used by the isolated product fixture. Record readiness flags without DOM
+// text, user fields or query strings, so a timeout identifies the blocking surface.
+let readiness;
 const wait=async callback=>{
  const end=Date.now()+25000;let last;
  while(Date.now()<end){last=await callback();if(last)return last;await new Promise(resolve=>setTimeout(resolve,50));}
- throw Error('Original product startup timed out '+JSON.stringify({errors,loadErrors,windows:BrowserWindow.getAllWindows().map(w=>({url:w.webContents.getURL(),visible:w.isVisible()})),topology:natsumOriginalRuntimeTopology().readyHosts}));
+ throw Error('Original product startup timed out '+JSON.stringify({errors,loadErrors,readiness,windows:BrowserWindow.getAllWindows().map(w=>({url:w.webContents.getURL().split('?')[0],visible:w.isVisible()})),topology:natsumOriginalRuntimeTopology().readyHosts}));
 };
 void app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onErrorOccurred(details=>networkErrors.push({url:details.url,error:details.error}));
@@ -33,11 +36,17 @@ void app.whenReady().then(async()=>{
   assert.equal(bridge.gloom,'object');assert.equal(bridge.node,'undefined');assert.equal(bridge.desktop,true);assert.equal(window.isVisible(),false);
   const locale=await window.webContents.executeJavaScript('window.gloom.getSystemLocale()');
   const activity=await window.webContents.executeJavaScript('window.gloom.getDesktopSessionActivity()');
-  await wait(async()=>window.webContents.executeJavaScript(`(()=>{
-   const skip=[...document.querySelectorAll('button')].find(button=>button.textContent?.trim()==='跳过');
-   if(skip){skip.click();return false;}
-   return !!document.querySelector('[contenteditable="true"]')&&!document.querySelector('.natsum-wait')&&!document.body.innerText.includes('本机工作区服务未就绪');
-  })()`));
+  await wait(async()=>{
+   readiness=await window.webContents.executeJavaScript(`(()=>{
+    const skip=[...document.querySelectorAll('button')].find(button=>['跳过','Skip'].includes(button.textContent?.trim()));
+    skip?.click();
+    return {skip:!!skip,composer:!!document.querySelector('[contenteditable="true"]'),
+     wait:!!document.querySelector('.natsum-wait'),failed:document.body.innerText.includes('本机工作区服务未就绪'),
+     login:!!document.querySelector('input[type="password"]'),root:document.querySelector('#root')?.childElementCount,
+     buttons:document.querySelectorAll('button').length,dialogs:document.querySelectorAll('[role="dialog"]').length};
+   })()`);
+   return !readiness.skip&&readiness.composer&&!readiness.wait&&!readiness.failed;
+  });
   const nativeApi=await window.webContents.executeJavaScript(`Promise.all(['models','settings','gloom'].map(async name=>{const response=await fetch('/natsum-files/v1/natsum/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Natsum-Intent':'1'},body:JSON.stringify(name==='gloom'?{service:'runtime',method:'describe',args:[]}:{} )});return {name,status:response.status}}))`);
   assert(nativeApi.every(row=>row.status===200));
   await writeFile(join(directory,'renderer-ready.json'),JSON.stringify({runtimeConnected:true,nativeApi})+'\n');
@@ -62,6 +71,43 @@ void app.whenReady().then(async()=>{
   });
   const extensions=ProxyChannel.toService(client.getChannel(serviceDescriptors.IExtensionsService.channelName));
   const logs=await extensions.getLogs({});assert(Array.isArray(logs.entries));
+  if(process.env.NATSUM_ELECTRON_SYNC_ENTRY_PROBE==='1'){
+   assert.equal(window.isVisible(),false);
+   assert.equal(process.env.NATSUM_ELECTRON_PRODUCT_PROBE,'1');
+   assert.equal(process.env.NATSUM_ELECTRON_BROWSER_PROBE,undefined);
+   const visible=selector=>window.webContents.executeJavaScript(
+    '!!document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
+   const click=async id=>{
+    const selector='[data-testid="'+id+'"]';
+    await wait(()=>visible(selector));
+    const enabled=await window.webContents.executeJavaScript('(()=>{const el=document.querySelector('+JSON.stringify(selector)+');if(!el||el.disabled)return false;el.click();return true})()');
+    assert(enabled,id);
+   };
+   const dialog='[data-testid="onboarding-migration-dialog"]';
+   assert.equal(await visible(dialog),false);
+   await click('task-settings-button');
+   await wait(()=>visible('[data-testid="settings-page"]'));
+   for(const id of ['remoteDevices','dataSync']){
+    const nav='settings-section-nav-'+id;
+    assert(await visible('[data-testid="'+nav+'"]'),'Missing native settings entry: '+id);
+    await click(nav);
+    await wait(()=>visible('[data-settings-section-nav="'+id+'"][aria-current="page"]'));
+   }
+   await wait(()=>visible('[data-testid="remote-sync-empty"],[data-testid="remote-sync-device-list"]'));
+   assert(await visible('[data-testid="remote-sync-empty-connect"]'),'Missing device connection action');
+   await click('remote-sync-empty-connect');
+   await wait(()=>visible('[data-testid="ssh-dialog"]'));
+   assert.equal(await visible('[data-testid="ssh-error"]'),false);
+   await window.webContents.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+   await wait(async()=>!await visible('[data-testid="ssh-dialog"]'));
+   await click('remote-sync-rules-trigger');
+   await wait(()=>visible('[data-testid="remote-sync-rules"]'));
+   await click('remote-sync-rules-trigger');
+   assert.equal(await visible(dialog),false);
+   await click('remote-sync-migrate');
+   await wait(()=>visible(dialog));
+   await writeFile(join(directory,'sync-entry-result.json'),JSON.stringify({devices:true,sync:true,connectionDialog:true,rules:true,manualMigration:true})+'\n');
+  }
   let browserProof;
   if(process.env.NATSUM_ELECTRON_BROWSER_PROBE==='1'){
    browserProof=await wait(async()=>{

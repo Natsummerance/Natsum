@@ -35,6 +35,15 @@ export function transformOriginalElectronSource(ts,source,path){
     mark('settings-migration-owner');imports.add('createNatsumOriginalSettingService');return statement('const settingService=createNatsumOriginalSettingService();');
    }
    if(host&&ts.isShorthandPropertyAssignment(node)&&['prepareLegacyAccountConnections','setWorkspaceProjection'].includes(node.name.text))return undefined;
+   // The owner already registered Natsum's profile/device-sync-state.json.
+   // A second state file under .gloom/v2 would hide prior synchronization results.
+   if(host&&ts.isExpressionStatement(node)&&ts.isCallExpression(node.expression)){
+    const call=node.expression;
+    if(call.expression.getText(input)==='services.register'&&call.arguments[0]?.getText(input)==='IDeviceSyncStateService'
+       &&ts.isCallExpression(call.arguments[1])&&call.arguments[1].expression.getText(input)==='createDeviceSyncStateService'){
+     mark('sync-state-owner');return undefined;
+    }
+   }
    if(main&&ts.isShorthandPropertyAssignment(node)&&node.name.text==='awaitFirstHostSpawnDecision')return context.factory.createPropertyAssignment(node.name,context.factory.createIdentifier('natsumAwaitHostAccountReady'));
    if(ts.isExpressionStatement(node)){
     const text=node.expression.getText(input);
@@ -118,7 +127,7 @@ export function transformOriginalElectronSource(ts,source,path){
   };
   return root=>ts.visitNode(root,visit);
  }]);
- for(const key of host?['settings-migration-owner','repository-owner','extensions-owner','createLocalServices','createHostDatabaseStartup']:main?['createSettingService','createCredentialService','resolveStartupWindowBootstrap','cloud-startup','startup-owner']:processHost?['renderer-url']:chrome?['renderer-trust']:remoteCdn?['source-release-owner']:early?['early-profile']:playwright?['original-playwright-package']:[]){
+ for(const key of host?['settings-migration-owner','repository-owner','extensions-owner','sync-state-owner','createLocalServices','createHostDatabaseStartup']:main?['createSettingService','createCredentialService','resolveStartupWindowBootstrap','cloud-startup','startup-owner']:processHost?['renderer-url']:chrome?['renderer-trust']:remoteCdn?['source-release-owner']:early?['early-profile']:playwright?['original-playwright-package']:[]){
   if(!counts[key])throw Error('Original Electron composition seam changed: '+key+' in '+name);
  }
  const output=ts.createPrinter().printFile(transformed.transformed[0]);transformed.dispose();

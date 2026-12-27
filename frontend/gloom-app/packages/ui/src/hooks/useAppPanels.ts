@@ -1,4 +1,7 @@
 import { useGloomSessionStore } from "@/store/gloomSessionStore.js";
+import { useNatsumSideSessions } from "@/v4/NatsumConversation.js";
+import { readV4ComposerDraft, resolveComposerScope, selectionSideClientNamespace, V4_DRAFT_SCOPE_ROOT } from "@/v4/composer/composerDraftStore.js";
+import { useIsMobileTextInputViewport } from "@/lib/mobileTextInput.js";
 
 import { forgetWorkspaceConversation } from "@/v4/workspaceConnectionRegistry.js";
 import type { IDisposable } from "@gloom/rpc";
@@ -43,6 +46,7 @@ import {
   openSubagentSessionSidePane,
   openSubagentDirectorySidePane,
   openSelectionSideChatPane,
+  createSelectionSideChatPaneTab,
   openPlanDetailSidePane,
   openWorkflowRunSidePane,
   replaceWorkflowRunSidePane,
@@ -2079,9 +2083,42 @@ export function useAppPanels(options: {
     void closeSelectedSidePaneTabs(visibleSidePaneTabs());
   }, [closeSelectedSidePaneTabs, visibleSidePaneTabs]);
 
+  const localSides = useNatsumSideSessions(sidePaneOwnerId);
+  const mobileTextViewport = useIsMobileTextInputViewport();
+  const closedTabsWithLocalSides = useMemo(() => {
+    if (!sidePaneOwnerId || !localSides?.length || workspaceRemoteSessionId || mobileTextViewport)
+      return allRecentClosedSidePaneTabs;
+    const opened = new Set<string>();
+    const ordinals = new Set<number>();
+    for (const tab of sidePaneState?.tabs ?? []) {
+      if (tab.type !== "selection-side-chat" || tab.parentSessionId !== sidePaneOwnerId ||
+          tab.workspaceKey !== activeWorkspaceKey) continue;
+      opened.add(tab.childSessionId);
+      ordinals.add(tab.ordinal);
+    }
+    // 按当前父会话的目录事实恢复，不读取任何子会话的历史正文。
+    const items = [...allRecentClosedSidePaneTabs];
+    for (const [index, child] of localSides.entries()) {
+      if (!child.id || opened.has(child.id)) continue;
+      const draft = !child.hasMessages ? readV4ComposerDraft(workspaceAbsPath, workspaceIdentity,
+        V4_DRAFT_SCOPE_ROOT, resolveComposerScope(null, workspaceIdentity, selectionSideClientNamespace(child.id))) : null;
+      if (!child.hasMessages && !draft?.text.trim()) continue;
+      let ordinal = localSides.length - index;
+      while (ordinals.has(ordinal)) ordinal++;
+      ordinals.add(ordinal);
+      items.push({
+        tab:createSelectionSideChatPaneTab({workspacePath:workspaceAbsPath,workspaceIdentity,
+          workspaceKey:activeWorkspaceKey,parentSessionId:sidePaneOwnerId,childSessionId:child.id,ordinal}),
+        closedAt:Math.max(child.updatedAt,draft?.updatedAt ?? 0),
+      });
+    }
+    return items.sort((a,b)=>b.closedAt-a.closedAt);
+  }, [activeWorkspaceKey, allRecentClosedSidePaneTabs, localSides, mobileTextViewport,
+    sidePaneOwnerId, sidePaneState, workspaceAbsPath, workspaceIdentity, workspaceRemoteSessionId]);
+
   const handleReopenClosedSidePaneTab = useCallback(
     (tabId: string) => {
-      const item = allRecentClosedSidePaneTabs.find((entry) => entry.tab.id === tabId);
+      const item = closedTabsWithLocalSides.find((entry) => entry.tab.id === tabId);
       if (
         !item ||
         !isSidePaneTabVisibleInScope(item.tab, currentSidePaneScope()) ||
@@ -2115,7 +2152,7 @@ export function useAppPanels(options: {
     },
     [
       isOfficeMode,
-      allRecentClosedSidePaneTabs,
+      closedTabsWithLocalSides,
       currentSidePaneScope,
       commitSidePaneState,
       revealSidePaneForCurrentOwner,
@@ -2138,15 +2175,15 @@ export function useAppPanels(options: {
 
   const recentClosedSidePaneTabs = useMemo(
     () =>
-      allRecentClosedSidePaneTabs.filter(
+      closedTabsWithLocalSides.filter(
         (item) =>
           isSidePaneTabVisibleInScope(item.tab, {
             workspaceKey: activeWorkspaceKey,
             ownerTaskId: sidePaneOwnerId,
           }) &&
           (!isOfficeMode || (item.tab.type !== "terminal" && item.tab.type !== "git")),
-      ),
-    [activeWorkspaceKey, sidePaneOwnerId, allRecentClosedSidePaneTabs, isOfficeMode],
+      ).slice(0, RECENT_CLOSED_SIDE_PANE_TAB_LIMIT),
+    [activeWorkspaceKey, sidePaneOwnerId, closedTabsWithLocalSides, isOfficeMode],
   );
 
   return {

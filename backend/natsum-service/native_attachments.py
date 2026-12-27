@@ -26,18 +26,25 @@ def decode(value,maximum=MAX_FILE):
     return data
 
 def materialize(active,payload):
-    """Make explicitly attached binary files available to existing native file readers."""
+    """Prefer native image inputs for VLM turns. Other files keep the read-only path."""
     items=getattr(active,'input_files',None) or ()
     if not items:return payload,None
     if not isinstance(items,list) or len(items)>128:invalid('附件数量无效')
     folder=None
     try:
-        files=[]
+        files=[];images=[]
+        vision=bool(getattr(active,'runtime_context',None)) and getattr(active,'model_limits',{}).get('supportsImage') is True
         for index,item in enumerate(items):
             if not isinstance(item,dict):invalid('附件格式无效')
             if not item.get('dataBase64'):continue
             raw=decode(item['dataBase64'])
             if len(raw)!=item.get('bytes'):invalid('附件大小不一致')
+            mime=item.get('mediaType') or item.get('mime')
+            if vision and mime in ('image/png','image/jpeg','image/webp','image/gif') and raw:
+                images.append({'type':'image','mimeType':mime,'data':item['dataBase64']})
+                # Loop 0.7.1 accepts only text on session/prompt. A unique
+                # read-only path binds its provider request to this exact turn.
+                if active.executor!='loop':continue
             if folder is None:folder=tempfile.TemporaryDirectory(prefix='natsum-turn-')
             # Use generated names, never a path supplied by the sender.
             suffix=Path(str(item.get('fileName',''))).suffix
@@ -46,6 +53,9 @@ def materialize(active,payload):
             path.write_bytes(raw)
             path.chmod(0o400)
             files.append(f'附件 {index+1} 的本机只读副本 {path}')
+        if images:
+            if active.executor=='loop':active._loop_images=images
+            else:payload={**payload,'nativeImages':images}
         if not files:return payload,None
         last=payload['messages'][-1]
         text=last['content']+'\n\n本轮附件可用原生文件读取工具打开。请勿执行附件。\n'+'\n'.join(files)

@@ -1,6 +1,27 @@
 """Hold the original Host worktree gate before preparing native resources."""
 from contextlib import contextmanager
 import logging
+import threading
+import weakref
+
+
+_registration_lock = threading.Lock()
+_registrations = weakref.WeakValueDictionary()
+
+
+def registering(server, session_id):
+    """Order cold control initialization against registration of the first turn.
+
+    A lookup may re-enter through _initialize and the actor registry. Keep a
+    strong reference only while holders or waiters exist. Model execution,
+    interactive answers and live control calls never hold this gate.
+    """
+    key = (id(server), session_id)
+    with _registration_lock:
+        gate = _registrations.get(key)
+        if gate is None:
+            gate = _registrations[key] = threading.RLock()
+        return gate
 
 
 class Admission:

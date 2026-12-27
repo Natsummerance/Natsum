@@ -46,7 +46,7 @@ import { useSettings } from "@/hooks/useSettingService.js";
 import { useConfirmDialog, useYoloModeConfirmation } from "@/hooks/useConfirmDialog.js";
 import {
   AUTOMATION_DEFAULT_MODE,
-  buildAutomationModeOption,
+  useAutomationModeOption,
 } from "@/settings/automationAgentConfigOptions.js";
 import { ConfigSelect } from "@/chat-input-toolbar/display.js";
 import {
@@ -161,6 +161,8 @@ export function OffPeakEditView({
   const [title, setTitle] = useState(editing?.title ?? defaultCreateTitle);
   const [prompt, setPrompt] = useState(editing?.prompt ?? initialDraft?.prompt ?? "");
   const [mode, setMode] = useState<string>(editing?.permissionMode ?? AUTOMATION_DEFAULT_MODE);
+  const taskMode = useAutomationModeOption(mode, editing && "executor" in editing && typeof editing.executor === "string"
+    ? editing.executor : undefined);
   const providers = modelSelectionView.providers;
   const preferred = modelSelectionView.preferredSelection;
   const initialProvider = editing?.modelSelection?.providerId ??
@@ -308,6 +310,7 @@ export function OffPeakEditView({
   );
   const workspacePath = editing?.workspacePath ?? selectedProject?.workspacePath ?? "";
   const canSubmit =
+    taskMode.valid &&
     title.trim().length > 0 &&
     prompt.trim().length > 0 &&
     Boolean(editing || selectedProject) &&
@@ -319,7 +322,7 @@ export function OffPeakEditView({
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
-    if (mode !== "yolo" && !fullAccessWarningShownRef.current) {
+    if (!taskMode.local && mode !== "yolo" && !fullAccessWarningShownRef.current) {
       fullAccessWarningShownRef.current = true;
       // 权限建议是非阻塞提示，使用 warning 会把中性建议渲染成橙色警告。
       // 第一次非 Full access 提交时用 Info 提示，但同一次点击继续创建，不引入二次确认。
@@ -347,6 +350,8 @@ export function OffPeakEditView({
     if (ok) onBack();
   }, [
     canSubmit,
+    taskMode.local,
+    showToast,
     editing,
     effectiveThoughtLevel,
     intl,
@@ -366,7 +371,6 @@ export function OffPeakEditView({
     JSON.stringify([editing?.offPeakTaskId, createProjectKey, readOnly, saving, tab]),
     mode,
   );
-  const modeOption = useMemo(() => buildAutomationModeOption(mode), [mode]);
   const createSubmitButton = (
     <Button
       type="button"
@@ -634,8 +638,8 @@ export function OffPeakEditView({
                   {/* Bugfix：闲时权限菜单曾单独渲染，缺少首页的模式图标和标准选中态。
                       复用 ConfigSelect，避免两处样式再次分叉。 */}
                   <ConfigSelect
-                    option={modeOption}
-                    provider={GLOOM_AGENT_PROVIDER}
+                    option={taskMode.option}
+                    provider={taskMode.local ? undefined : GLOOM_AGENT_PROVIDER}
                     onValueChange={(value) => confirmMode(value, () => setMode(value))}
                     disabled={readOnly}
                     tooltipTitle={intl.formatMessage({

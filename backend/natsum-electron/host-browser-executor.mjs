@@ -12,7 +12,7 @@ export function attachNatsumBrowserExecutor({owner,workspace,executor,hostCallba
   context.signal.addEventListener('abort',cancel,{once:true});
   try{return await executor.execute(params);}finally{context.signal.removeEventListener('abort',cancel);}
  },...hostCallbacks};
- const allowed=new Set(['list','execute','appControl.openSession','topicResource.validate','topicResource.read','cuaState.report','cuaPip.lifecycle']);
+ const allowed=new Set(['list','execute','ambient','appControl.openSession','topicResource.validate','topicResource.read','cuaState.report','cuaPip.lifecycle']);
  for(const [name,handler]of Object.entries(handlers))if(!allowed.has(name)||typeof handler!=='function')throw Error('Unknown original physical Host callback');
  let closed=false,generation=0,controller,restarting=Promise.resolve(),firstReady;
  const ready=new Promise(resolve=>{firstReady=resolve;});
@@ -38,7 +38,7 @@ export function attachNatsumBrowserExecutor({owner,workspace,executor,hostCallba
    while(!closed&&version===generation){
     try{
      if(!lease){
-      const value=await call('register',{hostId,workspacePath:workspace,clientMode:'desktop-continuous',ports:Object.keys(handlers)},abort.signal);
+      const value=await call('register',{hostId,workspacePath:workspace,clientMode:'desktop-continuous',registeredProjects:true,ports:Object.keys(handlers)},abort.signal);
       if(value?.hostId!==hostId||typeof value.leaseId!=='string'||!value.leaseId)throw Error('Invalid original Browser Host lease');
       lease={hostId,leaseId:value.leaseId};leases.set(lease.leaseId,lease);
       leaseSignals.set(lease.leaseId,new AbortController());
@@ -64,7 +64,7 @@ export function attachNatsumBrowserExecutor({owner,workspace,executor,hostCallba
        if(inflight.has(request.id))continue;
        const requestController=new AbortController(),leaseController=leaseSignals.get(lease.leaseId);
        const signal=AbortSignal.any([abort.signal,leaseController.signal,requestController.signal]);
-       const context={signal,assertCurrent(){signal.throwIfAborted();if(closed||version!==generation||leases.get(ownedLease.leaseId)!==ownedLease)throw Error('Original physical Host connection changed');}};
+       const context={signal,workspacePath:request.projectRoot??workspace,assertCurrent(){signal.throwIfAborted();if(closed||version!==generation||leases.get(ownedLease.leaseId)!==ownedLease)throw Error('Original physical Host connection changed');}};
        const entry={controller:requestController,leaseId:ownedLease.leaseId};inflight.set(request.id,entry);
        // Continue receiving the original cancellation/control frames while an
        // original navigation, resource read or browser command awaits its owner.

@@ -8,6 +8,7 @@
 // 各查一次，不再定时轮询；状态存在共享缓存里，与输入框常驻入口读同一份。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "@/hooks/useSettingService.js";
+import { builtinPluginId } from "@/lib/pluginStoreNavigation.js";
 import type { CuaOsSupport, CuaPermissionKind, RemoteTarget } from "@gloom/shared";
 import {
   DesktopCommandIds,
@@ -138,9 +139,10 @@ export function ComputerUseSection({
   const setPluginEnabled = usePluginManagementStore((state) => state.setEnabled);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
   const togglingPluginId = usePluginManagementStore((state) => state.togglingPluginId);
-  const cuaPlugin = plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID || plugin.id.startsWith("computer-use@"));
-  // 目录市场 id 在 Natsum 为 zcode-plugins-official；按 computer-use@ 前缀解析真实 id。
-  const cuaPluginId = cuaPlugin?.id ?? GLOOM_CUA_OFFICIAL_PLUGIN_ID;
+  const officialPluginId = builtinPluginId(GLOOM_CUA_OFFICIAL_PLUGIN_ID);
+  const cuaPlugin = plugins.find((plugin) => plugin.id === officialPluginId)
+    ?? plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID);
+  const cuaPluginId = cuaPlugin?.id ?? officialPluginId;
   const cuaEnabled = cuaPlugin?.enabled ?? false;
   const cuaToggling = togglingPluginId === cuaPluginId;
 

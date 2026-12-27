@@ -142,7 +142,8 @@ class NativeWorktreeFork(unittest.TestCase):
             time.sleep(.05)
         self.assertIsNotNone(run,{'modelCalls':len(self.model.calls)})
         self.assertEqual(run['state'],'completedSuccess',run)
-        self.assertEqual(phase[-1],'bash',phase)
+        self.assertTrue(phase and phase[-1]=='bash',{'offered':[
+            [tool.get('function',tool).get('name') for tool in body.get('tools',[])] for _,body in self.model.calls]})
         self.assertTrue((cwd/'child-cwd-proof.txt').is_file(),{'tools':run.get('tools')})
         self.assertEqual(Path((cwd/'child-cwd-proof.txt').read_text().strip()).resolve(),cwd)
         self.assertFalse((self.work/'child-cwd-proof.txt').exists())
@@ -164,11 +165,15 @@ class NativeWorktreeFork(unittest.TestCase):
         self.assertEqual(not_archived.get('blockedReason'),'not-archived')
         archived=self.call('tasks','archiveTask',parent_task,executor='zcode')
         self.assertTrue(archived['archived'])
-        preview=self.call('tasks','previewArchivedTaskDeletion',parent_task,executor='zcode')
-        until=time.monotonic()+5
-        while preview.get('blockedReason')=='running' and time.monotonic()<until:
-            time.sleep(.1)
-            preview=self.call('tasks','previewArchivedTaskDeletion',parent_task,executor='zcode')
+        def preview_after_settlement(service,method,target):
+            # A cold V4 read can still be completing native activation. Await
+            # the actual deletion owner's ready revision for either ledger.
+            until=time.monotonic()+5
+            while True:
+                preview=self.call(service,method,target,executor='zcode')
+                if preview.get('blockedReason')!='running' or time.monotonic()>=until:return preview
+                time.sleep(.1)
+        preview=preview_after_settlement('tasks','previewArchivedTaskDeletion',parent_task)
         self.assertNotIn('blockedReason',preview,preview)
         self.assertTrue(any(fork['sessionId']==child for fork in preview['forks']),preview)
         self.assertNotIn(child,preview['sessionIds'])
@@ -196,7 +201,7 @@ class NativeWorktreeFork(unittest.TestCase):
         self.assertTrue(child_rows['rows'],'Deleting the parent preserves the native child ledger')
         self.assertTrue((cwd/'child-cwd-proof.txt').is_file())
         child_target={'workspace':{'workspacePath':str(self.work)},'sessionId':child}
-        child_preview=self.call('agent','previewSessionDeletion',child_target,executor='zcode')
+        child_preview=preview_after_settlement('agent','previewSessionDeletion',child_target)
         self.assertNotIn('blockedReason',child_preview,child_preview)
         child_deleted=deletion_owner.execute({**child_target,'revision':child_preview['revision'],'operationId':'owned-delete-child'})
         self.assertEqual(child_deleted['status'],'deleted',child_deleted)

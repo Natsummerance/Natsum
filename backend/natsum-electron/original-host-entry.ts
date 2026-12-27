@@ -3,12 +3,15 @@ export {createAppControlDiscoveryDirectory} from '../../frontend/gloom-app/packa
 export {createPluginHostQueriesClient} from '../../frontend/gloom-app/packages/services/src/gloom-agent/pluginHostQueriesClient.js';
 export {createWindowHostExtensions} from '../../frontend/gloom-app/packages/services/src/extensions/windowHostExtensions.js';
 export {createGenUiService} from '../../frontend/gloom-app/packages/services/src/gen-ui/adapters/service.js';
+export {collectBrowserAmbientContext} from '../../frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentBrowserAmbientContext.js';
 export {createPluginUiBridgeService} from '../../frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiBridgeService.js';
 export {createPluginUiSamplingService} from '../../frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiSamplingService.js';
 export {createPluginUiAppToolsService} from '../../frontend/gloom-app/packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.js';
 export {createPluginUiAccountBindings} from '../../frontend/gloom-app/packages/services/src/plugin-ui-bridge/instanceAccounts.js';
 export {createNatsumModelService} from '../../frontend/gloom-app/packages/web/src/natsum-model-service.js';
 export {GEN_UI_OUTPUT_DIRECTORY} from '../../frontend/gloom-app/packages/shared/src/node/genUiPaths.js';
+export {selectGenUiModelContext} from '../../frontend/gloom-app/packages/shared/src/gen-ui/contract.js';
+export {gloomMcpUiSamplingParamsSchema,gloomMcpUiCancelSamplingParamsSchema,gloomMcpUiSamplingResultSchema} from '../../frontend/gloom-app/packages/shared/src/gloom-protocol/index.js';
 export {ServiceCollection} from '../../frontend/gloom-app/packages/services/src/collection.js';
 export * as serviceDescriptors from '../../frontend/gloom-app/packages/services/src/index.js';
 export {createPluginSandboxRegistrationBridge} from '../../frontend/gloom-app/packages/desktop/src/host/pluginSandbox/index.js';

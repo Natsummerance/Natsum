@@ -1,4 +1,5 @@
 """Real Gloom scheduler/services/SQLite with synthetic accounts and HTTP responses."""
+from contextlib import closing
 import http.server
 import json
 from pathlib import Path
@@ -163,13 +164,13 @@ class AutomationAccounts(unittest.TestCase):
         self.assertEqual(len(databases), 1)
         # Move only this isolated fixture's due time. The unmodified Gloom
         # scheduler performs its normal claim, dispatch and settlement.
-        with sqlite3.connect(databases[0]) as database:
+        with closing(sqlite3.connect(databases[0])) as database, database:
             database.execute("UPDATE automations SET next_run_at=? WHERE automation_id IN (?,?)", (int(time.time() * 1000) - 1000, aid, bid))
         row = self.wait_run(bid, trigger="schedule", timeout=26)
         self.assertEqual(row["outcome"], "succeeded")
         self.assertEqual(len(self.peer.chats), 1)
         self.assertEqual(self.peer.chats[0][0], self.b["cookie"])
-        with sqlite3.connect(databases[0]) as database:
+        with closing(sqlite3.connect(databases[0])) as database, database:
             denied = database.execute("SELECT outcome,error FROM automation_runs WHERE automation_id=?", (aid,)).fetchone()
         self.assertEqual(denied[0], "failed")
         self.assertIn("创建此自动化的 DeekSuck 账号", denied[1])

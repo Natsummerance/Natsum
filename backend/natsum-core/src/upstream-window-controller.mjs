@@ -40828,7 +40828,7 @@ function createNatsumServiceBridge(options2 = {}) {
   let closed = false;
   const subscriptions = /* @__PURE__ */ new Set();
   const services = /* @__PURE__ */ new Map();
-  const scoped = /* @__PURE__ */ new Set(["agent", "session", "tasks", "nativeRemote", "pluginManagement", "managedWorktree"]);
+  const scoped = /* @__PURE__ */ new Set(["agent", "session", "tasks", "nativeRemote", "pluginManagement", "managedWorktree", "offPeakTask"]);
   const call = async (service, method2, args, signal, executor = options2.executor?.()) => {
     if (service === "terminal" && method2 === "create" && options2.workspacePath) {
       const create = args[0] && typeof args[0] === "object" ? args[0] : {};

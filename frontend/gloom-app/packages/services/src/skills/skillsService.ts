@@ -265,7 +265,7 @@ function escapeXmlAttribute(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
-function buildActivatedSkillsPromptBlock(skills: SkillSummary[]): string {
+export function buildActivatedSkillsPromptBlock(skills: Pick<SkillSummary, "name" | "path" | "body">[]): string {
   return [
     "<available_skills>",
     ...skills.map((skill) =>
@@ -297,7 +297,7 @@ async function appendSkillsAuditLog(params: {
   );
 }
 
-function readFrontmatter(content: string): ParsedFrontmatter {
+export function readFrontmatter(content: string): ParsedFrontmatter {
   // SKILL.md 可能来自 Windows 或其他工具链，换行符不一定是 \n。
   // 先统一换行，再把 frontmatter 字段交给 YAML 解析，兼容多行 description。
   const normalized = content.replace(/\r\n|\r/g, "\n");

@@ -67,7 +67,15 @@ class ServiceNativeActors(unittest.TestCase):
                         time.sleep(.05)
                     self.assertFalse(server.runs.has_active('fixture-session'),server.runs.snapshot())
                 saved=post('history',{'op':'load','sessionId':'fixture-session'})['turns']
-                self.assertEqual(len(saved),2)
+                # DSH can deliver the job-completed follow-up as a distinct native turn.
+                self.assertEqual([t['id'] for t in saved if t['id'] in ('first','second')],['first','second'])
+                extra=[t for t in saved if t['id'] not in ('first','second')]
+                if extra:
+                    self.assertEqual(kernel,'dsh')
+                    self.assertEqual(len(extra),1)
+                    self.assertTrue(extra[0]['id'].startswith('dsh-remote:'))
+                    self.assertIn('background job bash-',extra[0]['text'])
+                    self.assertIn('native-proof.txt',extra[0]['text'])
                 self.assertTrue(all(t['state']=='completedSuccess' for t in saved),saved)
                 self.assertTrue(all('fixed native response' in t['answer'] for t in saved))
             finally:

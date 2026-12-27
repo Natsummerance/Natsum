@@ -9,6 +9,7 @@ import { useGloomStoreWithDefault } from "@/store/StoreProvider.js";
 import type { SessionLease } from "@/v4/sessionDataLayer.js";
 import { toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
 import { useConversationProjection } from "@/v4/useConversationProjection.js";
+import { useNatsumConversation } from "@/v4/NatsumConversation.js";
 import { useV4Conversation, V4PaneConversationProvider } from "@/v4/V4ConversationContext.js";
 import type { PaneWorkspaceScope } from "@/v4/paneLayoutStore.js";
 
@@ -25,6 +26,11 @@ const PlanDetailContent = memo(function PlanDetailContent({
 }) {
   const { layer } = useV4Conversation();
   const [lease, setLease] = useState<SessionLease | null>(null);
+  const local = useNatsumConversation();
+  const localRows = local?.state.sessionId === tab.parentSessionId ? local.state.rows : undefined;
+  const localPlan = localRows?.find(row => row.kind === "toolCall" && row.toolName === "ExitPlanMode" &&
+    row.toolCallId === tab.toolCallId);
+  const hasLocalPlan = Boolean(localPlan);
   const [lastMarkdown, setLastMarkdown] = useState(tab.markdown);
   const theme = useGloomStoreWithDefault((state) => state.theme, "system");
   const codePreviewSettings = useGloomStoreWithDefault(
@@ -33,20 +39,21 @@ const PlanDetailContent = memo(function PlanDetailContent({
   );
 
   useEffect(() => {
+    if (hasLocalPlan) return;
     const nextLease = layer.acquire(tab.parentSessionId);
     setLease(nextLease);
     return () => nextLease.release();
-  }, [layer, tab.parentSessionId]);
-  const state = useConversationProjection(lease);
+  }, [layer, tab.parentSessionId, hasLocalPlan]);
+  const state = useConversationProjection(hasLocalPlan ? null : lease);
 
   const liveMarkdown = useMemo(() => {
-    const row = state.snapshot?.rows.window.find(
+    const row = localPlan ?? state.snapshot?.rows.window.find(
       (candidate) => candidate.kind === "toolCall" && candidate.toolCallId === tab.toolCallId,
     );
     if (!row || row.kind !== "toolCall") return undefined;
     const node = toolCallRowToLegacyNode(row);
     return extractPlanToolCallContent(node.toolCall, tab.workspacePath).markdown;
-  }, [state.snapshot, tab.toolCallId, tab.workspacePath]);
+  }, [state.snapshot, tab.toolCallId, tab.workspacePath, localPlan]);
 
   useEffect(() => {
     if (liveMarkdown) setLastMarkdown(liveMarkdown);

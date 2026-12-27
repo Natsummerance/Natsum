@@ -17,6 +17,7 @@ interface ModelSelectionCompletionView {
     readonly models: readonly {
       readonly modelId: string;
       readonly config: {
+        readonly natsumLoaded?: boolean;
         readonly optionSpecs: {
           readonly reasoningLevel: { readonly values: readonly string[] };
         };
@@ -63,6 +64,11 @@ export function completeNewModelSelection(
     .find((provider) => provider.providerId === selection.providerId)
     ?.models.find((candidate) => candidate.modelId === selection.modelId);
   const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
+  // Natsum 本机目录中，不支持思考的已加载模型从来没有档位。
+  if (model?.config.natsumLoaded === true && model.config.optionSpecs.reasoningLevel.values.length === 0) {
+    if (selection.options?.reasoningLevel !== undefined) return undefined;
+    return { providerId: selection.providerId, modelId: selection.modelId };
+  }
   if (!reasoningLevel) return undefined;
   return {
     providerId: selection.providerId,

@@ -1087,7 +1087,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 1000000,
@@ -1112,7 +1112,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1136,7 +1136,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 1000000,
@@ -1161,7 +1161,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1185,7 +1185,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 1000000,
@@ -1210,7 +1210,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "inputFormat": {
@@ -1222,7 +1222,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 500000
@@ -1230,7 +1230,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 500000
@@ -1238,7 +1238,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1262,7 +1262,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1286,7 +1286,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1310,7 +1310,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1334,7 +1334,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1358,7 +1358,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1382,7 +1382,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 200000,
@@ -1406,7 +1406,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1430,7 +1430,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1454,7 +1454,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1472,7 +1472,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1490,7 +1490,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1508,7 +1508,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 65536,
@@ -1532,7 +1532,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 65536,
@@ -1550,7 +1550,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1574,7 +1574,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 131072,
@@ -1598,7 +1598,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 16384,
@@ -1639,7 +1639,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "config": {
             "properties": {
               "contextWindow": 8192,
@@ -3014,7 +3014,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3030,7 +3030,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "openai-chat-completions",
           "config": {
             "optionSpecs": {
@@ -3046,7 +3046,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3057,7 +3057,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3068,7 +3068,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3079,7 +3079,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3090,7 +3090,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3101,7 +3101,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3112,7 +3112,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3123,7 +3123,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3134,7 +3134,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3145,7 +3145,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3156,7 +3156,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3167,7 +3167,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3178,7 +3178,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3189,7 +3189,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "config": {
             "optionSpecs": {
@@ -3818,7 +3818,7 @@
       ],
       "providerSiteRules": [
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "openai-chat-completions",
           "baseUrlMatch": "https://opencode\\.ai/zen/go/v1/?",
           "config": {
@@ -3851,7 +3851,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "openai-chat-completions",
           "baseUrlMatch": "https://opencode\\.ai/zen/go/v1/?",
           "config": {
@@ -3884,7 +3884,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "openai-chat-completions",
           "baseUrlMatch": "https://opencode\\.ai/zen/go/v1/?",
           "config": {
@@ -3916,7 +3916,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "openai-chat-completions",
           "baseUrlMatch": "https://opencode\\.ai/zen/go/v1/?",
           "config": {
@@ -4609,7 +4609,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "baseUrlMatch": "https://openrouter\\.ai/api(?:/v1)?/?",
           "config": {
@@ -4669,7 +4669,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "baseUrlMatch": "https://api\\.z\\.ai/api/anthropic/?",
           "config": {
@@ -4681,7 +4681,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "baseUrlMatch": "https://open\\.gloomcn\\.cn/api/anthropic/?",
           "config": {
@@ -4693,7 +4693,7 @@
           }
         },
         {
-          "modelMatch": ".*(?:Qwen4-35B|Qwen3\\.8-Flash-Next|Qwen3\\.5|qingqiu|local/).*",
+          "modelMatch": ".*(?:Qwen4-35B|Muse-Glimmer-1|Qwen3\\.5|qingqiu|local/).*",
           "apiTypeMatch": "anthropic-messages",
           "baseUrlMatch": "https://gloom\\.z\\.ai/api/v1/highspeed/anthropic/?",
           "config": {

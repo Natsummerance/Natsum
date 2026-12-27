@@ -29,6 +29,7 @@ async function main(){
   await page.goto('http://127.0.0.1:'+server.address().port);
   const result=await page.evaluate(async()=>{
    const checks=[],controls=[],listeners=new Set();let scope='session-A',mode='json',pendingUnary,firstAck,releaseFirst,activePushes=0,maxPushes=0;
+   let openAck;
    const emit=frame=>{for(const listener of [...listeners])listener(frame);};
    const control=async(method,params,_signal,sessionId)=>{
     controls.push({method,params,sessionId});
@@ -46,6 +47,8 @@ async function main(){
     }
     if(method==='cancel'){pendingUnary?.();return null;}
     if(method==='stream/open'){
+     if(params.endpoint==='fixture/unavailable')throw Error('no export');
+     if(params.endpoint==='fixture/opening')await new Promise(resolve=>openAck=resolve);
      emit({id:params.id,kind:'data',value:{initial:true,payload:params.payload}});
      if(params.endpoint==='fixture/early'){emit({id:params.id,kind:'data',value:{bytes:new Uint8Array([7,8])}});emit({id:params.id,kind:'end'});}
      if(params.endpoint==='fixture/error')emit({id:params.id,kind:'error',error:{code:'native/source_failed',message:'original source failed'}});
@@ -92,6 +95,17 @@ async function main(){
    checks.push('duplex uplink retains named values and waits each native consumption ACK');
    let streamError;try{for await(const ignored of carrier.rpc.open('/api','fixture/error',{},new AbortController().signal))void ignored;}catch(error){streamError=error;}
    if(streamError?.code!=='native/source_failed'||streamError.message!=='original source failed')throw Error('stream source error lost');
+   let refused;
+   try{for await(const ignored of carrier.rpc.open('/api','fixture/unavailable',{},new AbortController().signal))void ignored;}catch(error){refused=error.message;}
+   if(refused!=='no export'||controls.some(row=>row.method==='stream/cancel'))throw Error('ended and refused streams must not be cancelled');
+   const abortOpening=new AbortController();
+   const opening=(async()=>{try{for await(const ignored of carrier.rpc.open('/api','fixture/opening',{},abortOpening.signal))void ignored;}catch(error){return error.name;}})();
+   while(!openAck)await new Promise(resolve=>setTimeout(resolve,0));
+   abortOpening.abort();
+   if(controls.some(row=>row.method==='stream/cancel'))throw Error('cancel was sent before open ACK');
+   openAck();
+   if(await opening!=='AbortError'||controls.filter(row=>row.method==='stream/cancel').length!==1)throw Error('aborted opening stream did not release once after ACK');
+   checks.push('refused or ended subscriptions never cancel, abort during open waits for ACK and releases once');
    const cancelStart=controls.length;for await(const ignored of carrier.rpc.open('/api','fixture/break',{},new AbortController().signal)){void ignored;scope='session-B';break;}
    if(!controls.slice(cancelStart).some(row=>row.method==='stream/cancel')||controls.slice(cancelStart).some(row=>row.method==='cancel'))throw Error('subscription cancellation changed task');
    checks.push('original stream failure and consumer detach only releases its subscription');
@@ -107,7 +121,44 @@ async function main(){
    carrier.dispose();if(listeners.size)throw Error('stream listeners leaked');
    return{checks};
   });
-  report.checks=result.checks;assert.equal(report.checks.length,9);
+  report.checks=result.checks;assert.equal(report.checks.length,10);
+  await page.evaluate(()=>{
+   const {port1,port2}=new MessageChannel();
+   Object.assign(window,{NatsumNativeRemoteFactory:DumpsRemoteContract.createNativeDumpsTransport,NatsumPort:port1,fixturePort:port2});
+  });
+  await page.addScriptTag({path:path.join(root,'frontend/dumps-host/public/transport.js')});
+  const exports=await page.evaluate(async()=>{
+   const scope='natsum.dumps.v1',calls=[];
+   const view=(sessionId,settingsRevision)=>fixturePort.postMessage({type:'view',scope,view:{nativeRemote:true,sessionId,settingsRevision}});
+   const waitFor=async condition=>{
+    const start=Date.now();
+    while(!condition()){if(Date.now()-start>3000)throw Error(JSON.stringify(calls));await new Promise(resolve=>setTimeout(resolve,10));}
+   };
+   fixturePort.onmessage=({data})=>{
+    if(data.type!=='nativeRequest')return;
+    const {id,method,params,sessionId}=data;
+    calls.push([method,sessionId,params.endpoint??null]);
+    const methods=sessionId==='A'?[]:[{namespace:'sessionAutoResume',method:'watch'}];
+    fixturePort.postMessage({scope,type:'nativeResult',id,result:{ok:true,value:method==='describe'?{methods}:{id:params.id}}});
+    if(method==='stream/open')fixturePort.postMessage({scope,type:'nativeFrame',frame:{id:params.id,kind:'data',value:{sessionId}}});
+   };
+   view('A',1);
+   await NatsumDumps.ready;
+   const active=new AbortController(),frames=[];
+   const follow=async endpoint=>{
+    for await(const item of window.__DUMPS_TRANSPORT__.rpc.open('/api',endpoint,{},active.signal))frames.push(item);
+   };
+   const pending=Promise.all([follow('speech/follow'),follow('sessionAutoResume/watch')]);
+   await waitFor(()=>calls.length===1);
+   view('A',1);view('B',2);
+   await waitFor(()=>frames.length>0);
+   active.abort();await pending;
+   await waitFor(()=>calls.some(c=>c[0]==='stream/cancel'));
+   NatsumDumps.dispose();fixturePort.close();NatsumPort.close();
+   return {calls,frames};
+  });
+  assert.deepEqual(exports,{calls:[['describe','A',null],['describe','B',null],['stream/open','B','sessionAutoResume/watch'],['stream/cancel','B',null]],frames:[{sessionId:'B'}]});
+  report.checks.push('optional startup watchers share a live descriptor and subscribe only to the newly exported endpoint after switching');
   const raw=await page.evaluate(async()=>{
    let sessionId='raw-A';const host=DumpsRemoteContract.createDumpsRemoteHost({info:{root:'/fixture/原工作区'},getView:()=>({sessionId})},()=>{},error=>{throw error;});
    const body=new Blob([new Uint8Array([80,75,0,255])]);body.arrayBuffer=()=>{throw Error('raw upload must not materialize Blob');};
@@ -125,7 +176,8 @@ async function main(){
   assert.deepEqual(rawRequests[1].body,[]);assert.equal(rawRequests[1].headers['x-natsum-native-method'],'GET');assert.equal(decodeURIComponent(rawRequests[1].headers['x-natsum-native-session']),'raw-B');
   report.checks.push('raw Blob upload preserves HttpOnly cookie, prefix/workspace/session/intent and streams the original response before completion');assert.deepEqual(report.pageErrors,[]);
   report.checks.push('original Connection unary RPC uses the raw HTTP Response and never enters the JSON/base64 control carrier');
-  await fs.mkdir(path.join(root,'reports'),{recursive:true});await fs.writeFile(path.join(root,'reports/dumps-remote-browser.json'),JSON.stringify(report,null,2)+'\n');
+  const reports=process.env.NATSUM_PROJECT_REPORT||path.join(root,'reports');
+  await fs.mkdir(reports,{recursive:true});await fs.writeFile(path.join(reports,'dumps-remote-browser.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify({passed:report.checks.length,pageErrors:report.pageErrors.length,models:0,external:0}));
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));await fs.rm(temp,{recursive:true,force:true});}
 }

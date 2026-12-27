@@ -2,10 +2,23 @@
 export function createEnvironment(port,options={}) {
   const host=window, source=host.document, prefix=host.__NATSUM_BASE_PATH__||'/', base=new URL(prefix+'assets/dumps/',host.location.origin)
   const local=source.implementation.createHTMLDocument('')
-  local.documentElement.lang='zh-CN'
-  local.documentElement.dataset.dsThemeSource='dark'
-  local.body.setAttribute('data-ds-dark-theme','')
+  const language=()=>source.documentElement.lang||'zh-CN'
+  local.documentElement.lang=language()
   const surfaces=new Map(), timers=new Set(), intervals=new Set(), animations=new Set()
+  function syncTheme(){
+    const dark=source.documentElement.matches('.dark,.theme-gloom-dark')
+    const theme=dark?'dark':'light'
+    local.documentElement.dataset.dsThemeSource=theme
+    local.body.toggleAttribute('data-ds-dark-theme',dark)
+    for(const [element,view] of surfaces){
+      element.dataset.dsThemeSource=theme
+      element.toggleAttribute('data-ds-dark-theme',dark)
+      view.container.toggleAttribute('data-ds-dark-theme',dark)
+    }
+  }
+  syncTheme()
+  const themeObserver=new MutationObserver(syncTheme)
+  themeObserver.observe(source.documentElement,{attributes:true,attributeFilter:['class']})
   const listeners=[], events=new EventTarget()
   let active,win,doc
   function owned(e){return e.composedPath?.().some(node=>surfaces.has(node))}
@@ -29,7 +42,7 @@ export function createEnvironment(port,options={}) {
   }
   const blocked=()=>{throw Error('该操作未接入 Natsum 插件宿主')}
   function Blocked(){blocked()}
-  const navigator={language:'zh-CN',languages:['zh-CN'],platform:host.navigator.platform,userAgent:host.navigator.userAgent,
+  const navigator={get language(){return language()},get languages(){return [language()]},platform:host.navigator.platform,userAgent:host.navigator.userAgent,
     onLine:true,maxTouchPoints:host.navigator.maxTouchPoints,hardwareConcurrency:host.navigator.hardwareConcurrency}
   const time={
     setTimeout(fn,delay,...args){const id=host.setTimeout(()=>{timers.delete(id);fn(...args)},delay);timers.add(id);return id},
@@ -97,12 +110,11 @@ export function createEnvironment(port,options={}) {
   function surface(element){
     const root=element.shadowRoot||element.attachShadow({mode:'open'})
     root.replaceChildren()
-    element.setAttribute('data-ds-theme-source','dark');element.setAttribute('data-ds-dark-theme','')
-    const baseStyle=source.createElement('style');baseStyle.textContent=':host{display:block;min-width:0;color-scheme:dark;color:inherit;font:inherit} [data-natsum-dumps-body]{position:relative;min-height:0;max-width:100%;height:100%}'
+    const baseStyle=source.createElement('style');baseStyle.textContent=':host{display:block;min-width:0;color-scheme:inherit;color:inherit;font:inherit} [data-natsum-dumps-body]{position:relative;min-height:0;max-width:100%;height:100%}'
     const icons=source.createElement('div');icons.hidden=true
-    const container=source.createElement('div');container.setAttribute('data-natsum-dumps-body','');container.setAttribute('data-ds-dark-theme','')
+    const container=source.createElement('div');container.setAttribute('data-natsum-dumps-body','')
     const overlay=source.createElement('div');overlay.setAttribute('data-natsum-dumps-overlay','')
-    root.append(baseStyle,icons,container,overlay);surfaces.set(element,{overlay,icons});updateStyles()
+    root.append(baseStyle,icons,container,overlay);surfaces.set(element,{container,overlay,icons});syncTheme();updateStyles()
     const activate=()=>{active=element}
     const checkLink=e=>{const a=e.composedPath().find(item=>item?.matches?.('a[href]'));if(a&&!a.getAttribute('href').startsWith('#'))e.preventDefault()}
     root.addEventListener('click',checkLink,true)
@@ -110,7 +122,7 @@ export function createEnvironment(port,options={}) {
     return {container,dispose(){root.removeEventListener('click',checkLink,true);root.removeEventListener('pointerdown',activate,true);root.removeEventListener('focusin',activate,true);surfaces.delete(element);if(active===element)active=undefined;root.replaceChildren()}}
   }
   return {globals:win,document:doc,surface,dispose(){
-    port.close();observer.disconnect()
+    port.close();observer.disconnect();themeObserver.disconnect()
     for(const l of listeners)l.target.removeEventListener(l.type,l.listener,l.opts)
     for(const id of timers)host.clearTimeout(id);for(const id of intervals)host.clearInterval(id);for(const id of animations)host.cancelAnimationFrame(id)
     surfaces.clear()

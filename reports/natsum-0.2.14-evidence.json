@@ -1,0 +1,456 @@
+{
+  "date": "2026-12-26",
+  "platform": "macOS arm64",
+  "installed": {
+    "version": "0.2.14",
+    "build": "26",
+    "source": "5710d7ff1518100f6c5b67cb1cae80edb398ba19999dd045be9e9f94cf8d51ca",
+    "kernels": "ef69c60c7f7e5d632156d63bb55802c3bd75c5cd7e6da05b180d3067d662cbe9",
+    "runtime": "8dc714ed6ec6223090edb6f7fa3479944f46422ddd51992aa17e34ed463e3479",
+    "windowReady": true,
+    "executors": {
+      "pi": true,
+      "zcode": true,
+      "dsh": true,
+      "opencode": true,
+      "loop": true,
+      "codex": true,
+      "claude": true
+    },
+    "matchingWorkspace": true,
+    "installed": "/Applications/Natsum.app"
+  },
+  "model": "Muse-Glimmer-1.5-30B-AtomicChat-Uncensored-Q8_0",
+  "auxiliary": "qwen3.5-9b-abliterated-4bit",
+  "verificationScope": "Fresh isolated workspaces with synthetic inputs. Feature checks were run in stages during development. Only desktopChecks and desktopStats below ran against the final signed app bundle in an isolated HOME. The live installation was checked for startup, workspace ownership, executor readiness and the actual service map without opening private chats.",
+  "routeCounts": {
+    "account_and_usage": 16,
+    "deeksuck_session": 14,
+    "desktop_port": 55,
+    "host_lifecycle": 1,
+    "model_picker": 2,
+    "no_oauth_redirect": 3,
+    "preferences": 5,
+    "retired_product": 34,
+    "runtime_description": 627,
+    "window_directory": 3
+  },
+  "unassigned": [],
+  "regression": {
+    "nativeGroups": [
+      139,
+      129,
+      160
+    ],
+    "service": 198,
+    "pocketAndWebsite": [
+      10,
+      16
+    ],
+    "websiteVision": [
+      21
+    ],
+    "architecture": "passed",
+    "typescript": "passed"
+  },
+  "byFeature": {
+    "editFile": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "changeKernel": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "attachments": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "manualCompaction": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "singleTitle9B": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "queuedFiveTurns": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "idleSchedule": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "stopInUi": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "rewind": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "retry": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "workflowResume": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "composerQueue": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "queueGoal": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "goalInUi": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "v4Goal": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "commandMenu": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "commandDispatch": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "sideSession": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "sideDraft": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "extensionWindow": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "generatedUi": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "generatedUiComposer": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "mcpApp": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "mcpImage": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "mcpSampling": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "webSearchAndFetch": {
+      "pi": "passed",
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "team": {
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "planThenWrite": {
+      "dsh": "passed",
+      "zcode": "passed",
+      "codex": "passed",
+      "claude": "passed",
+      "opencode": "passed",
+      "loop": "passed"
+    },
+    "reviews": {
+      "codex": "passed",
+      "opencode": "passed"
+    }
+  },
+  "manualCompactionDetails": {
+    "pi": "long input, successful summary and continuation",
+    "loop": "long input with attachment, successful summary and continuation",
+    "others": "short input, native success frame"
+  },
+  "durableQueue": [
+    {
+      "executor": "pi",
+      "seconds": 20.9,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 160729
+    },
+    {
+      "executor": "dsh",
+      "seconds": 25.7,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 1002184
+    },
+    {
+      "executor": "zcode",
+      "seconds": 30.8,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 346686
+    },
+    {
+      "executor": "codex",
+      "seconds": 52.2,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 917054
+    },
+    {
+      "executor": "claude",
+      "seconds": 33.2,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 413384
+    },
+    {
+      "executor": "opencode",
+      "seconds": 45.7,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 789116
+    },
+    {
+      "executor": "loop",
+      "seconds": 23.0,
+      "verified": 12,
+      "persisted": 12,
+      "verifiedFiles": 29,
+      "tokens": 247197
+    }
+  ],
+  "desktopStats": {
+    "pi": {
+      "calls": 2,
+      "input": 4715,
+      "output": 89,
+      "context": 2404
+    },
+    "dsh": {
+      "calls": 2,
+      "input": 33439,
+      "output": 74,
+      "context": 16782
+    },
+    "zcode": {
+      "calls": 2,
+      "input": 11631,
+      "output": 200,
+      "context": 5918
+    },
+    "codex": {
+      "calls": 3,
+      "input": 48213,
+      "output": 209,
+      "context": 16237
+    },
+    "claude": {
+      "calls": 3,
+      "input": 22298,
+      "output": 167,
+      "context": 7525
+    },
+    "opencode": {
+      "calls": 3,
+      "input": 32907,
+      "output": 180,
+      "context": 11090
+    },
+    "loop": {
+      "calls": 2,
+      "input": 8649,
+      "output": 113,
+      "context": 4363
+    }
+  },
+  "desktopChecks": [
+    "dsh",
+    "claude",
+    "loop",
+    "zcode",
+    "pi",
+    "opencode",
+    "codex",
+    "original extension mention",
+    "codex per-answer and composer metrics, context, timeline, session stats",
+    "opencode per-answer and composer metrics, context, timeline, session stats",
+    "pi per-answer and composer metrics, context, timeline, session stats",
+    "zcode per-answer and composer metrics, context, timeline, session stats",
+    "loop per-answer and composer metrics, context, timeline, session stats",
+    "claude per-answer and composer metrics, context, timeline, session stats",
+    "dsh per-answer and composer metrics, context, timeline, session stats",
+    "quit during task, resume original owner, inspect result after reopening",
+    "composer.status extension lists original projects",
+    "extension creates, watches, opens and continues one native session, retries deliver once"
+  ],
+  "desktopPageErrors": [],
+  "desktopExternalRequests": [],
+  "screenshots": {
+    "natsum-0.2.14-plan.png": "63722ca7b0d7f400fa1f86e84a21de9fd834b09254d226bcea0fc178acffa216",
+    "natsum-0.2.14-workflow.png": "77e2e87a3c6cbf059b8b92baa8d359bb8df30ed33810325acf15dce669df3a25",
+    "natsum-0.2.14-team.png": "ad7fb6d111744565444ac01f23a653abbdd03e98d1acb9d45ba569b8d50a613f",
+    "natsum-0.2.14-tools.png": "6d5b51c761c609ffde62d491e48faabeefa66d67d06548cb544a1cf466e91754",
+    "natsum-0.2.14-permission.png": "f2b9e00fe1ae4928d8eadcd56386f0ab7ecdfce2f0b7240e41428f241611c6fe",
+    "natsum-0.2.14-context.png": "9a6a84eaae616f024e00034ae975c90fe149c0d75474b697850ac01b6b9ef0df",
+    "natsum-0.2.14-stats.png": "a02ee8b40513e60f5e493d11ad675026e77525e4288e2ca6d2491c5c057c7f02"
+  },
+  "expectedDifferences": {
+    "pi": "No native plan or subagent tools. Gloom workflow actors are separate.",
+    "opencode": "The native plan agent drafts in chat. Return to build in the same session.",
+    "claude": "Native goal does not expose pause/resume.",
+    "loop": "Older history without child records cannot provide historical details."
+  }
+}

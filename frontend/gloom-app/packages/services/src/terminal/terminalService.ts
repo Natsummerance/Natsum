@@ -397,7 +397,15 @@ export function createTerminalService(dependencies: {
       return;
     }
 
-    terminal.pty.kill();
+    // On Linux the interactive shell can defer SIGHUP while a foreground
+    // command exits. Close our own PTY master as part of explicit disposal.
+    // The bundled UnixTerminal exposes destroy() outside the common IPty API.
+    const pty = terminal.pty;
+    if (process.platform === "linux" && "destroy" in pty && typeof pty.destroy === "function") {
+      pty.destroy();
+    } else {
+      pty.kill();
+    }
     terminal.dataEmitter.dispose();
     terminal.exitEmitter.dispose();
     terminals.delete(id);

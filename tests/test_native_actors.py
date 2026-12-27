@@ -98,6 +98,44 @@ class ActorTests(unittest.TestCase):
         self.assertEqual(events[-1]["kind"], "done", events)
         return events
 
+    def test_cold_menu_registration_orders_only_its_own_first_request(self):
+        from native_admission import registering
+        started = threading.Event()
+        finished = threading.Event()
+        result = []
+
+        def send():
+            started.set()
+            result.extend(self.pool.stream(self.bridge, "send", self.active(), self.payload()))
+            finished.set()
+
+        with registering(self.owner, "synthetic-session"):
+            thread = threading.Thread(target=send, daemon=True)
+            thread.start()
+            self.assertTrue(started.wait(2))
+            other = self.active()
+            other.runtime_context["sessionId"] = "unrelated"
+            self.run_turn("other", active=other)
+            self.assertFalse(finished.wait(.15))
+            self.assertEqual(len(self.launched), 1)
+            self.run_turn("menu")
+        thread.join(5)
+        self.assertTrue(finished.is_set())
+        self.assertEqual([item['kind'] for item in result], ["text", "done"])
+        self.assertEqual(len(self.launched), 2)
+        self.assertEqual(self.finished.count("send"), 1)
+
+    def test_change_approval_prompts_restarts_actor_without_switching_storage(self):
+        first = self.active()
+        first.runtime_context["approvalPrompts"] = False
+        self.run_turn("disabled", active=first)
+        second = self.active()
+        second.runtime_context["approvalPrompts"] = True
+        self.run_turn("enabled", active=second)
+        self.assertEqual(len(self.launched), 2)
+        self.assertEqual(self.launched[0].profile, self.launched[1].profile)
+        self.assertIsNotNone(self.launched[0].process.poll())
+
     def test_background_survives_done_and_second_turn(self):
         first = self.run_turn("first", "start")
         metadata = json.loads(next(x["text"] for x in first if x["kind"] == "text"))
@@ -186,6 +224,106 @@ class ActorTests(unittest.TestCase):
         self.assertTrue(result[-1].get("cancelled"), result)
         self.run_turn("after-cancel")
         self.assertEqual(len(self.launched), 1)
+
+    def test_cancel_before_or_during_cold_launch_never_submits_the_prompt(self):
+        active = self.active()
+        active.cancel()
+        self.assertEqual(self.run_turn('before', active=active), [{'kind':'done', 'cancelled':True}])
+        self.assertFalse(self.launched)
+        factory = self.pool.factory
+        def stop_before_ready(bridge, rid, active, payload, **options):
+            resources = factory(bridge, rid, active, payload, **options)
+            active.cancel()
+            return resources
+        self.pool.factory = stop_before_ready
+        self.assertEqual(self.run_turn('during'), [{'kind':'done', 'cancelled':True}])
+        actor, = self.pool.actors.values()
+        self.assertTrue(actor.ready.is_set())
+        self.assertFalse(actor.requests)
+        self.pool.factory = factory
+        self.run_turn('resume')
+        self.assertEqual(len(self.launched), 1)
+        self.assertEqual(self.finished, ['before', 'during', 'resume'])
+
+    def test_cold_control_waits_for_registration_without_waiting_for_turn_completion(self):
+        script = r"""
+        import {PassThrough} from 'node:stream';
+        import {setImmediate as tick} from 'node:timers/promises';
+        import {requests,actorControls,emit,actorReady} from './backend/native-runtime.mjs';
+        const pipe=new PassThrough();
+        Object.defineProperty(process,'stdin',{value:pipe});
+        const rows=requests(), next=rows.next();
+        const write=frame=>pipe.write(JSON.stringify(frame)+'\n');
+        const menu=id=>write({kind:'native_request',id,method:'commands/list',params:{id}});
+        write({requestId:'new',model:'fixture',messages:[]});
+        menu('during-open');
+        await next;await tick();
+        emit({kind:'starting'});
+        actorControls({cancel:()=>{}});
+        await tick();
+        actorControls({request:async(method,params)=>({method,echo:params.id})});
+        await tick();
+        menu('during-turn');await tick();
+        emit({kind:'done'});actorReady();
+        pipe.end();await rows.next();
+        """
+        result = subprocess.run(['node','--input-type=module','-e',script], cwd=ROOT,
+            env={**os.environ,'NATSUM_NATIVE_ACTOR':'1','NATSUM_NATIVE_PROFILE':str(self.root)},
+            capture_output=True,text=True,check=True,timeout=10)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([r['kind'] for r in rows],['starting','native_response','native_response','done','actor_ready'])
+        self.assertEqual([r['result'] for r in rows[1:3]],
+                         [{'method':'commands/list','echo':phase} for phase in ('during-open','during-turn')])
+
+    def test_runtime_cancel_matches_queued_preparing_and_admitted_request_ids(self):
+        script = r"""
+        import {PassThrough} from 'node:stream';
+        import {setImmediate as tick} from 'node:timers/promises';
+        import {requests,admitActorTurn,actorControls,emit} from './backend/native-runtime.mjs';
+        const pipe=new PassThrough();
+        Object.defineProperty(process,'stdin',{value:pipe});
+        const rows=requests(), next=rows.next();
+        const write=frame=>pipe.write(JSON.stringify(frame)+'\n');
+        const cancel=requestId=>write({kind:'cancel',requestId});
+        const start=requestId=>write({requestId,model:'fixture',messages:[]});
+        actorControls({cancel:()=>emit({kind:'interrupt'})});
+        start('queued');cancel('queued');
+        start('opening');start('live');start('next');
+        await next;
+        emit({kind:'done',admitted:admitActorTurn()});
+        await rows.next();cancel('opening');
+        emit({kind:'done',admitted:admitActorTurn()});
+        await rows.next();
+        const admitted=admitActorTurn();
+        cancel('opening');await tick();
+        emit({kind:'text',text:'ready'});
+        cancel('live');cancel('live');await tick();
+        emit({kind:'done',requestId:'other-background'});
+        emit({kind:'done',admitted});
+        await rows.next();cancel('live');await tick();
+        emit({kind:'done',admitted:admitActorTurn()});
+        pipe.end();await rows.next();
+        """
+        result = subprocess.run(['node','--input-type=module','-e',script], cwd=ROOT,
+            env={**os.environ, 'NATSUM_NATIVE_ACTOR':'1', 'NATSUM_NATIVE_PROFILE':str(self.root)},
+            capture_output=True, text=True, timeout=8, check=True)
+        events = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([(e['requestId'],e['kind'],e.get('admitted'),e.get('cancelled')) for e in events], [
+            ('queued','done',False,True), ('opening','done',False,True), ('live','text',None,None),
+            ('live','interrupt',None,None), ('other-background','done',None,None), ('live','done',True,True),
+            ('next','done',True,None)])
+
+    def test_close_releases_independent_actors_together_without_holding_registry_lock(self):
+        arrivals=threading.Barrier(3,timeout=4)
+        closed=[]
+        def close():
+            with self.pool.lock:self.assertTrue(self.pool.closed)
+            arrivals.wait()
+            closed.append(True)
+        self.pool.actors={i:SimpleNamespace(close=close) for i in range(3)}
+        self.pool.close()
+        self.pool.close()
+        self.assertEqual(closed,[True]*3)
 
     def test_close_terminates_only_owned_process_group(self):
         self.run_turn("a", "start")

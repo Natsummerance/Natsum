@@ -12776,7 +12776,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve24) {
+function isRecursive(inst, stack, resolve26) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -12786,7 +12786,7 @@ function isRecursive(inst, stack, resolve24) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve24);
+      const answer = isRecursive(child, stack, resolve26);
       if (answer > result)
         result = answer;
     }
@@ -12797,7 +12797,7 @@ function isRecursive(inst, stack, resolve24) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve24) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve26) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -12861,7 +12861,7 @@ function isRecursive(inst, stack, resolve24) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve24 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve26 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -29146,7 +29146,7 @@ function readRuntimeEnvValue(env, key) {
 function normalizeGloomEndpointOrigin(value2) {
   const trimmed = value2.trim();
   if (!trimmed) {
-    throw new Error("Gloom endpoint origin is empty");
+    throw new Error("Natsum endpoint origin is empty");
   }
   const parsed = new URL(trimmed);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -42870,7 +42870,7 @@ var CREDENTIAL_DECRYPT_ERROR_PREFIX = "\u51ED\u636E\u89E3\u5BC6\u5931\u8D25\uFF1
 
 // frontend/gloom-app/packages/shared/src/feedback.ts
 var FEEDBACK_FRAMEWORK_NONE = "none";
-var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Gloom Agent" }];
+var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Natsum Agent" }];
 var FEEDBACK_TICKET_FRAMEWORKS = [{ value: FEEDBACK_FRAMEWORK_NONE, label: "\u672A\u6307\u5B9A" }, ...FEEDBACK_TICKET_FRAMEWORK_OPTIONS];
 
 // frontend/gloom-app/packages/shared/src/helpAppConfig.ts
@@ -43441,7 +43441,7 @@ function formatLogPrefix(source, pid) {
 var MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
-    label: "Gloom",
+    label: "Natsum",
     rootDomain: "gloom.ai",
     oauthProviderId: GLOOM_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
@@ -43451,7 +43451,7 @@ var MODEL_PROVIDER_FAMILY_SPECS = [
   },
   {
     id: "gloomcn",
-    label: "GloomCn",
+    label: "NatsumCn",
     rootDomain: "gloomcn.ai",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
@@ -43687,6 +43687,13 @@ var GLOOM_KNOWN_TOOL_NAMES = [
   "mcp__node_repl__js_add_node_module_dir",
   "Agent",
   "Task",
+  // DSH 原生内核的子代理工具名（小写）。与 Agent/Task 同属 agent family：
+  // 未登记时 subagent 工具行 identity 退回 unknown，子代理卡片会掉进
+  // raw fallback renderer，只显示"工具调用已执行"。
+  "subagent",
+  // DSH agent-team 的消息工具（wire 名小写带下划线）。未登记时团队消息
+  // 行会掉进 raw fallback；登记进 message family 后复用消息卡片。
+  "send_message",
   "Skill",
   "CreateWorkflow",
   // 修订入口：登记进 workflow family 让确认窗
@@ -46215,8 +46222,8 @@ async function renameWithRetry(tempFile, filePath, retryDelaysMs) {
 async function withFileLock(filePath, operation, options2 = {}) {
   const previousTail = processFileLockTails.get(filePath) ?? Promise.resolve();
   let releaseProcessQueue;
-  const currentTail = new Promise((resolve24) => {
-    releaseProcessQueue = resolve24;
+  const currentTail = new Promise((resolve26) => {
+    releaseProcessQueue = resolve26;
   });
   processFileLockTails.set(filePath, currentTail);
   await previousTail;
@@ -48712,6 +48719,137 @@ ${buildActivatedSkillsPromptBlock(activatedSkills)}`,
   };
 }
 
+// frontend/gloom-app/packages/ui/src/mentions/mentionMarkdown.ts
+var LINK_MENTION_MARKDOWN_PATTERN = /\[((?:\\.|[^\\\]])*)\]\((?:<((?:\\.|[^>])*?)>|((?:\\.|[^)])*))\)/g;
+var INLINE_MENTION_TOKEN_PATTERN = /(^|\s)(\$[a-zA-Z0-9._-]+|\/[a-zA-Z0-9._-]+|@[a-zA-Z0-9._-]+|#(?:sess|session)_[a-zA-Z0-9._-]+)(?=$|\s)/g;
+function escapeMarkdownLabel(label) {
+  return label.replaceAll("\\", "\\\\").replaceAll("[", "\\[").replaceAll("]", "\\]");
+}
+function escapeMarkdownDestination(destination) {
+  return destination.replaceAll("\\", "\\\\").replaceAll(">", "\\>");
+}
+function unescapeMarkdownText(text3) {
+  let result = "";
+  for (let index = 0; index < text3.length; index += 1) {
+    if (text3[index] === "\\" && index + 1 < text3.length) {
+      result += text3[index + 1];
+      index += 1;
+      continue;
+    }
+    result += text3[index];
+  }
+  return result;
+}
+function normalizeMarkdownDestination(destination) {
+  if (destination.startsWith("/") || destination.startsWith("./") || destination.startsWith("../") || destination.startsWith("#") || /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(destination)) {
+    return destination;
+  }
+  return `./${destination}`;
+}
+function buildSkillMentionMarkdown(label, skillPath) {
+  if (!skillPath) {
+    return `$${label}`;
+  }
+  return `[${escapeMarkdownLabel(`$${label}`)}](${escapeMarkdownDestination(normalizeMarkdownDestination(skillPath))})`;
+}
+function readSkillMentionLinks(content) {
+  const links = [];
+  LINK_MENTION_MARKDOWN_PATTERN.lastIndex = 0;
+  for (const match of content.matchAll(LINK_MENTION_MARKDOWN_PATTERN)) {
+    if (match[1]?.startsWith("$")) {
+      links.push({ markdown: match[0], path: unescapeMarkdownText(match[2] ?? match[3] ?? "") });
+    }
+  }
+  return links;
+}
+var ELEMENT_MENTION_SCHEME = "gloom-element://";
+var PLUGIN_STABLE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
+function parsePluginStableId(destination) {
+  if (!destination.startsWith("plugin://")) return void 0;
+  const candidate = destination.slice("plugin://".length);
+  return candidate.length <= 256 && PLUGIN_STABLE_ID_PATTERN.test(candidate) ? candidate : void 0;
+}
+function isDirectoryMentionDestination(destination) {
+  return /[\\/]$/.test(destination);
+}
+function parseInlineMentionTokens(segment) {
+  const parts = [];
+  INLINE_MENTION_TOKEN_PATTERN.lastIndex = 0;
+  let cursor = 0;
+  for (const match of segment.matchAll(INLINE_MENTION_TOKEN_PATTERN)) {
+    const prefix = match[1] ?? "";
+    const token2 = match[2] ?? "";
+    if (!token2) {
+      continue;
+    }
+    const matchStart = match.index ?? 0;
+    const tokenStart = matchStart + prefix.length;
+    if (tokenStart > cursor) {
+      parts.push({
+        type: "text",
+        text: segment.slice(cursor, tokenStart)
+      });
+    }
+    if (token2.startsWith("$")) {
+      parts.push({ type: "skill", label: token2.slice(1) });
+    } else if (token2.startsWith("/")) {
+      parts.push({ type: "command", label: token2.slice(1) });
+    } else if (token2.startsWith("@")) {
+      parts.push({ type: "subagent", label: token2.slice(1) });
+    } else if (token2.startsWith("#")) {
+      parts.push({ type: "session", label: token2.slice(1) });
+    } else {
+      parts.push({ type: "text", text: token2 });
+    }
+    cursor = tokenStart + token2.length;
+  }
+  if (cursor < segment.length) {
+    parts.push({ type: "text", text: segment.slice(cursor) });
+  }
+  return parts;
+}
+function parseMentionMarkdown(content) {
+  const parts = [];
+  LINK_MENTION_MARKDOWN_PATTERN.lastIndex = 0;
+  let cursor = 0;
+  for (const match of content.matchAll(LINK_MENTION_MARKDOWN_PATTERN)) {
+    const fullMatch = match[0] ?? "";
+    const label = match[1] ? unescapeMarkdownText(match[1]) : "";
+    const destination = match[2] ?? match[3] ?? "";
+    const matchStart = match.index ?? 0;
+    if (matchStart > cursor) {
+      parts.push(...parseInlineMentionTokens(content.slice(cursor, matchStart)));
+    }
+    if (/^#(?:sess|session)_[a-zA-Z0-9._-]+$/.test(destination)) {
+      parts.push({ type: "session", label: label.startsWith("#") ? label.slice(1) : label });
+    } else if (destination.startsWith(ELEMENT_MENTION_SCHEME)) {
+      parts.push({ type: "element", label: label.startsWith("@") ? label.slice(1) : label });
+    } else if (destination.startsWith("plugin://")) {
+      const pluginId = parsePluginStableId(destination);
+      parts.push({
+        type: "plugin",
+        label: label.startsWith("@") ? label.slice(1) : label,
+        ...pluginId ? { pluginId } : {}
+      });
+    } else if (label.startsWith("$")) {
+      parts.push({ type: "skill", label: label.slice(1) });
+    } else if (isDirectoryMentionDestination(destination)) {
+      parts.push({ type: "directory", label: label.startsWith("@") ? label.slice(1) : label });
+    } else {
+      parts.push({
+        type: "file",
+        label: label.startsWith("@") ? label.slice(1) : label,
+        href: destination.replace(/\\([\\()[\]<>])/g, "$1")
+      });
+    }
+    cursor = matchStart + fullMatch.length;
+  }
+  if (cursor < content.length) {
+    parts.push(...parseInlineMentionTokens(content.slice(cursor)));
+  }
+  return parts;
+}
+
 // frontend/gloom-app/packages/services/src/commands/commandsService.ts
 import { access as access3, lstat as lstat5, mkdir as mkdir7, readFile as readFile11, readdir as readdir9, rm as rm7, writeFile as writeFile7 } from "node:fs/promises";
 import { existsSync as existsSync2 } from "node:fs";
@@ -49396,8 +49534,8 @@ async function discoverPluginCommandsRecursive(rootDir, currentDir, commands, op
     const fullPath = join12(currentDir, entry);
     let isDir = false;
     try {
-      const stat19 = await lstat5(fullPath);
-      isDir = stat19.isDirectory();
+      const stat21 = await lstat5(fullPath);
+      isDir = stat21.isDirectory();
     } catch {
       continue;
     }
@@ -49460,8 +49598,8 @@ async function discoverUserCommandsRecursive(rootDir, currentDir, commands, opti
     }
     let isDir = false;
     try {
-      const stat19 = await lstat5(fullPath);
-      isDir = stat19.isDirectory();
+      const stat21 = await lstat5(fullPath);
+      isDir = stat21.isDirectory();
     } catch {
       continue;
     }
@@ -49924,8 +50062,8 @@ async function readWorkspaceHookScriptStates(input2) {
   }
   const deadline = new AbortController();
   const unverifiable = { kind: "unverifiable" };
-  const expired = new Promise((resolve24) => {
-    deadline.signal.addEventListener("abort", () => resolve24(unverifiable), { once: true });
+  const expired = new Promise((resolve26) => {
+    deadline.signal.addEventListener("abort", () => resolve26(unverifiable), { once: true });
   });
   const timer = setTimeout(() => deadline.abort(), DISCOVERY_READ_BUDGET_MS);
   try {
@@ -50621,6 +50759,396 @@ function createHooksService(options2 = {}) {
   return {
     loadHooks: (params) => loadHooksImpl(params, logger12),
     saveHooks: saveHooksImpl,
+    ...options2.grantWorkspaceHookTrust ? { grantWorkspaceHookTrust: options2.grantWorkspaceHookTrust } : {}
+  };
+}
+
+// frontend/gloom-app/packages/shared/src/workspace-hook-config.ts?zcode-hooks
+import { access as access5, open as open6, readFile as readFile14, stat as stat8 } from "node:fs/promises";
+import { basename as basename12, dirname as dirname11, extname as extname4, join as join17, posix as posix2, resolve as resolve9 } from "node:path";
+var positiveNumberSchema2 = external_exports.number().finite().positive();
+var workspaceHookProcessConfigSchema2 = external_exports.object({
+  type: external_exports.literal("process"),
+  command: external_exports.string().min(1),
+  enabled: external_exports.boolean().optional(),
+  args: external_exports.array(external_exports.string()).optional(),
+  timeoutMs: positiveNumberSchema2.optional(),
+  statusMessage: external_exports.string().min(1).optional(),
+  // hook 自身出错时放行还是拦截（contracts 的 HookOnError）；只对 PreToolUse 生效。
+  onError: external_exports.enum(["allow", "deny"]).optional()
+}).passthrough();
+var workspaceHookCommandConfigSchema2 = external_exports.object({
+  type: external_exports.literal("command"),
+  command: external_exports.string().min(1),
+  enabled: external_exports.boolean().optional(),
+  async: external_exports.boolean().optional(),
+  shell: external_exports.union([external_exports.literal(true), external_exports.string().min(1)]).optional(),
+  timeout: positiveNumberSchema2.optional(),
+  timeoutMs: positiveNumberSchema2.optional(),
+  statusMessage: external_exports.string().min(1).optional(),
+  // hook 自身出错时放行还是拦截（contracts 的 HookOnError）；只对 PreToolUse 生效。
+  onError: external_exports.enum(["allow", "deny"]).optional()
+}).passthrough();
+var workspaceHookMatcherConfigSchema2 = external_exports.object({
+  // 空串与省略字段语义相同，工作区信任摘要也应使用同一个匹配条件。
+  matcher: external_exports.string().transform((matcher) => matcher || void 0).optional(),
+  hooks: external_exports.array(
+    external_exports.discriminatedUnion("type", [
+      workspaceHookProcessConfigSchema2,
+      workspaceHookCommandConfigSchema2
+    ])
+  ).min(1)
+}).strict();
+var workspaceHooksConfigSchema2 = external_exports.object({
+  enabled: external_exports.boolean().optional(),
+  timeoutMs: positiveNumberSchema2.optional(),
+  maxOutputBytes: positiveNumberSchema2.optional(),
+  events: external_exports.object({
+    SessionStart: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    UserPromptSubmit: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    PreToolUse: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    PermissionRequest: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    PostToolUse: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    PostToolUseFailure: external_exports.array(workspaceHookMatcherConfigSchema2).optional(),
+    Stop: external_exports.array(workspaceHookMatcherConfigSchema2).optional()
+  }).strict().optional()
+}).strict();
+function buildWorkspaceHookCandidatePaths2(directories2) {
+  return directories2.flatMap((directory) => [
+    join17(directory, "zcode.json"),
+    join17(directory, ".zcode", "config.json")
+  ]);
+}
+function deduplicateWorkspaceHookConfigRefs2(refs) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const ref of refs) {
+    const resolved = resolve9(ref.path);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    result.push(ref);
+  }
+  return result;
+}
+function createWorkspaceHookSourceInput2(input2) {
+  const canonicalPath = resolve9(input2.path);
+  const explicitProjectConfig = input2.explicitProjectConfig === true;
+  const configDirectory = dirname11(canonicalPath);
+  return {
+    canonicalPath,
+    baseDir: basename12(configDirectory) === ".zcode" ? dirname11(configDirectory) : configDirectory,
+    discoveryOrder: input2.discoveryOrder,
+    configFileKind: explicitProjectConfig ? "explicit" : basename12(canonicalPath) === "zcode.json" ? "zcode.json" : ".zcode/config.json",
+    explicitProjectConfig,
+    editable: !explicitProjectConfig && canonicalPath === resolve9(input2.workingDirectory, ".zcode", "config.json"),
+    hooks: input2.hooks
+  };
+}
+async function readWorkspaceHookProjectSources2(input2) {
+  const refs = await discoverWorkspaceHookConfigPathsAsync2(input2);
+  const sources = [];
+  const errors = [];
+  for (const [discoveryOrder, ref] of refs.entries()) {
+    try {
+      const value2 = JSON.parse(await readFile14(ref.path, "utf8"));
+      if (!isRecord6(value2) || value2.hooks === void 0) continue;
+      sources.push(
+        createWorkspaceHookSourceInput2({
+          path: ref.path,
+          workingDirectory: input2.workingDirectory,
+          hooks: workspaceHooksConfigSchema2.parse(value2.hooks),
+          discoveryOrder,
+          explicitProjectConfig: ref.explicitProjectConfig
+        })
+      );
+    } catch (error62) {
+      errors.push({ path: ref.path, error: error62 });
+    }
+  }
+  return { sources, errors };
+}
+async function discoverWorkspaceHookConfigPathsAsync2(input2) {
+  const start = resolve9(input2.workingDirectory);
+  const candidates = buildWorkspaceHookCandidatePaths2(
+    await getProjectConfigDirectoriesAsync2(start)
+  );
+  const refs = [];
+  for (const path of candidates) {
+    if (input2.includeMissing || await pathExists2(path))
+      refs.push({ path, explicitProjectConfig: false });
+  }
+  if (input2.explicitProjectConfigPath) {
+    const explicitPath = resolve9(input2.explicitProjectConfigPath);
+    if (input2.includeMissing || await pathExists2(explicitPath)) {
+      refs.push({ path: explicitPath, explicitProjectConfig: true });
+    }
+  }
+  return deduplicateWorkspaceHookConfigRefs2(refs);
+}
+async function getProjectConfigDirectoriesAsync2(start) {
+  const directories2 = [];
+  let current = start;
+  while (true) {
+    directories2.push(current);
+    if (await hasWorktreeMarkerAsync2(current)) return directories2.reverse();
+    const parent = dirname11(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return [start];
+}
+async function hasWorktreeMarkerAsync2(directory) {
+  try {
+    const stats = await stat8(join17(directory, ".git"));
+    return stats.isDirectory() || stats.isFile();
+  } catch (error62) {
+    if (isNodeError3(error62, "ENOENT")) return false;
+    return false;
+  }
+}
+async function pathExists2(path) {
+  try {
+    await access5(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function isNodeError3(error62, code) {
+  return error62 instanceof Error && "code" in error62 && error62.code === code;
+}
+function isRecord6(value2) {
+  return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
+}
+var PROJECT_DIR_VARIABLES2 = ["GLOOM_PROJECT_DIR", "CLAUDE_PROJECT_DIR"];
+var PROCESS_PROJECT_DIR_PREFIXES2 = PROJECT_DIR_VARIABLES2.map((name) => `\${${name}}/`);
+var COMMAND_PROJECT_DIR_PREFIXES2 = PROJECT_DIR_VARIABLES2.map((name) => `"$${name}"/`);
+var MAX_SCRIPT_BYTES2 = 16 * 1024 * 1024;
+
+// frontend/gloom-app/packages/services/src/hooks/hooksService.ts?zcode-hooks
+import { existsSync as existsSync5 } from "node:fs";
+import { readFile as readFile15, realpath as realpath7, stat as stat9 } from "node:fs/promises";
+import { isAbsolute as isAbsolute9, join as join18, resolve as resolve10 } from "node:path";
+var trustIdentityFs2 = {
+  readFile: (path) => readFile15(path, "utf8"),
+  realpath: (path) => realpath7(path),
+  stat: async (path) => {
+    const info = await stat9(path).catch(() => null);
+    return info ? { isFile: info.isFile(), isDirectory: info.isDirectory() } : null;
+  }
+};
+var SETTINGS_FILE2 = "settings.json";
+var GLOOM_CONFIG_FILE2 = "config.json";
+var HOOK_EVENTS2 = [
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PermissionRequest",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "Stop"
+];
+function resolveUserHomeDir5() {
+  const envHome = process.env.HOME?.trim() || process.env.USERPROFILE?.trim();
+  return resolve10(process.env.NATSUM_AUX_ROOT, "..", "kernel-homes", "zcode");
+}
+function getRootDir2(source, workspacePath) {
+  const baseDir = workspacePath ?? resolveUserHomeDir5();
+  if (source === "gloom") {
+    return workspacePath ? join18(baseDir, ".zcode") : join18(baseDir, ".zcode", "cli");
+  }
+  return join18(baseDir, source === "agents" ? ".agents" : ".claude");
+}
+function getConfigPath2(source, workspacePath) {
+  return join18(
+    getRootDir2(source, workspacePath),
+    source === "gloom" ? GLOOM_CONFIG_FILE2 : SETTINGS_FILE2
+  );
+}
+function buildLocation2(source, workspacePath) {
+  return {
+    source,
+    scope: workspacePath ? "project" : "user",
+    directoryPath: getRootDir2(source, workspacePath),
+    ...workspacePath ? { projectPath: workspacePath } : {}
+  };
+}
+function isRecord7(value2) {
+  return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
+}
+function isHookEvent2(value2) {
+  return HOOK_EVENTS2.includes(value2);
+}
+function isNodeError4(error62, code) {
+  return error62 instanceof Error && "code" in error62 && error62.code === code;
+}
+async function readJsonFile2(filePath) {
+  try {
+    if (!existsSync5(filePath)) return null;
+    const parsed = JSON.parse(await readFile15(filePath, "utf8"));
+    return isRecord7(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+async function readUserGloomSource2() {
+  const path = getConfigPath2("gloom");
+  const config2 = await readJsonFile2(path);
+  const parsed = workspaceHooksConfigSchema.safeParse(config2?.hooks);
+  if (!parsed.success) return void 0;
+  return {
+    ...createWorkspaceHookSourceInput2({
+      path,
+      workingDirectory: resolveUserHomeDir5(),
+      hooks: parsed.data,
+      discoveryOrder: 0,
+      explicitProjectConfig: true
+    }),
+    editable: true
+  };
+}
+async function loadLegacyHooksFromLocation2(source, workspacePath) {
+  return fromLegacyHooksConfig({
+    legacyConfig: await readJsonFile2(getConfigPath2(source, workspacePath)),
+    location: buildLocation2(source, workspacePath),
+    isHookEvent: isHookEvent2
+  });
+}
+async function readPersistentWorkspaceHookTrustDigests2(workspaceIdentity, logger12) {
+  const userConfig = await readJsonFile2(getConfigPath2("gloom")) ?? {};
+  const storage = isRecord7(userConfig.storage) ? userConfig.storage : {};
+  const configured = typeof storage.dir === "string" ? storage.dir.trim() : "";
+  const home = resolveUserHomeDir5();
+  const storageRoot = configured ? configured.startsWith("~/") ? join18(home, configured.slice(2)) : isAbsolute9(configured) ? resolve10(configured) : resolve10(home, configured) : join18(home, ".zcode");
+  const trustFilePath = join18(storageRoot, "security", "workspace-hook-trust-v1.json");
+  let content;
+  try {
+    content = await readFile15(trustFilePath, "utf8");
+  } catch (error62) {
+    if (isNodeError4(error62, "ENOENT")) {
+      return { digests: /* @__PURE__ */ new Set(), corrupt: false };
+    }
+    logger12.warn(
+      void 0,
+      "Workspace Hook Trust store \u4E0D\u53EF\u8BFB\uFF0C\u5DF2 fail-closed \u5FFD\u7565\u5168\u90E8\u6301\u4E45\u4FE1\u4EFB\u8BB0\u5F55",
+      {
+        path: trustFilePath,
+        error: error62 instanceof Error ? error62.message : String(error62)
+      }
+    );
+    return { digests: /* @__PURE__ */ new Set(), corrupt: true };
+  }
+  const parsedStore = parseWorkspaceHookTrustStoreContent(content);
+  if (parsedStore.status === "invalid") {
+    logger12.warn(
+      void 0,
+      "Workspace Hook Trust store \u7ED3\u6784\u4E0D\u7B26\u5408 schema\uFF0C\u5DF2 fail-closed \u5FFD\u7565\u5168\u90E8\u6301\u4E45\u4FE1\u4EFB\u8BB0\u5F55",
+      { path: trustFilePath }
+    );
+    return { digests: /* @__PURE__ */ new Set(), corrupt: true };
+  }
+  const digests = new Set(
+    parsedStore.file.records.filter((record3) => record3.workspaceIdentity === workspaceIdentity).map((record3) => record3.hookDeclarationDigest)
+  );
+  return { digests, corrupt: false };
+}
+async function loadHooksImpl2(params, logger12) {
+  const workspacePath = resolve10(params.workspacePath);
+  if (params.scope === "user") {
+    const userSource2 = await readUserGloomSource2();
+    const runtimeRoot2 = resolveWorkspaceHookRuntimeRoot([userSource2?.hooks]);
+    const hooks2 = [
+      ...fromUserGloomSource({
+        source: userSource2,
+        runtimeRoot: runtimeRoot2,
+        workspacePath,
+        location: buildLocation2("gloom")
+      }),
+      ...await loadLegacyHooksFromLocation2("agents"),
+      ...await loadLegacyHooksFromLocation2("claude")
+    ];
+    return { hooks: hooks2, hooksEnabled: hooks2.some((hook) => hook.enabled) };
+  }
+  const workspaceIdentity = params.workspaceIdentity?.trim() || workspacePath;
+  const trustIdentity = await resolveWorkspaceHookTrustIdentity(
+    { workspacePath, workspaceIdentity: params.workspaceIdentity, dataBaseDir: getDataBaseDir() },
+    trustIdentityFs2
+  );
+  const [{ sources: projectSources }, userSource] = await Promise.all([
+    readWorkspaceHookProjectSources2({ workingDirectory: workspacePath }),
+    readUserGloomSource2()
+  ]);
+  const runtimeRoot = resolveWorkspaceHookRuntimeRoot([
+    userSource?.hooks,
+    ...projectSources.map((source) => source.hooks)
+  ]);
+  const workspaceHookSnapshot = buildWorkspaceHookBundleSnapshot({
+    workspaceIdentity,
+    workspacePath,
+    sources: projectSources,
+    runtimeRoot,
+    // 与 Runtime 同一入口脚本绑定（D24），Settings 展示的 digest 才能与 Agent 的 Trust 判定一致。
+    scriptStates: await readWorkspaceHookScriptStates({ workspacePath, sources: projectSources })
+  });
+  const persistentTrust = await readPersistentWorkspaceHookTrustDigests2(trustIdentity, logger12);
+  const persistentTrustedDigests = persistentTrust.digests;
+  const hooks = [
+    ...fromProjectSnapshot({
+      sources: projectSources,
+      snapshot: workspaceHookSnapshot,
+      workspaceIdentity,
+      workspacePath,
+      persistentTrustedDigests
+    }),
+    ...await loadLegacyHooksFromLocation2("agents", workspacePath),
+    ...await loadLegacyHooksFromLocation2("claude", workspacePath),
+    ...fromUserGloomSource({
+      source: userSource,
+      runtimeRoot,
+      workspacePath,
+      location: buildLocation2("gloom")
+    }),
+    ...await loadLegacyHooksFromLocation2("agents"),
+    ...await loadLegacyHooksFromLocation2("claude")
+  ];
+  return {
+    hooks,
+    hooksEnabled: hooks.some((hook) => hook.enabled),
+    ...workspaceHookSnapshot ? { workspaceHookSnapshot } : {},
+    ...persistentTrust.corrupt ? { trustStoreCorrupt: true } : {}
+  };
+}
+async function writeGloomHooksConfig2(workspacePath, hooks) {
+  await updateJsonObjectFile(getConfigPath2("gloom", workspacePath), (current) => {
+    const existingConfig = current;
+    const enabled = resolveNextRootEnabled(existingConfig.hooks?.enabled, hooks);
+    return {
+      ...existingConfig,
+      hooks: {
+        ...existingConfig.hooks,
+        ...enabled !== void 0 ? { enabled } : {},
+        events: toGloomHooksEvents(hooks)
+      }
+    };
+  });
+}
+async function saveHooksImpl2(params) {
+  const currentProjectConfigPath = resolve10(params.workspacePath, ".zcode", "config.json");
+  const userHooks = params.hooks.filter(
+    (hook) => hook.editable !== false && (!hook.location || hook.location.source === "gloom" && hook.location.scope === "user")
+  );
+  const projectHooks = params.hooks.filter(
+    (hook) => hook.editable !== false && hook.location?.source === "gloom" && hook.location.scope === "project" && (!hook.configuredState || resolve10(hook.configuredState.sourcePath) === currentProjectConfigPath)
+  );
+  if (params.scope !== "user") {
+    await writeGloomHooksConfig2(params.workspacePath, projectHooks);
+  }
+}
+function createHooksService2(options2 = {}) {
+  const logger12 = options2.logger ?? createServiceLogger("hooks-service");
+  return {
+    loadHooks: (params) => loadHooksImpl2(params, logger12),
+    saveHooks: saveHooksImpl2,
     ...options2.grantWorkspaceHookTrust ? { grantWorkspaceHookTrust: options2.grantWorkspaceHookTrust } : {}
   };
 }
@@ -51502,23 +52030,23 @@ CREATE TABLE IF NOT EXISTS task_group_admissions (
 );`;
 
 // frontend/gloom-app/packages/services/src/session/tasksDatabase/migrations.ts
-import { basename as basename12, dirname as dirname11, join as join20 } from "node:path";
+import { basename as basename13, dirname as dirname12, join as join22 } from "node:path";
 import { createHash as createHash7 } from "node:crypto";
 
 // frontend/gloom-app/packages/shared/src/sqlite-migrations/runner.ts
 import { createHash as createHash6 } from "node:crypto";
 
 // frontend/gloom-app/packages/shared/src/sqlite-migrations/backup-volumes.ts
-import { readdir as readdir10, readFile as readFile14, stat as stat8 } from "node:fs/promises";
-import { join as join17 } from "node:path";
+import { readdir as readdir10, readFile as readFile16, stat as stat10 } from "node:fs/promises";
+import { join as join19 } from "node:path";
 async function discoverBackupVolumes() {
   let roots = [];
   if (process.platform === "win32") {
     roots = Array.from({ length: 26 }, (_2, index) => `${String.fromCharCode(65 + index)}:\\`);
   } else if (process.platform === "darwin") {
-    roots = (await readdir10("/Volumes").catch(() => [])).map((name) => join17("/Volumes", name));
+    roots = (await readdir10("/Volumes").catch(() => [])).map((name) => join19("/Volumes", name));
   } else {
-    const mounts = await readFile14("/proc/self/mountinfo", "utf8").catch(() => "");
+    const mounts = await readFile16("/proc/self/mountinfo", "utf8").catch(() => "");
     roots = mounts.split("\n").map((line) => line.split(" ")[4] ?? "").map(
       (path) => path.replace(
         /\\([0-7]{3})/g,
@@ -51528,8 +52056,8 @@ async function discoverBackupVolumes() {
   }
   const directories2 = await Promise.all(
     [...new Set(roots)].map(async (root) => {
-      const info = await stat8(root).catch(() => null);
-      return info?.isDirectory() ? join17(root, ".gloom-migration-backups") : null;
+      const info = await stat10(root).catch(() => null);
+      return info?.isDirectory() ? join19(root, ".gloom-migration-backups") : null;
     })
   );
   return directories2.filter((path) => path !== null);
@@ -51537,8 +52065,8 @@ async function discoverBackupVolumes() {
 
 // frontend/gloom-app/packages/shared/src/sqlite-migrations/backup.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { mkdir as mkdir8, readdir as readdir11, readFile as readFile15, rm as rm8, statfs, writeFile as writeFile8 } from "node:fs/promises";
-import { join as join18 } from "node:path";
+import { mkdir as mkdir8, readdir as readdir11, readFile as readFile17, rm as rm8, statfs, writeFile as writeFile8 } from "node:fs/promises";
+import { join as join20 } from "node:path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 
 // frontend/gloom-app/packages/shared/src/sqlite-migrations/table-snapshot.ts
@@ -51647,9 +52175,9 @@ async function createMigrationBackup(db, migrations, options2) {
         skippedPath ??= directory;
         continue;
       }
-      path = join18(directory, `${prefix}${(options2.now ?? Date.now)()}-${randomUUID3()}`);
+      path = join20(directory, `${prefix}${(options2.now ?? Date.now)()}-${randomUUID3()}`);
       await mkdir8(path, { mode: 448 });
-      const backup = new DatabaseSync2(join18(path, BACKUP_DATABASE_FILE));
+      const backup = new DatabaseSync2(join20(path, BACKUP_DATABASE_FILE));
       try {
         backup.exec("pragma cache_size=-2048; begin");
         metadata.tables = [];
@@ -51664,7 +52192,7 @@ async function createMigrationBackup(db, migrations, options2) {
       } finally {
         backup.close();
       }
-      await writeFile8(join18(path, "backup.json"), JSON.stringify(metadata, null, 2), {
+      await writeFile8(join20(path, "backup.json"), JSON.stringify(metadata, null, 2), {
         mode: 384
       });
       await pruneBackups(directory, prefix, path);
@@ -51677,10 +52205,10 @@ async function createMigrationBackup(db, migrations, options2) {
   }
   metadata.skipped = "insufficient-space";
   if (skippedPath) {
-    const path = join18(skippedPath, `${prefix}${(options2.now ?? Date.now)()}-${randomUUID3()}`);
+    const path = join20(skippedPath, `${prefix}${(options2.now ?? Date.now)()}-${randomUUID3()}`);
     try {
       await mkdir8(path, { recursive: true, mode: 448 });
-      await writeFile8(join18(path, "backup.json"), JSON.stringify(metadata, null, 2), {
+      await writeFile8(join20(path, "backup.json"), JSON.stringify(metadata, null, 2), {
         mode: 384
       });
     } catch (error62) {
@@ -51697,9 +52225,9 @@ async function pruneBackups(directory, prefix, current) {
   const names = (await readdir11(directory, { withFileTypes: true })).filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix)).map((entry) => entry.name).sort().reverse();
   let kept = 1;
   for (const name of names) {
-    const path = join18(directory, name);
+    const path = join20(directory, name);
     if (path === current) continue;
-    const metadata = await readFile15(join18(path, "backup.json"), "utf8").catch(() => null);
+    const metadata = await readFile17(join20(path, "backup.json"), "utf8").catch(() => null);
     if (!metadata) continue;
     if (kept++ < BACKUPS_TO_KEEP) continue;
     await rm8(path, { recursive: true, force: true });
@@ -51808,8 +52336,8 @@ function checksum(sql) {
 }
 
 // frontend/gloom-app/packages/shared/src/sqlite-migrations/restore.ts
-import { readFile as readFile16 } from "node:fs/promises";
-import { join as join19 } from "node:path";
+import { readFile as readFile18 } from "node:fs/promises";
+import { join as join21 } from "node:path";
 import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
 var backupSchema = external_exports.object({
   version: external_exports.union([external_exports.literal(1), external_exports.literal(2)]),
@@ -51829,10 +52357,10 @@ var backupSchema = external_exports.object({
 async function restore(db, backupPath) {
   if (db.isTransaction) throw new Error("Restore requires an idle database connection");
   const metadata = backupSchema.parse(
-    JSON.parse(await readFile16(join19(backupPath, "backup.json"), "utf8"))
+    JSON.parse(await readFile18(join21(backupPath, "backup.json"), "utf8"))
   );
   if (metadata.skipped) throw new Error("Cannot restore a skipped backup");
-  const backup = new DatabaseSync3(join19(backupPath, BACKUP_DATABASE_FILE), { readOnly: true });
+  const backup = new DatabaseSync3(join21(backupPath, BACKUP_DATABASE_FILE), { readOnly: true });
   const foreignKeys = db.prepare("pragma foreign_keys").get()?.foreign_keys === 1;
   try {
     backup.exec("pragma cache_size=-2048; begin");
@@ -52535,14 +53063,14 @@ async function runTasksDatabaseMigrations(db, scopeOrOptions = "base") {
   const path = options2.dbPath ?? String(
     db.prepare("pragma database_list").all().find((row) => row.name === "main")?.file ?? ":memory:"
   );
-  const directory = dirname11(path);
-  const dataRoot = basename12(directory) === "v2" ? dirname11(directory) : directory;
+  const directory = dirname12(path);
+  const dataRoot = basename13(directory) === "v2" ? dirname12(directory) : directory;
   let currentMigrationId;
   try {
     const result = await sqliteMigrations.migrate(db, migrations, {
       database: "tasks_schema",
       journalTable: "tasks_schema_migration",
-      backupDirectories: [join20(dataRoot, "backup")],
+      backupDirectories: [join22(dataRoot, "backup")],
       transactionOpen: options2.transactionOpen,
       onBeforeApply: (id3) => {
         currentMigrationId = id3;
@@ -52627,7 +53155,7 @@ function isTasksStoragePrepared(path, db) {
 // frontend/gloom-app/packages/services/src/session/automationRepo.ts
 import { mkdir as mkdir9 } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname as dirname12 } from "node:path";
+import { dirname as dirname13 } from "node:path";
 import { randomUUID as randomUUID4 } from "node:crypto";
 var require2 = createRequire(import.meta.url);
 var { DatabaseSync: DatabaseSync4 } = require2("node:sqlite");
@@ -52792,7 +53320,7 @@ var AutomationRepo = class {
     if (options2?.throwOnError && closeError) throw closeError;
   }
   async initialize(path) {
-    await mkdir9(dirname12(path), { recursive: true });
+    await mkdir9(dirname13(path), { recursive: true });
     if (!this.db) {
       this.db = new DatabaseSync4(path);
       this.dbPath = path;
@@ -54611,11 +55139,11 @@ function createTaskGroupService(options2) {
 // frontend/gloom-app/packages/services/src/session/taskIndexRepo.ts
 import { mkdir as mkdir10 } from "node:fs/promises";
 import { createRequire as createRequire2 } from "node:module";
-import { dirname as dirname13, join as join21 } from "node:path";
+import { dirname as dirname14, join as join23 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/project-storage/project-repository.ts
 import { createHash as createHash8, randomUUID as randomUUID6 } from "node:crypto";
-import { basename as basename13, isAbsolute as isAbsolute10, relative as relative9 } from "node:path";
+import { basename as basename14, isAbsolute as isAbsolute11, relative as relative9 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/project-storage/host-mismatch.ts
 var log = createServiceLogger("project-storage");
@@ -54936,7 +55464,7 @@ function admitTaskIdentity(db, task, ownerHostId) {
 }
 
 // frontend/gloom-app/packages/services/src/project-storage/remote-policy.ts
-import { isAbsolute as isAbsolute9, relative as relative8 } from "node:path";
+import { isAbsolute as isAbsolute10, relative as relative8 } from "node:path";
 function assertRemoteProjectRoots(ownerHostId, roots, previous) {
   if (!ownerHostId || ownerHostId === "local") return;
   if (roots.length !== 1) throw new Error("project.remote-single-root-required");
@@ -54953,7 +55481,7 @@ function assertRemoteTaskDirectories(ownerHostId, project, cwd, additionalDirect
   if (additionalDirectories.length) throw new Error("project.remote-single-root-required");
   if (project.roots[0]?.rootPath === cwd) return;
   const relativeCwd = worktreeRoot ? relative8(worktreeRoot, cwd) : "..";
-  if (!relativeCwd.startsWith("..") && !isAbsolute9(relativeCwd)) return;
+  if (!relativeCwd.startsWith("..") && !isAbsolute10(relativeCwd)) return;
   throw new Error("project.cwd-not-in-roots");
 }
 
@@ -55006,7 +55534,7 @@ function resolveWorktreePlacement(input2) {
   if (!input2.cwd || !input2.worktreeRoot) throw new Error("project.worktree-placement-incomplete");
   if (!input2.projectId) throw new Error("project.worktree-requires-project");
   const relativeCwd = relative9(input2.worktreeRoot, input2.cwd);
-  if (relativeCwd.startsWith("..") || isAbsolute10(relativeCwd))
+  if (relativeCwd.startsWith("..") || isAbsolute11(relativeCwd))
     throw new Error("project.worktree-cwd-outside-root");
   return { cwd: input2.cwd, worktreeRoot: input2.worktreeRoot };
 }
@@ -55147,7 +55675,7 @@ var ProjectRepository = class {
         throw new Error("project.invalid-primary-root");
       const id3 = old?.id ?? randomUUID6();
       const overridden = input2.name !== void 0 ? input2.name.trim().length > 0 : old?.nameOverridden ?? false;
-      const baseName = input2.name?.trim() || (overridden ? old?.name : void 0) || (roots[0] ? basename13(roots[0]) : input2.defaultName?.trim() || old?.name || "New project");
+      const baseName = input2.name?.trim() || (overridden ? old?.name : void 0) || (roots[0] ? basename14(roots[0]) : input2.defaultName?.trim() || old?.name || "New project");
       let name = baseName;
       for (let suffix = 2; this.db.prepare(
         "SELECT 1 FROM projects WHERE host_id=? AND name=? AND deleted=0 AND project_id<>?"
@@ -55474,9 +56002,9 @@ var ProjectRepository = class {
 
 // frontend/gloom-app/packages/services/src/project-storage/migrate-projects.ts
 import { randomUUID as randomUUID7 } from "node:crypto";
-import { posix as posix2, win32 as win323 } from "node:path";
+import { posix as posix3, win32 as win323 } from "node:path";
 function rootName(path) {
-  return (path.includes("\\") ? win323 : posix2).basename(path) || path;
+  return (path.includes("\\") ? win323 : posix3).basename(path) || path;
 }
 function createProject(db, hostId, name, roots, overridden, now) {
   let uniqueName = name || "\u65B0\u9879\u76EE";
@@ -56016,7 +56544,7 @@ var TaskIndexRepo = class {
     if (options2?.throwOnError && closeError) throw closeError;
   }
   async initialize(path) {
-    await mkdir10(dirname13(path), { recursive: true });
+    await mkdir10(dirname14(path), { recursive: true });
     if (!this.db) {
       this.db = new DatabaseSync5(path);
       this.dbPath = path;
@@ -56029,7 +56557,7 @@ var TaskIndexRepo = class {
     const migration = await projectStorage.migrate(this.getDatabase(), {
       settings: this.migrationSettings,
       hostId: this.storageHostId,
-      backupDirectories: [join21(getGloomDataRootDir(), "backup")],
+      backupDirectories: [join23(getGloomDataRootDir(), "backup")],
       warn: (message, details) => createServiceLogger("project-migration").warn(message, details)
     });
     this.migrationBackupSkipped = taskMigration.backupSkipped || migration.backupSkipped;
@@ -56935,8 +57463,8 @@ var TaskIndexRepo = class {
 
 // frontend/gloom-app/packages/services/src/project/index.ts
 import { randomUUID as randomUUID8 } from "node:crypto";
-import { mkdir as mkdir11, stat as stat9 } from "node:fs/promises";
-import { isAbsolute as isAbsolute11, join as join22, normalize } from "node:path";
+import { mkdir as mkdir11, stat as stat11 } from "node:fs/promises";
+import { isAbsolute as isAbsolute12, join as join24, normalize } from "node:path";
 
 // frontend/gloom-app/packages/services/src/project/data/project-data.ts
 var idsSchema = external_exports.array(external_exports.string().min(1)).min(1);
@@ -57053,7 +57581,7 @@ var TASK_AUTO_ARCHIVE_SCAN_INTERVAL_MS = 5 * 60 * 1e3;
 var PRIMARY_ROOT_STATUS_TIMEOUT_MS = 3e4;
 var inFlightPrimaryRootStats = /* @__PURE__ */ new Map();
 function startPrimaryRootStat(path) {
-  const flight = { startedAt: Date.now(), result: stat9(path) };
+  const flight = { startedAt: Date.now(), result: stat11(path) };
   const clear = () => {
     if (inFlightPrimaryRootStats.get(path) === flight) inFlightPrimaryRootStats.delete(path);
   };
@@ -57064,9 +57592,9 @@ function startPrimaryRootStat(path) {
 async function readPrimaryRootStatus(path) {
   const flight = inFlightPrimaryRootStats.get(path) ?? startPrimaryRootStat(path);
   let timer;
-  const deadline = new Promise((resolve24) => {
+  const deadline = new Promise((resolve26) => {
     timer = setTimeout(
-      () => resolve24(null),
+      () => resolve26(null),
       Math.max(0, flight.startedAt + PRIMARY_ROOT_STATUS_TIMEOUT_MS - Date.now())
     );
   });
@@ -57129,7 +57657,7 @@ function createProjectService(options2) {
       if (remote) return remote.readDirectory(input2);
       if (!options2.directories) throw new Error("project.directory-service-unavailable");
       const requestedPath = input2.path ?? await options2.directories.home();
-      if (!isAbsolute11(requestedPath)) throw new Error("project.absolute-path-required");
+      if (!isAbsolute12(requestedPath)) throw new Error("project.absolute-path-required");
       const path = normalize(requestedPath);
       return {
         path,
@@ -57170,14 +57698,14 @@ function createProjectService(options2) {
       const roots = input2.roots ? [
         ...new Set(
           input2.roots.map((path) => {
-            if (!isAbsolute11(path)) throw new Error("project.absolute-path-required");
+            if (!isAbsolute12(path)) throw new Error("project.absolute-path-required");
             return normalize(path);
           })
         )
       ] : void 0;
       await Promise.all(
         (roots ?? []).map(async (path) => {
-          if (!(await stat9(path)).isDirectory()) throw new Error("project.directory-required");
+          if (!(await stat11(path)).isDirectory()) throw new Error("project.directory-required");
         })
       );
       const result = (await options2.repository()).saveProject({
@@ -57217,7 +57745,7 @@ function createProjectService(options2) {
           projectId: input2.projectId,
           addMissingRoot: input2.addMissingRoot
         });
-      if (input2.addMissingRoot && !(await stat9(input2.task.workspacePath)).isDirectory())
+      if (input2.addMissingRoot && !(await stat11(input2.task.workspacePath)).isDirectory())
         throw new Error("project.directory-required");
       (await options2.repository()).moveTask(input2);
       await changed();
@@ -57245,12 +57773,12 @@ function createProjectService(options2) {
       if (id3 && creationFlights.has(id3)) return creationFlights.get(id3);
       const flight = (async () => {
         if (!id3) {
-          const path = join22(
+          const path = join24(
             options2.workspaceDirectory,
             draftId ? `draft-${draftId}` : `${Date.now()}-${randomUUID8()}`
           );
           if (params?.reuseDraft) {
-            if (!(await stat9(path)).isDirectory()) throw new Error("project.directory-required");
+            if (!(await stat11(path)).isDirectory()) throw new Error("project.directory-required");
           } else await mkdir11(path, { recursive: true });
           return { workspacePath: path, additionalDirectories: [], projectId: null };
         }
@@ -57260,7 +57788,7 @@ function createProjectService(options2) {
         if (remoteOwner && project.roots.length !== 1)
           throw new Error("project.remote-single-root-required");
         if (!project.roots.length) {
-          const path = join22(options2.workspaceDirectory, id3);
+          const path = join24(options2.workspaceDirectory, id3);
           await mkdir11(path, { recursive: true });
           project = repo.initializeProjectRoot(id3, path);
           await changed();
@@ -57294,8 +57822,8 @@ function createProjectService(options2) {
 
 // frontend/gloom-app/packages/services/src/fileWatcher/fileWatcherService.ts
 import { watch } from "node:fs";
-import { stat as stat10 } from "node:fs/promises";
-import { resolve as resolve9 } from "node:path";
+import { stat as stat12 } from "node:fs/promises";
+import { resolve as resolve11 } from "node:path";
 
 // frontend/gloom-app/packages/rpc/src/foundation.ts
 function toDisposable(fn) {
@@ -57329,7 +57857,7 @@ var Event;
   }
   Event6.once = once2;
   function toPromise(event) {
-    return new Promise((resolve24) => once2(event)(resolve24));
+    return new Promise((resolve26) => once2(event)(resolve26));
   }
   Event6.toPromise = toPromise;
   function filter(event, fn) {
@@ -57606,12 +58134,12 @@ function resolveFileWatchChangedPath(watchedDirectoryPath, fileName) {
     return void 0;
   }
   const normalizedFileName = fileName.toString().trim();
-  return normalizedFileName ? resolve9(watchedDirectoryPath, normalizedFileName) : void 0;
+  return normalizedFileName ? resolve11(watchedDirectoryPath, normalizedFileName) : void 0;
 }
 function createFileWatcherService(options2) {
   const log6 = options2?.logger ?? createServiceLogger("file-watcher");
   const watchFactory = options2?.watchFactory ?? watch;
-  const statPath = options2?.statPath ?? stat10;
+  const statPath = options2?.statPath ?? stat12;
   const debounceMs = options2?.debounceMs ?? DEBOUNCE_MS;
   const maxWaitMs = options2?.maxWaitMs ?? MAX_WAIT_MS;
   const watchers = /* @__PURE__ */ new Map();
@@ -57783,10 +58311,10 @@ function createFileWatcherService(options2) {
 }
 
 // frontend/gloom-app/packages/services/src/git/gitService.ts
-import { resolve as resolve12 } from "node:path";
+import { resolve as resolve14 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/git/config.ts
-import { join as join23 } from "node:path";
+import { join as join25 } from "node:path";
 var DEFAULT_GIT_DISCOVERY_TIMEOUT_MS = 3e3;
 var DEFAULT_GIT_COMMAND_TIMEOUT_MS = 15e3;
 var DEFAULT_GIT_PUSH_TIMEOUT_MS = 10 * 6e4;
@@ -57798,20 +58326,20 @@ var GIT_UNTRACKED_STAT_MAX_BYTES = 1024 * 1024;
 var GIT_UNTRACKED_STAT_CHUNK_BYTES = 64 * 1024;
 var GIT_UNTRACKED_STAT_CONCURRENCY = 4;
 var WINDOWS_GIT_BINARY_CANDIDATES = [
-  join23(
+  join25(
     process.env.ProgramW6432 ?? process.env.ProgramFiles ?? "C:\\Program Files",
     "Git",
     "cmd",
     "git.exe"
   ),
-  join23(
+  join25(
     process.env.ProgramW6432 ?? process.env.ProgramFiles ?? "C:\\Program Files",
     "Git",
     "bin",
     "git.exe"
   ),
-  join23(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "cmd", "git.exe"),
-  join23(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "bin", "git.exe")
+  join25(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "cmd", "git.exe"),
+  join25(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "bin", "git.exe")
 ];
 var GIT_LOCAL_ENV_VARS = /* @__PURE__ */ new Set([
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -57893,13 +58421,13 @@ function toWorkspaceRelativeGitPath(repoRelativePath, workspaceInRepoPath) {
 }
 
 // frontend/gloom-app/packages/services/src/git/commitMessageFileScope.ts
-import { isAbsolute as isAbsolute12, relative as relative10 } from "node:path";
+import { isAbsolute as isAbsolute13, relative as relative10 } from "node:path";
 function normalizeCommitMessageScopePath(path) {
   return normalizeGitPath(path.trim()).replace(/^\.?\//, "").replace(/\/+$/, "");
 }
 function isRelativePathInsideScope(path) {
   const normalizedPath = normalizeGitPath(path);
-  return normalizedPath.length > 0 && normalizedPath !== ".." && !normalizedPath.startsWith("../") && !isAbsolute12(normalizedPath);
+  return normalizedPath.length > 0 && normalizedPath !== ".." && !normalizedPath.startsWith("../") && !isAbsolute13(normalizedPath);
 }
 function addCommitMessageScopeCandidate(scope, path) {
   const normalizedPath = normalizeCommitMessageScopePath(path);
@@ -57917,7 +58445,7 @@ function buildCommitMessageFileScope(params) {
   const normalizedWorkspaceInRepoPath = normalizeWorkspaceInRepoPath(params.workspaceInRepoPath);
   for (const path of sourcePaths) {
     addCommitMessageScopeCandidate(scope, path);
-    if (isAbsolute12(path)) {
+    if (isAbsolute13(path)) {
       const repoRelativePath = relative10(params.repoRoot, path);
       if (isRelativePathInsideScope(repoRelativePath)) {
         addCommitMessageScopeCandidate(scope, repoRelativePath);
@@ -57954,8 +58482,8 @@ function filterCommitMessageFilesByCurrentSession(params) {
 }
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCliRepo.ts
-import { mkdtemp, readFile as readFile18, rm as rm9, stat as stat12, writeFile as writeFile9 } from "node:fs/promises";
-import { isAbsolute as isAbsolute14, join as join24, resolve as resolve11, sep as sep8 } from "node:path";
+import { mkdtemp, readFile as readFile20, rm as rm9, stat as stat14, writeFile as writeFile9 } from "node:fs/promises";
+import { isAbsolute as isAbsolute15, join as join26, resolve as resolve13, sep as sep8 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/git/providers/gitCommandProvider.ts
 import { spawn as spawn2 } from "node:child_process";
@@ -57983,7 +58511,7 @@ function supportsGitConfigCount(version2) {
   return version2.major > 2 || version2.major === 2 && version2.minor >= 31;
 }
 async function probeGitCandidate(candidate, env) {
-  return await new Promise((resolve24) => {
+  return await new Promise((resolve26) => {
     let stdout = "";
     let stdoutBytes = 0;
     let settled = false;
@@ -58001,7 +58529,7 @@ async function probeGitCandidate(candidate, env) {
       child.stdout?.removeAllListeners("data");
       child.removeAllListeners("error");
       child.removeAllListeners("close");
-      resolve24(result);
+      resolve26(result);
     };
     const timer = setTimeout(() => {
       child.kill();
@@ -58212,8 +58740,8 @@ var DEFAULT_TIMEOUT_KILL_GRACE_MS = 2e3;
 var DEFAULT_TIMEOUT_FORCE_KILL_GRACE_MS = 2e3;
 var WINDOWS_TASKKILL_TIMEOUT_MS = 2e3;
 function wait(ms) {
-  return new Promise((resolve24) => {
-    setTimeout(resolve24, ms);
+  return new Promise((resolve26) => {
+    setTimeout(resolve26, ms);
   });
 }
 function forceKillChildProcess(child, platform2) {
@@ -58261,7 +58789,7 @@ function createGitCommandProvider(options2) {
   const inFlightFilterProbes = /* @__PURE__ */ new Map();
   async function spawnGitProcess(params) {
     const startedAt = Date.now();
-    return await new Promise((resolve24) => {
+    return await new Promise((resolve26) => {
       let stdout = "";
       let stderr = "";
       let stdoutBytes = 0;
@@ -58313,7 +58841,7 @@ function createGitCommandProvider(options2) {
           child.stderr?.destroy();
           child.unref();
         }
-        resolve24(result);
+        resolve26(result);
       }
       async function handleTimeout() {
         if (settled) {
@@ -58483,8 +59011,8 @@ function createGitCommandProvider(options2) {
 }
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCliHelpers.ts
-import { access as access5, open as open6, readFile as readFile17, realpath as realpath7, stat as stat11 } from "node:fs/promises";
-import { isAbsolute as isAbsolute13, relative as relative11, resolve as resolve10, sep as sep7 } from "node:path";
+import { access as access6, open as open7, readFile as readFile19, realpath as realpath8, stat as stat13 } from "node:fs/promises";
+import { isAbsolute as isAbsolute14, relative as relative11, resolve as resolve12, sep as sep7 } from "node:path";
 function toResultMessage(result) {
   return result.stderr.trim() || result.stdout.trim() || `exitCode=${result.exitCode ?? "null"}`;
 }
@@ -58764,14 +59292,14 @@ function parseNumstatValue(value2) {
   const parsed = Number.parseInt(value2, 10);
   return Number.isNaN(parsed) ? 0 : parsed;
 }
-function inferKindFromNumstat(stat19) {
-  if (stat19.kind) {
-    return stat19.kind;
+function inferKindFromNumstat(stat21) {
+  if (stat21.kind) {
+    return stat21.kind;
   }
-  if (stat19.added > 0 && stat19.removed === 0) {
+  if (stat21.added > 0 && stat21.removed === 0) {
     return "added";
   }
-  if (stat19.removed > 0 && stat19.added === 0) {
+  if (stat21.removed > 0 && stat21.added === 0) {
     return "deleted";
   }
   return "modified";
@@ -58822,9 +59350,9 @@ function parseNumstat(stdout) {
   return stats;
 }
 async function countUntrackedFileLines(absolutePath, buffer) {
-  const info = await stat11(absolutePath);
+  const info = await stat13(absolutePath);
   if (!info.isFile() || info.size > GIT_UNTRACKED_STAT_MAX_BYTES) return 0;
-  const file2 = await open6(absolutePath, "r");
+  const file2 = await open7(absolutePath, "r");
   try {
     let totalBytes = 0;
     let newlines = 0;
@@ -58854,7 +59382,7 @@ async function buildUntrackedStats(repoRoot, entries) {
     const buffer = Buffer.allocUnsafe(GIT_UNTRACKED_STAT_CHUNK_BYTES);
     while (nextIndex < untrackedEntries.length) {
       const entry = untrackedEntries[nextIndex++];
-      const absolutePath = resolve10(repoRoot, ...entry.path.split("/"));
+      const absolutePath = resolve12(repoRoot, ...entry.path.split("/"));
       try {
         stats.set(entry.path, {
           added: await countUntrackedFileLines(absolutePath, buffer),
@@ -58875,7 +59403,7 @@ async function buildUntrackedStats(repoRoot, entries) {
 }
 async function fileExists(path) {
   try {
-    await access5(path);
+    await access6(path);
     return true;
   } catch {
     return false;
@@ -58901,7 +59429,7 @@ function splitUntrackedText(content) {
 }
 async function buildUntrackedTextDiffResult(absolutePath, repoRelativePath, maxPreviewBytes) {
   try {
-    const content = await readFile17(absolutePath);
+    const content = await readFile19(absolutePath);
     if (content.includes(0)) {
       return {
         path: absolutePath,
@@ -59026,8 +59554,8 @@ function parseGitConfigValue(result) {
   };
 }
 async function normalizeInputPath(resolution, path) {
-  const rawAbsolutePath = isAbsolute13(path) ? path : resolve10(resolution.workspacePath, path.split("/").join(sep7));
-  const absolutePath = await realpath7(rawAbsolutePath).catch(() => rawAbsolutePath);
+  const rawAbsolutePath = isAbsolute14(path) ? path : resolve12(resolution.workspacePath, path.split("/").join(sep7));
+  const absolutePath = await realpath8(rawAbsolutePath).catch(() => rawAbsolutePath);
   const repoRelativePath = normalizeGitPath(relative11(resolution.repoRoot, absolutePath));
   if (repoRelativePath.length === 0 || repoRelativePath === "." || repoRelativePath === ".." || repoRelativePath.startsWith("../")) {
     throw new Error(`Path is outside repository scope: ${path}`);
@@ -59120,10 +59648,10 @@ function addAutoRefreshWatchPath(paths, path, recursive2) {
 function buildAutoRefreshWatchPaths(params) {
   const paths = [];
   addAutoRefreshWatchPath(paths, params.absoluteGitDir, true);
-  const resolvedCommonDir = params.gitCommonDir ? isAbsolute14(params.gitCommonDir) ? params.gitCommonDir : (
+  const resolvedCommonDir = params.gitCommonDir ? isAbsolute15(params.gitCommonDir) ? params.gitCommonDir : (
     // `git rev-parse --git-common-dir` 的相对结果以命令 cwd 为基准，
     // 子目录 workspace 若误用 repoRoot 会把 `/root` + `../.git` 解析成 `/.git`。
-    resolve11(params.workspacePath, params.gitCommonDir)
+    resolve13(params.workspacePath, params.gitCommonDir)
   ) : params.absoluteGitDir;
   addAutoRefreshWatchPath(paths, resolvedCommonDir, true);
   return paths;
@@ -59133,11 +59661,11 @@ function isPreviewableText(content) {
 }
 async function readWorkingTreePreviewContent(absolutePath) {
   try {
-    const fileStat = await stat12(absolutePath);
+    const fileStat = await stat14(absolutePath);
     if (!fileStat.isFile() || fileStat.size > DEFAULT_GIT_DIFF_BYTES) {
       return null;
     }
-    const content = await readFile18(absolutePath, "utf-8");
+    const content = await readFile20(absolutePath, "utf-8");
     return isPreviewableText(content) ? content : null;
   } catch {
     return null;
@@ -59236,14 +59764,14 @@ async function readBranchRecordsForPaths(commandProvider, repoRoot, baseRef, pat
       );
       continue;
     }
-    for (const [path, stat19] of parseNumstat(result.stdout)) records.set(path, stat19);
+    for (const [path, stat21] of parseNumstat(result.stdout)) records.set(path, stat21);
   }
   return records;
 }
 async function compareRestoredBranchFile(commandProvider, repoRoot, absolutePath, beforeContent, numstat) {
-  const directory = await mkdtemp(join24((0, profile_os_exports.tmpdir)(), "git-branch-diff-"));
+  const directory = await mkdtemp(join26((0, profile_os_exports.tmpdir)(), "git-branch-diff-"));
   try {
-    const beforePath = join24(directory, "before");
+    const beforePath = join26(directory, "before");
     await writeFile9(beforePath, beforeContent);
     return await commandProvider.run({
       cwd: repoRoot,
@@ -59300,7 +59828,7 @@ async function readConflictedStats(commandProvider, repoRoot, entries) {
       );
       continue;
     }
-    for (const [path, stat19] of parseNumstat(result.stdout)) stats.set(path, stat19);
+    for (const [path, stat21] of parseNumstat(result.stdout)) stats.set(path, stat21);
   }
   return stats;
 }
@@ -59571,7 +60099,7 @@ function createGitCliRepo(options2) {
       timeoutMs: DEFAULT_GIT_COMMAND_TIMEOUT_MS
     });
     ensureGitCommandSucceeded("git rev-parse --git-path", gitPathResult);
-    const candidatePaths = gitPathResult.stdout.replace(/\r\n/g, "\n").split("\n").map((line) => line.trim()).filter((line) => line.length > 0).map((line) => isAbsolute14(line) ? line : resolve11(resolution.repoRoot, line));
+    const candidatePaths = gitPathResult.stdout.replace(/\r\n/g, "\n").split("\n").map((line) => line.trim()).filter((line) => line.length > 0).map((line) => isAbsolute15(line) ? line : resolve13(resolution.repoRoot, line));
     const markerExists = await Promise.all(candidatePaths.map((path) => fileExists(path)));
     return markerExists.some(Boolean);
   }
@@ -59713,9 +60241,9 @@ function createGitCliRepo(options2) {
               isGitAvailable: resolution.isGitAvailable
             };
           }
-          const gitEntryPath = resolve11(resolution.repoRoot, ".git");
+          const gitEntryPath = resolve13(resolution.repoRoot, ".git");
           try {
-            const gitEntryStat = await stat12(gitEntryPath);
+            const gitEntryStat = await stat14(gitEntryPath);
             if (gitEntryStat.isDirectory()) {
               return {
                 workspacePath,
@@ -59724,12 +60252,12 @@ function createGitCliRepo(options2) {
               };
             }
             if (gitEntryStat.isFile()) {
-              const gitEntryContent = await readFile18(gitEntryPath, "utf-8");
+              const gitEntryContent = await readFile20(gitEntryPath, "utf-8");
               const firstLine = gitEntryContent.replace(/\r\n/g, "\n").split("\n")[0]?.trim() ?? "";
               const gitDirPrefix = "gitdir:";
               if (firstLine.startsWith(gitDirPrefix)) {
                 const rawGitDir = firstLine.slice(gitDirPrefix.length).trim();
-                const resolvedGitDir = rawGitDir ? isAbsolute14(rawGitDir) ? rawGitDir : resolve11(resolution.repoRoot, rawGitDir) : "";
+                const resolvedGitDir = rawGitDir ? isAbsolute15(rawGitDir) ? rawGitDir : resolve13(resolution.repoRoot, rawGitDir) : "";
                 const normalizedGitDir = resolvedGitDir ? resolvedGitDir.replace(/\\/g, "/") : "";
                 if (normalizedGitDir.includes("/.git/worktrees/")) {
                   return {
@@ -59826,7 +60354,7 @@ function createGitCliRepo(options2) {
         paths.map(async (path) => {
           try {
             return {
-              absolutePath: isAbsolute14(path) ? path : resolve11(resolution.workspacePath, path.split("/").join(sep8)),
+              absolutePath: isAbsolute15(path) ? path : resolve13(resolution.workspacePath, path.split("/").join(sep8)),
               repoRelativePath: await normalizeInputPath(resolution, path)
             };
           } catch {
@@ -60087,7 +60615,7 @@ function createGitCliRepo(options2) {
     // getDiff 的 diff 参数（external diff 与 textconv 禁用）由 GitCommandProvider 统一追加。
     async getDiff(params) {
       const resolution = await this.resolveRepository(params.workspacePath);
-      const absolutePath = isAbsolute14(params.path) ? params.path : resolve11(params.workspacePath, params.path.split("/").join(sep8));
+      const absolutePath = isAbsolute15(params.path) ? params.path : resolve13(params.workspacePath, params.path.split("/").join(sep8));
       if (!resolution.isGitAvailable) {
         return toUnavailableDiff(
           absolutePath,
@@ -60285,7 +60813,7 @@ function createGitCliRepo(options2) {
         )
       ) : /* @__PURE__ */ new Map();
       const untrackedAdjustment = { files: 0, added: 0, removed: 0 };
-      for (const [path, stat19] of status.untrackedStats) {
+      for (const [path, stat21] of status.untrackedStats) {
         const inScope = isPathInWorkspaceScope(path, scope);
         const deletedRecord = stats.get(path) ?? extraRecords.get(path);
         if (deletedRecord) {
@@ -60301,7 +60829,7 @@ function createGitCliRepo(options2) {
           const restored = await compareRestoredBranchFile(
             commandProvider,
             status.resolution.repoRoot,
-            resolve11(status.resolution.repoRoot, path),
+            resolve13(status.resolution.repoRoot, path),
             beforeContent,
             true
           );
@@ -60315,21 +60843,21 @@ function createGitCliRepo(options2) {
             untrackedAdjustment.removed += (restoredStat?.removed ?? 0) - deletedRecord.removed;
           }
         } else {
-          stats.set(path, { ...stat19, kind: "added" });
+          stats.set(path, { ...stat21, kind: "added" });
           if (inScope) {
             untrackedAdjustment.files += 1;
-            untrackedAdjustment.added += stat19.added;
-            untrackedAdjustment.removed += stat19.removed;
+            untrackedAdjustment.added += stat21.added;
+            untrackedAdjustment.removed += stat21.removed;
           }
         }
       }
       const changes = Array.from(stats.entries()).map(
-        ([path, stat19]) => ({
+        ([path, stat21]) => ({
           path,
-          originalPath: stat19.originalPath ?? null,
-          kind: inferKindFromNumstat(stat19),
-          added: stat19.added,
-          removed: stat19.removed
+          originalPath: stat21.originalPath ?? null,
+          kind: inferKindFromNumstat(stat21),
+          added: stat21.added,
+          removed: stat21.removed
         })
       );
       return {
@@ -60449,8 +60977,8 @@ function createGitCliRepo(options2) {
           timeoutMs: DEFAULT_GIT_COMMAND_TIMEOUT_MS
         });
         const parentHash = headResult.exitCode === 0 ? headResult.stdout.trim() : null;
-        const tempIndexDir = await mkdtemp(join24((0, profile_os_exports.tmpdir)(), "gloom-git-index-"));
-        const tempIndexPath = join24(tempIndexDir, "index");
+        const tempIndexDir = await mkdtemp(join26((0, profile_os_exports.tmpdir)(), "gloom-git-index-"));
+        const tempIndexPath = join26(tempIndexDir, "index");
         const tempIndexEnv = { GIT_INDEX_FILE: tempIndexPath };
         try {
           const readTreeResult = await commandProvider.run({
@@ -60597,7 +61125,7 @@ function createGitCliRepo(options2) {
 // frontend/gloom-app/packages/services/src/git/gitService.ts
 var log4 = createServiceLogger("git-service");
 function toAbsolutePath(repoRoot, repoRelativePath) {
-  return resolve12(repoRoot, ...normalizeGitPath(repoRelativePath).split("/"));
+  return resolve14(repoRoot, ...normalizeGitPath(repoRelativePath).split("/"));
 }
 function matchesWorkspaceScope(workspaceInRepoPath, entry) {
   return isPathInWorkspaceScope(entry.path, workspaceInRepoPath) || (entry.originalPath ? isPathInWorkspaceScope(entry.originalPath, workspaceInRepoPath) : false);
@@ -60621,8 +61149,8 @@ function buildFileChange(snapshot, entry, section, added, removed) {
     isConflicted: section === "conflicted"
   };
 }
-function shouldIncludeUntrackedChange(entry, stat19) {
-  return entry.path.endsWith("/") || stat19.added > 0 || stat19.removed > 0;
+function shouldIncludeUntrackedChange(entry, stat21) {
+  return entry.path.endsWith("/") || stat21.added > 0 || stat21.removed > 0;
 }
 function toChangeForSource(snapshot, entry, sourceId) {
   if (!matchesWorkspaceScope(snapshot.summary.workspaceInRepoPath, entry)) {
@@ -60632,34 +61160,34 @@ function toChangeForSource(snapshot, entry, sourceId) {
     if (entry.isUntracked || entry.isConflicted || !entry.x || entry.x === ".") {
       return null;
     }
-    const stat20 = snapshot.stagedStats.get(entry.path) ?? {
+    const stat22 = snapshot.stagedStats.get(entry.path) ?? {
       added: 0,
       removed: 0
     };
-    return buildFileChange(snapshot, entry, "staged", stat20.added, stat20.removed);
+    return buildFileChange(snapshot, entry, "staged", stat22.added, stat22.removed);
   }
   if (entry.isConflicted) {
-    const stat20 = snapshot.conflictedStats.get(entry.path) ?? { added: 0, removed: 0 };
-    return buildFileChange(snapshot, entry, "conflicted", stat20.added, stat20.removed);
+    const stat22 = snapshot.conflictedStats.get(entry.path) ?? { added: 0, removed: 0 };
+    return buildFileChange(snapshot, entry, "conflicted", stat22.added, stat22.removed);
   }
   if (entry.isUntracked) {
-    const stat20 = snapshot.untrackedStats.get(entry.path) ?? {
+    const stat22 = snapshot.untrackedStats.get(entry.path) ?? {
       added: 0,
       removed: 0
     };
-    if (!shouldIncludeUntrackedChange(entry, stat20)) {
+    if (!shouldIncludeUntrackedChange(entry, stat22)) {
       return null;
     }
-    return buildFileChange(snapshot, entry, "untracked", stat20.added, stat20.removed);
+    return buildFileChange(snapshot, entry, "untracked", stat22.added, stat22.removed);
   }
   if (!entry.y || entry.y === ".") {
     return null;
   }
-  const stat19 = snapshot.unstagedStats.get(entry.path) ?? {
+  const stat21 = snapshot.unstagedStats.get(entry.path) ?? {
     added: 0,
     removed: 0
   };
-  return buildFileChange(snapshot, entry, "unstaged", stat19.added, stat19.removed);
+  return buildFileChange(snapshot, entry, "unstaged", stat21.added, stat21.removed);
 }
 function getChangesForSource(snapshot, sourceId) {
   return snapshot.entries.map((entry) => toChangeForSource(snapshot, entry, sourceId)).filter((entry) => Boolean(entry));
@@ -61117,13 +61645,13 @@ import { randomUUID as randomUUID9 } from "node:crypto";
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCheckpointRepo.ts
 import { copyFile, lstat as lstat6, mkdir as mkdir12, mkdtemp as mkdtemp2, rm as rm11 } from "node:fs/promises";
-import { resolve as resolve14 } from "node:path";
+import { resolve as resolve16 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCheckpointHelpers.ts
 import { rm as rm10 } from "node:fs/promises";
-import { isAbsolute as isAbsolute15, resolve as resolve13, sep as sep9 } from "node:path";
+import { isAbsolute as isAbsolute16, resolve as resolve15, sep as sep9 } from "node:path";
 function toAbsolutePath2(repoRoot, repoRelativePath) {
-  return resolve13(repoRoot, ...normalizeGitPath(repoRelativePath).split("/"));
+  return resolve15(repoRoot, ...normalizeGitPath(repoRelativePath).split("/"));
 }
 function getWorkspacePathspec(workspaceInRepoPath) {
   return workspaceInRepoPath === "." ? "." : workspaceInRepoPath;
@@ -61231,7 +61759,7 @@ function parseLsTree(stdout) {
 }
 function mergeCheckpointDiff(params) {
   const files = params.nameStatusEntries.map((entry) => {
-    const stat19 = params.numstat.get(entry.path) ?? params.numstat.get(entry.originalPath ?? "") ?? {
+    const stat21 = params.numstat.get(entry.path) ?? params.numstat.get(entry.originalPath ?? "") ?? {
       added: 0,
       removed: 0
     };
@@ -61241,8 +61769,8 @@ function mergeCheckpointDiff(params) {
       workspaceRelativePath: toWorkspaceRelativeGitPath(entry.path, params.workspaceInRepoPath),
       originalPath: entry.originalPath ? toAbsolutePath2(params.repoRoot, entry.originalPath) : null,
       kind: entry.kind,
-      added: stat19.added,
-      removed: stat19.removed
+      added: stat21.added,
+      removed: stat21.removed
     };
   });
   return {
@@ -61280,11 +61808,11 @@ function toRepoRelativePathFromAbsolute(repoRoot, absolutePath) {
   return normalizeGitPath(absolutePath.replace(`${repoRoot}${sep9}`, ""));
 }
 function normalizeAffectedRepoPath(repoRoot, path) {
-  return normalizeGitPath(isAbsolute15(path) ? toRepoRelativePathFromAbsolute(repoRoot, path) : path);
+  return normalizeGitPath(isAbsolute16(path) ? toRepoRelativePathFromAbsolute(repoRoot, path) : path);
 }
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCheckpointRepo.ts
-async function pathExists2(path) {
+async function pathExists3(path) {
   try {
     await lstat6(path);
     return true;
@@ -61362,7 +61890,7 @@ function createGitCheckpointRepo(options2) {
       const absolutePath = toAbsolutePath2(params.repoRoot, repoRelativePath);
       const expectedEntry = treeEntries.get(repoRelativePath);
       if (!expectedEntry) {
-        if (!await pathExists2(absolutePath)) {
+        if (!await pathExists3(absolutePath)) {
           continue;
         }
         conflicts.push({
@@ -61449,8 +61977,8 @@ function createGitCheckpointRepo(options2) {
       const refName = getCheckpointRefName(params.workspacePath, params.checkpointId);
       const tempIndexRootDir = getGitCheckpointIndexRootDir();
       await mkdir12(tempIndexRootDir, { recursive: true });
-      const tempIndexDir = await mkdtemp2(resolve14(tempIndexRootDir, "index-"));
-      const tempIndexPath = resolve14(tempIndexDir, "index");
+      const tempIndexDir = await mkdtemp2(resolve16(tempIndexRootDir, "index-"));
+      const tempIndexPath = resolve16(tempIndexDir, "index");
       const env = buildCheckpointEnv(tempIndexPath);
       const pathspec = getWorkspacePathspec(resolution.workspaceInRepoPath);
       try {
@@ -61462,7 +61990,7 @@ function createGitCheckpointRepo(options2) {
         if (indexPathResult.exitCode === 0) {
           const indexRelPath = indexPathResult.stdout.trim();
           if (indexRelPath.length > 0) {
-            const userIndexPath = resolve14(resolution.repoRoot, indexRelPath);
+            const userIndexPath = resolve16(resolution.repoRoot, indexRelPath);
             try {
               await copyFile(userIndexPath, tempIndexPath);
               primed = true;
@@ -61637,8 +62165,8 @@ function createGitCheckpointRepo(options2) {
 }
 
 // frontend/gloom-app/packages/services/src/git/repo/gitCheckpointStore.ts
-import { mkdir as mkdir13, readFile as readFile19, rename as rename5, rm as rm12, writeFile as writeFile10 } from "node:fs/promises";
-import { join as join25 } from "node:path";
+import { mkdir as mkdir13, readFile as readFile21, rename as rename5, rm as rm12, writeFile as writeFile10 } from "node:fs/promises";
+import { join as join27 } from "node:path";
 function isGitCheckpointMeta(value2) {
   if (typeof value2 !== "object" || value2 === null) {
     return false;
@@ -61647,7 +62175,7 @@ function isGitCheckpointMeta(value2) {
   return typeof candidate.checkpointId === "string" && typeof candidate.workspacePath === "string" && typeof candidate.repoRoot === "string" && typeof candidate.workspaceInRepoPath === "string" && typeof candidate.createdAt === "number" && typeof candidate.refName === "string" && typeof candidate.commitOid === "string" && candidate.scope === "workspace";
 }
 function getWorkspaceCheckpointDirectory(workspacePath, rootDir) {
-  return join25(rootDir ?? join25(getAppConfigDir(), "checkpoints"), getWorkspaceHash(workspacePath));
+  return join27(rootDir ?? join27(getAppConfigDir(), "checkpoints"), getWorkspaceHash(workspacePath));
 }
 var GitCheckpointStore = class {
   constructor(options2) {
@@ -61658,7 +62186,7 @@ var GitCheckpointStore = class {
     return getWorkspaceCheckpointDirectory(workspacePath, this.options?.rootDir);
   }
   checkpointFilePath(workspacePath, checkpointId) {
-    return join25(this.checkpointDir(workspacePath), `${checkpointId}.json`);
+    return join27(this.checkpointDir(workspacePath), `${checkpointId}.json`);
   }
   async waitForPendingWrite(filePath) {
     await this.writeChains.get(filePath)?.catch(() => {
@@ -61697,7 +62225,7 @@ var GitCheckpointStore = class {
     const filePath = this.checkpointFilePath(workspacePath, checkpointId);
     try {
       await this.waitForPendingWrite(filePath);
-      const raw = await readFile19(filePath, "utf-8");
+      const raw = await readFile21(filePath, "utf-8");
       const parsed = JSON.parse(raw);
       return isGitCheckpointMeta(parsed) ? parsed : null;
     } catch {
@@ -62027,7 +62555,7 @@ function resolveProbeStrategy(targets) {
 function probeTcpPort(params) {
   const { host, port, timeoutMs } = params;
   const startedAt = Date.now();
-  return new Promise((resolve24, reject) => {
+  return new Promise((resolve26, reject) => {
     const socket = new Socket();
     let settled = false;
     const finalize2 = (handler) => {
@@ -62042,7 +62570,7 @@ function probeTcpPort(params) {
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => {
       const latencyMs = Math.max(0, Date.now() - startedAt);
-      finalize2(() => resolve24(latencyMs));
+      finalize2(() => resolve26(latencyMs));
     });
     socket.once("timeout", () => {
       finalize2(() => reject(new Error(`timeout(${timeoutMs}ms)`)));
@@ -62101,10 +62629,10 @@ function createSystemService(options2 = {}) {
 }
 
 // frontend/gloom-app/packages/services/src/output-style/outputStyleService.ts
-import { access as access6, mkdir as mkdir14, readFile as readFile20, readdir as readdir12, rm as rm13, writeFile as writeFile11 } from "node:fs/promises";
-import { existsSync as existsSync5 } from "node:fs";
-import { join as join26 } from "node:path";
-var SETTINGS_FILE2 = "settings.json";
+import { access as access7, mkdir as mkdir14, readFile as readFile22, readdir as readdir12, rm as rm13, writeFile as writeFile11 } from "node:fs/promises";
+import { existsSync as existsSync6 } from "node:fs";
+import { join as join28 } from "node:path";
+var SETTINGS_FILE3 = "settings.json";
 var BUILT_IN_STYLES = [
   {
     id: "default",
@@ -62131,22 +62659,22 @@ var BUILT_IN_STYLES = [
     enabled: false
   }
 ];
-function resolveUserHomeDir5() {
+function resolveUserHomeDir6() {
   const envHome = process.env.HOME?.trim() || process.env.USERPROFILE?.trim();
   return envHome && envHome.length > 0 ? envHome : homedir();
 }
 function getUserOutputStylesDir() {
-  return join26(resolveUserHomeDir5(), ".claude", "output-styles");
+  return join28(resolveUserHomeDir6(), ".claude", "output-styles");
 }
 function getUserClaudeSettingsPath() {
-  return join26(resolveUserHomeDir5(), ".claude", SETTINGS_FILE2);
+  return join28(resolveUserHomeDir6(), ".claude", SETTINGS_FILE3);
 }
-async function readJsonFile2(filePath) {
+async function readJsonFile3(filePath) {
   try {
-    if (!existsSync5(filePath)) {
+    if (!existsSync6(filePath)) {
       return null;
     }
-    const content = await readFile20(filePath, "utf-8");
+    const content = await readFile22(filePath, "utf-8");
     return JSON.parse(content);
   } catch (error62) {
     console.error(`Failed to read JSON file ${filePath}:`, error62);
@@ -62177,17 +62705,17 @@ function parseMarkdownStyle(content, filename) {
 function createOutputStyleService() {
   async function getActiveStyle() {
     const settingsPath = getUserClaudeSettingsPath();
-    const settings = await readJsonFile2(settingsPath);
+    const settings = await readJsonFile3(settingsPath);
     return { styleId: settings?.outputStyle ?? null };
   }
   async function setActiveStyle(params) {
     const { styleId } = params;
     const settingsPath = getUserClaudeSettingsPath();
-    const claudeDir = join26(resolveUserHomeDir5(), ".claude");
-    if (!existsSync5(claudeDir)) {
+    const claudeDir = join28(resolveUserHomeDir6(), ".claude");
+    if (!existsSync6(claudeDir)) {
       await mkdir14(claudeDir, { recursive: true });
     }
-    const existingSettings = await readJsonFile2(settingsPath) || {};
+    const existingSettings = await readJsonFile3(settingsPath) || {};
     const newSettings = {
       ...existingSettings,
       outputStyle: styleId
@@ -62200,13 +62728,13 @@ function createOutputStyleService() {
     const { styleId } = await getActiveStyle();
     const activeStyleId = styleId ?? "default";
     try {
-      await access6(stylesDir);
+      await access7(stylesDir);
       const entries = await readdir12(stylesDir, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.isFile() && entry.name.endsWith(".md")) {
           try {
-            const filePath = join26(stylesDir, entry.name);
-            const content = await readFile20(filePath, "utf-8");
+            const filePath = join28(stylesDir, entry.name);
+            const content = await readFile22(filePath, "utf-8");
             const { name, description } = parseMarkdownStyle(content, entry.name);
             const styleId2 = `custom-${entry.name.replace(".md", "")}`;
             customStyles.push({
@@ -62247,7 +62775,7 @@ function createOutputStyleService() {
       }
     }
     const filename = `${config2.name.toLowerCase().replace(/\s+/g, "-")}.md`;
-    const filePath = join26(stylesDir, filename);
+    const filePath = join28(stylesDir, filename);
     const content = `name: ${config2.name}
 description: ${config2.description}
 
@@ -62259,7 +62787,7 @@ ${config2.content}`;
     const baseId = id3.startsWith("custom-") ? id3.slice(7) : id3;
     const stylesDir = getUserOutputStylesDir();
     const filename = `${baseId}.md`;
-    const filePath = join26(stylesDir, filename);
+    const filePath = join28(stylesDir, filename);
     const content = `name: ${config2.name}
 description: ${config2.description}
 
@@ -62271,7 +62799,7 @@ ${config2.content}`;
     const baseId = id3.startsWith("custom-") ? id3.slice(7) : id3;
     const stylesDir = getUserOutputStylesDir();
     const filename = `${baseId}.md`;
-    const filePath = join26(stylesDir, filename);
+    const filePath = join28(stylesDir, filename);
     await rm13(filePath, { force: true });
   }
   async function getUserStylesDirectory() {
@@ -62294,8 +62822,8 @@ ${config2.content}`;
 }
 
 // frontend/gloom-app/packages/services/src/subagents/subagentsService.ts
-import { access as access7, lstat as lstat9, mkdir as mkdir15, readFile as readFile23, readdir as readdir16, rm as rm14, writeFile as writeFile12 } from "node:fs/promises";
-import { basename as basename16, dirname as dirname18, isAbsolute as isAbsolute18, join as join31, relative as relative14, resolve as resolve20 } from "node:path";
+import { access as access8, lstat as lstat9, mkdir as mkdir15, readFile as readFile25, readdir as readdir16, rm as rm14, writeFile as writeFile12 } from "node:fs/promises";
+import { basename as basename17, dirname as dirname19, isAbsolute as isAbsolute19, join as join33, relative as relative14, resolve as resolve22 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/subagents/subagentModelSelection.ts
 function normalizeSubagentModelSelection(selection) {
@@ -62662,10 +63190,10 @@ function isObjectRecord2(value2) {
 }
 
 // frontend/gloom-app/packages/services/src/subagents/subagentStorage.ts
-import { readFile as readFile21 } from "node:fs/promises";
-import { isAbsolute as isAbsolute16, join as join27, resolve as resolve15 } from "node:path";
+import { readFile as readFile23 } from "node:fs/promises";
+import { isAbsolute as isAbsolute17, join as join29, resolve as resolve17 } from "node:path";
 var HOME_PREFIX3 = "~/";
-function resolveUserHomeDir6(options2) {
+function resolveUserHomeDir7(options2) {
   if (options2?.homeDir && options2.homeDir.trim().length > 0) {
     return options2.homeDir;
   }
@@ -62673,13 +63201,13 @@ function resolveUserHomeDir6(options2) {
   return envHome && envHome.length > 0 ? envHome : homedir();
 }
 async function resolveUserSubagentRoot(options2) {
-  return join27(await resolveGloomStorageRoot(options2), "agents");
+  return join29(await resolveGloomStorageRoot(options2), "agents");
 }
 function resolveWorkspaceSubagentRoot(workspacePath) {
-  return join27(workspacePath, ".gloom", "agents");
+  return join29(workspacePath, ".gloom", "agents");
 }
 async function resolveSubagentStateFile(options2) {
-  return join27(await resolveGloomStorageRoot(options2), "v2", "agents-state.json");
+  return join29(await resolveGloomStorageRoot(options2), "v2", "agents-state.json");
 }
 async function resolveGloomStorageRoot(options2) {
   const config2 = await readUserCliConfig2(options2);
@@ -62688,13 +63216,13 @@ async function resolveGloomStorageRoot(options2) {
   return resolveConfigPath3(storageDir, options2);
 }
 function resolveConfigPath3(path, options2) {
-  const expanded = path.startsWith(HOME_PREFIX3) ? join27(resolveUserHomeDir6(options2), path.slice(HOME_PREFIX3.length)) : path;
-  return isAbsolute16(expanded) ? expanded : resolve15(expanded);
+  const expanded = path.startsWith(HOME_PREFIX3) ? join29(resolveUserHomeDir7(options2), path.slice(HOME_PREFIX3.length)) : path;
+  return isAbsolute17(expanded) ? expanded : resolve17(expanded);
 }
 async function readUserCliConfig2(options2) {
   try {
-    const raw = await readFile21(
-      join27(resolveUserHomeDir6(options2), ".gloom", "cli", "config.json"),
+    const raw = await readFile23(
+      join29(resolveUserHomeDir7(options2), ".gloom", "cli", "config.json"),
       "utf8"
     );
     const parsed = JSON.parse(raw);
@@ -62708,17 +63236,17 @@ function isObjectRecord3(value2) {
 }
 
 // frontend/gloom-app/packages/services/src/subagents/subagentRuntimeConfig.ts
-import { readFile as readFile22, readdir as readdir15 } from "node:fs/promises";
-import { dirname as dirname17, join as join30, resolve as resolve19 } from "node:path";
+import { readFile as readFile24, readdir as readdir15 } from "node:fs/promises";
+import { dirname as dirname18, join as join32, resolve as resolve21 } from "node:path";
 
 // frontend/gloom-app/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
-import { stat as stat15, readdir as readdir14 } from "fs/promises";
+import { stat as stat17, readdir as readdir14 } from "fs/promises";
 import { EventEmitter } from "events";
 import * as sysPath2 from "path";
 
 // frontend/gloom-app/node_modules/chokidar/node_modules/readdirp/esm/index.js
-import { stat as stat13, lstat as lstat7, readdir as readdir13, realpath as realpath8 } from "node:fs/promises";
+import { stat as stat15, lstat as lstat7, readdir as readdir13, realpath as realpath9 } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "node:path";
 var EntryTypes = {
@@ -62785,7 +63313,7 @@ var ReaddirpStream = class extends Readable {
     const { root, type } = opts;
     this._fileFilter = normalizeFilter(opts.fileFilter);
     this._directoryFilter = normalizeFilter(opts.directoryFilter);
-    const statMethod = opts.lstat ? lstat7 : stat13;
+    const statMethod = opts.lstat ? lstat7 : stat15;
     if (wantBigintFsStats) {
       this._stat = (path) => statMethod(path, { bigint: true });
     } else {
@@ -62864,10 +63392,10 @@ var ReaddirpStream = class extends Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename18 = this._isDirent ? dirent.name : dirent;
+    const basename19 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = presolve(pjoin(path, basename18));
-      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename18 };
+      const fullPath = presolve(pjoin(path, basename19));
+      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename19 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err) {
       this._onError(err);
@@ -62894,7 +63422,7 @@ var ReaddirpStream = class extends Readable {
     if (stats && stats.isSymbolicLink()) {
       const full = entry.fullPath;
       try {
-        const entryRealPath = await realpath8(full);
+        const entryRealPath = await realpath9(full);
         const entryRealPathStats = await lstat7(entryRealPath);
         if (entryRealPathStats.isFile()) {
           return "file";
@@ -62938,7 +63466,7 @@ function readdirp(root, options2 = {}) {
 
 // frontend/gloom-app/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
-import { open as open7, stat as stat14, lstat as lstat8, realpath as fsrealpath } from "fs/promises";
+import { open as open8, stat as stat16, lstat as lstat8, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
 import { type as osType } from "os";
 var STR_DATA = "data";
@@ -62965,7 +63493,7 @@ var EVENTS = {
 };
 var EV = EVENTS;
 var THROTTLE_MODE_WATCH = "watch";
-var statMethods = { lstat: lstat8, stat: stat14 };
+var statMethods = { lstat: lstat8, stat: stat16 };
 var KEY_LISTENERS = "listeners";
 var KEY_ERR = "errHandlers";
 var KEY_RAW = "rawEmitters";
@@ -63322,7 +63850,7 @@ var setFsWatchListener = (path, fullPath, options2, handlers) => {
         cont.watcherUnusable = true;
       if (isWindows && error62.code === "EPERM") {
         try {
-          const fd = await open7(path, "r");
+          const fd = await open8(path, "r");
           await fd.close();
           broadcastErr(error62);
         } catch (err) {
@@ -63406,9 +63934,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename18 = sysPath.basename(path);
+    const basename19 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename18);
+    parent.add(basename19);
     const absolutePath = sysPath.resolve(path);
     const options2 = {
       persistent: opts.persistent
@@ -63418,7 +63946,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options2.interval = enableBin && isBinaryPath(basename18) ? opts.binaryInterval : opts.interval;
+      options2.interval = enableBin && isBinaryPath(basename19) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options2, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -63440,18 +63968,18 @@ var NodeFsHandler = class {
     if (this.fsw.closed) {
       return;
     }
-    const dirname23 = sysPath.dirname(file2);
-    const basename18 = sysPath.basename(file2);
-    const parent = this.fsw._getWatchedDir(dirname23);
+    const dirname24 = sysPath.dirname(file2);
+    const basename19 = sysPath.basename(file2);
+    const parent = this.fsw._getWatchedDir(dirname24);
     let prevStats = stats;
-    if (parent.has(basename18))
+    if (parent.has(basename19))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file2, 5))
         return;
       if (!newStats || newStats.mtimeMs === 0) {
         try {
-          const newStats2 = await stat14(file2);
+          const newStats2 = await stat16(file2);
           if (this.fsw.closed)
             return;
           const at = newStats2.atimeMs;
@@ -63469,9 +63997,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error62) {
-          this.fsw._remove(dirname23, basename18);
+          this.fsw._remove(dirname24, basename19);
         }
-      } else if (parent.has(basename18)) {
+      } else if (parent.has(basename19)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -63565,7 +64093,7 @@ var NodeFsHandler = class {
         this._addToNodeFs(path, initialAdd, wh, depth + 1);
       }
     }).on(EV.ERROR, this._boundHandleError);
-    return new Promise((resolve24, reject) => {
+    return new Promise((resolve26, reject) => {
       if (!stream)
         return reject();
       stream.once(STR_END, () => {
@@ -63574,7 +64102,7 @@ var NodeFsHandler = class {
           return;
         }
         const wasThrottled = throttler ? throttler.clear() : false;
-        resolve24(void 0);
+        resolve26(void 0);
         previous.getChildren().filter((item2) => {
           return item2 !== directory && !current.has(item2);
         }).forEach((item2) => {
@@ -63597,7 +64125,7 @@ var NodeFsHandler = class {
    * @param realpath
    * @returns closer for the watcher instance.
    */
-  async _handleDir(dir, stats, initialAdd, depth, target2, wh, realpath9) {
+  async _handleDir(dir, stats, initialAdd, depth, target2, wh, realpath10) {
     const parentDir = this.fsw._getWatchedDir(sysPath.dirname(dir));
     const tracked = parentDir.has(sysPath.basename(dir));
     if (!(initialAdd && this.fsw.options.ignoreInitial) && !target2 && !tracked) {
@@ -63608,7 +64136,7 @@ var NodeFsHandler = class {
     let throttler;
     let closer;
     const oDepth = this.fsw.options.depth;
-    if ((oDepth == null || depth <= oDepth) && !this.fsw._symlinkPaths.has(realpath9)) {
+    if ((oDepth == null || depth <= oDepth) && !this.fsw._symlinkPaths.has(realpath10)) {
       if (!target2) {
         await this._handleRead(dir, initialAdd, wh, target2, dir, depth, throttler);
         if (this.fsw.closed)
@@ -64156,7 +64684,7 @@ var FSWatcher = class extends EventEmitter {
       const fullPath = opts.cwd ? sysPath2.join(opts.cwd, path) : path;
       let stats2;
       try {
-        stats2 = await stat15(fullPath);
+        stats2 = await stat17(fullPath);
       } catch (err) {
       }
       if (!stats2 || this.closed)
@@ -64283,8 +64811,8 @@ var FSWatcher = class extends EventEmitter {
     }
     return this._userIgnored(path, stats);
   }
-  _isntIgnored(path, stat19) {
-    return !this._isIgnored(path, stat19);
+  _isntIgnored(path, stat21) {
+    return !this._isIgnored(path, stat21);
   }
   /**
    * Provides a set of common helpers and properties relating to symlink handling.
@@ -64408,8 +64936,8 @@ function watch2(paths, options2 = {}) {
 }
 
 // frontend/gloom-app/packages/services/src/subagents/subagentConfigScope.ts
-import { stat as stat16, watch as watchDirectory } from "node:fs/promises";
-import { dirname as dirname16, resolve as resolve18 } from "node:path";
+import { stat as stat18, watch as watchDirectory } from "node:fs/promises";
+import { dirname as dirname17, resolve as resolve20 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 var logger2 = createServiceLogger("subagentRuntimeConfig");
 var EVENT_DEBOUNCE_MS = 300;
@@ -64420,7 +64948,7 @@ async function waitForStableFile(path, signal) {
   let stableSince = performance.now();
   while (true) {
     signal.throwIfAborted();
-    const current = await stat16(path).catch((error62) => {
+    const current = await stat18(path).catch((error62) => {
       if (error62.code !== "ENOENT") throw error62;
       return void 0;
     });
@@ -64433,8 +64961,8 @@ async function waitForStableFile(path, signal) {
   }
 }
 function createSubagentConfigScope(options2) {
-  const root = resolve18(options2.root);
-  const file2 = options2.file && resolve18(options2.file);
+  const root = resolve20(options2.root);
+  const file2 = options2.file && resolve20(options2.file);
   let disposed = false, revision = 0, failed = false, reset = true;
   let value2;
   const pending = /* @__PURE__ */ new Map();
@@ -64518,12 +65046,12 @@ function createSubagentConfigScope(options2) {
     return draining;
   }
   function changed(event, path) {
-    const absolute = resolve18(path);
+    const absolute = resolve20(path);
     if (absolute === root && (event === "unlinkDir" || event === "add" || event === "unlink")) {
       void checkWatch(true);
       return;
     }
-    if (dirname16(absolute) !== root || !(file2 ? absolute === file2 : /\.(md|markdown)$/iu.test(absolute)))
+    if (dirname17(absolute) !== root || !(file2 ? absolute === file2 : /\.(md|markdown)$/iu.test(absolute)))
       return;
     if (event === "unlink") pending.set(absolute, "remove");
     else if (event === "add" || event === "change") pending.set(absolute, "read");
@@ -64535,13 +65063,13 @@ function createSubagentConfigScope(options2) {
     let path = root;
     while (true) {
       try {
-        const stats = await stat16(path);
+        const stats = await stat18(path);
         if (path === root || stats.isDirectory()) return { path, stats };
       } catch (error62) {
         if (!["ENOENT", "ENOTDIR"].includes(error62.code ?? ""))
           throw error62;
       }
-      const parent = dirname16(path);
+      const parent = dirname17(path);
       if (parent === path) throw new Error(`Subagent watch root unavailable: ${root}`);
       path = parent;
     }
@@ -64579,7 +65107,7 @@ function createSubagentConfigScope(options2) {
         anchor2 = nextAnchor;
         anchorStats = stats;
         const direct = anchor2 === root;
-        const parent = dirname16(anchor2);
+        const parent = dirname17(anchor2);
         const current = watch2(anchor2, {
           persistent: true,
           ignoreInitial: true,
@@ -64589,9 +65117,9 @@ function createSubagentConfigScope(options2) {
           atomic: true,
           awaitWriteFinish: { stabilityThreshold: WRITE_STABILITY_MS, pollInterval: WRITE_POLL_MS },
           ignored: (path, info) => {
-            const absolute = resolve18(path);
+            const absolute = resolve20(path);
             if (absolute === nextAnchor) return false;
-            if (dirname16(absolute) !== nextAnchor) return true;
+            if (dirname17(absolute) !== nextAnchor) return true;
             if (!direct) return info ? !info.isDirectory() && !info.isSymbolicLink() : false;
             return file2 ? absolute !== file2 : Boolean(info?.isDirectory()) || !/\.(md|markdown)$/iu.test(absolute);
           }
@@ -64703,7 +65231,7 @@ async function listDocuments(root) {
       throw error62;
     }
   );
-  return entries.filter((entry) => entry.isFile() && /\.(md|markdown)$/iu.test(entry.name)).map((entry) => join30(root, entry.name));
+  return entries.filter((entry) => entry.isFile() && /\.(md|markdown)$/iu.test(entry.name)).map((entry) => join32(root, entry.name));
 }
 async function loadDocuments(root, source, previous, changes, context) {
   const next = changes && previous ? new Map(previous) : /* @__PURE__ */ new Map();
@@ -64719,7 +65247,7 @@ async function loadDocuments(root, source, previous, changes, context) {
         return;
       }
       context.signal.throwIfAborted();
-      const content = await readFile22(path, "utf8").catch((error62) => {
+      const content = await readFile24(path, "utf8").catch((error62) => {
         if (error62.code === "ENOENT") return void 0;
         throw error62;
       });
@@ -64792,13 +65320,13 @@ function createSubagentRuntimeConfigCache(reader) {
     try {
       await Promise.race([
         completed,
-        new Promise((resolve24) => {
+        new Promise((resolve26) => {
           timer = setTimeout(() => {
             waiting = false;
             logger3.warn(void 0, "Subagent \u914D\u7F6E\u521D\u59CB\u5316\u7B49\u5F85\u5230\u671F\uFF0C\u7EE7\u7EED\u542F\u52A8\u5E76\u4FDD\u7559\u540E\u53F0\u52A0\u8F7D", {
               waitMs: INITIAL_LOAD_WAIT_MS
             });
-            resolve24();
+            resolve26();
           }, INITIAL_LOAD_WAIT_MS);
         })
       ]);
@@ -64812,7 +65340,7 @@ function createSubagentRuntimeConfigCache(reader) {
     async prepare(workspace) {
       assertActive2();
       const initializing = [];
-      const [userPath, statePath] = (await Promise.all([reader.readUserRoot(), reader.readStatePath()])).map((path) => resolve19(path));
+      const [userPath, statePath] = (await Promise.all([reader.readUserRoot(), reader.readStatePath()])).map((path) => resolve21(path));
       assertActive2();
       const reload = !workspace || workspaces.has(key(workspace));
       if (!user || user.path !== userPath || reload) {
@@ -64825,7 +65353,7 @@ function createSubagentRuntimeConfigCache(reader) {
         state = {
           path: statePath,
           scope: createSubagentConfigScope({
-            root: dirname17(statePath),
+            root: dirname18(statePath),
             file: statePath,
             // 使用准备时固定的路径，文件事件不重读 CLI 配置，也不切换到另一 storage root。
             load: async (_previous, _changes, context) => {
@@ -64841,7 +65369,7 @@ function createSubagentRuntimeConfigCache(reader) {
       if (workspace) {
         const workspaceKey5 = key(workspace);
         workspaces.get(workspaceKey5)?.dispose();
-        const project = documentScope(join30(workspace.workspacePath, ".gloom", "agents"), "project");
+        const project = documentScope(join32(workspace.workspacePath, ".gloom", "agents"), "project");
         workspaces.set(workspaceKey5, project);
         initializing.push(project);
       }
@@ -64878,9 +65406,9 @@ var subagentLogger = createServiceLogger("subagents");
 var BUILT_IN_AGENT_NAMES = /* @__PURE__ */ new Set(["general-purpose", "Explore"]);
 var BUILT_IN_AGENT_NAMES_LOWERCASE = new Set([...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()));
 var PLUGIN_MANIFEST_PATHS = [
-  join31(".gloom-plugin", "plugin.json"),
-  join31(".claude-plugin", "plugin.json"),
-  join31(".codex-plugin", "plugin.json")
+  join33(".gloom-plugin", "plugin.json"),
+  join33(".claude-plugin", "plugin.json"),
+  join33(".codex-plugin", "plugin.json")
 ];
 function createBuiltInAgents(modelSelectionOverrides = {}, inheritParent = []) {
   const generalPurposeOverride = modelSelectionOverrides["general-purpose"];
@@ -64943,7 +65471,7 @@ function emptyAgentsState() {
 }
 async function exists2(path) {
   try {
-    await access7(path);
+    await access8(path);
     return true;
   } catch {
     return false;
@@ -64955,7 +65483,7 @@ async function readAgentStateFile(options2) {
 async function readAgentStateAtPath(stateFile) {
   await migrateSubagentStateFile(stateFile);
   try {
-    const raw = await readFile23(stateFile, "utf-8");
+    const raw = await readFile25(stateFile, "utf-8");
     const parsed = JSON.parse(raw);
     const selections = normalizeBuiltInSelectionOverrides(parsed.builtInModelSelectionOverrides);
     return {
@@ -64980,7 +65508,7 @@ async function readAgentStateAtPath(stateFile) {
 }
 async function writeAgentStateFile(next, options2) {
   const stateFile = await resolveSubagentStateFile(options2);
-  await mkdir15(dirname18(stateFile), { recursive: true });
+  await mkdir15(dirname19(stateFile), { recursive: true });
   await atomicWriteText(stateFile, JSON.stringify(next, null, 2));
 }
 async function discoverFileAgents(params) {
@@ -65001,7 +65529,7 @@ async function discoverFileAgents(params) {
   for (const root of roots) {
     for (const agentPath of await collectAgentMarkdownPaths(root.rootPath)) {
       try {
-        const markdown = await readFile23(agentPath, "utf-8");
+        const markdown = await readFile25(agentPath, "utf-8");
         const parsed = parseSubagentMarkdown({
           content: markdown,
           path: agentPath,
@@ -65039,7 +65567,7 @@ async function collectAgentMarkdownPaths(rootPath, recursive2 = false) {
   const result = [];
   const entries = await readdir16(rootPath, { withFileTypes: true });
   for (const entry of entries) {
-    const entryPath = join31(rootPath, entry.name);
+    const entryPath = join33(rootPath, entry.name);
     if (entry.isDirectory()) {
       if (recursive2) result.push(...await collectAgentMarkdownPaths(entryPath, true));
       continue;
@@ -65073,14 +65601,14 @@ function applyRuntimePrecedence(agents) {
 }
 async function discoverPluginAgents(params) {
   const storageRoot = await resolveGloomStorageRoot(params.storageOptions);
-  const cliStorageRoot = basename16(storageRoot) === "cli" ? storageRoot : join31(storageRoot, "cli");
+  const cliStorageRoot = basename17(storageRoot) === "cli" ? storageRoot : join33(storageRoot, "cli");
   const pluginConfig = await readPluginConfig(params.storageOptions);
-  const records = await readEnabledPluginRecords(join31(cliStorageRoot, "plugins"), pluginConfig);
+  const records = await readEnabledPluginRecords(join33(cliStorageRoot, "plugins"), pluginConfig);
   const parsedAgents = [];
   for (const record3 of records) {
     for (const agentPath of await collectPluginAgentMarkdownPaths(record3.installPath)) {
       try {
-        const markdown = await readFile23(agentPath, "utf-8");
+        const markdown = await readFile25(agentPath, "utf-8");
         const parsed = parseSubagentMarkdown({
           content: markdown,
           path: agentPath,
@@ -65157,12 +65685,12 @@ async function discoverPluginAgents(params) {
 }
 async function readPluginConfig(options2) {
   try {
-    const configPath = join31(resolveUserHomeDir6(options2), ".gloom", "cli", "config.json");
-    const raw = await readFile23(configPath, "utf-8");
+    const configPath = join33(resolveUserHomeDir7(options2), ".gloom", "cli", "config.json");
+    const raw = await readFile25(configPath, "utf-8");
     const parsed = JSON.parse(raw);
-    if (!isRecord6(parsed)) return { enabledPlugins: {}, suppressedBuiltins: [] };
-    const plugins = isRecord6(parsed.plugins) ? parsed.plugins : {};
-    const enabledPlugins = isRecord6(plugins.enabledPlugins) ? plugins.enabledPlugins : {};
+    if (!isRecord8(parsed)) return { enabledPlugins: {}, suppressedBuiltins: [] };
+    const plugins = isRecord8(parsed.plugins) ? parsed.plugins : {};
+    const enabledPlugins = isRecord8(plugins.enabledPlugins) ? plugins.enabledPlugins : {};
     return {
       enabledPlugins: Object.fromEntries(
         Object.entries(enabledPlugins).filter(
@@ -65199,7 +65727,7 @@ async function readEnabledPluginRecords(pluginStorageRoot, config2) {
 }
 async function readInstalledPluginRecords2(pluginStorageRoot) {
   try {
-    const raw = await readFile23(join31(pluginStorageRoot, "installed_plugins.json"), "utf-8");
+    const raw = await readFile25(join33(pluginStorageRoot, "installed_plugins.json"), "utf-8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.plugins)) return [];
     return parsed.plugins.filter(isInstalledPluginRecord);
@@ -65208,7 +65736,7 @@ async function readInstalledPluginRecords2(pluginStorageRoot) {
   }
 }
 function isInstalledPluginRecord(value2) {
-  return isRecord6(value2) && typeof value2.id === "string" && typeof value2.installPath === "string" && typeof value2.name === "string";
+  return isRecord8(value2) && typeof value2.id === "string" && typeof value2.installPath === "string" && typeof value2.name === "string";
 }
 async function collectPluginAgentMarkdownPaths(rootPath) {
   const manifest = await readPluginManifest3(rootPath);
@@ -65219,9 +65747,9 @@ async function collectPluginAgentMarkdownPaths(rootPath) {
 async function readPluginManifest3(rootPath) {
   for (const relativePath of PLUGIN_MANIFEST_PATHS) {
     try {
-      const raw = await readFile23(join31(rootPath, relativePath), "utf-8");
+      const raw = await readFile25(join33(rootPath, relativePath), "utf-8");
       const parsed = JSON.parse(raw);
-      if (isRecord6(parsed)) return parsed;
+      if (isRecord8(parsed)) return parsed;
     } catch {
     }
   }
@@ -65230,11 +65758,11 @@ async function readPluginManifest3(rootPath) {
 function collectPluginAgentRoots(rootPath, manifestAgents) {
   const roots = [];
   const seen = /* @__PURE__ */ new Set();
-  const root = resolve20(rootPath);
+  const root = resolve22(rootPath);
   const add = (relativePath) => {
-    const resolved = resolve20(root, relativePath.replace(/^\.\//u, ""));
+    const resolved = resolve22(root, relativePath.replace(/^\.\//u, ""));
     const relativeToRoot = relative14(root, resolved);
-    if (relativeToRoot.startsWith("..") || isAbsolute18(relativeToRoot)) return;
+    if (relativeToRoot.startsWith("..") || isAbsolute19(relativeToRoot)) return;
     if (!seen.has(resolved)) {
       seen.add(resolved);
       roots.push(resolved);
@@ -65257,12 +65785,12 @@ function applyPluginAgentOverrides(agent, state) {
     ...override ? { modelSelection: override, modelSelectionOverride: override } : {}
   };
 }
-function isRecord6(value2) {
+function isRecord8(value2) {
   return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
 }
 function normalizeBuiltInSelectionOverrides(structured) {
   const result = {};
-  const structuredRecord = isRecord6(structured) ? structured : {};
+  const structuredRecord = isRecord8(structured) ? structured : {};
   const generalPurpose = modelSelectionSchema.safeParse(structuredRecord["general-purpose"]).data;
   const explore = modelSelectionSchema.safeParse(structuredRecord.Explore).data;
   if (generalPurpose) result["general-purpose"] = generalPurpose;
@@ -65432,10 +65960,10 @@ function createSubagentsService(options2) {
       assertNotBuiltInName(params.config.name);
       const scope = params.scope ?? "user";
       const agentDir = scope === "workspace" ? resolveWorkspaceSubagentRoot(requireWorkspacePath(params.workspacePath)) : await resolveUserSubagentRoot(storageOptions);
-      const filePath = join31(agentDir, `${params.config.name.trim().toLowerCase()}.md`);
+      const filePath = join33(agentDir, `${params.config.name.trim().toLowerCase()}.md`);
       await mkdir15(agentDir, { recursive: true });
       if (await exists2(filePath)) {
-        throw new Error(`Agent file "${basename16(filePath)}" already exists`);
+        throw new Error(`Agent file "${basename17(filePath)}" already exists`);
       }
       const content = serializeSubagentMarkdown(normalizeConfig(params.config));
       const agent = parseSavedAgent(content, filePath, scope, params.workspacePath);
@@ -65447,10 +65975,10 @@ function createSubagentsService(options2) {
       assertNotBuiltInName(params.config.name);
       const scope = params.scope ?? "user";
       const agentDir = scope === "workspace" ? resolveWorkspaceSubagentRoot(requireWorkspacePath(params.workspacePath)) : await resolveUserSubagentRoot(storageOptions);
-      const filePath = join31(agentDir, `${params.config.name.trim().toLowerCase()}.md`);
+      const filePath = join33(agentDir, `${params.config.name.trim().toLowerCase()}.md`);
       await mkdir15(agentDir, { recursive: true });
       if (params.oldFilePath && params.oldFilePath !== filePath && await exists2(filePath)) {
-        throw new Error(`Agent file "${basename16(filePath)}" already exists`);
+        throw new Error(`Agent file "${basename17(filePath)}" already exists`);
       }
       const content = serializeSubagentMarkdown(normalizeConfig(params.config));
       const agent = parseSavedAgent(content, filePath, scope, params.workspacePath);
@@ -65550,13 +66078,13 @@ function parseSavedAgent(content, path, scope, workspacePath) {
 }
 
 // frontend/gloom-app/packages/services/src/terminal/terminalService.ts
-import { accessSync, chmodSync, constants as constants4, existsSync as existsSync8, statSync as statSync2 } from "node:fs";
+import { accessSync, chmodSync, constants as constants4, existsSync as existsSync9, statSync as statSync2 } from "node:fs";
 import { createRequire as createRequire3 } from "node:module";
-import { delimiter, dirname as dirname19, isAbsolute as isAbsolute19, join as join34, relative as relative15, resolve as resolve21, sep as sep10 } from "node:path";
+import { delimiter, dirname as dirname20, isAbsolute as isAbsolute20, join as join36, relative as relative15, resolve as resolve23, sep as sep10 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/terminal/terminalProfile.ts
-import { existsSync as existsSync7, readFileSync } from "node:fs";
-import { join as join33 } from "node:path";
+import { existsSync as existsSync8, readFileSync } from "node:fs";
+import { join as join35 } from "node:path";
 
 // frontend/gloom-app/node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string4, ptr) {
@@ -66253,8 +66781,8 @@ var import_yaml3 = __toESM(require_dist(), 1);
 
 // frontend/gloom-app/packages/services/src/terminal/terminalProfileMacOs.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync6 } from "node:fs";
-import { join as join32 } from "node:path";
+import { existsSync as existsSync7 } from "node:fs";
+import { join as join34 } from "node:path";
 var MACOS_PLIST_READ_TIMEOUT_MS = 2e3;
 function resolveHomeDir(env) {
   return env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
@@ -66281,7 +66809,7 @@ function readNestedString(value2, pathSegments) {
   return typeof current === "string" ? normalizeFontFamily(current) : null;
 }
 function readMacOsPlistFile(filePath) {
-  if (process.platform !== "darwin" || !existsSync6(filePath)) {
+  if (process.platform !== "darwin" || !existsSync7(filePath)) {
     return null;
   }
   try {
@@ -66472,7 +67000,7 @@ function hasDetectedProfile(profile) {
 function detectIterm2Profile(env) {
   const homeDir = resolveHomeDir(env);
   const plist = readMacOsPlistFile(
-    join32(homeDir, "Library", "Preferences", "com.googlecode.iterm2.plist")
+    join34(homeDir, "Library", "Preferences", "com.googlecode.iterm2.plist")
   );
   const profiles2 = Array.isArray(plist?.["New Bookmarks"]) ? plist["New Bookmarks"] : [];
   const defaultProfile = profiles2.find(
@@ -66497,7 +67025,7 @@ function detectIterm2Profile(env) {
 function detectMacOsTerminalProfile(env) {
   const homeDir = resolveHomeDir(env);
   const plist = readMacOsPlistFile(
-    join32(homeDir, "Library", "Preferences", "com.apple.Terminal.plist")
+    join34(homeDir, "Library", "Preferences", "com.apple.Terminal.plist")
   );
   const settingsNames = [
     readNestedString(plist, ["Startup Window Settings"]),
@@ -66640,7 +67168,7 @@ function parseJsonc(raw) {
   return null;
 }
 function readJsoncFile(filePath) {
-  if (!existsSync7(filePath)) {
+  if (!existsSync8(filePath)) {
     return null;
   }
   try {
@@ -66661,7 +67189,7 @@ function readNestedString2(value2, pathSegments) {
   return typeof current === "string" ? normalizeFontFamily2(current) : null;
 }
 function readObjectFile(filePath, parser) {
-  if (!existsSync7(filePath)) {
+  if (!existsSync8(filePath)) {
     return null;
   }
   try {
@@ -66683,21 +67211,21 @@ function detectWindowsTerminalFontFamily(env) {
     return null;
   }
   const candidates = [
-    join33(
+    join35(
       localAppData,
       "Packages",
       "Microsoft.WindowsTerminal_8wekyb3d8bbwe",
       "LocalState",
       "settings.json"
     ),
-    join33(
+    join35(
       localAppData,
       "Packages",
       "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",
       "LocalState",
       "settings.json"
     ),
-    join33(localAppData, "Microsoft", "Windows Terminal", "settings.json")
+    join35(localAppData, "Microsoft", "Windows Terminal", "settings.json")
   ];
   for (const filePath of candidates) {
     const parsed = readJsoncFile(filePath);
@@ -66742,14 +67270,14 @@ function detectVsCodeTerminalFontFamily(env) {
   const appData = env.APPDATA?.trim();
   const xdgConfigHome = env.XDG_CONFIG_HOME?.trim();
   const candidates = [
-    appData && join33(appData, "Code", "User", "settings.json"),
-    appData && join33(appData, "Code - Insiders", "User", "settings.json"),
-    xdgConfigHome && join33(xdgConfigHome, "Code", "User", "settings.json"),
-    xdgConfigHome && join33(xdgConfigHome, "Code - Insiders", "User", "settings.json"),
-    join33(homeDir, ".config", "Code", "User", "settings.json"),
-    join33(homeDir, ".config", "Code - Insiders", "User", "settings.json"),
-    join33(homeDir, "Library", "Application Support", "Code", "User", "settings.json"),
-    join33(homeDir, "Library", "Application Support", "Code - Insiders", "User", "settings.json")
+    appData && join35(appData, "Code", "User", "settings.json"),
+    appData && join35(appData, "Code - Insiders", "User", "settings.json"),
+    xdgConfigHome && join35(xdgConfigHome, "Code", "User", "settings.json"),
+    xdgConfigHome && join35(xdgConfigHome, "Code - Insiders", "User", "settings.json"),
+    join35(homeDir, ".config", "Code", "User", "settings.json"),
+    join35(homeDir, ".config", "Code - Insiders", "User", "settings.json"),
+    join35(homeDir, "Library", "Application Support", "Code", "User", "settings.json"),
+    join35(homeDir, "Library", "Application Support", "Code - Insiders", "User", "settings.json")
   ].filter((candidate) => Boolean(candidate));
   for (const filePath of candidates) {
     const parsed = readJsoncFile(filePath);
@@ -66762,13 +67290,13 @@ function detectVsCodeTerminalFontFamily(env) {
 }
 function detectKittyFontFamily(env) {
   const homeDir = resolveHomeDir2(env);
-  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim() || join33(homeDir, ".config");
+  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim() || join35(homeDir, ".config");
   const candidates = [
-    join33(xdgConfigHome, "kitty", "kitty.conf"),
-    join33(homeDir, "Library", "Application Support", "kitty", "kitty.conf")
+    join35(xdgConfigHome, "kitty", "kitty.conf"),
+    join35(homeDir, "Library", "Application Support", "kitty", "kitty.conf")
   ];
   for (const filePath of candidates) {
-    if (!existsSync7(filePath)) {
+    if (!existsSync8(filePath)) {
       continue;
     }
     try {
@@ -66785,14 +67313,14 @@ function detectKittyFontFamily(env) {
 }
 function detectAlacrittyFontFamily(env) {
   const homeDir = resolveHomeDir2(env);
-  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim() || join33(homeDir, ".config");
+  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim() || join35(homeDir, ".config");
   const tomlCandidates = [
-    join33(xdgConfigHome, "alacritty", "alacritty.toml"),
-    join33(homeDir, ".alacritty.toml")
+    join35(xdgConfigHome, "alacritty", "alacritty.toml"),
+    join35(homeDir, ".alacritty.toml")
   ];
   const yamlCandidates = [
-    join33(xdgConfigHome, "alacritty", "alacritty.yml"),
-    join33(xdgConfigHome, "alacritty", "alacritty.yaml")
+    join35(xdgConfigHome, "alacritty", "alacritty.yml"),
+    join35(xdgConfigHome, "alacritty", "alacritty.yaml")
   ];
   for (const filePath of tomlCandidates) {
     const parsed = readObjectFile(filePath, parse3);
@@ -66913,7 +67441,7 @@ function isExecutable(command) {
     return pathEnv.split(delimiter).some((dir) => {
       if (!dir) return false;
       try {
-        accessSync(join34(dir, command), constants4.X_OK);
+        accessSync(join36(dir, command), constants4.X_OK);
         return true;
       } catch {
         return false;
@@ -66936,7 +67464,7 @@ function resolveNodePtySpawnHelperPath() {
     const utils = require4("node-pty/lib/utils");
     const native2 = utils.loadNativeModule("pty");
     const unixTerminalPath = require4.resolve("node-pty/lib/unixTerminal.js");
-    let helperPath = resolve21(dirname19(unixTerminalPath), `${native2.dir}/spawn-helper`);
+    let helperPath = resolve23(dirname20(unixTerminalPath), `${native2.dir}/spawn-helper`);
     helperPath = helperPath.replace("app.asar", "app.asar.unpacked");
     helperPath = helperPath.replace("node_modules.asar", "node_modules.asar.unpacked");
     return helperPath;
@@ -66948,7 +67476,7 @@ function ensureNodePtySpawnHelperExecutable() {
   if (hasEnsuredNodePtyHelper || process.platform !== "darwin") return;
   hasEnsuredNodePtyHelper = true;
   const helperPath = resolveNodePtySpawnHelperPath();
-  if (!helperPath || !existsSync8(helperPath)) return;
+  if (!helperPath || !existsSync9(helperPath)) return;
   try {
     accessSync(helperPath, constants4.X_OK);
     return;
@@ -67135,7 +67663,12 @@ function createTerminalService(dependencies) {
     if (!terminal) {
       return;
     }
-    terminal.pty.kill();
+    const pty = terminal.pty;
+    if (process.platform === "linux" && "destroy" in pty && typeof pty.destroy === "function") {
+      pty.destroy();
+    } else {
+      pty.kill();
+    }
     terminal.dataEmitter.dispose();
     terminal.exitEmitter.dispose();
     terminals.delete(id3);
@@ -67203,10 +67736,10 @@ function createTerminalService(dependencies) {
       cleanupTerminal(params.id);
     },
     async listTerminalIdsUnderPath(params) {
-      const root = resolve21(params.path);
+      const root = resolve23(params.path);
       return [...terminals.entries()].filter(([, terminal]) => {
-        const rel = relative15(root, resolve21(terminal.cwd));
-        return rel === "" || !rel.startsWith(`..${sep10}`) && rel !== ".." && !isAbsolute19(rel);
+        const rel = relative15(root, resolve23(terminal.cwd));
+        return rel === "" || !rel.startsWith(`..${sep10}`) && rel !== ".." && !isAbsolute20(rel);
       }).map(([id3]) => id3);
     },
     onDynamicData(id3) {
@@ -67506,7 +68039,7 @@ function asRecord3(value2) {
 }
 
 // frontend/gloom-app/packages/services/src/session/mcpWorkspaceScope.ts
-import { existsSync as existsSync9 } from "node:fs";
+import { existsSync as existsSync10 } from "node:fs";
 import { normalize as normalize3 } from "node:path";
 function normalizePathForCompare(value2) {
   const normalized = normalize3(value2.trim()).replace(/[\\/]+$/, "");
@@ -67520,7 +68053,7 @@ function appendWorkspaceToFilesystemMcpServers(mcpServers, workspacePath) {
     return mcpServers;
   }
   const trimmedWorkspacePath = workspacePath.trim();
-  if (!trimmedWorkspacePath || !existsSync9(trimmedWorkspacePath)) {
+  if (!trimmedWorkspacePath || !existsSync10(trimmedWorkspacePath)) {
     return mcpServers;
   }
   let changed = false;
@@ -67543,7 +68076,7 @@ function appendWorkspaceToFilesystemMcpServers(mcpServers, workspacePath) {
 }
 
 // frontend/gloom-app/packages/services/src/session/claude-native/importedClaudeHistoryRepair.ts
-import { existsSync as existsSync10, readFileSync as readFileSync2 } from "node:fs";
+import { existsSync as existsSync11, readFileSync as readFileSync2 } from "node:fs";
 
 // frontend/gloom-app/packages/services/src/session/claude-native/buildImportedClaudeTaskFile.ts
 import { createHash as createHash9 } from "node:crypto";
@@ -67651,34 +68184,34 @@ function buildImportedClaudeTaskFile(source, filterPaths = DEFAULT_IMPORTED_CLAU
 
 // backend/natsum-core/src/native-import-roots.mjs
 import { readdirSync, lstatSync } from "node:fs";
-import { join as join35, dirname as dirname20 } from "node:path";
+import { join as join37, dirname as dirname21 } from "node:path";
 var directories = (path) => {
   try {
-    return readdirSync(path, { withFileTypes: true }).filter((item2) => item2.isDirectory() && !item2.isSymbolicLink()).map((item2) => join35(path, item2.name));
+    return readdirSync(path, { withFileTypes: true }).filter((item2) => item2.isDirectory() && !item2.isSymbolicLink()).map((item2) => join37(path, item2.name));
   } catch {
     return [];
   }
 };
 function natsumClaudeProjectRoots(featureProfile) {
   if (!featureProfile) return [];
-  const root = join35(dirname20(featureProfile), "native-sessions"), result = [];
+  const root = join37(dirname21(featureProfile), "native-sessions"), result = [];
   try {
     if (lstatSync(root).isSymbolicLink()) return [];
   } catch {
     return [];
   }
   for (const workspace of directories(root)) for (const owner of directories(workspace)) {
-    const state = join35(owner, "claude", "native-state");
+    const state = join37(owner, "claude", "native-state");
     try {
-      if (lstatSync(join35(owner, "claude")).isSymbolicLink() || lstatSync(state).isSymbolicLink()) continue;
+      if (lstatSync(join37(owner, "claude")).isSymbolicLink() || lstatSync(state).isSymbolicLink()) continue;
     } catch {
       continue;
     }
     for (const authority of directories(state)) {
-      const projects = join35(authority, "projects");
+      const projects = join37(authority, "projects");
       try {
-        const stat19 = lstatSync(projects);
-        if (stat19.isDirectory() && !stat19.isSymbolicLink()) result.push(projects);
+        const stat21 = lstatSync(projects);
+        if (stat21.isDirectory() && !stat21.isSymbolicLink()) result.push(projects);
       } catch {
       }
     }
@@ -67687,8 +68220,8 @@ function natsumClaudeProjectRoots(featureProfile) {
 }
 
 // frontend/gloom-app/packages/services/src/session/claude-native/claudeNativeSessionImportRepo.ts
-import { copyFile as copyFile2, mkdir as mkdir16, readdir as readdir17, rename as rename6, stat as stat17 } from "node:fs/promises";
-import { basename as basename17, dirname as dirname21, join as join36, normalize as normalize4, resolve as resolve22, sep as sep11 } from "node:path";
+import { copyFile as copyFile2, mkdir as mkdir16, readdir as readdir17, rename as rename6, stat as stat19 } from "node:fs/promises";
+import { basename as basename18, dirname as dirname22, join as join38, normalize as normalize4, resolve as resolve24, sep as sep11 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/session/claude-native/jsonLineRecord.ts
 function isObjectRecord4(value2) {
@@ -67866,7 +68399,7 @@ function extractClaudeNativeSessionHeadInfo(entries) {
 
 // frontend/gloom-app/packages/services/src/session/claude-native/sessionHistoryJsonl.ts
 import { createReadStream } from "node:fs";
-import { readFile as readFile24 } from "node:fs/promises";
+import { readFile as readFile26 } from "node:fs/promises";
 import { createInterface } from "node:readline";
 function parseJsonLine(filePath, line, lineNumber) {
   try {
@@ -67877,7 +68410,7 @@ function parseJsonLine(filePath, line, lineNumber) {
   }
 }
 async function readJsonLinesFile(filePath) {
-  const raw = await readFile24(filePath, "utf-8");
+  const raw = await readFile26(filePath, "utf-8");
   const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
   return lines.map((line, index) => parseJsonLine(filePath, line, index + 1));
 }
@@ -67914,11 +68447,11 @@ async function readJsonLinesFileHead(filePath, maxLines) {
 var logger4 = createServiceLogger("claude-native-import");
 var CLAUDE_NATIVE_IGNORED_TRANSCRIPT_DIR_NAMES = /* @__PURE__ */ new Set(["subagents", "worktree", "worktrees"]);
 function normalizePathForComparison(path) {
-  const normalized = normalize4(resolve22(path));
+  const normalized = normalize4(resolve24(path));
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 function isClaudeWorktreeWorkspacePath(path) {
-  const normalizedSegments = normalize4(resolve22(path)).replaceAll("\\", "/").split("/").map((segment) => segment.toLowerCase());
+  const normalizedSegments = normalize4(resolve24(path)).replaceAll("\\", "/").split("/").map((segment) => segment.toLowerCase());
   return normalizedSegments.some(
     (segment, index) => segment === ".claude" && (normalizedSegments[index + 1] === "worktree" || normalizedSegments[index + 1] === "worktrees")
   );
@@ -67926,9 +68459,9 @@ function isClaudeWorktreeWorkspacePath(path) {
 function shouldIgnoreClaudeNativeTranscriptDir(name) {
   return CLAUDE_NATIVE_IGNORED_TRANSCRIPT_DIR_NAMES.has(name.toLowerCase());
 }
-async function pathExists3(path) {
+async function pathExists4(path) {
   try {
-    await stat17(path);
+    await stat19(path);
     return true;
   } catch {
     return false;
@@ -67946,13 +68479,13 @@ var ClaudeNativeSessionImportRepo = class {
     if (dataBaseDir) {
       homes.add(dataBaseDir);
     }
-    return [...new Set([...homes].map((homePath) => join36(homePath, ".claude", "projects")).concat(natsumClaudeProjectRoots(process.env.NATSUM_AUX_ROOT)))];
+    return [...new Set([...homes].map((homePath) => join38(homePath, ".claude", "projects")).concat(natsumClaudeProjectRoots(process.env.NATSUM_AUX_ROOT)))];
   }
   async findSessionFile(rootDir, sessionId) {
     try {
       const entries = await readdir17(rootDir, { withFileTypes: true });
       for (const entry of entries) {
-        const entryPath = join36(rootDir, entry.name);
+        const entryPath = join38(rootDir, entry.name);
         if (entry.isDirectory()) {
           if (shouldIgnoreClaudeNativeTranscriptDir(entry.name)) {
             continue;
@@ -67977,7 +68510,7 @@ var ClaudeNativeSessionImportRepo = class {
       const entries = await readdir17(rootDir, { withFileTypes: true });
       const files = [];
       for (const entry of entries) {
-        const entryPath = join36(rootDir, entry.name);
+        const entryPath = join38(rootDir, entry.name);
         if (entry.isDirectory()) {
           if (shouldIgnoreClaudeNativeTranscriptDir(entry.name)) {
             continue;
@@ -68015,7 +68548,7 @@ var ClaudeNativeSessionImportRepo = class {
     for (const filePath of sessionFiles) {
       let fileStat;
       try {
-        fileStat = await stat17(filePath);
+        fileStat = await stat19(filePath);
       } catch {
         continue;
       }
@@ -68040,7 +68573,7 @@ var ClaudeNativeSessionImportRepo = class {
         }
         candidates.push({
           provider: "claude",
-          sessionId: basename17(filePath, ".jsonl"),
+          sessionId: basename18(filePath, ".jsonl"),
           workspacePath: headInfo.workspacePath,
           sourcePath: filePath,
           updatedAt,
@@ -68067,7 +68600,7 @@ var ClaudeNativeSessionImportRepo = class {
         continue;
       }
       try {
-        const fileStat = await stat17(filePath);
+        const fileStat = await stat19(filePath);
         const headRecords = await readJsonLinesFileHead(filePath, 16);
         if (hasClaudeNativeSidechainMarker(headRecords)) {
           return null;
@@ -68103,7 +68636,7 @@ var ClaudeNativeSessionImportRepo = class {
   }
   async copySessionFileToWorkspace(params) {
     const relativeProjectsPath = this.getRelativeProjectsPath(params.sourcePath);
-    const outputPath = join36(
+    const outputPath = join38(
       getAppConfigDir(),
       "agent-config",
       "claude",
@@ -68111,8 +68644,8 @@ var ClaudeNativeSessionImportRepo = class {
       "projects",
       relativeProjectsPath
     );
-    const outputDir = dirname21(outputPath);
-    const existedBefore = await pathExists3(outputPath);
+    const outputDir = dirname22(outputPath);
+    const existedBefore = await pathExists4(outputPath);
     const tempPath = `${outputPath}.${process.pid}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     await mkdir16(outputDir, { recursive: true });
     await copyFile2(params.sourcePath, tempPath);
@@ -68126,7 +68659,7 @@ var ClaudeNativeSessionImportRepo = class {
 var claudeNativeSessionImportRepo = new ClaudeNativeSessionImportRepo();
 
 // frontend/gloom-app/packages/services/src/session/claude-native/claudeNativeSessionImportParser.ts
-import { stat as stat18 } from "node:fs/promises";
+import { stat as stat20 } from "node:fs/promises";
 var IDE_OPENED_FILE_TAG_RE2 = /<ide_opened_file>[\s\S]*?<\/ide_opened_file>/gi;
 var COMMAND_TAG_BLOCK_RE2 = /<(?:local-command|command)-[^>]+>[\s\S]*?<\/(?:local-command|command)-[^>]+>/gi;
 function toTimestampMs2(value2) {
@@ -68349,7 +68882,7 @@ function parseClaudeNativeSessionRecords(params) {
 async function parseClaudeNativeSessionFile(params) {
   const [records, sourceStat] = await Promise.all([
     readJsonLinesFile(params.filePath),
-    stat18(params.filePath)
+    stat20(params.filePath)
   ]);
   return parseClaudeNativeSessionRecords({
     records,
@@ -68418,7 +68951,7 @@ function readLegacyImportedClaudeHistory(target2) {
       target2.taskId,
       target2.workspaceIdentity
     )
-  ].find((path) => existsSync10(path));
+  ].find((path) => existsSync11(path));
   if (!snapshotPath) {
     return null;
   }
@@ -74575,14 +75108,14 @@ var SESSION_ID_HINT = "If you only have the session id, pass it as sessionId ins
 function targetRejection(session, message) {
   return session && callerProvidedRefs.has(session) ? `${message} ${SESSION_ID_HINT}` : message;
 }
-async function resolveTarget(ctx, input2, resolve24) {
+async function resolveTarget(ctx, input2, resolve26) {
   const { session, sessionId, ...rest } = input2;
   if (session) {
     callerProvidedRefs.add(session);
     return { ...rest, session };
   }
   assertActive(ctx);
-  const resolved = await resolve24(sessionId);
+  const resolved = await resolve26(sessionId);
   assertActive(ctx);
   if (!resolved) throw new SessionControlError("forbidden", "Target is outside the trusted scope");
   if (resolved.sessionId !== sessionId)
@@ -74593,7 +75126,7 @@ function assertActive(ctx) {
   if (ctx.signal?.aborted)
     throw new SessionControlError("cancelled", "Call cancelled before owner admission");
 }
-async function authorize(access9, ctx, action2, scope, session) {
+async function authorize(access10, ctx, action2, scope, session) {
   assertActive(ctx);
   const surface = ctx.caller === "client" ? "app" : ctx.rootSession.kind;
   const discoveryScopes = surface === "app" && (action2 === "listProjects" || action2 === "listSessions") ? ctx.discoveryScopes : void 0;
@@ -74611,7 +75144,7 @@ async function authorize(access9, ctx, action2, scope, session) {
       throw error62;
     }
   }
-  const grant = await access9.authorize(ctx, { action: action2, scope, ...session ? { session } : {} });
+  const grant = await access10.authorize(ctx, { action: action2, scope, ...session ? { session } : {} });
   assertActive(ctx);
   if (!grant || typeof grant.fence !== "string" || !grant.fence || !grant.scope || !sameScope(grant.scope, scope))
     throw new SessionControlError("forbidden", "Access grant does not match the target scope");
@@ -74649,10 +75182,10 @@ async function waitForOperations(ctx, input2, ports) {
   const closed = /* @__PURE__ */ new Map();
   let finished = false;
   let opened = 0;
-  let resolve24;
+  let resolve26;
   let reject;
   const outcome = new Promise((yes, no) => {
-    resolve24 = yes;
+    resolve26 = yes;
     reject = no;
   });
   const close = (feed) => {
@@ -74667,7 +75200,7 @@ async function waitForOperations(ctx, input2, ports) {
   const finish = (status) => {
     if (finished) return;
     finished = true;
-    resolve24({ status, operations: snapshots() });
+    resolve26({ status, operations: snapshots() });
     controller.abort();
   };
   const fail = (error62) => {
@@ -75343,6 +75876,7 @@ function validateModelSelectionOptions(model, selection) {
   const reasoningLevel = selection.options?.reasoningLevel;
   const reasoningSpec = model.config.optionSpecs.reasoningLevel;
   if (reasoningLevel === void 0) {
+    if (model.config.natsumLoaded === true && reasoningSpec.values.length === 0) return { ok: true };
     return {
       ok: false,
       code: "reasoning-level-missing",
@@ -75367,6 +75901,10 @@ function validateModelSelectionOptions(model, selection) {
 function completeNewModelSelection(registry2, selection) {
   const model = registry2.providers.find((provider) => provider.providerId === selection.providerId)?.models.find((candidate) => candidate.modelId === selection.modelId);
   const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
+  if (model?.config.natsumLoaded === true && model.config.optionSpecs.reasoningLevel.values.length === 0) {
+    if (selection.options?.reasoningLevel !== void 0) return void 0;
+    return { providerId: selection.providerId, modelId: selection.modelId };
+  }
   if (!reasoningLevel) return void 0;
   return {
     providerId: selection.providerId,
@@ -76366,8 +76904,8 @@ async function observeAppConversation(agent, operation, signal, connectionId) {
   let wake;
   let resolveInitial;
   let rejectInitial;
-  const initial = new Promise((resolve24, reject) => {
-    resolveInitial = resolve24;
+  const initial = new Promise((resolve26, reject) => {
+    resolveInitial = resolve26;
     rejectInitial = reject;
   });
   void initial.catch(() => void 0);
@@ -76525,8 +77063,8 @@ async function observeAppConversation(agent, operation, signal, connectionId) {
               yield value2;
               if ("invalidated" in value2) return;
             } else
-              await new Promise((resolve24) => {
-                wake = resolve24;
+              await new Promise((resolve26) => {
+                wake = resolve26;
               });
           }
         }
@@ -76705,16 +77243,16 @@ function resolveLevelSuffix(view, reference, level) {
   const fail = (message) => ({
     error: new SessionControlError("invalid_input", message)
   });
-  const resolve24 = (matched) => ({
+  const resolve26 = (matched) => ({
     selection: { ...target2, options: { reasoningLevel: matched } }
   });
   if (values.length === 0) return fail(`${id3} has no reasoning levels. Omit the \`$\` suffix.`);
-  if (reasoningLevel) return resolve24(reasoningLevel);
+  if (reasoningLevel) return resolve26(reasoningLevel);
   if (folded.length > 1)
     return fail(
       `\`${level}\` matches more than one level of ${id3}. Pass it exactly as listed: ${folded.join(", ")}.`
     );
-  if (folded.length === 1) return resolve24(folded[0]);
+  if (folded.length === 1) return resolve26(folded[0]);
   return fail(
     `\`${level}\` is not a reasoning level of ${id3}. Its levels are: ${values.join(", ")}.`
   );
@@ -77565,8 +78103,8 @@ function createAppControlService(deps) {
     deadlines: {
       create(timeoutMs) {
         let timer;
-        const expired = new Promise((resolve24) => {
-          timer = setTimeout(resolve24, timeoutMs);
+        const expired = new Promise((resolve26) => {
+          timer = setTimeout(resolve26, timeoutMs);
         });
         return {
           expired,
@@ -77780,13 +78318,13 @@ function createTopicResourceBridge(dependencies) {
 
 // frontend/gloom-app/packages/services/src/gloom-agent/groupAttachmentUpload.ts
 import { createHash as createHash11, randomUUID as randomUUID11 } from "node:crypto";
-import { readFile as readFile25 } from "node:fs/promises";
+import { readFile as readFile27 } from "node:fs/promises";
 var CHUNK_BYTES = 384 * 1024;
 async function uploadBotGroupAttachments(agent, target2, attachments, signal) {
   const refs = [];
   for (const attachment of attachments) {
     signal?.throwIfAborted();
-    const data = attachment.dataBase64 !== void 0 ? Buffer.from(attachment.dataBase64, "base64") : attachment.localPath ? await readFile25(attachment.localPath, { signal }) : attachment.kind === "file" && attachment.textContent !== void 0 ? Buffer.from(attachment.textContent) : null;
+    const data = attachment.dataBase64 !== void 0 ? Buffer.from(attachment.dataBase64, "base64") : attachment.localPath ? await readFile27(attachment.localPath, { signal }) : attachment.kind === "file" && attachment.textContent !== void 0 ? Buffer.from(attachment.textContent) : null;
     if (!data) throw new Error("Attachment content is unavailable");
     if (data.length > PROTOCOL_V4_LIMITS.attachmentMaxBytes)
       throw new Error("Attachment exceeds protocol size limit");
@@ -77898,7 +78436,7 @@ async function uploadTopicResourceToClient(client, connectionId, target2, attach
 
 // frontend/gloom-app/packages/services/src/gloom-agent/gloomAgentService.ts
 import { mkdirSync } from "node:fs";
-import { join as join37 } from "node:path";
+import { join as join39 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/official-mcp/officialMcpIssuanceAudit.ts
 function createOfficialMcpIssuanceAudit(maxEntries = 256) {
@@ -78607,8 +79145,8 @@ var GloomStorageStartupGate = class {
   }
   ensurePending() {
     if (this.pending) return;
-    this.pending = new Promise((resolve24, reject) => {
-      this.resolve = resolve24;
+    this.pending = new Promise((resolve26, reject) => {
+      this.resolve = resolve26;
       this.reject = reject;
     });
     void this.pending.catch(() => void 0);
@@ -78774,7 +79312,7 @@ var GloomProtocolClient = class {
     const requestKey = String(id3);
     const requestTimeoutMs = options2?.timeoutMs ?? this.requestTimeoutMs;
     const observation = options2?.lifecycle === "observation";
-    const resultPromise = new Promise((resolve24, reject) => {
+    const resultPromise = new Promise((resolve26, reject) => {
       const expire = () => {
         const pending2 = this.pending.get(requestKey);
         pending2?.cleanupAbort?.();
@@ -78804,7 +79342,7 @@ var GloomProtocolClient = class {
         resumeTimeout: () => {
           pending.timeout = setTimeout(expire, requestTimeoutMs);
         },
-        resolve: resolve24,
+        resolve: resolve26,
         reject,
         // Bug 复盘：这里曾在 executor 内直接引用外层 resultPromise，触发 TDZ
         // ReferenceError（executor 同步运行于 const 赋值完成之前），每次 request 即抛。
@@ -79392,7 +79930,7 @@ function savedWorkflowScopeParam(params) {
   return params.scope === void 0 ? {} : { scope: params.scope };
 }
 function ensurePluginManagementWorkspacePath() {
-  const workspacePath = join37(getDataBaseDir(), ".gloom", PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME);
+  const workspacePath = join39(getDataBaseDir(), ".gloom", PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME);
   mkdirSync(workspacePath, { recursive: true });
   return workspacePath;
 }
@@ -80034,8 +80572,8 @@ function createGloomAgentService(options2) {
   async function routeProviderRuntimeHeadersRequest(key, pending, workspace) {
     let configFailureCode;
     try {
-      const access9 = pending.request.accountAccess;
-      if (requiresRequestVerification(access9)) {
+      const access10 = pending.request.accountAccess;
+      if (requiresRequestVerification(access10)) {
         let config2;
         try {
           config2 = await options2?.readRequestVerificationConfig?.() ?? null;
@@ -80053,7 +80591,7 @@ function createGloomAgentService(options2) {
         }
         pending.request = { ...pending.request, requestVerificationConfig: config2 };
       }
-      if (accountRequestAuthService && access9 && !requiresRequestVerification(access9, pending.request.requestVerificationConfig)) {
+      if (accountRequestAuthService && access10 && !requiresRequestVerification(access10, pending.request.requestVerificationConfig)) {
         await respondAccountRequestAuthWithoutInteraction({ key, pending });
         return;
       }
@@ -82130,11 +82668,11 @@ function createGloomAgentService(options2) {
     return !params.workspaceIdentity || !isRemoteWorkspaceIdentity(params.workspaceIdentity);
   }
   function resolveDynamicWorkflowOffer() {
-    const resolve24 = options2?.resolveDynamicWorkflowClientConfig;
-    if (!resolve24) return Promise.resolve(void 0);
+    const resolve26 = options2?.resolveDynamicWorkflowClientConfig;
+    if (!resolve26) return Promise.resolve(void 0);
     dynamicWorkflowOffer ??= (async () => {
       try {
-        return await resolve24();
+        return await resolve26();
       } catch (error62) {
         logger7.warn(void 0, "\u52A8\u6001\u5DE5\u4F5C\u6D41\u7070\u5EA6\u8BFB\u53D6\u5931\u8D25\uFF0C\u6309\u9700\u52A0\u8F7D\u5904\u7406", {
           errorMessage: error62 instanceof Error ? error62.message : String(error62)
@@ -85245,8 +85783,8 @@ function createBotTopicAdmission() {
     async run(key, version2, send) {
       const previous = tails.get(key);
       let release2;
-      const tail = new Promise((resolve24) => {
-        release2 = resolve24;
+      const tail = new Promise((resolve26) => {
+        release2 = resolve26;
       });
       tails.set(key, tail);
       try {
@@ -85303,8 +85841,8 @@ async function observeRuntime(agent, target2, select, signal) {
   let subscriptionId;
   let resolveSnapshot;
   let rejectSnapshot;
-  const snapshot = new Promise((resolve24, reject) => {
-    resolveSnapshot = resolve24;
+  const snapshot = new Promise((resolve26, reject) => {
+    resolveSnapshot = resolve26;
     rejectSnapshot = reject;
   });
   void snapshot.catch(() => void 0);
@@ -85363,29 +85901,29 @@ async function observeRuntime(agent, target2, select, signal) {
 
 // frontend/gloom-app/packages/services/src/gloom-agent/gloomTaskServiceAdapter.ts
 import { createHash as createHash12, randomUUID as randomUUID16 } from "node:crypto";
-import { existsSync as existsSync11, readFileSync as readFileSync3 } from "node:fs";
-import { join as join40 } from "node:path";
+import { existsSync as existsSync12, readFileSync as readFileSync3 } from "node:fs";
+import { join as join42 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/gloom-agent/modelTrajectory.ts
 import { readdir as readdir18 } from "node:fs/promises";
-import { join as join39 } from "node:path";
+import { join as join41 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/gloom-agent/modelTrajectoryFileTail.ts
-import { open as open8 } from "node:fs/promises";
-import { join as join38 } from "node:path";
+import { open as open9 } from "node:fs/promises";
+import { join as join40 } from "node:path";
 var MAX_TRAJECTORY_READ_BYTES = 32 * 1024 * 1024;
 function resolveModelIODirs() {
   const roots = /* @__PURE__ */ new Set([
-    join38(homedir(), ".gloom", "cli"),
-    join38(getDataBaseDir(), ".gloom", "cli")
+    join40(homedir(), ".gloom", "cli"),
+    join40(getDataBaseDir(), ".gloom", "cli")
   ]);
-  return [...roots].flatMap((root) => [join38(root, "debug"), join38(root, "rollout")]);
+  return [...roots].flatMap((root) => [join40(root, "debug"), join40(root, "rollout")]);
 }
 function sanitizeSessionSegment(value2) {
   return value2.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 }
 async function readTrajectoryFileTail(filePath) {
-  const handle = await open8(filePath, "r");
+  const handle = await open9(filePath, "r");
   try {
     const { size } = await handle.stat();
     const start = Math.max(0, size - MAX_TRAJECTORY_READ_BYTES);
@@ -85431,7 +85969,7 @@ async function readModelTrajectory(taskId, limit = DEFAULT_TRAJECTORY_LIMIT) {
     const fileName = `model-io-${sanitized || "no-session"}.jsonl`;
     const candidates = names.includes(fileName) ? [fileName] : [];
     for (const name of candidates) {
-      const filePath = join39(dir, name);
+      const filePath = join41(dir, name);
       let tail;
       const startedAt = Date.now();
       try {
@@ -85848,13 +86386,13 @@ async function sendHostCasCommandV4(input2) {
 }
 
 // frontend/gloom-app/packages/services/src/session/claude-native/claudeNativeSessionImportService.ts
-import { access as access8, rm as rm15 } from "node:fs/promises";
+import { access as access9, rm as rm15 } from "node:fs/promises";
 import { constants as constants5 } from "node:fs";
-import { normalize as normalize5, resolve as resolve23 } from "node:path";
+import { normalize as normalize5, resolve as resolve25 } from "node:path";
 
 // frontend/gloom-app/packages/services/src/session/claude-native/persistImportedClaudeTask.ts
 import { mkdir as mkdir17, rename as rename7, writeFile as writeFile13 } from "node:fs/promises";
-import { dirname as dirname22 } from "node:path";
+import { dirname as dirname23 } from "node:path";
 var TASK_SEARCH_TEXT_MAX_CHARS = 2e5;
 function buildSearchableTextFromMessages(messages) {
   const parts = [];
@@ -85878,7 +86416,7 @@ ${content}` : content;
 async function writeSessionFileAtomic(filePath, sessionFile) {
   const tempPath = `${filePath}.${process.pid}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   const serialized = JSON.stringify(sessionFile, null, 2);
-  await mkdir17(dirname22(filePath), { recursive: true });
+  await mkdir17(dirname23(filePath), { recursive: true });
   await writeFile13(tempPath, `${serialized}
 `, "utf-8");
   await rename7(tempPath, filePath);
@@ -85896,12 +86434,12 @@ async function writeImportedClaudeTaskSnapshot(params) {
 // frontend/gloom-app/packages/services/src/session/claude-native/claudeNativeSessionImportService.ts
 var logger9 = createServiceLogger("claude-native-import");
 function normalizePathForComparison2(path) {
-  const normalized = normalize5(resolve23(path));
+  const normalized = normalize5(resolve25(path));
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 async function workspacePathExists(workspacePath) {
   try {
-    await access8(workspacePath, constants5.F_OK);
+    await access9(workspacePath, constants5.F_OK);
     return true;
   } catch {
     return false;
@@ -86041,8 +86579,8 @@ function formatGloomAgentLogDate(now) {
 }
 function resolveGloomAgentCurrentLogFilePath(now = /* @__PURE__ */ new Date()) {
   const configuredLogDir = process.env.GLOOM_LOG_DIR?.trim();
-  const logDir = configuredLogDir || join40(homedir(), ".gloom", "cli", "log");
-  return join40(logDir, `gloom-${formatGloomAgentLogDate(now)}.jsonl`);
+  const logDir = configuredLogDir || join42(homedir(), ".gloom", "cli", "log");
+  return join42(logDir, `gloom-${formatGloomAgentLogDate(now)}.jsonl`);
 }
 function createGloomTaskServiceAdapter(options2) {
   const botConnectionScopes = /* @__PURE__ */ new Map();
@@ -86759,7 +87297,7 @@ function createGloomTaskServiceAdapter(options2) {
         params.workspaceIdentity
       )
     ];
-    const snapshotPath = paths.find((path) => existsSync11(path));
+    const snapshotPath = paths.find((path) => existsSync12(path));
     if (!snapshotPath) {
       return null;
     }
@@ -88222,7 +88760,7 @@ function createGloomTaskServiceAdapter(options2) {
     },
     async getTaskNativeSessionLogFile() {
       const path = resolveGloomAgentCurrentLogFilePath();
-      return { provider: GLOOM_PROVIDER, path, exists: existsSync11(path) };
+      return { provider: GLOOM_PROVIDER, path, exists: existsSync12(path) };
     },
     async getModelTrajectory(params) {
       const trajectory = await readModelTrajectory(params.taskId, params.limit);
@@ -92185,6 +92723,8 @@ export {
   GloomProtocolClient,
   ProxyChannel,
   TaskIndexRepo,
+  buildActivatedSkillsPromptBlock,
+  buildSkillMentionMarkdown,
   createAppControlDiscoveryDirectory,
   createAppControlService,
   createCommandsService,
@@ -92207,9 +92747,13 @@ export {
   createSystemService,
   createTaskGroupService,
   createTerminalService,
+  createHooksService2 as createZCodeHooksService,
   expandCustomCommandPrompt,
   getWorkspaceHash,
   deletableDirectories as originalDeletableDirectories,
+  parseMentionMarkdown,
+  readFrontmatter as readSkillFrontmatter,
+  readSkillMentionLinks,
   setDataBaseDir
 };
 /*! Bundled license information:

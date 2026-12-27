@@ -1501,13 +1501,14 @@ function RootInner({
 
   // 修复原因：没有打开的项目时 Root 只渲染独立设置页，迁移向导没有挂载，数据同步页「迁移」点了没有反应。
   // 两个分支共用同一个迁移向导节点；没有项目时 workspacePath 为空，用户级的项照常导入（见 useSettingsSync）。
-  const onboardingDialog = natsumOffline ? null : (
+  const onboardingDialog = natsumOffline && (!isDesktop || !platform.requestSourceSettingsAttachment) ? null : (
     <ScopedErrorBoundary
       scope="onboarding-dialog"
       resetKeys={[workspaceShellIdentity?.trim() || workspaceShellPath]}
       variant="silent"
     >
       <OnboardingDialog
+        manualOnly={natsumOffline}
         workspacePath={workspaceShellPath || undefined}
         workspaceIdentity={workspaceShellIdentity}
         isDesktop={isDesktop}
@@ -1616,6 +1617,7 @@ function RootInner({
       {remoteConnectionDialog}
       {directoryBrowserDialog}
       <OccupationOnboarding
+        manualOnly={natsumOffline}
         showWindowControls={Boolean(isWindowsDesktop || (isDesktop && !isMacDesktop))}
         showChildrenWhileLoading={!workspaceShellPath && isSettingsTabActive}
         isMacDesktop={isMacDesktop}

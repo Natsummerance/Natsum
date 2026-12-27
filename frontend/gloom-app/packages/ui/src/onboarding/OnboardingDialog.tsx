@@ -46,6 +46,7 @@ const ONBOARDING_STEP_ORDER: OnboardingWizardStep[] = [
 ];
 
 export function OnboardingDialog(props: {
+  manualOnly?: boolean;
   workspacePath?: string;
   workspaceIdentity?: string;
   isDesktop?: boolean;
@@ -53,6 +54,7 @@ export function OnboardingDialog(props: {
   const { intl } = useGloomIntl();
   const confirmDialog = useConfirmDialog();
   const settingsSync = useSettingsSync({
+    manualOnly: props.manualOnly,
     workspacePath: props.workspacePath,
     workspaceIdentity: props.workspaceIdentity,
   });

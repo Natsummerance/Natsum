@@ -1,4 +1,7 @@
 /* Dumps InputBar dock, sharing a wrapping footer with the Gloom permission picker. */
+.natsum-composer-footer {
+  container: natsum-footer / inline-size;
+}
 .natsum-composer-stats {
   display: flex;
   align-items: center;
@@ -10,6 +13,16 @@
   max-width: 100%;
   min-height: 22px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Keep the original Dumps buttons, popovers and accessible readings on narrow panes.
+   Prefer one compact row to wrapping the entire editor footer. */
+@container natsum-footer (max-width: 590px) {
+  .natsum-composer-stats [data-stat-secondary] { display: none; }
+}
+@container natsum-footer (max-width: 450px) {
+  .natsum-composer-stats [data-stat-label] { display: none; }
+  .natsum-composer-stats [data-composer-stat] button { min-width: 30px; min-height: 30px; justify-content: center; }
 }
 
 @supports not (bottom: anchor(top)) {

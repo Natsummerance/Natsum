@@ -4,6 +4,7 @@ Original SDK/RPC performs every operation. This owns only correlated transport,
 session registration, frozen provider routing and replay of original messages.
 """
 import copy
+import hashlib
 import json
 import threading
 import time
@@ -13,6 +14,17 @@ from native_admission import admit
 from native import native_stream
 from native_actors import identity
 from omlx import ModelError
+
+
+def native_workspace(body,descriptor):
+    """Translate an already trusted Host worktree namespace, not content."""
+    workspace=body.get('workspace')
+    if (descriptor.get('nativeWorktree') is True and descriptor.get('nativeWorkspacePath')
+        and isinstance(workspace,dict) and workspace.get('workspacePath')==descriptor.get('workspacePath')
+        and not workspace.get('workspaceIdentity') and not workspace.get('remoteSessionId')):
+        body['workspace']={**workspace,'workspacePath':descriptor['nativeWorkspacePath'],
+                           **({'workspaceKey':descriptor['nativeWorkspacePath']} if 'workspaceKey' in workspace else {})}
+    return body
 
 
 class NativeProtocolOwner:
@@ -26,15 +38,7 @@ class NativeProtocolOwner:
         self.reverse_requests = {}
 
     def _native_workspace(self,body,sid):
-        """Translate an already trusted Host worktree namespace, not content."""
-        descriptor=self.services.sessions.get(sid,{})
-        workspace=body.get('workspace')
-        if (descriptor.get('nativeWorktree') is True and descriptor.get('nativeWorkspacePath')
-            and isinstance(workspace,dict) and workspace.get('workspacePath')==descriptor.get('workspacePath')
-            and not workspace.get('workspaceIdentity') and not workspace.get('remoteSessionId')):
-            body['workspace']={**workspace,'workspacePath':descriptor['nativeWorkspacePath'],
-                               **({'workspaceKey':descriptor['nativeWorkspacePath']} if 'workspaceKey' in workspace else {})}
-        return body
+        return native_workspace(body,self.services.sessions.get(sid,{}))
 
     # A chat-lane observer is live only while the local worker keeps polling it;
     # a disposed or orphaned client stops refreshing its row within one poll
@@ -81,18 +85,6 @@ class NativeProtocolOwner:
             for key,row in list(self.clients.items()):
                 if now-row['touched']>120:self.clients.pop(key,None)
             rows=self._host_owner_rows(actor)
-            # 诊断：host owner 反向请求的行状态（存活行数 / 客户端标识 / 运行时
-            # 代际），用于确认反向请求是否被陈旧行阻塞或投递到错误代际。
-            try:
-                import sys as _sys
-                _sys.stderr.write("HOST-OWNER forward method=%s live_rows=%s generation=%s\n" % (
-                    packet.get('method'),
-                    [(key, len(row['actors'])) for key, row in self.clients.items()
-                     if now - row['touched'] <= self.HOST_STALE_SECONDS],
-                    getattr(self.services, 'runtime_generation', None)))
-                _sys.stderr.flush()
-            except Exception:
-                pass
             if rows and self._deliver_to_freshest(rows,actor,packet):
                 return
         # The binding written at turn start can be stale: the worker's original
@@ -170,7 +162,10 @@ class NativeProtocolOwner:
                 for available in settings.get('available',[]):model(available.get('ref'))
                 for message in value.get('messages',[]):model(message.get('info',{}).get('model'))
             if target:
-                if isinstance(value.get('projection'),dict):value['projection']['sessionId']=target
+                if isinstance(value.get('projection'),dict):
+                    value['projection']['sessionId']=target
+                    goal=value['projection'].get('target')
+                    if isinstance(goal,dict) and goal.get('sessionId')==native:goal['sessionId']=target
                 for message in value.get('messages',[]):
                     message.get('info',{})['sessionId']=target
                     for part in message.get('parts',[]):part['sessionId']=target
@@ -211,6 +206,9 @@ class NativeProtocolOwner:
             for key, row in list(self.clients.items()):
                 if now-row['touched'] > 120:
                     self.clients.pop(key)
+            row = self.clients.get(client_id)
+            if row is not None and row['principal']!=caller:
+                raise ModelError(403,'native_client_owner','原生客户端不属于当前已验证账号')
             if op == 'dispose':
                 self.clients.pop(client_id, None)
                 for identifier,pending in list(self.reverse_requests.items()):
@@ -221,9 +219,6 @@ class NativeProtocolOwner:
                         except ModelError:pass
                     threading.Thread(target=reject,daemon=True).start()
                 return {'closed': True}
-            row = self.clients.get(client_id)
-            if row is not None and row['principal']!=caller:
-                raise ModelError(403,'native_client_owner','原生客户端不属于当前已验证账号')
             if op == 'subscribe':
                 if row is None:
                     if len(self.clients) >= 256:
@@ -286,7 +281,14 @@ class NativeProtocolOwner:
                 if pending is None or pending['clientId']!=client_id:raise ModelError(409,'native_reverse_request_unknown','原生 Host 请求不属于此连接或已结束')
                 self.reverse_requests.pop(params['id'])
             response={'id':pending['id'],**({'error':params['error']} if 'error' in params else {'result':params.get('result')})}
-            return pending['actor'].request('natsum/host/respond',response)
+            try:
+                return pending['actor'].request('natsum/host/respond',response)
+            except ModelError as error:
+                # A late reply to a retired CLI has no consumer. The original
+                # Host transport is shared with other live sessions, so don't
+                # terminate it or redirect this response to a replacement.
+                if error.code=='native_exited':return False
+                raise
         if op != 'request':
             raise ModelError(400, 'invalid_native_client', '原生客户端操作无效')
         return self.request(row, params.get('method'), params.get('params') or {}, bridge)
@@ -347,11 +349,82 @@ class NativeProtocolOwner:
         finally:
             bridge.finish(request_id, active)
 
+    @staticmethod
+    def _command_owner(client):
+        account=client.get('principal')
+        return hashlib.sha256(json.dumps(account,separators=(',',':')).encode()).hexdigest() if account else None
+
+    def _query_commands(self, body, client):
+        """Read V4 acks from each original CLI ledger, retaining the original key order."""
+        service=self.services
+        principal=self._command_owner(client)
+        commands=body.get('commands')
+        if (not isinstance(commands,list) or not 1<=len(commands)<=64
+                or any(not isinstance(k,dict) or set(k)!={'sessionId','commandId'}
+                    or not isinstance(k['commandId'],str) or not k['commandId']
+                    or k['sessionId'] is not None and not isinstance(k['sessionId'],str) for k in commands)
+                or 'clock' in body and (body['clock'] is not True or any(k['sessionId'] is not None for k in commands))):
+            raise ModelError(400,'invalid_command_query','原生命令查询参数无效')
+        output=[{'key':key,'result':'unknown'} for key in commands]
+        groups={}
+        with service.lock:
+            for index,key in enumerate(commands):
+                sid=key['sessionId']
+                if sid is None:
+                    # The createSession idempotency bucket is process-global.
+                    # Resolve its owning profile without scanning other ledgers.
+                    matches=[k for k,v in service.sessions.items() if v.get('nativeCreateCommandId')==key['commandId']]
+                    if len(matches)>1:raise ModelError(409,'native_identity_ambiguous','此原生命令对应多个会话')
+                    if not matches:
+                        # Only Host-managed creations are stored outside the
+                        # ZCode profile. A session command is never global.
+                        ack=service._command_result(key)
+                        if isinstance(ack,dict) and ack.get('result',{}).get('type')=='createSession':
+                            output[index]['result']=ack
+                        continue
+                    sid=matches[0]
+                descriptor=service.sessions.get(sid,{})
+                if descriptor.get('nativeDeleted') or descriptor.get('nativeCommandOwner') not in (None,principal):
+                    continue
+                receipt=descriptor.get('commandReceipts',{}).get(key['commandId'])
+                if key['sessionId'] is not None and receipt:
+                    output[index]['result']=copy.deepcopy(receipt)
+                    continue
+                if descriptor.get('executor')!='zcode':
+                    continue
+                if key['sessionId'] is None and descriptor.get('nativeCreateReceipt'):
+                    output[index]['result']=copy.deepcopy(descriptor['nativeCreateReceipt'])
+                    continue
+                native=descriptor.get('nativeSessionId')
+                if not native:continue
+                owner=descriptor.get('nativeProfileOwner') or sid
+                wire={**key,'sessionId':native if key['sessionId'] is not None else None}
+                groups.setdefault(owner,[]).append((index,sid,wire))
+        response={'results':output}
+        for group in groups.values():
+            actor=service._read_zcode_actor({'sessionId':group[0][1]})
+            try:
+                keys=[key for _,_,key in group]
+                batch=actor.request('v4/commands/query',{'commands':keys,**({'clock':True} if body.get('clock') else {})})
+                if [entry.get('key') for entry in batch['results']]!=keys:
+                    raise ModelError(409,'native_command_query_mismatch','原生命令查询结果与请求不一致')
+                for (index,_,_),entry in zip(group,batch['results']):
+                    output[index]={**entry,'key':commands[index]}
+                if batch.get('clock') and len(groups)==1:response['clock']=batch['clock']
+            finally:
+                if getattr(actor,'read_only',False):actor.close()
+        if body.get('clock') and 'clock' not in response:
+            probe=service._management_actor().request('v4/commands/query',body)
+            if 'clock' in probe:response['clock']=probe['clock']
+        return response
+
     def request(self, client, method, body, bridge):
         if not isinstance(method, str) or not isinstance(body, dict):
             raise ModelError(400, 'invalid_native_rpc', '原生协议请求无效')
         service, server = self.services, self.services.server
         body = copy.deepcopy(body)
+        if method=='v4/commands/query':
+            return self._query_commands(body,client)
         sid = body.get('sessionId')
         if not sid and isinstance(body.get('topic'),str) and body['topic'].startswith('conversation/'):
             sid=body['topic'][len('conversation/'):]
@@ -423,15 +496,52 @@ class NativeProtocolOwner:
             return service._management_actor().request(method, body)
         command = body.get('payload', {}) if method == 'v4/command' else body
         if creating:
+            if method=='v4/command' and body.get('commandId'):
+                with service.lock:
+                    previous=[row for row in service.sessions.values() if row.get('nativeCreateCommandId')==body['commandId']]
+                    if previous:
+                        if (len(previous)!=1 or previous[0].get('nativeCommandOwner') not in (None,self._command_owner(client))
+                                or command.get('sessionId') not in (None,previous[0].get('nativeSessionId'))):
+                            raise ModelError(409,'native_command_conflict','创建命令已绑定其他会话')
+                        if previous[0].get('nativeDeleted'):
+                            raise ModelError(404,'native_session_deleted','原生会话已永久删除，请新建会话')
+                        if previous[0].get('nativeCreateReceipt'):
+                            return {**copy.deepcopy(previous[0]['nativeCreateReceipt']),'status':'duplicate'}
             sid = command.get('sessionId') or sid or uuid4().hex
             if service.sessions.get(sid,{}).get('nativeDeleted'):raise ModelError(404,'native_session_deleted','原生会话已永久删除，请新建会话')
         if not isinstance(sid, str):
             raise ModelError(400, 'invalid_session', '原生会话请求缺少标识')
         selection = command.get('modelSelection')
         if selection is None and isinstance(command.get('model'),dict):selection=command['model']
+        switch_model=method in ('session/setModel','session/setThoughtLevel') or method=='v4/command' and body.get('type')=='switchModelConfig'
+        switch_mode=method=='session/setMode' or method=='v4/command' and body.get('type')=='switchCollaborationMode'
+        setting_id=body.get('commandId') if method=='v4/command' and (switch_model or switch_mode) else None
+        if setting_id:
+            with service.lock:
+                target=service.sessions.get(sid,{})
+                if target.get('nativeDeleted'):raise ModelError(404,'native_session_deleted','原生会话已永久删除')
+                if target.get('nativeCommandOwner') not in (None,self._command_owner(client)):
+                    raise ModelError(403,'native_client_owner','原生会话不属于当前已验证账号')
+                receipt=target.get('commandReceipts',{}).get(setting_id)
+                if receipt:return {**copy.deepcopy(receipt),'status':'duplicate'}
+        if switch_model and method=='v4/command':
+            selection={'providerId':command.get('provider'),'modelId':command.get('model'),
+                       **({'options':{'reasoningLevel':command['thought']}} if command.get('thought') not in (None,'','none') else {})}
+        if method=='session/setThoughtLevel':
+            selection=service._selection({},sid)
+            selection.setdefault('options',{})['reasoningLevel']=command.get('thoughtLevel')
+        if switch_mode:
+            preferences=server.preferences.call({},server.history)['values']
+            current=server.modes.change({'op':'get','sessionId':sid},preferences)
+            from modes import MODE_PERMISSIONS
+            if (isinstance(command.get('mode'),str) and MODE_PERMISSIONS.get(command['mode'])=='danger-full-access'
+                    and current['permissions']['currentValue']!='danger-full-access'):
+                raise ModelError(403,'native_mode_requires_permission','请先为当前会话授予完全访问权限')
+            if command.get('mode')=='plan' and preferences.get('plugin.ui-plan') is False:
+                raise ModelError(403,'plugin_disabled','计划模式已停用')
         if creating and method == 'v4/command':
-            selection = command.get('firstInput', {}).get('modelSelection') or selection
             config = command.get('config', {})
+            selection = command.get('firstInput', {}).get('modelSelection') or config.get('modelSelection') or selection
             if not selection and config.get('provider') and config.get('model'):
                 selection = {'providerId': config['provider'], 'modelId': config['model'],
                              'options': {'reasoningLevel': config['thought']} if config.get('thought') else {}}
@@ -444,8 +554,11 @@ class NativeProtocolOwner:
         if creating:
             options.update({key: command[key] for key in ('mode', 'persistence', 'importedHistory', 'thoughtLevel') if key in command})
             if method=='v4/command':
-                requested_mode=command.get('firstInput',{}).get('mode') or command.get('config',{}).get('mode')
+                first=command.get('firstInput',{})
+                requested_mode=first.get('mode') or config.get('mode')
                 if requested_mode:options['mode']=requested_mode
+                if 'planEnabled' in first or 'planEnabled' in config:
+                    options['planEnabled']=first.get('planEnabled',config.get('planEnabled'))
             try:service._selection(options,sid)
             except ModelError as error:
                 if error.code!='model_selection_required':raise
@@ -463,7 +576,10 @@ class NativeProtocolOwner:
                     actor.request('natsum/host/rpc', {'method': policy, 'params': value})
                 with self.lock:self.pending_creates[sid]={'selection':copy.deepcopy(selected),'actor':actor}
             else:
-                actor = service._authorized_actor(options, bridge, 'zcode')
+                bind_input=(method in ('session/send','session/compact') or
+                    method=='session/goal' and body.get('action') in ('set','replace','resume') or
+                    method=='v4/command' and body.get('type') in ('sendText','sendGoalCommand','resumeGoal','retryTurn','editUserQuery','sendQueuedNow','compact'))
+                actor = service._authorized_actor(options, bridge, 'zcode',register_model=switch_model,bind_input=bind_input)
                 selected = service._selection(options, sid)
                 with actor.lock:
                     client['actors'].add(actor)
@@ -481,7 +597,7 @@ class NativeProtocolOwner:
                 config = command.get('config', {})
                 if config.get('provider'):
                     config['provider'] = 'natsum'
-                for holder in (command, command.get('firstInput', {})):
+                for holder in (command, command.get('firstInput', {}), config):
                     if isinstance(holder.get('modelSelection'), dict):
                         holder['modelSelection']['providerId'] = 'natsum'
                         if not getattr(active if creating else actor.lookup()[0],'native_model_config',None):
@@ -496,14 +612,52 @@ class NativeProtocolOwner:
                         if not getattr(active if creating else actor.lookup()[0],'native_model_config',None):
                             body[field].setdefault('options',{}).setdefault('reasoningLevel',actor.lookup()[1].get('reasoning_effort') or 'none')
             native_input=body.get('inputId') or (body.get('commandId') if method=='v4/command' else None)
-            if isinstance(native_input,str) and (method=='session/send' or method=='v4/command' and body.get('type') in ('sendText','createSession','retryTurn','editUserQuery','sendQueuedNow')):
+            originating=(method=='session/send' or method=='session/goal' and body.get('action') in ('set','replace','resume')
+                or method=='v4/command' and (body.get('type') in ('sendText','sendGoalCommand','resumeGoal','retryTurn','editUserQuery','sendQueuedNow')
+                    or creating and bool(command.get('firstInput'))))
+            pending_key=None
+            if isinstance(native_input,str) and originating:
                 from zcode_attribution import query_key
-                with self.lock:self.pending_inputs[(id(actor),native_sid,query_key(native_input))]=native_input
-            try:result = actor.request('natsum/host/rpc', {'method': method, 'params': body})
+                key=(id(actor),native_sid,query_key(native_input))
+                with self.lock:
+                    if key not in self.pending_inputs:
+                        self.pending_inputs[key]=native_input
+                        pending_key=key
+            try:
+                result = actor.request('natsum/host/rpc', {'method': method, 'params': body})
+                if pending_key and isinstance(result,dict) and (result.get('status') in ('duplicate','failed','stale','rejected')
+                    or method=='session/goal' and not result.get('startedTurn')):
+                    with self.lock:self.pending_inputs.pop(pending_key,None)
+            except Exception:
+                if pending_key:
+                    with self.lock:self.pending_inputs.pop(pending_key,None)
+                raise
             finally:
                 if creating:
                     with self.lock:self.pending_creates.pop(sid,None)
             accepted = not (isinstance(result, dict) and result.get('status') in ('failed','stale','rejected'))
+            if (switch_mode or switch_model) and accepted and (method!='v4/command' or result.get('status') in ('accepted','noop')):
+                if switch_mode:
+                    plan=command['mode']=='plan'
+                    if current['plan']['active']!=plan:
+                        server.modes.change({'op':'plan','sessionId':sid,'active':plan},preferences)
+                with service.lock:
+                    descriptor=service.sessions[sid]
+                    if switch_model:
+                        descriptor['selection']=copy.deepcopy(selected)
+                        choice=next((item for item in descriptor.get('models',[])
+                                     if all(item.get('ref',{}).get(key)==selected.get(key)
+                                            for key in ('providerId','modelId'))),None)
+                        if choice:
+                            descriptor['thoughtLevels']=copy.deepcopy(choice.get('reasoning',{}).get('levels',[]))
+                            descriptor['limits']={key:choice[key] for key in ('contextWindow','maxOutputTokens') if key in choice}
+                    elif not plan:descriptor['mode']=command['mode']
+                    if setting_id:
+                        # The execution-policy change can retire this CLI before
+                        # the caller has received its ACK. Keep only that ACK.
+                        descriptor.setdefault('commandReceipts',{})[setting_id]=copy.deepcopy(result)
+                    service._write_descriptor(sid)
+                service._changed(sid,'state')
             if creating and accepted:
                 snapshot = result.get('snapshot') if isinstance(result, dict) else None
                 if snapshot is None and isinstance(result, dict) and isinstance(result.get('session'), dict):
@@ -519,6 +673,14 @@ class NativeProtocolOwner:
                         'mode':(snapshot or {}).get('settings',{}).get('permission',{}).get('mode') or options.get('mode','guarded')}
                     if options.get('importedHistory'):
                         service.sessions[sid].update(nativeImported=True, importedHistorySource=options['importedHistory']['source'])
+                    if method=='v4/command' and isinstance(body.get('commandId'),str):
+                        service.sessions[sid]['nativeCreateCommandId']=body['commandId']
+                        if active.runtime_context.get('permission')=='read-only':
+                            # Native session/create + V4 sendText has no global
+                            # command row. Keep its composed ACK, never the input.
+                            service.sessions[sid]['nativeCreateReceipt']=copy.deepcopy(result)
+                    if self._command_owner(client):
+                        service.sessions[sid]['nativeCommandOwner']=self._command_owner(client)
                     service._write_descriptor(sid)
                 actor.request('natsum/host/bind-session', {'sessionId': native_sid,
                     'importedHistory': bool(options.get('importedHistory'))})
@@ -534,6 +696,7 @@ class NativeProtocolOwner:
                             'nativeSessionId':child,'nativeProfileOwner':parent.get('nativeProfileOwner') or sid,'parentSessionId':sid,
                             'workspacePath':server.workspace.root,'cwd':snapshot['session'].get('cwd') or snapshot['session']['workspace']['workspacePath'],
                             'createdAt':snapshot['session']['createdAt'],'closed':False,'nativeAgentFacade':True,
+                            **({'nativeCommandOwner':parent['nativeCommandOwner']} if parent.get('nativeCommandOwner') else {}),
                             **{key:copy.deepcopy(parent[key]) for key in ('models','limits','thoughtLevels','mode') if key in parent}}
                         service._write_descriptor(child)
                     service._changed(child,'state')

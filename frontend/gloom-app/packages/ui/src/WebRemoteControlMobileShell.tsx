@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { type WebRemoteControlMobileNavigationIntent } from "@gloom/shared";
 import { Button } from "@/components/ui/button.js";
@@ -95,6 +96,7 @@ export function WebRemoteControlMobileShell({
   webRemoteControlTerminalTransportState?: WebRemoteControlTerminalTransportState;
 }) {
   const { intl } = useGloomIntl();
+  const tabs = useContext(NatsumIntegration)?.conversationViewTabs;
   const [currentPage, setCurrentPage] = useState<WebRemoteControlMobilePage>(() =>
     resolveInitialWebRemoteControlMobilePage(initialNavigationIntent),
   );
@@ -181,9 +183,13 @@ export function WebRemoteControlMobileShell({
                 >
                   <ArrowLeft className="size-4" />
                 </Button>
-                <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
-                  {intl.formatMessage({ id: "webRemoteControl.mobileShell.chatTitle" })}
-                </span>
+                {tabs ? (
+                  <div className="min-w-0 flex-1 overflow-x-auto">{tabs}</div>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
+                    {intl.formatMessage({ id: "webRemoteControl.mobileShell.chatTitle" })}
+                  </span>
+                )}
                 <WebRemoteControlThemeMenu />
               </div>
               {renderChatHeader({ onBackHome: navigateHome })}

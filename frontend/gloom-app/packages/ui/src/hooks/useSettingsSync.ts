@@ -199,7 +199,11 @@ function applyTaskResults(
   });
 }
 
-export function useSettingsSync(params: { workspacePath?: string; workspaceIdentity?: string }) {
+export function useSettingsSync(params: {
+  workspacePath?: string;
+  workspaceIdentity?: string;
+  manualOnly?: boolean;
+}) {
   const { settingsSyncService } = useServices();
   const gloomSessionService = useGloomSessionService(
     params.workspacePath,
@@ -302,7 +306,7 @@ export function useSettingsSync(params: { workspacePath?: string; workspaceIdent
     };
     // 新工作区不能沿用上一工作区的检测结果或加载状态。
     setState(createInitialState());
-    if (!params.workspacePath) {
+    if (!params.workspacePath || params.manualOnly) {
       return cancel;
     }
 
@@ -345,7 +349,7 @@ export function useSettingsSync(params: { workspacePath?: string; workspaceIdent
     })();
 
     return cancel;
-  }, [loadDiscovery, params.workspacePath, settingsSyncService]);
+  }, [loadDiscovery, params.manualOnly, params.workspacePath, settingsSyncService]);
 
   const selectedCount = state.selectedKeys.length;
   const taskProgress = useMemo(() => {
@@ -360,7 +364,7 @@ export function useSettingsSync(params: { workspacePath?: string; workspaceIdent
     discoveryRequestRef.current += 1;
     runningImportRef.current += 1;
     setState((current) => ({ ...current, open: false, loading: false, importing: false }));
-    if (FORCE_SHOW_ONBOARDING_ON_EVERY_REFRESH) {
+    if (params.manualOnly || FORCE_SHOW_ONBOARDING_ON_EVERY_REFRESH) {
       return;
     }
     // “关闭 onboarding”本身就表示用户已经处理过这次首启提示，
@@ -371,7 +375,7 @@ export function useSettingsSync(params: { workspacePath?: string; workspaceIdent
         error: normalizeError(error),
       });
     });
-  }, [params.workspacePath, settingsSyncService]);
+  }, [params.manualOnly, params.workspacePath, settingsSyncService]);
 
   const reopen = useCallback(() => {
     const requestId = ++discoveryRequestRef.current;

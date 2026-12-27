@@ -5,6 +5,9 @@ import {
   type GloomProvider,
 } from "@gloom/shared";
 import type { ModelSelectionView } from "@gloom/services";
+import { useContext, useMemo } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
+import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import type { ModelSelectGroup, ModelSelectGroupItem } from "@/ModelConfigSelect.js";
 import {
   buildRegistryModelSelectGroups,
@@ -48,6 +51,25 @@ export function buildAutomationModeOption(currentValue: string): GloomConfigOpti
     currentValue,
     options: getGloomAgentModeSelectOptions(),
   };
+}
+
+/** Keep native ids and the YOLO confirmation. Only override the labels in Natsum. */
+export function useAutomationModeOption(mode: string, executor?: string) {
+  const supported = useContext(NatsumIntegration)?.taskPlanSupported;
+  const plan = supported?.(executor);
+  const english = useGloomIntl().locale === "en-US";
+  return useMemo(() => {
+    const option = buildAutomationModeOption(mode);
+    if (plan === undefined) return { option, local: false, valid: true };
+    const labels: Record<string, string> = english
+      ? { build: "View only", guarded: "Workspace edits", plan: "Plan mode", yolo: "Full access" }
+      : { build: "仅可查看", guarded: "工作区内修改", plan: "计划模式", yolo: "完全权限" };
+    option.options = option.options?.filter(item => item.value !== "plan" || plan)
+      .map(item => ({ value: item.value, name: labels[item.value] ?? item.name }));
+    const valid = option.options?.some(item => item.value === mode) === true;
+    if (!valid) option.currentValue = english ? "Select permission" : "重新选择权限";
+    return { option, local: true, valid };
+  }, [english, mode, plan]);
 }
 
 function findDirectModelItem(

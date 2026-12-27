@@ -93,6 +93,8 @@ def register_harness_routes(app, gateway):
                     'provider': 'DeekSuck', 'service': 'deeksuck', 'engine': 'DeekSuck',
                     'loaded': row.get('loaded') is True, 'loading': row.get('loading') is True,
                     'efforts': efforts, 'defaultEffort': row.get('default_effort', row.get('thinking')) if row.get('default_effort', row.get('thinking')) in efforts else (efforts[-1] if efforts else None)}
+            if 'vision' in (row.get('capabilities') or ()):
+                item['inputFormats'] = ['text', 'image']
             for source, target in (('context_window', 'contextWindow'), ('context_length', 'contextWindow'),
                                    ('max_output_tokens', 'maxOutputTokens'), ('max_tokens', 'maxOutputTokens')):
                 value = row.get(source) or reference.get(source)

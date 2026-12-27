@@ -1,5 +1,6 @@
 // Natsum 内置 Computer Use MCP 服务：macOS 截屏与指针/键盘控制。
 // 工具语义参照 anthropic-quickstarts/computer-use-demo（MIT）；实现见 computer-use.mjs。
+import {deskDive} from './deskdive.mjs'
 import {createServer} from 'node:http'
 import {sdk} from '../natsum-mcp/sdk.mjs'
 
@@ -76,11 +77,11 @@ const TOOLS=[
   async execute(args){return {content:[{type:'text',text:JSON.stringify(await computerAct({...args,action:'set'}))}]}}},
 ]
 
-function computerMcpServer(){
+function computerMcpServer(extra){
  const mcp=new Server({name:'natsum-computer',version:'1.0.0'},{capabilities:{tools:{}}})
- mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:TOOLS.map(({name,description,inputSchema,annotations})=>({name,description,inputSchema,annotations}))}))
+ mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:[...TOOLS,...await extra()].map(({name,description,inputSchema,annotations})=>({name,description,inputSchema,annotations}))}))
  mcp.setRequestHandler(CallToolRequestSchema,async({params})=>{
-  const tool=TOOLS.find(item=>item.name===params.name)
+  const tool=TOOLS.find(item=>item.name===params.name)??(await extra()).find(item=>item.name===params.name)
   if(!tool)return {isError:true,content:[{type:'text',text:'未知的 Computer Use 工具：'+params.name}]}
   try{return await tool.execute(params.arguments??{})}
   catch(error){return {isError:true,content:[{type:'text',text:error instanceof Error?error.message:String(error)}]}}
@@ -90,7 +91,7 @@ function computerMcpServer(){
 
 export function createComputerService(){
  // 与 pi-web 相同的无会话 JSON 响应模式；Computer Use 无跨请求状态，无需持久连接。
- return createServer(async(req,res)=>{
+ const server=createServer(async(req,res)=>{
   const expected='127.0.0.1:'+req.socket.localPort
   if(req.headers.host!==expected||req.headers.origin||req.headers['sec-fetch-site']){
    res.writeHead(403).end();return
@@ -107,7 +108,7 @@ export function createComputerService(){
    }
    const payload=JSON.parse(Buffer.concat(input).toString('utf8'))
    const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
-   const mcp=computerMcpServer()
+   const mcp=computerMcpServer(extra)
    res.once('close',()=>void mcp.close())
    await mcp.connect(transport)
    await transport.handleRequest(req,res,payload)
@@ -116,4 +117,6 @@ export function createComputerService(){
    res.end()
   }
  })
+ const extra=deskDive(server)
+ return server
 }

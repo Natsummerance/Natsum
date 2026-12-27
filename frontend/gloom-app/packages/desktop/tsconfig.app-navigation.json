@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "out/app-control-navigation",
+    "tsBuildInfoFile": "out/app-control-navigation/tsconfig.tsbuildinfo",
     "rootDir": "src/app-control-navigation",
     "lib": ["es2025", "dom"],
     "types": ["node", "electron"]

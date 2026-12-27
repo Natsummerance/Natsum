@@ -181,7 +181,8 @@ export function HooksSection({
   const pluginsLoading = usePluginManagementStore((state) => state.loading);
   const pluginsError = usePluginManagementStore((state) => state.error);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
-  const nativePlugins=useNatsumContext(NatsumIntegration)?.nativeGloomPlugins!==false;
+  const natsum = useNatsumContext(NatsumIntegration);
+  const nativePlugins = natsum?.nativeGloomPlugins !== false;
   const [query, setQuery] = useState("");
   // Scope 状态唯一 owner：默认选中当前 workspace 所在设备的「用户」；远端「用户」经 source-settings。
   const scope = useSettingsScope({ workspacePath, workspaceIdentity, initialScopeKey });
@@ -277,7 +278,7 @@ export function HooksSection({
   // 下 review binding 可能属于其他 workspace，此时切换 scope 菜单到对应 workspace）。
   // hooksService 必须传 target 解析结果：scope 选中远程 workspace 时 context 服务指向
   // 激活 tab 的 host，越界 RPC 会打到错误 host。
-  const { trustActionAvailable, trustingHookId, trustHook } = useWorkspaceHookInlineTrust({
+  const { trustActionAvailable, commandAvailable, trustingHookId, trustHook } = useWorkspaceHookInlineTrust({
     workspacePath: targetWorkspacePath,
     workspaceIdentity: targetWorkspaceIdentity,
     authorityKey: cacheAuthorityKey,
@@ -689,6 +690,7 @@ export function HooksSection({
           onEdit={(target) => openForm({ hook: target })}
           onImport={handleImport}
           onTrust={trustHook}
+          onRestrict={natsum && commandAvailable && targetServiceResolution.rpcReady ? trustHook : undefined}
           trustActionAvailable={trustActionAvailable}
           trustingHookId={trustingHookId}
           onToggle={handleToggle}

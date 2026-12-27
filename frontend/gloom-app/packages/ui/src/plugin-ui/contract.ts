@@ -140,6 +140,8 @@ export interface PluginUiSessionActions {
   sendFollowUp(input: {
     prompt: string;
     source: ConversationInputSource;
+    /** 由当前原生页面句柄取得，绝不接受访客消息自报的来源或实例。 */
+    sandbox?: Pick<PluginSandboxHandle, "sandboxId" | "initId">;
     images?: readonly PluginUiImageBlock[];
   }): Promise<void>;
 }
@@ -148,7 +150,11 @@ export interface PluginUiSessionActions {
 export interface PluginUiSessionCommandPort {
   sendText(
     prompt: string,
-    options: { source: ConversationInputSource; attachments?: AttachmentRef[] },
+    options: {
+      source: ConversationInputSource;
+      attachments?: AttachmentRef[];
+      sandbox?: Pick<PluginSandboxHandle, "sandboxId" | "initId">;
+    },
   ): Promise<"sent" | "blocked" | "confirmationRequired" | undefined>;
   /** 内联图片 → 会话附件引用（走 v4 attachmentPut，与 composer 粘贴截图同一条链路）。 */
   uploadAttachment(input: {

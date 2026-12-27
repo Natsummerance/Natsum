@@ -37,6 +37,7 @@ export function OccupationOnboarding({
   children,
   showWindowControls = false,
   showChildrenWhileLoading = false,
+  manualOnly = false,
   isMacDesktop,
   isWindowsDesktop,
 }: {
@@ -45,6 +46,8 @@ export function OccupationOnboarding({
   showWindowControls?: boolean;
   /** 独立设置页不依赖引导设置加载，避免应用级引导外层遮住设置内容。 */
   showChildrenWhileLoading?: boolean;
+  /** Natsum 可从设置或快捷键打开偏好，首屏直接显示工作区。 */
+  manualOnly?: boolean;
   isMacDesktop?: boolean;
   isWindowsDesktop?: boolean;
 }) {
@@ -77,7 +80,7 @@ export function OccupationOnboarding({
   const [dismissed, setDismissed] = useState(false);
   const loadDeviceMid = useCallback(() => platform.getDeviceId(), [platform]);
   const [needsOnboarding, markOnboarded] = useOnboardingTrigger({
-    onboardingRecord,
+    onboardingRecord: manualOnly ? null : onboardingRecord,
     userId,
     loadDeviceMid,
     update,
@@ -212,6 +215,7 @@ export function OccupationOnboarding({
     applyLatestEntry();
     // eslint-disable-line react-hooks/exhaustive-deps
   }, [latestEntry]);
+  if (manualOnly && !requested) return <>{children}</>;
   if (!settings) return showChildrenWhileLoading ? <>{children}</> : null;
   // 判定进行中先不渲染，避免引导闪现后立即消失（判定为需引导）或先闪引导再进主界面。
   // 只有疑似首跑（settings 里也没有职业）才等待记录判定；存量用户（已有

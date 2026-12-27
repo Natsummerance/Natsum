@@ -1,14 +1,17 @@
-import {nativePermission,sdkPermissions} from './permissions.mjs';
+import {sdkPermissions} from './permissions.mjs';
+import {ClaudeToolCalls} from './tool-calls.mjs';
 // Official Claude Agent SDK: native tools, persisted sessions, compaction and approval callbacks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
 import {fileURLToPath} from 'node:url';
 import {ccSwitchTarget,ccSwitchProfile} from '../native-cc-switch.mjs';
-import {input,emit,loadState,saveState,prompt,instructions,approve,tool,question,choosePermission,mcpServers,nativeStatus,actorMode,auxiliaryPhase} from '../native-runtime.mjs';
+import {requests,emit,loadState,saveState,claudePrompt,instructions,mcpServers,nativeStatus,actorMode,auxiliaryPhase} from '../native-runtime.mjs';
 if(actorMode){await import('./resident.mjs');}else{
 let session,settleTimer,finishInput;
- const toolNames=new Map(),toolInputs=new Map();
+const turns=requests();
+const calls=new ClaudeToolCalls();
 try{
- const data=await input(),{runtime}=data,previous=await loadState(runtime);
+ const {value:data}=await turns.next(),{runtime}=data,previous=await loadState(runtime);
+ if(previous.draft)delete previous.sessionId;
  // cc-switch: the persisted provider target decides where this kernel sends model traffic.
  const cc=ccSwitchTarget('claude');
  let providerEnv={};
@@ -28,20 +31,10 @@ try{
  const controller=new AbortController();for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>controller.abort());
  const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
   cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{}),
-  settings:data.nativeHooks&&Object.keys(data.nativeHooks).length?{hooks:data.nativeHooks}:undefined,
-  allowDangerouslySkipPermissions:runtime.permission==='danger-full-access',
-  canUseTool:async(name,args,context)=>{
-   if(name==='AskUserQuestion'){
-    const result=await question(args.questions.map((q,i)=>({id:String(i),question:q.question,options:q.options?.map(o=>({id:o.label,label:o.label,description:o.description})),multiple:q.multiSelect,allowFreeText:true})),args);
-    if(result.cancelled)return {behavior:'deny',message:'用户取消问题'};
-    return {behavior:'allow',updatedInput:{...args,answers:Object.fromEntries(args.questions.map((q,i)=>[q.question,Array.isArray(result.answers[String(i)])?result.answers[String(i)].join(', '):result.answers[String(i)]]))}};
-   }
-   return nativePermission(name,args,context,runtime);
-  },
+  mcpServers:mcpServers(),...sdkPermissions(runtime,data.nativeHooks),
   model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),
   hooks:{PreCompact:[{hooks:[async()=>{await auxiliaryPhase(true);return {}; }]}],PostCompact:[{hooks:[async()=>{await auxiliaryPhase(false);return {}; }]}]},
   systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},
-  mcpServers:mcpServers(),...sdkPermissions(runtime),disallowedTools:['WebSearch',...(runtime.teamEnabled===false?['Agent','Task','TeamCreate','TeamDelete','SendMessage']:[])],
   enableFileCheckpointing:true,includePartialMessages:true,abortController:controller,
   env:{...process.env,...providerEnv,CLAUDE_CONFIG_DIR:runtime.profile,
    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',
@@ -51,8 +44,7 @@ try{
  const background=new Map();
  const inputEnded=new Promise(resolve=>{finishInput=resolve;});
  async function* nativeInput(){
-  const last=data.messages.at(-1).content;
-  yield {type:'user',session_id:previous.sessionId??'',parent_tool_use_id:null,message:{role:'user',content:last.trim().startsWith('/')?last:prompt(data,!previous.sessionId)}};
+  yield {type:'user',session_id:previous.sessionId??'',parent_tool_use_id:null,message:{role:'user',content:claudePrompt(data,previous.draft||!previous.sessionId)}};
   await inputEnded;
  }
  session=query({prompt:nativeInput(),options});
@@ -69,13 +61,13 @@ try{
   if(m.type==='system'&&m.subtype==='task_started')background.set(m.task_id,m);
   if(m.type==='system'&&m.subtype==='task_notification')background.delete(m.task_id);
   if(m.type==='system'&&m.subtype==='status'&&m.status==='requesting')completed=false;
+  if(m.type==='system'&&m.subtype==='local_command_output'&&m.content){emit({kind:'text',text:m.content});answered=true;}
   if(m.session_id&&m.session_id!==previous.sessionId){previous.sessionId=m.session_id;await saveState(runtime,{sessionId:m.session_id});}
-  if(m.type==='stream_event'&&m.event?.type==='content_block_delta'){
+  if(!m.parent_tool_use_id&&m.type==='stream_event'&&m.event?.type==='content_block_delta'){
    const d=m.event.delta;if(d.type==='text_delta'&&d.text){emit({kind:'text',text:d.text});answered=true;}
    if(d.type==='thinking_delta'&&d.thinking)emit({kind:'reasoning',text:d.thinking});
   }
-  if(m.type==='assistant')for(const b of m.message?.content??[])if(b.type==='tool_use'){toolNames.set(b.id,b.name);toolInputs.set(b.id,b.input);tool(b.id,b.name,'running','',{input:b.input});}
-  if(m.type==='user')for(const b of m.message?.content??[])if(b.type==='tool_result')tool(b.tool_use_id,toolNames.get(b.tool_use_id)??'native_tool',b.is_error?'failed':'succeeded',typeof b.content==='string'?b.content:JSON.stringify(b.content),{input:toolInputs.get(b.tool_use_id)});
+  calls.observe(m);
   if(m.type==='result'){
    if(m.subtype!=='success'||m.is_error)throw Error(m.errors?.join('; ')??m.subtype);
    if(!answered&&m.result)emit({kind:'text',text:m.result});
@@ -86,6 +78,6 @@ try{
  }
  if(!completed)throw Error('Incomplete native session');emit({kind:'done'});
 }catch(error){emit({kind:'error',message:'Claude Agent SDK: '+error.message});process.exitCode=1;}
-finally{clearInterval(settleTimer);finishInput?.();session?.close?.();}
+finally{clearInterval(settleTimer);finishInput?.();session?.close?.();await turns.return();}
 
 }

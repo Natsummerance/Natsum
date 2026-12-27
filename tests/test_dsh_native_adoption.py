@@ -66,6 +66,8 @@ class DshNativeAdoption(unittest.TestCase):
         metadata=self.server.native_services.sessions[child]
         self.assertEqual(metadata['nativeProfileOwner'],'adoption-fixture')
         self.assertEqual(metadata['parentSessionId'],parent)
+        self.assertNotEqual(metadata.get('sessionKind'),'subagent_child')
+        self.assertIn(child,{s['sessionId'] for s in self.server.native_services.projection.session_summaries()})
         result=self.call('tasks','sendPrompt',{'taskId':child,'content':'Child owned continuation','queryId':'owned-child'},executor='dsh')
         self.assertEqual(result['status'],'accepted')
         list(self.server.runs.events('owned-child'))
@@ -79,6 +81,66 @@ class DshNativeAdoption(unittest.TestCase):
         list(self.server.runs.events('owned-parent'))
         self.assertNotIn('Child owned continuation',str(self.model.calls[-1]))
         self.assertIn('Parent fork fixture context',str(self.model.calls[-1]))
+
+    def test_team_messages_keep_sdk_boundaries_and_child_out_of_main_directory(self):
+        from native_history import read_history
+        sid='adoption-fixture'
+        parent=self.remote('describe',{})['nativeSessionId']
+        actor=next(iter(self.server.native_actors.actors.values()))
+        second=threading.Event()
+        finished=threading.Event()
+        def observe(event):
+            if event.get('method')=='subagent.finished' and event['params']['parentSessionId']==parent:
+                finished.set()
+        self.addCleanup(actor.subscribe(observe))
+        # The child finishes while the parent's response is in flight. DSH
+        # delivers the result to its inbox and prompts the parent once more.
+        def is_parent(body):return 'parent-fixture-754' in str(body['messages'])
+        def select(body):
+            if not is_parent(body):
+                self.assertTrue(second.wait(12))
+                return
+            count=sum(is_parent(b) for _,b in self.model.calls)
+            if count==1:
+                return 'subagent',{'description':'Read fixture','prompt':'Return child-617 only.'},None
+            if count==2:
+                second.set()
+                self.assertTrue(finished.wait(12))
+            self.assertLessEqual(count,3)
+        self.model.tool_preface='启动子代理。'
+        self.model.tool_selector=select
+        self.model.response_for=lambda body:'37' if is_parent(body) else 'child-617'
+        self.call('tasks','sendPrompt',dict(taskId=sid,content='parent-fixture-754',queryId='team'),executor='dsh')
+        frames=list(self.server.runs.events('team'))
+        messages=[f['params']['event'] for f in frames if f.get('method')=='session.event'
+                  and f['params']['sessionId']==parent and f['params']['event']['type']=='assistant/message']
+        self.assertEqual([e['data']['step'] for e in messages],[1,2,3])
+        self.assertEqual(len({e['seq'] for e in messages}),3)
+        self.assertEqual([e['data']['message']['content'][0]['text'] for e in messages],['启动子代理。','37','37'])
+        self.assertEqual(''.join(f['text'] for f in frames if f['kind']=='text'),'启动子代理。\n\n37\n\n37')
+        native=self.server.native_services
+        def directory(op,**kwargs):
+            return read_history(self.server.history,dict(op=op,**kwargs),native)
+        main,=directory('load',sessionId=sid)['turns']
+        self.assertEqual(main['answer'],'启动子代理。\n\n37\n\n37')
+        self.assertEqual(main['tools'][0]['answerOffset'],len('启动子代理。'))
+        team=self.call('agent','listSessionSubagents',{'sessionId':sid},executor='dsh')
+        entry,=team['ended']['items']
+        child=entry['childSessionId']
+        self.assertEqual(entry['status'],'success')
+        child_page=directory('load',sessionId=child)
+        self.assertEqual(child_page['sessionKind'],'subagent_child')
+        self.assertEqual(child_page['parentSessionId'],parent)
+        self.assertEqual(child_page['turns'][0]['answer'],'child-617')
+        rows=self.call('agent','conversationRowsRangeV4',{'sessionId':child},executor='dsh')['rows']
+        self.assertEqual([r['text'] for r in rows if r['kind']=='assistantText'],['child-617'])
+        self.assertEqual({r['sessionId'] for r in self.server.runs.snapshot()['runs']},{sid})
+        self.assertEqual(self.server.runs.snapshot(child)['runs'][0]['answer'],'child-617')
+        self.assertEqual([r['sessionId'] for r in native.projection.session_summaries(limit=1)],[sid])
+        self.assertEqual([r['taskId'] for r in native.projection.task_metas()],[sid])
+        for op in ('list','search'):
+            self.assertEqual([r['id'] for r in directory(op)['sessions']],[sid])
+        self.assertEqual(len(self.model.calls),4)
 
     def test_original_queue_runs_after_existing_turn_and_totals_match_real_calls(self):
         catalog=self.remote('describe',{});native_sid=catalog['nativeSessionId']

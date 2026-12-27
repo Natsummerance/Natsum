@@ -55,3 +55,30 @@ def restore(raw, offered):
                 line = b"data: " + json.dumps(event,ensure_ascii=False,separators=(",",":")).encode() + b"\n"
         translated.extend(line)
     return translated
+
+def adapt_context_outputs(body):
+    """Keep Codex's unsolicited context (such as an active goal) out of tool replies.
+
+    App-server may attach a namespaced output with no preceding function call.
+    The local chat template requires a real matching call id for every tool
+    result. Carry such context as data on the original input, never invent calls,
+    grant it system authority, or disturb paired calls and their ids.
+    """
+    items=body.get('input')
+    if not isinstance(items,list):return body
+    converted=[]
+    for row in items:
+        if (not isinstance(row,dict) or row.get('type')!='function_call_output'
+                or row.get('call_id') or not isinstance(row.get('name'),str)):
+            converted.append(row)
+            continue
+        label='.'.join(v for v in (row.get('namespace'),row['name']) if isinstance(v,str) and v)
+        content=[{'type':'input_text','text':'[Codex context: '+label+']\n'}]
+        output=row.get('output','')
+        for value in output if isinstance(output,list) else [output]:
+            if isinstance(value,dict) and value.get('type') in ('input_image','input_file','input_text'):
+                content.append(value)
+            else:
+                content.append({'type':'input_text','text':value if isinstance(value,str) else json.dumps(value,ensure_ascii=False)})
+        converted.append({'type':'message','role':'user','content':content})
+    return {**body,'input':converted}

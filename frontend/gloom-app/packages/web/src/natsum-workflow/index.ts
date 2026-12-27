@@ -45,13 +45,3 @@ export function workflowProjectionFor(current: () => {id: string}, publish: () =
     },
   };
 }
-
-// 重新订阅时可能错过最终帧。只断开已结算的本地读取流，不取消服务端任务。
-export function settleWorkflowStream<T extends {id: string; state: string; workflowStep?: unknown}>(
-  active: {turn:T; controller:AbortController}, remote:T,
-) {
-  if (!remote.workflowStep || remote.state === "running" || active.turn.state !== "running") return false;
-  Object.assign(active.turn,remote,{id:active.turn.id});
-  active.controller.abort();
-  return true;
-}

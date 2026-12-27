@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import type { GloomWorkspaceEvent } from "@gloom/shared";
 import { useOptionalPlatform } from "./usePlatform.js";
 import {
@@ -12,6 +13,7 @@ export function useGenUi(
   retry: number,
 ) {
   const platformService = useOptionalPlatform();
+  const natsum = Boolean(useContext(NatsumIntegration));
   const platform = platformService?.pluginSandbox;
   const services = useOptionalBaseWorkspaceServices();
   const state = services?.genUiService;
@@ -41,6 +43,7 @@ export function useGenUi(
       platform,
       state,
       files,
+      ...(natsum ? { releaseSandbox: (scope) => state.releaseNatsumSandbox?.(scope) } : {}),
       openExternal: (url) => platformService.openExternal(url),
       watchTaskRemoved(run) {
         // 守卫保留为兜底；事件合同修复见 ./gloomTaskServiceEvents.ts。
@@ -78,7 +81,7 @@ export function useGenUi(
     return () => {
       cancelled = true;
     };
-  }, [key, platformService, platform, state, files, services, retry, resolution.rpcReady]);
+  }, [key, platformService, platform, state, files, services, retry, resolution.rpcReady, natsum]);
   const page = key === result.key ? result.page : null;
   useLayoutEffect(() => page?.attachConfirmation(confirm), [page, confirm]);
   return {

@@ -1,4 +1,20 @@
+import { isPublicStoreMarketplaceId as isGloomPublicMarket } from "@gloom/shared";
+
 const OPEN_PLUGIN_STORE_EVENT = "gloom:open-plugin-store";
+
+// Natsum 使用 ZCode 原版目录。仅将 UI 内写死的内置入口指向该目录，服务端返回的
+// 插件 ID 应原样用于安装、启用及权限判断，不能按裸名称匹配第三方市场。
+export const hasLocalPluginCatalog = typeof import.meta.env?.VITE_NATSUM_FILES_ENABLED === "boolean";
+const LOCAL_MARKETPLACE_ID = "zcode-plugins-official";
+
+export function isPublicStoreMarketplaceId(id: string): boolean {
+  return isGloomPublicMarket(id) || (hasLocalPluginCatalog && id === LOCAL_MARKETPLACE_ID);
+}
+
+export function builtinPluginId(id: string): string {
+  if (!hasLocalPluginCatalog || !id.endsWith("@gloom-plugins-official")) return id;
+  return id.replace(/^gloom-(guide|site)@/, "zcode-$1@").replace(/@gloom-plugins-official$/, "@" + LOCAL_MARKETPLACE_ID);
+}
 
 export interface PluginStoreOpenTarget {
   pluginId?: string;

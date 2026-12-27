@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {inspect,prepare} from './dwf.mjs'
 import {runWorkflowCommand} from './workflow-run-command.mjs'
+import {savedJournal} from './saved-journal.mjs'
 import { serializeSavedWorkflow } from './gloom/frontmatter.ts'
 import { createInterface } from 'node:readline'
 import { InMemoryJournalStore, WorkflowError } from './vendor/dynamic-workflow/dist/index.js'
@@ -49,18 +50,22 @@ async function boundary(run) {
   if (!run.settled && !run.events.some(event => event.type === 'model_request' || event.type === 'settlement')) {
     await new Promise(resolve => {
       const wake = () => { clearTimeout(timer); run.waiters.delete(wake); resolve() }
-      const timer = setTimeout(wake, 10000)
+      const timer = setTimeout(wake, run.saved ? (run.pending.size ? 50 : 500) : 10000)
       run.waiters.add(wake)
     })
   }
+  run.saved?.save(run)
   return { events: run.events.splice(0), pending: !run.settled }
 }
-async function start(command) {
+async function start(command, managed) {
   const runId = requireId(command.runId, 'runId')
   const sessionId = requireId(command.sessionId, 'sessionId')
   const dynamic=command.templateId==='gloom-dwf-v1'
   if ((!dynamic && command.templateId !== 'sequential-v1') || 'script' in command || 'lowered' in command || 'command' in command) fail('INVALID_TEMPLATE', 'unsupported workflow template or unexpected executable input')
-  if (runs.has(runId)) fail('RUN_CONFLICT', 'runId already exists')
+  const storeId = managed ? 'saved:' + runId : runId
+  const existing = runs.get(storeId)
+  if (existing && !(managed?.restore === runId && existing.settled)) fail('RUN_CONFLICT', 'runId already exists')
+  if (managed && (!dynamic || !Number.isSafeInteger(managed.limit) || managed.limit < 1)) fail('INVALID_INPUT','Invalid workflow settings')
   const program=dynamic?prepare(command.definition,command.digest,command.arguments??{}):null
   if(dynamic && process.platform!=='darwin') fail('SANDBOX_UNAVAILABLE','本机脚本执行需要 macOS 沙盒。')
   const steps = dynamic?[]:checkSteps(command.steps)
@@ -82,19 +87,23 @@ async function start(command) {
     const {readWorkspace} = await import('./workspace-io.mjs')
     return await readWorkspace(command.workspaceRoot,op,args,run.abort.signal)
   }
+  const saved = managed && savedJournal(command, managed)
   const cwd = await mkdtemp(join(tmpdir(), 'natsum-workflow-'))
-  const run = { runId, sessionId, steps, cwd, events: [], waiters: new Set(), pending: new Map(), abort: new AbortController(), settled: false, sequence: 0 }
-  runs.set(runId, run)
+  const run = { runId, sessionId, steps, cwd, events: [], waiters: new Set(), pending: new Map(), abort: new AbortController(), settled: false, sequence: saved?.sequence ?? 0, saved }
+  runs.set(storeId, run)
   const specs = program?.askSpecs ?? new Map(steps.map((_, i) => [`ask#${i + 1}`, { typed: false }]))
   const sitePhases = program?.sitePhases ?? new Map(steps.map((_, i) => [`ask#${i + 1}`, `步骤 ${i + 1}`]))
   void runWorkflowScript({
     lowered: program?.lowered ?? loweredTemplate(steps.length), args: program?.args ?? {steps},runId,cwd,
     ...(dynamic?{childSpawn:{argsPrefix:[fileURLToPath(new URL('./sandbox.mjs',import.meta.url))]},timeoutMs:30*60*1000}:{}),
-    caps: { maxConcurrency: 1 }, askSpecs: specs, sitePhases, validate: program?.validate ?? (() => []),
+    caps: { maxConcurrency: managed?.limit ?? 1 }, askSpecs: specs, sitePhases, validate: program?.validate ?? (() => []),
+    ...(managed ? { parentSessionId: sessionId, scriptHash: command.digest, scriptText: program.inspection.script,
+      name: managed.name, toolCallId: managed.toolCallId, resumedFrom: managed.resumedFrom,
+      control: { bind(engine) { run.control = engine } } } : {}),
     worldRunCommands:command.allowCommands===true?program?.worldRunCommands:undefined,
     signal: run.abort.signal,
     makeDriver: sink => ({
-      journal: new InMemoryJournalStore(),
+      journal: saved?.journal ?? new InMemoryJournalStore(),
       createActorSession: async (actor,persona) => {
         if(dynamic&&persona.budget) throw new WorkflowError('DriverError','本机执行器不支持逐角色联网预算')
         const id=dynamic?actor.siteId+'@'+actor.ordinal:sessionId
@@ -166,16 +175,25 @@ async function start(command) {
   ).finally(() => rm(cwd, { recursive: true, force: true }).catch(() => {}))
   return boundary(run)
 }
-async function command(input) {
+async function command(input, managed) {
   if (!input || typeof input !== 'object') fail('INVALID_INPUT', 'command is required')
+  // "managed" is host-only. The public /workflow endpoint never accepts this
+  // operation, nor can public requests poll or resolve a host-owned ask.
+  if (!managed && input.op === 'managed') return command(input.request, input.managed)
   if(input.op==='inspect' && input.saved){
     const definition=serializeSavedWorkflow(input.saved.meta,input.saved.script)
     return {definition,inspection:inspect(definition),events:[],pending:false}
   }
   if(input.op==='inspect') return {inspection:inspect(input.definition),events:[],pending:false}
-  if (input.op === 'start') return start(input)
-  const run = runs.get(requireId(input.runId, 'runId'))
+  if (input.op === 'start') return start(input, managed)
+  const run = runs.get((managed ? 'saved:' : '') + requireId(input.runId, 'runId'))
   if (!run) fail('NOT_FOUND', 'workflow run not found')
+  if (managed && input.op === 'retune') {
+    if (!Number.isSafeInteger(input.limit) || input.limit < 1) fail('INVALID_INPUT', 'Invalid concurrency')
+    const changed = !run.settled && run.control?.setMaxConcurrency(input.limit) === true
+    run.saved.save(run)
+    return { changed }
+  }
   if (input.op === 'poll') return boundary(run)
   if (input.op === 'cancel') { if (!run.settled) run.abort.abort('user'); return boundary(run) }
   if (input.op !== 'resolve' && input.op !== 'reject') fail('INVALID_OPERATION', 'unknown operation')

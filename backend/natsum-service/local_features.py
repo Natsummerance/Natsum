@@ -23,13 +23,27 @@ def workspace_features(server):
         return worker
 
 
+def kernel_hooks(server, executor, preferences, *, continued=False):
+    """Resolve only user-enabled hooks after the actual engine is known."""
+    if executor != 'claude' or preferences.get('gloom.hooksEnabled') is False:
+        return {}
+    settings=workspace_features(server).call({'service':'hooks','method':'nativeSettings'})
+    if continued:
+        # Resuming an existing conversation must not replay a startup action.
+        settings.pop('SessionStart', None)
+    return settings
+
+
 class LocalFeatures(ServiceWorker):
     def __init__(self,workspace,profile,origin=None,account_context=None):
         root=Path(__file__).resolve().parents[2]
         profile=Path(profile)/"features"
         profile.mkdir(parents=True,exist_ok=True,mode=0o700)
         env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","TMPDIR","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","WSL_DISTRO_NAME","NATSUM_VOICE_STUDIO_ORIGIN","SSH_AUTH_SOCK","GIT_SSH","GIT_SSH_COMMAND","GNUPGHOME")}
-        env.update(NATSUM_AUX_ROOT=str(profile),GLOOM_DATA_BASE_DIR=str(profile),NATSUM_WORKSPACE_ROOT=workspace,NATSUM_SYSTEM_HOME=str(Path.home()))
+        # ESM imports run before services-jsonl can set HOME. Give them the
+        # owned profile up front, even for Linux users without a passwd entry.
+        env.update(HOME=str(profile),NATSUM_AUX_ROOT=str(profile),GLOOM_DATA_BASE_DIR=str(profile),
+                   NATSUM_WORKSPACE_ROOT=workspace,NATSUM_SYSTEM_HOME=str(Path.home()))
         # 任务列表/分组 RPC 会带历史工作区路径；ownedPath 默认只认活动工作区＋profile＋
         # 已注册项目，历史工作区会整批 400。把 history 库里有会话的工作区一并交给 worker。
         import sqlite3 as _sqlite3

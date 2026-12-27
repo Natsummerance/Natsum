@@ -1,6 +1,7 @@
 import { ConversationImageFileMention } from "@/v4/ConversationImageFileMention.js";
 import type { ImageFilePreviewContext } from "@/hooks/useImageFilePreview.js";
 import { memo, useState } from "react";
+import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import {
   Bot,
   Cable,
@@ -86,6 +87,7 @@ function V4UserInputMention({
   pluginIcon?: string;
   imagePreviewContext?: ImageFilePreviewContext;
 }) {
+  const { intl } = useGloomIntl();
   if (part.type === "file" || part.type === "directory") {
     const content = (
       <FileDisplayInline
@@ -178,9 +180,8 @@ function V4UserInputMention({
       ) : (
         <SquareSlash aria-hidden="true" className="size-4 shrink-0" />
       )}
-      {/* Bug 根因：authoritative goal 使用原始 slash token 回显，导致用户气泡重复暴露
-          控制语法。标签保留 Goal 语义，只省略 `/`；复制、编辑和协议仍使用原始 row.text。 */}
-      {part.label}
+      {/* 只有已确认的目标才本地化，复制、编辑和发送始终保留原始命令。 */}
+      {authoritativeGoal ? intl.formatMessage({ id: "chat.goalBanner.label" }) : part.label}
     </span>
   );
 }

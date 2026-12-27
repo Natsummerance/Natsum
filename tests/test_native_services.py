@@ -59,6 +59,26 @@ class NativeServicesTests(unittest.TestCase):
         response=connection.getresponse();raw=response.read();connection.close()
         self.assertEqual(response.status,status,raw[:1000])
         return json.loads(raw).get('value') if status==200 else json.loads(raw)
+    def test_startup_keeps_untitled_native_sessions_and_long_command_receipts(self):
+        import hashlib,os
+        from native_services import NativeServices
+        root=Path(self.server.data_root)/'native-sessions'/hashlib.sha256(str(self.work).encode()).hexdigest()[:24]
+        for name,count in [('untitled',1),('long',700)]:
+            directory=root/name
+            directory.mkdir(parents=True)
+            data={'executor':'pi','nativeSessionId':name,'workspacePath':str(self.work),
+                  'commandReceipts':{str(n):{'commandId':str(n),'status':'accepted','revisionAtDecision':n,
+                   'result':{'type':'inputAccepted','inputId':str(n)}} for n in range(count)}}
+            (directory/'owner.json').write_text(json.dumps(data))
+            (directory/'ledger').write_text('native history')
+            os.utime(directory,(time.time()-3600,)*2)
+        instance=NativeServices(self.server)
+        try:
+            self.assertIn('untitled',instance.sessions)
+            self.assertEqual((root/'untitled/ledger').read_text(),'native history')
+            self.assertEqual(instance._command_result({'sessionId':'long','commandId':'699'})['status'],'accepted')
+        finally:instance.close()
+
     def test_shared_workspace_methods_and_real_extension_subscriptions(self):
         scope={'workspacePath':str(self.work)}
         required={'syncDynamicWorkflowUserMode','hasActiveCuaOperationTurn','onDynamicOffPeakLifecycle',
@@ -218,6 +238,31 @@ class NativeServicesTests(unittest.TestCase):
                     self.assertIn(key,self.call('agent',method,{'workspacePath':str(self.work)},executor=executor))
         self.assertFalse([path for path,_ in self.model.calls if path.endswith(('/chat/completions','/messages','/responses'))])
 
+    def test_zcode_skips_only_upstream_sites_and_preserves_custom_command(self):
+        # The official plugin labels itself "custom" too. A name filter would
+        # remove this independently installed command.
+        base=Path(self.server.data_root)
+        plugin=base/'local-preview'
+        (plugin/'.zcode-plugin').mkdir(parents=True)
+        (plugin/'.zcode-plugin/plugin.json').write_text(json.dumps(dict(
+            name='local-preview',version='1.0.0',description='Local extension',commands='commands')))
+        (plugin/'commands').mkdir()
+        (plugin/'commands/site-deploy.md').write_text('---\ndescription: My local preview\n---\nLocal fixture.')
+        config=base/'kernel-homes/zcode/.zcode/cli/config.json'
+        config.parent.mkdir(parents=True,exist_ok=True)
+        config.write_text(json.dumps(dict(features={'mcp':True},plugins=dict(
+            enabled=True,dirs=[str(plugin)],enabledPlugins={'local-preview@inline':True}))))
+        scope={'workspacePath':str(self.work)}
+        for name in ('listPlugins','getPluginsOverview','getPluginReferenceCatalog','getSkillReferenceCatalog'):
+            catalog=self.call('agent',name,scope,executor='zcode')
+            self.assertNotIn('zcode-site@zcode-plugins-official',json.dumps(catalog))
+        menu=self.call('session','readWorkspacePresentation',scope,executor='zcode')
+        items=[(item['name'],item['description']) for item in menu['slashCommands'] if item['name'].startswith('site-')]
+        self.assertEqual(items,[('site-deploy','My local preview')])
+        unavailable=self.call('agent','restoreBuiltinPlugin',{**scope,'pluginId':'zcode-site@zcode-plugins-official'},
+                              executor='zcode',status=409)
+        self.assertEqual(unavailable['error']['code'],'retired_plugin')
+
     def test_zcode_native_plugin_catalog_and_presentation(self):
         scope={'workspacePath':str(self.work),'sessionId':'zcode-fixture','model':{'providerId':'oMLX','modelId':'fixture-model'}}
         original=subprocess.Popen
@@ -231,6 +276,7 @@ class NativeServicesTests(unittest.TestCase):
                 except AssertionError as error:raise AssertionError(str(error)+' '+log.read_text()) from error
         catalog=self.call('agent','listPlugins',{'workspacePath':str(self.work)},executor='zcode')
         self.assertIn('plugins',catalog)
+        self.assertNotIn('zcode-site@zcode-plugins-official',json.dumps(catalog))
         workflows=self.call('agent','listSavedWorkflows',{'workspacePath':str(self.work),'sessionId':'zcode-fixture'},executor='zcode')
         self.assertIn('workflows',workflows)
         # This pinned core reads subagent persistence, which a blank native
@@ -239,6 +285,7 @@ class NativeServicesTests(unittest.TestCase):
         self.assertEqual(subagents['error']['details']['code'],-32004)
         presentation=self.call('session','readWorkspacePresentation',{'workspacePath':str(self.work),'sessionId':'zcode-fixture'},executor='zcode')
         self.assertTrue(presentation['slashCommands'])
+        self.assertFalse(any(row['name'].startswith('site-') for row in presentation['slashCommands']))
         self.assertTrue(any(row['name'].lstrip('/')=='compact' for row in presentation['slashCommands']),presentation)
         self.assertFalse([path for path,_ in self.model.calls if path.endswith(('/chat/completions','/messages','/responses'))])
 

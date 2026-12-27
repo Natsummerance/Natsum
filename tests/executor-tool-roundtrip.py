@@ -24,6 +24,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend/natsum-service"))
 from executors import catalog
+from native_usage import project_usage
 from omlx import OmlxBridge
 from service import Server, Workspace
 from test_natsum_integrated import FixtureModelHandler, MODEL, ORIGIN
@@ -141,7 +142,7 @@ def _tool_value(value):
     return next((v for c in children if (v:=_tool_value(c)) is not None), None)
 
 
-def followup(path, payload, call_id):
+def followup(path, payload, call_id, *, pi=False):
     items = payload["input" if path == RESPONSES else "messages"]
     if path == RESPONSES:
         call=next(i for i in items if i.get("type")=="function_call" and i.get("call_id")==call_id)
@@ -152,9 +153,9 @@ def followup(path, payload, call_id):
         call=next(i for i in blocks if i.get("type")=="tool_use" and i.get("id")==call_id)
         out=next(i for i in blocks if i.get("type")=="tool_result" and i.get("tool_use_id")==call_id)
         return call["name"], _tool_value(out.get("content"))
-    call=next(c for i in items for c in i.get("tool_calls",[]) if c["id"]==call_id)
-    out=next(i for i in items if i.get("role")=="tool" and i.get("tool_call_id")==call_id)
-    return call["function"]["name"], _tool_value(out["content"])
+    call, = [c for i in items for c in i.get("tool_calls",[]) if c["id"]==call_id]
+    out, = [i for i in items if i.get("role")=="tool" and i.get("tool_call_id")==call_id]
+    return call["function"]["name"], out["content"] if pi else _tool_value(out["content"])
 
 
 class ToolFixture(FixtureModelHandler):
@@ -198,17 +199,23 @@ class ToolFixture(FixtureModelHandler):
         offered = [tool.get("function",tool).get("name","") for tool in tools]
         names = {base:next((n for n in offered if n==base or n.endswith(("_"+base,":"+base,"."+base))),None)
                  for base in ("read_file","write_file")}
+        pi = fixture.route == "pi"
+        if pi:
+            names = {"read_file": "read", "write_file": "write"}
+            require(self.path == CHAT and all(offered.count(name) == 1 for name in names.values()), "Pi built-in tools missing")
         require(all(names.values()), "required native tool definitions missing: " + str(offered)[:100])
         if step == 1:
             require(fixture.marker not in wire, "fixture contents exposed before read")
             name, args = "read_file", {"path": SOURCE}
         elif step == 2:
-            tool, result = followup(self.path, payload, "call_1")
-            require(tool == names["read_file"] and result and result["content"] == fixture.marker, "read did not reach model")
-            name, args = "write_file", {"path": TARGET, "content": result["content"]}
+            tool, result = followup(self.path, payload, "call_1", pi=pi)
+            content = result if pi else result and result["content"]
+            require(tool == names["read_file"] and content == fixture.marker, "read did not reach model")
+            name, args = "write_file", {"path": TARGET, "content": content}
         else:
-            tool, result = followup(self.path, payload, "call_2")
-            require(tool == names["write_file"] and result and result["created"] and result["path"] == TARGET, "write receipt")
+            tool, result = followup(self.path, payload, "call_2", pi=pi)
+            valid = result == f"Successfully wrote to {TARGET}" if pi else result and result["created"] and result["path"] == TARGET
+            require(tool == names["write_file"] and valid, "write receipt")
             require(fixture.target.read_text() == fixture.marker, "file not committed")
             name, args = None, {}
         return b"".join(STREAMS[self.path](step, names.get(name), json.dumps(args), fixture.marker))
@@ -242,6 +249,7 @@ def check(route, report):
         root = tmp / "workspace"
         root.mkdir()
         fixture = ThreadingHTTPServer(("127.0.0.1", 0), ToolFixture)
+        fixture.route = route
         fixture.marker = "fixture-" + secrets.token_hex(8)
         fixture.target = root / TARGET
         (root / SOURCE).write_text(fixture.marker)
@@ -254,6 +262,9 @@ def check(route, report):
         bridge = OmlxBridge(fixture.server_port, config, config, config)
         workspace = stack.enter_context(closing(Workspace(str(root))))
         server = serve(stack, Server(0, workspace, ORIGIN, omlx=bridge))
+        server.data_root = str(tmp / "data")
+        tools = ["read", "write"] if route == "pi" else ["read_file", "write_file"]
+        report["nativeCalls"] = []
         session = secrets.token_hex(10)
         with post(server, "modes", {"op": "permission", "sessionId": session, "value": "workspace-write"}) as response:
             revision = json.load(response)["value"]["revision"]
@@ -274,6 +285,7 @@ def check(route, report):
         stack.callback(timer.cancel)
         stack.callback(interrupt)
         states, answer, approvals, usage, done = [], "", 0, {}, 0
+        row = {"turn": {}}
         with post(server, "chat", request) as response:
             require(response.getheader("X-Natsum-Executor") == route, "route silently changed")
             for line in response:
@@ -282,30 +294,47 @@ def check(route, report):
                 if kind == "error":
                     raise AssertionError(fixture.failure or event["message"])
                 if kind == "approval":
-                    require(event["requestId"] == session and event["name"] == "write_file" and
+                    require(event["requestId"] == session and event["name"] == tools[1] and
                             event["summary"] == TARGET and fixture.marker in event["preview"] and
                             not fixture.target.exists() and approvals == 0, "unrecognized or late approval")
+                    if route == "pi":
+                        require(event["callId"] == "call_2" and json.loads(event["preview"]) ==
+                                {"path": TARGET, "content": fixture.marker}, "Pi preview differs from its write")
                     with post(server, "approval", {"requestId": session, "id": event["id"], "allow": True}) as ack:
                         require(json.load(ack)["value"]["accepted"], "approval failed")
                     approvals += 1
                 if kind == "tool":
                     require(event["executor"] == route, "tool executed on a different route")
                     states.append((event["name"], event["state"]))
+                    if event["state"] == "running":
+                        report["nativeCalls"].append((event["id"], event["name"]))
                 if kind == "text":
                     answer += event["text"]
                 if kind == "usage":
-                    usage = event["usage"]
+                    if route == "pi":
+                        # 原生 Pi 每次请求分别报告 usage。与桌面端复用同一投影，
+                        # 防止将私有中转和 Pi 各自上报的同一次消耗累计两遍。
+                        project_usage(row, event)
+                        usage = row["turn"]["usage"]
+                    else:
+                        usage = event["usage"]
                 if kind == "done":
                     done += 1
         require(not fixture.failure and len(fixture.paths) == 3, fixture.failure or "wrong number of model calls")
-        expected = [(name, state) for name in ("read_file", "write_file") for state in ("running", "succeeded")]
+        expected = [(name, state) for name in tools for state in ("running", "succeeded")]
         require(states == expected and approvals == 1, f"tool lifecycle: {states}, approvals={approvals}")
-        require(usage.get("model_steps") == 3 and usage.get("prompt_tokens") == 60 and
+        if route == "pi":
+            calls = row["_usage_state"]
+            require(len(calls["relay"]) == len(calls["native"]) == 3 and usage.get("modelErrorCount") == 0,
+                    "missing successful model call receipts")
+            require(report["nativeCalls"] == [("call_1", "read"), ("call_2", "write")], "unexpected native call IDs")
+        steps = usage.get("modelRequestCount" if route == "pi" else "model_steps")
+        require(steps == 3 and usage.get("prompt_tokens") == 60 and
                 usage.get("completion_tokens") == 12 and usage.get("total_tokens") == 72,
                 "usage missing, stale or double-counted")
         require(done == 1 and answer.strip() == fixture.marker, "final streamed result missing or duplicated")
         require(fixture.target.read_text() == fixture.marker, "incorrect final file")
-        report.update(approvals=approvals, tools=["read_file", "write_file"], model_steps=usage["model_steps"],
+        report.update(approvals=approvals, tools=tools, model_steps=steps,
                       total_tokens=usage["total_tokens"])
 
 

@@ -21,6 +21,7 @@
   "nativePlan": true,
   "featureScope": "native-runtime",
   "hooks": false,
+  "workspaceHooks": true,
   "nativeTools": true,
   "nativeCompaction": true,
   "nativeApprovals": true,

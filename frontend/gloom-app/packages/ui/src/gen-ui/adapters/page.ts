@@ -35,6 +35,7 @@ export interface GenUiPageInput {
   confirm(prompt: string): Promise<string | null>;
   onVisibility?(visible: boolean): void;
   onSettled?(): void;
+  releaseSandbox?(scope: Pick<PluginSandboxHandle, "sandboxId" | "initId">): Promise<void> | void;
 }
 export function createGenUiPage(input: GenUiPageInput): GenUiPage {
   const tweaks = createGenUiTweakRegistry();
@@ -101,11 +102,19 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
       if (getPluginUiSessionActions(target) !== actions) throw new Error("Session binding changed");
       await actions.sendFollowUp({
         prompt,
+        sandbox: { sandboxId: handle!.sandboxId, initId: handle!.initId },
         source: { kind: "genUi", path: stateTarget.path, title },
       });
     } finally {
       sending = false;
       input.onSettled?.();
+    }
+  };
+  const releaseSandbox = async ({ sandboxId, initId }: PluginSandboxHandle) => {
+    try {
+      await input.releaseSandbox?.({ sandboxId, initId });
+    } finally {
+      await platform.disposeSandbox(sandboxId, initId);
     }
   };
   const offPorts = platform.onPorts((event) => {
@@ -255,7 +264,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
       ownerWebContentsId: await platform.getOwnerWebContentsId(),
     });
     if (disposed) {
-      await platform.disposeSandbox(prepared.sandboxId, prepared.initId);
+      await releaseSandbox(prepared);
       return;
     }
     handle = prepared;
@@ -349,7 +358,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
       await preparation;
       listeners.clear();
       try {
-        if (handle) await platform.disposeSandbox(handle.sandboxId, handle.initId);
+        if (handle) await releaseSandbox(handle);
       } finally {
         plane.dispose();
       }

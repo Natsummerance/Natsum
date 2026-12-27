@@ -54,8 +54,10 @@ class NativeRuntimeEvents(unittest.TestCase):
         def wait_model(_body):entered.set();release.wait(10);return None
         self.model.tool_selector=wait_model
         self.scoped(second,'tasks','sendPrompt',{'workspacePath':str(second),'taskId':'second-session','queryId':'second-turn','content':'Own scoped runtime fixture'})
-        self.assertTrue(entered.wait(5))
+        # turn.started must be delivered while the model is still blocked.
+        # Cold CLI startup precedes the HTTP request and has its own deadline.
         started=self.collect(second,'second-turns',lambda rows:any(row['kind']=='turn.started' for row in rows))
+        self.assertTrue(entered.wait(20), 'Second workspace failed to reach the model after turn.started')
         start=next(row for row in started if row['kind']=='turn.started')
         self.assertEqual(start['sessionId'],'second-session');self.assertEqual(start['turnId'],'second-turn')
         self.assertIsInstance(start['eventSeq'],int);self.assertGreater(start['occurredAt'],0)

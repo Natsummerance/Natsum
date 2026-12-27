@@ -193,8 +193,10 @@ export function ConversationFileSummaryPanel({
     setError(null);
     try {
       setPreview(await context.previewFileRewind(target));
-    } catch {
-      setError(intl.formatMessage({ id: "chat.changeSummary.rewindDialog.error" }));
+    } catch (error) {
+      setError(error instanceof Error && "code" in error && error.message
+        ? error.message
+        : intl.formatMessage({ id: "chat.changeSummary.rewindDialog.error" }));
     } finally {
       setPreviewLoading(false);
     }
@@ -206,15 +208,21 @@ export function ConversationFileSummaryPanel({
     setError(null);
     try {
       const ack: CommandAck = await context.applyFileRewind(target);
-      if (ack.status === "accepted" || ack.status === "duplicate") {
+      if (ack.result?.type === "applyFileRewind" && !ack.result.applied) {
+        // 预检通过后文件仍会被编辑。以执行时返回的新预检为准，保留弹窗展示冲突。
+        setPreview(ack.result.preview);
+        setError(ack.result.response);
+      } else if (ack.status === "accepted" || ack.status === "duplicate") {
         setDialogOpen(false);
       } else {
         setError(
           ack.message ?? intl.formatMessage({ id: "chat.changeSummary.rewindDialog.error" }),
         );
       }
-    } catch {
-      setError(intl.formatMessage({ id: "chat.changeSummary.rewindDialog.error" }));
+    } catch (error) {
+      setError(error instanceof Error && "code" in error && error.message
+        ? error.message
+        : intl.formatMessage({ id: "chat.changeSummary.rewindDialog.error" }));
     } finally {
       setApplying(false);
     }

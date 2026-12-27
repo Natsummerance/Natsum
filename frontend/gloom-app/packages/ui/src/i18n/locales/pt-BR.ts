@@ -1449,6 +1449,7 @@ const ptBR: Record<string, string> = {
     "O sistema não verifica nem oculta esse conteúdo automaticamente. Revise cada item antes de compartilhar.",
   "conversationShare.import.source": "Importado do compartilhamento: {title}",
   "conversationShare.import.dividerLabel": "Importado do compartilhamento",
+  "conversationShare.import.removeReference": "Remover contexto compartilhado",
   "conversationShare.import.fallbackRemoteWorkspace":
     "Importado do compartilhamento: {title}. O espaço de trabalho atual é remoto, o que ainda não é suportado pela importação, então a sessão foi criada no espaço de trabalho local {workspacePath}.",
   "conversationShare.import.fallbackDefaultWorkspace":

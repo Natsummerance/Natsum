@@ -19,6 +19,7 @@ class WorktreeHostIntegrationTests(unittest.TestCase):
         self.server.origin='http://'+self.server.expected_host
         self.server.data_root=str(self.root/'state')
         self.server.history=History(str(self.root/'state/history.sqlite'),str(workspace),None)
+        self.addCleanup(self.server.history.close)
         thread=threading.Thread(target=self.server.serve_forever,daemon=True);thread.start()
         def close():
             self.server.shutdown();self.server.server_close();self.server.workspace.close();thread.join(timeout=2)

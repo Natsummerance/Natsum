@@ -18,6 +18,21 @@ class NativeTaskFacade(unittest.TestCase):
             if types<={row.get('type') for row in events}:return events
             time.sleep(.03)
         self.fail('Original Task events missing: '+str(events))
+    def test_v4_first_input_starts_one_turn_and_replay_keeps_same_session(self):
+        scope=str(self.work)
+        envelope={'workspace':{'workspacePath':scope,'workspaceKey':scope},'clientId':'test-client','commandId':'first-owner',
+            'sessionId':None,'issuedAt':int(time.time()*1000),'type':'createSession',
+            'payload':{'workspaceId':scope,'sessionId':'first-session','firstInput':{'text':'Return the fixed native response.',
+                'modelSelection':{'providerId':'oMLX','modelId':'fixture-model'}}}}
+        for status in ('accepted','duplicate'):
+            ack=self.call('agent','sendConversationCommandV4',{'workspacePath':scope,'envelope':envelope})
+            self.assertEqual(ack['status'],status)
+            self.assertEqual(ack['result']['sessionId'],'first-session')
+        for event in self.server.runs.events('first-owner'):pass
+        turns=self.server.history.call({'op':'load','sessionId':'first-session'})['turns']
+        self.assertEqual([(row['id'],row['state']) for row in turns],[('first-owner','completedSuccess')])
+        self.assertIn('fixed native response',turns[0]['answer'])
+
     def test_original_queue_uses_v4_schema_and_one_native_history_writer(self):
         scope={'workspacePath':str(self.work),'sessionId':'task-owner','model':{'providerId':'oMLX','modelId':'fixture-model'}}
         self.call('session','createSession',scope)
@@ -51,20 +66,21 @@ class NativeTaskFacade(unittest.TestCase):
 
     def test_original_config_option_uses_cas_and_updates_real_native_policy(self):
         scope={'workspacePath':str(self.work),'sessionId':'config-cas','mode':'build','model':{'providerId':'oMLX','modelId':'fixture-model'}}
-        snapshot=self.call('session','createSession',scope)
+        # Pi lacks a native plan. Exercise the real plan-capable Codex adapter.
+        snapshot=self.call('session','createSession',scope,executor='codex')
         self.assertEqual(snapshot['session']['mode'],'build')
         actor=next(iter(self.server.native_actors.actors.values()))
-        self.assertEqual(actor.resources.context['permission'],'workspace-write')
-        for mode in ('plan','guarded'):
-            options=self.call('tasks','setConfigOption',{'taskId':'config-cas','configId':'mode','value':mode})
+        self.assertEqual(actor.resources.context['permission'],'read-only')
+        for mode in ('guarded','plan','guarded'):
+            options=self.call('tasks','setConfigOption',{'taskId':'config-cas','configId':'mode','value':mode},executor='codex')
             self.assertTrue(options)
-            snapshot=self.call('session','readSession',{'workspacePath':str(self.work),'sessionId':'config-cas'})
+            snapshot=self.call('session','readSession',{'workspacePath':str(self.work),'sessionId':'config-cas'},executor='codex')
             self.assertEqual(snapshot['session']['mode'],mode)
             actors=list(self.server.native_actors.actors.values())
             self.assertEqual(actors[-1].resources.context['permission'],'read-only' if mode=='plan' else 'workspace-write')
         self.assertEqual(self.model.calls,[])
         receipts=self.server.native_services.sessions['config-cas']['commandReceipts']
-        self.assertEqual(len(receipts),2)
+        self.assertEqual(len(receipts),3)
         self.assertEqual({row['status'] for row in receipts.values()},{'accepted'})
 
     def _seed_archived_native(self,sid):

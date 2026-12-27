@@ -27,6 +27,7 @@ export interface AttachmentUploadAgent {
 export interface AttachmentUploadWorkspace {
   workspacePath: string;
   workspaceIdentity?: string;
+  localRow?: true;
 }
 
 export interface AttachmentUploadProgress {
@@ -132,7 +133,8 @@ export async function uploadAttachmentTransaction(
   }
   const bytes = decodeBase64(input.dataBase64);
   if (bytes.byteLength !== decodedBytes) throw new Error("proto.invalidBase64");
-  const uploadId = createUploadId();
+  // 与本机会话的消息附件共用上传归属，避免进入内核自己的 V4 附件存储。
+  const uploadId = workspace.localRow ? `natsum-wire:${crypto.randomUUID()}` : createUploadId();
   const common = { ...workspace, sessionId: input.sessionId, uploadId };
   const totalChunks = Math.ceil(bytes.byteLength / ATTACHMENT_UPLOAD_CHUNK_BYTES);
   const beginParams: GloomAgentAttachmentBeginParams = {

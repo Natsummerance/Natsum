@@ -17,7 +17,7 @@ import {
   buildServerRemoteWorkspaceIdentity,
   remoteHostIdFromWorkspaceIdentity,
 } from "@gloom/shared";
-import { createCoreHttpServer } from "../../../../../gloom-server-cli/src/server-core/http.js";
+import { createCoreHttpServer } from "../source-server-http.js";
 
 const execGit = promisify(execFile);
 const testHome = process.env.HOME;

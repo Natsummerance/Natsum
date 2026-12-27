@@ -7,6 +7,7 @@ import pdfIcon from "@/assets/plugin-icons/pdf.png";
 import presentationsIcon from "@/assets/plugin-icons/presentations.png";
 import spreadsheetsIcon from "@/assets/plugin-icons/spreadsheets.png";
 import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js";
+import { builtinPluginId, hasLocalPluginCatalog } from "@/lib/pluginStoreNavigation.js";
 
 const ASSETS = "https://cdn-gloom.ai/gloom/official-plugin/assets";
 
@@ -564,5 +565,23 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
 
 export function getRecommendedPromptPool(isOfficeMode: boolean): DraftSuggestedPromptItem[] {
   const mode = isOfficeMode ? "office" : "coding";
-  return featureSuggestedPrompts.filter((item) => item.mode === mode);
+  const items = featureSuggestedPrompts.filter((item) => item.mode === mode);
+  if (!hasLocalPluginCatalog) return items;
+  // 只转换内置语料，用户输入、已保存的指令和第三方市场的 ID 保持原样。
+  return items.flatMap((item): DraftSuggestedPromptItem[] => {
+    const sourceId = item.plugin?.stableId;
+    if (sourceId && /^(?:hexin|lark-cli|tianyancha|wind)@gloom-plugins-official$/.test(sourceId)) return [];
+    const { iconUrl, ...local } = item;
+    const result = iconUrl && !iconUrl.startsWith(ASSETS) ? item : local;
+    if (!sourceId || !item.plugin) return [result];
+    const stableId = builtinPluginId(sourceId);
+    return [{
+      ...result,
+      plugin: { ...item.plugin, stableId },
+      prompt: {
+        cn: item.prompt.cn?.replaceAll(`plugin://${sourceId}`, `plugin://${stableId}`),
+        en: item.prompt.en?.replaceAll(`plugin://${sourceId}`, `plugin://${stableId}`),
+      },
+    }];
+  });
 }

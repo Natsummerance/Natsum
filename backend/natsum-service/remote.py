@@ -130,22 +130,24 @@ class RemoteBinding:
             port=registration['remotePort']
             if type(port) is not int or not 1<=port<=65535:raise ValueError('Invalid reverse port')
             with self.lock:
+                # A stop or login change must not race between the generation
+                # check and publishing an old tunnel to a new account.
                 stale=generation!=self.generation
+                if not stale:
+                    env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
+                    env['AUTH']=registration['auth']
+                    command=[str(binary),'client','--keepalive','20s']
+                    if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
+                    command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
+                    self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                                                  text=True,start_new_session=True)
+                    self.registration=(account,row,registration)
+                    self.info.update(deviceId=registration['deviceId'],pocketUrl='/natsum/devices/'+registration['deviceId']+'/',reason='正在连接 DeekSuck Pocket')
+                    process=self.process
             if stale:
                 try:account._request('POST','/api/harness/devices/'+registration['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
                 except AuthError:pass
                 return
-            with self.lock:
-                env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
-                env['AUTH']=registration['auth']
-                command=[str(binary),'client','--keepalive','20s']
-                if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
-                command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
-                self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
-                                              text=True,start_new_session=True)
-                self.registration=(account,row,registration)
-                self.info.update(deviceId=registration['deviceId'],pocketUrl='/natsum/devices/'+registration['deviceId']+'/',reason='正在连接 DeekSuck Pocket')
-                process=self.process
             with process.stderr:
                 for line in process.stderr:
                     with self.lock:
@@ -159,8 +161,14 @@ class RemoteBinding:
             with self.lock:
                 if generation==self.generation:self.info.update(enabled=False,online=False,reason=error.message if isinstance(error,(ModelError,AuthError)) else '远控连接未建立，请检查 DeekSuck 服务状态')
 
-    def stop(self,*,revoke=False):
+    def stop(self,*,revoke=False,if_expired=False):
         with self.lock:
+            if if_expired:
+                # A window or a newly opened workspace can have no desktop
+                # cookie while the device owner is still authenticated.
+                if not self.owner or not self.info.get('enabled'):return
+                bound=self.account._get(self.token) if self.account else None
+                if bound and bound['user']['id']==self.owner['id']:return
             self.generation+=1
             process=self.process;self.process=None
             registration=self.registration;self.registration=None
@@ -188,6 +196,9 @@ class RemoteBinding:
         if not isinstance(value,str):return None
         with self.lock:
             if not self.registration or not self.info.get('enabled'):return None
-            account,_,registration=self.registration
+            account,registered,registration=self.registration
             if not hmac.compare_digest(value.encode(),registration['auth'].encode()):return None
-            return self.token if account._get(self.token) else None
+            current=account._get(self.token)
+            if not self.owner or not current or account is not self.account:return None
+            if not (registered['user']['id']==self.owner['id']==current['user']['id']):return None
+            return self.token

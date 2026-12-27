@@ -1128,6 +1128,7 @@ const jaJP: Record<string, string> = {
     "システムはこれらの内容を自動でスキャンしたり伏せ字にしたりしません。共有前に各項目を確認してください。",
   "conversationShare.import.source": "共有からインポート: {title}",
   "conversationShare.import.dividerLabel": "共有からインポート",
+  "conversationShare.import.removeReference": "共有コンテキストを外す",
   "conversationShare.import.fallbackRemoteWorkspace":
     "共有からインポート: {title}。現在のワークスペースはリモートで、インポートはまだ対応していないため、ローカルワークスペース {workspacePath}にセッションを作成しました。",
   "conversationShare.import.fallbackDefaultWorkspace":

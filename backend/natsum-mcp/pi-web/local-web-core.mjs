@@ -1,7 +1,7 @@
 /** Reuse the reviewed Harness search engine and reader, without credentials. */
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import {publicAddress, publicDispatcher} from './public-network.mjs';
+import {publicAddress, fetchPublic} from './public-network.mjs';
 import { search } from './dsh/engines.js';
 import { createFetchProvider } from './dsh/fetch.js';
 import { wrapUntrustedContent } from './dsh/untrusted.js';
@@ -22,19 +22,35 @@ async function directPublicFetch(value,timeoutMs,signal,userAgent,maxBytes) {
   let url=value;
   for(let count=0;count<6;count++) {
     url=String(await publicURL(url));
-    const response=await fetch(url,{dispatcher:publicDispatcher,redirect:'manual',signal:combined,headers:{'User-Agent':userAgent}});
+    const response=await fetchPublic(url,{signal:combined,headers:{'User-Agent':userAgent}});
     if([301,302,303,307,308].includes(response.status)&&response.headers.has('location')) {
       await response.body?.cancel();url=new URL(response.headers.get('location'),url).href;continue;
     }
-    const mime=response.headers.get('content-type')||'';
-    if(!/text\/|json|xml|html/.test(mime)){await response.body?.cancel();return {url,statusCode:response.status,contentType:mime,body:{kind:'binary',content:''},truncated:false};}
+    // HTTP errors often have no Content-Type. Expose the actual status before
+    // the upstream Markdown converter can mistake that response for a file.
+    const mime=(response.headers.get('content-type')||'').split(';',1)[0].trim().toLowerCase();
+    if(!response.ok){
+      await response.body?.cancel();
+      return {url,statusCode:response.status,contentType:mime,body:{kind:'text',content:''},truncated:false};
+    }
+    if(mime&&!/^(?:text\/[^/]+|application\/(?:[a-z0-9.+-]+\+)?(?:json|xml|xhtml\+xml))$/.test(mime)){
+      await response.body?.cancel();
+      return {url,statusCode:response.status,contentType:mime,body:{kind:'binary',content:''},truncated:false};
+    }
     const reader=response.body?.getReader();const chunks=[];let size=0,truncated=false;
     if(reader) {
       try {while(true){const {value,done}=await reader.read();if(done)break;const rest=maxBytes-size;if(value.length>rest){chunks.push(value.subarray(0,rest));truncated=true;break;}chunks.push(value);size+=value.length;if(size===maxBytes){truncated=true;break;}}}
       finally {await reader.cancel();}
     }
-    const content=Buffer.concat(chunks).toString('utf8');
-    return {url,statusCode:response.status,contentType:mime,body:{kind:/html/.test(mime)?'html':'text',content},truncated};
+    const bytes=Buffer.concat(chunks);
+    let content;
+    try{content=new TextDecoder('utf-8',{fatal:!mime}).decode(bytes,{stream:truncated});}catch{}
+    // An omitted header is not itself a binary marker. Only accept valid
+    // UTF-8 without binary controls. Explicit binary media types never enter.
+    if(content===undefined||(!mime&&/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/.test(content)))
+      return {url,statusCode:response.status,contentType:mime,body:{kind:'binary',content:''},truncated:false};
+    const html=mime?mime==='text/html'||mime==='application/xhtml+xml':/^\s*<(?:!doctype\s+html\b|html\b)/i.test(content);
+    return {url,statusCode:response.status,contentType:mime,body:{kind:html?'html':'text',content},truncated};
   }
   throw Error('网页重定向次数过多。');
 }

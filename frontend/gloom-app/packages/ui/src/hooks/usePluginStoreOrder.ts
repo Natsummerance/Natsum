@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PluginStoreOrder } from "@gloom/shared";
-import { useServices } from "@/hooks/useServices.js";
+import { usePublishedClientConfig } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
 
 /** 只持有当前页面投影；请求合并与 TTL 统一归 Host 配置服务管理。 */
 export function usePluginStoreOrder(enabled = true) {
-  const { clientConfigService: service } = useServices();
+  const service = usePublishedClientConfig();
   const [snapshot, setSnapshot] = useState<{
     service: typeof service;
     order: PluginStoreOrder | null;
@@ -13,6 +13,7 @@ export function usePluginStoreOrder(enabled = true) {
   const generation = useRef(0);
   const refresh = useCallback(
     async (forceRefresh = false) => {
+      if (!service) return;
       const current = ++generation.current;
       try {
         const { pluginStoreOrder: order } = await service.getSnapshot({ forceRefresh });
@@ -33,5 +34,5 @@ export function usePluginStoreOrder(enabled = true) {
     };
   }, [enabled, refresh]);
 
-  return { order: snapshot?.service === service ? snapshot.order : null, refresh };
+  return { order: service && snapshot?.service === service ? snapshot.order : null, refresh };
 }

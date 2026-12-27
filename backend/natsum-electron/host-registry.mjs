@@ -4,13 +4,13 @@
 import {createNatsumElectronServiceRegistry,getNatsumElectronRegistryPorts} from './service-registry.mjs';
 import {createNatsumElectronHostPorts} from './host-ports.mjs';
 import {createElectronPrivateSettingProxy} from './private-setting-ports.mjs';
-import {serviceDescriptors} from './dist/upstream-host.mjs';
+import {collectBrowserAmbientContext,selectGenUiModelContext,serviceDescriptors} from './dist/upstream-host.mjs';
 import {createNatsumServiceBridge} from '../natsum-core/src/upstream-window-controller.mjs';
 import {attachNatsumBrowserExecutor} from './host-browser-executor.mjs';
 
 export function createNatsumElectronHostRegistry({owner,executor,taskRows,postToMain,registerSandbox,navigation,resolveSource,browserControlExecutor,cuaOperationStateReporter,onCuaPipSessionLifecycle,onError=console.error}){
  if(typeof owner?.request!=='function'||typeof owner?.requestPrivate!=='function')throw Error('Verified Natsum owner transport required');
- const requestPrivate=(method,args)=>owner.requestPrivate(method,args);
+ const requestPrivate=(method,args,signal)=>owner.requestPrivate(method,args,signal);
  // The original Gloom plugin catalog/config is owned by the real ZCode
  // management runtime. It is separate from the currently selected chat kernel.
  const pluginBridge=createNatsumServiceBridge({request:owner.request,workspacePath:()=>owner.context.workspace,executor:()=> 'zcode',onError});
@@ -45,6 +45,26 @@ export function createNatsumElectronHostRegistry({owner,executor,taskRows,postTo
   readAccount:()=>requestPrivate('account.getIdentity',[])});
  const runtime=host.attachMain({postToMain,registerSandbox});
  const hostCallbacks={};
+ if(browserControlExecutor)hostCallbacks.ambient=async(params,context)=>{
+  if(!context.workspacePath||params.workspacePath!==context.workspacePath||params.clientMode!=='desktop-continuous'||
+     !params.sessionId||params.remoteSessionId||params.workspaceIdentity)throw Error('Invalid browser context target');
+  context.assertCurrent();
+  const [state,widgets]=await Promise.all([
+   collectBrowserAmbientContext(browserControlExecutor,params),
+   runtime.services.genUi.listState({workspacePath:params.workspacePath,sessionId:params.sessionId})
+    .then(selectGenUiModelContext).catch(()=>[]),
+  ]);
+  context.assertCurrent();
+  if(!state&&!widgets.length)return null;
+  // Ambient state is a hint. Do not copy credentials, query parameters,
+  // document fragments or a list of inactive pages to a model endpoint.
+  if(state?.currentUrl){
+   const url=new URL(state.currentUrl);
+   url.search='';url.hash='';
+   state.currentUrl=url.href;
+  }
+  return {...(state?{browser:state}:{}),...(widgets.length?{widgets}:{})};
+ };
  if(typeof navigation?.openSession==='function')hostCallbacks['appControl.openSession']=async(params,context)=>{
   const metadata=params.binding;
   if(!metadata||typeof metadata.connectionId!=='string'||!metadata.connectionId||metadata.sourceServerId!=='local'||!params.session||params.session.sourceServerId!=='local')throw Error('Original local App navigation binding required');

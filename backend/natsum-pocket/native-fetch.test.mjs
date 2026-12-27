@@ -35,6 +35,7 @@ test('nativeFetch streams raw upload/HTML response through the paired Pocket wit
   const pair=await fetch(origin+'/pair',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({code:gateway.pairing.code})});
   assert.equal(pair.status,204);const cookie=pair.headers.get('set-cookie').split(';')[0];
   outgoing=request(origin+'/natsum-files/v1/natsum/nativeFetch',{method:'POST',headers:{Cookie:cookie,Origin:origin,
+   'X-Natsum-Local-Capability':'untrusted','X-Natsum-Remote-Auth':'untrusted','X-Natsum-Client-Mode':'desktop-continuous',
    'Content-Type':'application/octet-stream','Content-Length':original.first.length+original.last.length,'X-Natsum-Intent':'1','X-Natsum-Executor':'dsh',
    'X-Natsum-Workspace':encodeURIComponent('/fixture/工作区'),'X-Natsum-Native-Session':'frozen-session','X-Natsum-Native-Route':encodeURIComponent('api/dumps-chat-import/archive?workspaceId=fixture'),'X-Natsum-Native-Method':'POST'}},res=>{
     const chunks=[];assert.equal(res.statusCode,202);assert.equal(res.headers['x-original-native'],'yes');
@@ -48,5 +49,8 @@ test('nativeFetch streams raw upload/HTML response through the paired Pocket wit
   assert.equal(upstreamHeaders.host,new URL(target).host);assert.equal(upstreamHeaders['x-natsum-intent'],'1');assert.equal(upstreamHeaders['x-natsum-executor'],'dsh');
   assert.equal(upstreamHeaders['x-natsum-native-session'],'frozen-session');assert.equal(decodeURIComponent(upstreamHeaders['x-natsum-native-route']),'api/dumps-chat-import/archive?workspaceId=fixture');
   assert.equal(decodeURIComponent(upstreamHeaders['x-natsum-workspace']),'/fixture/工作区');
+  assert.equal(upstreamHeaders['x-natsum-client-mode'],'web-remote-replayable');
+  assert.equal(upstreamHeaders['x-natsum-local-capability'],undefined);
+  assert.equal(upstreamHeaders['x-natsum-remote-auth'],undefined);
  }finally{outgoing?.destroy();await gateway.close();upstream.closeAllConnections();await new Promise(resolve=>upstream.close(resolve));await rm(temp,{recursive:true,force:true});}
 });

@@ -10,6 +10,7 @@ import {
 import type { GloomElicitationQuestion, GloomElicitationRequest } from "@gloom/shared";
 import type { InteractionAutoResolution } from "@gloom/shared/gloom-protocol-v4";
 import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from "lucide-react";
+import { MessageResponse } from "@/components/ai-elements/message.js";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -19,8 +20,19 @@ import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
 import type { ElicitationFormDraft } from "@/store/gloomSessionStoreTypes.js";
 import { useGloomIntl } from "./i18n/IntlProvider.js";
 
+interface ElicitationDialogQuestion extends GloomElicitationQuestion {
+  allowFreeText?: boolean;
+  detail?: string;
+  /** 外部内核的批准值不统一，必须由用户明确选择。 */
+  approvalValue?: string;
+}
+
+export interface ElicitationDialogRequest extends GloomElicitationRequest {
+  questions?: ElicitationDialogQuestion[];
+}
+
 interface ElicitationDialogProps {
-  request: GloomElicitationRequest;
+  request: ElicitationDialogRequest;
   autoResolution?: InteractionAutoResolution;
   onRespond: (
     requestId: string,
@@ -102,7 +114,7 @@ function useElicitationCountdownSeconds(autoResolution: InteractionAutoResolutio
   return getElicitationCountdownSeconds(autoResolution, clockNow);
 }
 
-export interface NormalizedElicitationQuestion extends GloomElicitationQuestion {
+export interface NormalizedElicitationQuestion extends ElicitationDialogQuestion {
   key: string;
 }
 
@@ -162,9 +174,9 @@ export function resolveElicitationCustomInputKeyAction(event: {
 }
 
 export function normalizeElicitationQuestions(
-  request: GloomElicitationRequest,
+  request: ElicitationDialogRequest,
 ): NormalizedElicitationQuestion[] {
-  const sourceQuestions =
+  const sourceQuestions: ElicitationDialogQuestion[] =
     request.questions && request.questions.length > 0
       ? request.questions
       : [
@@ -180,6 +192,9 @@ export function normalizeElicitationQuestions(
     key: `${index}:${question.question}`,
     question: question.question,
     header: question.header,
+    ...(question.allowFreeText === false ? { allowFreeText: false } : {}),
+    ...(question.detail ? { detail: question.detail } : {}),
+    ...(question.approvalValue ? { approvalValue: question.approvalValue } : {}),
     options: question.options.map((option) => ({
       value: option.value,
       label: option.label || option.value,
@@ -210,7 +225,9 @@ export function createInitialElicitationDrafts(
         request.answerDrafts?.[`answer_${index}`] ?? request.answerDrafts?.[String(index)] ?? [];
       const optionValues = new Set(question.options.map((option) => option.value));
       const selectedValues = draftValues.filter((value) => optionValues.has(value));
-      const customAnswer = draftValues.filter((value) => !optionValues.has(value)).join(", ");
+      const customAnswer = question.allowFreeText === false
+        ? ""
+        : draftValues.filter((value) => !optionValues.has(value)).join(", ");
       return [question.key, { selectedValues, customAnswer }];
     }),
   );
@@ -234,7 +251,7 @@ function getQuestionOptionCount(question: NormalizedElicitationQuestion | undefi
   if (!question) {
     return 0;
   }
-  return question.options.length + 1;
+  return question.options.length + (question.allowFreeText === false ? 0 : 1);
 }
 
 function getPreferredActiveOptionIndex(
@@ -265,7 +282,10 @@ function getQuestionAnswers(question: NormalizedElicitationQuestion, drafts: Dra
     selectedValues: [],
     customAnswer: "",
   };
-  const customAnswer = draft.customAnswer.trim();
+  // 意见框不能把恰好等于批准或自动编辑选项 ID 的文本转换成授权。
+  const text = draft.customAnswer.trim();
+  const reserved = question.approvalValue && question.options.some((option) => option.value === text);
+  const customAnswer = question.allowFreeText === false || reserved ? "" : text;
   return [...draft.selectedValues, ...(customAnswer ? [customAnswer] : [])];
 }
 
@@ -354,7 +374,7 @@ function ElicitationDialogContent({
     () => initialFormDraft?.questionIndex ?? normalizeInitialQuestionIndex(request, questions),
   );
   const [activeOptionIndex, setActiveOptionIndex] = useState(() =>
-    isPlanApprovalElicitationRequest(request) ? 0 : -1,
+    isPlanApprovalElicitationRequest(request) && !questions[0]?.approvalValue ? 0 : -1,
   );
   const [drafts, setDrafts] = useState<DraftState>(
     () => initialFormDraft?.drafts ?? createInitialElicitationDrafts(questions, request),
@@ -491,7 +511,7 @@ function ElicitationDialogContent({
   // 用户通过方向键/Tab 将焦点移到某选项后点继续/提交，代表意图选择该选项，此时自动补选。
   // 若用户从未按键导航（activeOptionIndex 仍为 -1），提交空答案即为明确的跳过意图。
   const getDraftsWithAutoSelectedOption = useCallback((): DraftState => {
-    if (!currentQuestion || currentQuestion.multiSelect) {
+    if (!currentQuestion || currentQuestion.multiSelect || currentQuestion.approvalValue) {
       return drafts;
     }
     if (activeOptionIndex < 0) {
@@ -559,6 +579,7 @@ function ElicitationDialogContent({
     if (
       isPlanApproval &&
       currentQuestion &&
+      !currentQuestion.approvalValue &&
       getQuestionAnswers(currentQuestion, drafts).length === 0
     ) {
       const approveOption = currentQuestion.options.find(
@@ -741,11 +762,11 @@ function ElicitationDialogContent({
     const isSelected = currentDraft?.selectedValues.includes(option.value) === true;
     const isActive = activeOptionIndex >= 0 && activeOptionIndex === index;
     const optionLabel =
-      isPlanApproval && option.value === PLAN_APPROVAL_APPROVE_VALUE
+      isPlanApproval && option.value === (question.approvalValue ?? PLAN_APPROVAL_APPROVE_VALUE)
         ? intl.formatMessage({ id: "chat.elicitation.planApproval.approve" })
         : option.label;
     const optionDescription =
-      isPlanApproval && option.value === PLAN_APPROVAL_APPROVE_VALUE
+      isPlanApproval && option.value === (question.approvalValue ?? PLAN_APPROVAL_APPROVE_VALUE)
         ? intl.formatMessage({
             id: "chat.elicitation.planApproval.approveDescription",
           })
@@ -1078,6 +1099,17 @@ function ElicitationDialogContent({
 
             {currentQuestion ? (
               <div className="space-y-3">
+                {currentQuestion.detail ? (
+                  <div className="min-w-0 px-1 [overflow-wrap:anywhere]">
+                    {isPlanApproval ? (
+                      <MessageResponse className="min-w-0 break-words">
+                        {currentQuestion.detail}
+                      </MessageResponse>
+                    ) : (
+                      <pre className="whitespace-pre-wrap text-ui-sm">{currentQuestion.detail}</pre>
+                    )}
+                  </div>
+                ) : null}
                 <div
                   role={currentQuestion.multiSelect ? "group" : "listbox"}
                   aria-label={titleQuestion}
@@ -1086,7 +1118,8 @@ function ElicitationDialogContent({
                   {currentQuestion.options.map((option, index) =>
                     renderOption(currentQuestion, option, index),
                   )}
-                  {renderCustomInput(currentQuestion, currentQuestion.options.length)}
+                  {currentQuestion.allowFreeText !== false &&
+                    renderCustomInput(currentQuestion, currentQuestion.options.length)}
                 </div>
               </div>
             ) : (
@@ -1152,6 +1185,7 @@ function ElicitationDialogContent({
                 type="button"
                 size="lg"
                 onClick={questions.length === 0 ? submit : continueOrSubmit}
+                disabled={!!currentQuestion?.approvalValue && !getQuestionAnswers(currentQuestion, drafts).length}
                 className="bg-brand text-foreground-inverse hover:bg-brand/80"
               >
                 {intl.formatMessage({ id: primaryActionMessageId })}

@@ -132,7 +132,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   banner?: ReactNode;
   className?: string;
 }) {
-  const { intl } = useGloomIntl();
+  const { intl, locale } = useGloomIntl();
   const platform = usePlatform();
   const openRewards = useOpenRewards();
   const interfaceMode = useGloomStore((state) => state.interfaceMode);
@@ -142,7 +142,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
   const isRestoringOAuthSession = useGloomStore((state) => state.isRestoringOAuthSession);
   const natsum = useContext(NatsumIntegration);
-  const profileBadge = natsum ? natsum.username ?? "本机工作区" : getSidebarProfileBadge(user, intl.formatMessage);
+  const profileBadge = natsum ? natsum.username ?? (locale === "en-US" ? "Local workspace" : "本机工作区") : getSidebarProfileBadge(user, intl.formatMessage);
   const avatarFallbackText = getAvatarFallbackText(user);
   const avatarKey = user?.avatarUrl ?? user?.id ?? "guest";
   const showAuthRestoreLoading = !user && isRestoringOAuthSession;

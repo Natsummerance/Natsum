@@ -54,6 +54,9 @@ export function useWorkspaceHookInlineTrust(input: {
     findWorkspaceHookReviewBinding(state.bindings, input.workspacePath, input.workspaceIdentity),
   );
   const activeReviewInteractionId = activeReview?.request.interactionId;
+  const commandAvailable = useWorkspaceHookReviewStore((state) => Boolean(
+    findWorkspaceHookCommandBinding(state.commandBindings, input.workspacePath, input.workspaceIdentity),
+  ));
   const hasWorkspaceGrantAuthority =
     canUseHooksService && Boolean(hooksService!.grantWorkspaceHookTrust);
   const trustActionAvailable = useWorkspaceHookReviewStore(
@@ -101,13 +104,14 @@ export function useWorkspaceHookInlineTrust(input: {
   ]);
 
   const trustHook = useCallback(
-    async (hook: Hook) => {
+    async (hook: Hook, restrict?: "disable" | "revoke") => {
       if (!canUseHooksService) return;
       const service = hooksService!;
       setTrustingHookId(hook.id);
       try {
         const result = await trustWorkspaceHookWithReview({
           hook,
+          restrict,
           workspacePath: input.workspacePath,
           workspaceIdentity: input.workspaceIdentity,
           grantWorkspacePath: loadWorkspacePath,
@@ -166,6 +170,7 @@ export function useWorkspaceHookInlineTrust(input: {
 
   return {
     activeReviewInteractionId,
+    commandAvailable,
     trustActionAvailable,
     trustingHookId,
     trustHook,

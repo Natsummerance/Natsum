@@ -73,9 +73,37 @@ def journal(runs,key,sid=None):
     if not isinstance(row,dict) or row.get('runId')!=key:return None
     if not all(k in row for k in ('parentSessionId','status','scope','name','updatedAt','artifacts')):return None
     if sid is not None and row['parentSessionId']!=sid:return None
+    if row.get('cwd',runs.workspace)!=runs.workspace:return None
     if row['status']=='running' and key not in runs.workflows:
         row.update(status='stopped',stopReason='interrupted')
     return row
+
+
+def session_journals(runs,sid,limit=8):
+    """Find a workspace's runs even before a model turn exists.
+
+    The workspace owner holds the exclusive journal lease. Index IDs and
+    timestamps once on cold open, then update on atomic publication. Reread
+    every matched ID so removal, status and session ownership stay authoritative.
+    """
+    if not runs or not getattr(runs,'lease',None) or not isinstance(sid,str) or not sid:return []
+    with runs.lock:
+        index=getattr(runs,'_workflow_index',None)
+        if index is None:
+            index={}
+            for path in directory(runs).glob('*.json'):
+                row=journal(runs,path.stem)
+                if row and isinstance(row['parentSessionId'],str) and type(row['updatedAt']) in (int,float):
+                    index.setdefault(row['parentSessionId'],{})[path.stem]=row['updatedAt']
+            runs._workflow_index=index
+        keys=sorted(index.get(sid,{}).items(),key=lambda pair:pair[1],reverse=True)
+    result=[]
+    for key,_ in keys:
+        row=journal(runs,key,sid)
+        if row:
+            result.append(row)
+            if len(result)>=limit:break
+    return result[::-1]
 
 
 def owns_session(runs,sid,run_id=None):
@@ -87,10 +115,10 @@ def owns_session(runs,sid,run_id=None):
             live=runs.workflows.get(run_id)
             if live:return live.sid==sid
         return journal(runs,run_id,sid) is not None
-    if not re.fullmatch(r'[a-f0-9]{32}',sid):return False
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,256}',sid):return False
     with runs.lock:
         if any(w.sid==sid for w in runs.workflows.values()):return True
-    return any(journal(runs,p.stem,sid) for p in directory(runs).glob('*.json'))
+    return bool(session_journals(runs,sid,1))
 
 
 def cancel_workflow(runs,sid,key):
@@ -101,8 +129,11 @@ def cancel_workflow(runs,sid,key):
         if live and live.sid==sid:
             if live.row['status']!='running' or live.cancel_requested.is_set():return False
             live.cancel_requested.set()
-            current=live.current
-            if current and not runs.rows[current]['done']:runs.cancel(current)
+            current=set(live.inflight)
+            if live.current:current.add(live.current)
+            for rid in current:
+                if rid in runs.rows and not runs.rows[rid]['done']:runs.cancel(rid)
+            runs.lock.notify_all()
             return True
     if journal(runs,key,sid):return False
     raise ModelError(404,'workflow_not_found','未找到该会话的工作流')
@@ -113,6 +144,21 @@ def summaries(row):
     return sorted(latest.values(),key=lambda item:not item.get('primary'))
 
 
+def recoverable(runs,row):
+    if not row or row.get('status')!='stopped' or row.get('supersededBy') or row.get('unsafeToResume'):return False
+    return all((directory(runs)/(row['runId']+suffix)).is_file() for suffix in ('.state','.engine'))
+
+
+def engine_snapshot(runs,row):
+    if not row:return None
+    try:data=json.loads((directory(runs)/(row['runId']+'.engine')).read_text())
+    except (FileNotFoundError,ValueError):return None
+    record=data.get('run') if isinstance(data,dict) else None
+    if (not isinstance(record,dict) or record.get('runId')!=row['runId'] or
+            record.get('parentSessionId')!=row['parentSessionId']):return None
+    return data
+
+
 def merge_history(runs,result,p):
     if not runs:return result
     entries={s['runId']:s for s in result['runs']}
@@ -121,24 +167,33 @@ def merge_history(runs,result,p):
         row=journal(runs,path.stem)
         if not row or row.pop('scope')!=p.get('scope','project'):continue
         if p.get('name') and p['name']!=row['name']:continue
+        row={k:row[k] for k in ('name','runId','parentSessionId','toolCallId','status','stopReason','spentTokens',
+             'createdAt','updatedAt','cwd','args','artifacts','supersededBy','resumedFrom') if k in row}
         row['artifacts']=summaries(row)
         entries[path.stem]=row
     return {**result,'runs':sorted(entries.values(),key=lambda r:r['updatedAt'],reverse=True)[:limit]}
 
 
 class SavedRun:
-    def __init__(self,runs,token,remote,params,inspection):
+    def __init__(self,runs,token,remote,params,inspection,*,session_id=None):
         self.runs=runs
         self.server=runs.server
         self.token=token
         self.remote=remote
         self.executor=params.get('executor')
-        self.selection=params.get('selection') or {}
-        self.sid=uuid4().hex
+        self.selection={k:v for k,v in (params.get('selection') or {}).items() if k in ('id','provider','effort') and isinstance(v,str)}
+        self.sid=session_id or uuid4().hex
         self.key=uuid4().hex
         self.actors={}
         self.cancel_requested=threading.Event()
         self.current=None
+        self.inflight={}
+        self.admitting={}
+        self.resume_results={}
+        self.state={}
+        self.restore_key=None
+        self.state_lock=threading.RLock()
+        self.finished=threading.Event()
         self.row=dict(name=params['name'],scope=params.get('scope','project'),runId=self.key,
                       parentSessionId=self.sid,toolCallId='launch-'+self.key,status='running',spentTokens=0,
                       createdAt=clock(),cwd=runs.workspace,args=params.get('args',{}),artifacts=[])
@@ -150,8 +205,10 @@ class SavedRun:
         if len(json.dumps(self.row['args']).encode())<=4096:self.launch['args']=self.row['args']
 
     def save(self):
-        self.row['updatedAt']=clock()
-        self.write(self.key+'.json',self.row)
+        with self.state_lock:
+            self.row['updatedAt']=clock()
+            if self.state:self.write(self.key+'.state',self.state)
+            self.write(self.key+'.json',self.row)
 
     def write(self,filename,data):
         root=directory(self.runs)
@@ -161,7 +218,43 @@ class SavedRun:
             with os.fdopen(os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as stream:
                 json.dump(data,stream,ensure_ascii=False)
             os.replace(tmp,root/filename)
+            if filename.endswith('.json') and data.get('parentSessionId')==self.sid:
+                with self.runs.lock:
+                    index=getattr(self.runs,'_workflow_index',None)
+                    if index is not None:
+                        index.setdefault(self.sid,{})[data['runId']]=data['updatedAt']
         finally:tmp.unlink(missing_ok=True)
+
+    def request(self,op,**fields):
+        # Deliberately separate from /workflow. The browser cannot name a journal
+        # directory, provide an inherited checkpoint, or answer a managed ask.
+        metadata=dict(root=str(directory(self.runs)),limit=self.row.get('maxConcurrency',1),
+                      toolCallId=self.row['toolCallId'],name=self.row['name'],restore=self.restore_key,
+                      resumedFrom=self.row.get('resumedFrom'))
+        return exchange(self.server,'managed',managed=metadata,request=dict(op=op,runId=self.key,**fields))
+
+    def launch_packet(self,params):
+        root=directory(self.runs)
+        root.mkdir(exist_ok=True,mode=0o700)
+        require(not root.is_symlink(),'工作流存储目录无效')
+        with self.runs.lock:
+            if self.runs.closed:raise ModelError(409,'closed','项目已关闭')
+            if (any(w.sid==self.sid for w in self.runs.workflows.values()) or
+                any(r['sessionId']==self.sid and not r['done'] for r in self.runs.rows.values())):
+                raise ModelError(409,'session_busy','当前会话正在运行')
+            self.runs.workflows[self.key]=self
+        try:
+            self.state=dict(version=1,runId=self.key,sessionId=self.sid,workspace=self.runs.workspace,
+                principal=self.runs._principal(self.token),selection=self.selection,executor=self.executor,
+                digest=params['digest'],definition=params['definition'],arguments=params.get('arguments',{}),
+                allowWorkspace=params.get('allowWorkspace') is True,allowCommands=params.get('allowCommands') is True,
+                permission=params['permission'],pending={},settled=getattr(self,'recovered_turns',[]))
+            return self.request('start',sessionId=self.sid,templateId='gloom-dwf-v1',
+                **{key:params[key] for key in ('digest','definition','arguments','permission',
+                   'workspaceRoot','allowWorkspace','allowCommands') if key in params})
+        except Exception:
+            self.close()
+            raise
 
     def publish(self,event):
         record=event['record']
@@ -174,6 +267,26 @@ class SavedRun:
 
     def engine_event(self,frame):
         event=frame['event']
+        self.row['lastEventSequence']=frame['sequence']
+        instance=event.get('instance')
+        if instance and event['type'].startswith('node-'):
+            key=instance['siteId']+'@'+str(instance['ordinal'])
+            graph=self.row.setdefault('graph',{})
+            node=graph.get(key)
+            if not node and len(graph)<1024 and event.get('kind') in ('ask','world-read','world-run'):
+                node=graph[key]=dict(siteId=instance['siteId'],ordinal=instance['ordinal'],
+                    kind='ask' if event['kind']=='ask' else 'world-read',phase='queued')
+            if node:
+                phase=event['type'][5:]
+                if phase in ('queued','dispatched','executing','waiting','repairing','nudged','settled'):
+                    node['phase']=phase
+                    if phase!='settled':
+                        node.pop('outcome',None)
+                        node.pop('cached',None)
+                if event.get('actor'):
+                    node.update(actorSiteId=event['actor']['siteId'],actorOrdinal=event['actor']['ordinal'])
+                for prop in ('phaseName','instructionsHead','outcome','cached'):
+                    if event.get(prop):node[prop]=event[prop]
         if event['type']=='artifact-published':
             # file / markdown 的字节由驱动传入。看板的结构和条目由原引擎单独发出。
             record=event['artifact']
@@ -191,113 +304,168 @@ class SavedRun:
                 break
 
     def submit(self,frame):
+        from workflow_commands import actor_selection
         who=frame.get('persona') or {}
-        requested=who.get('model')
-        model=self.selection['id']
-        provider=self.selection['provider']
-        if requested:
-            prefix,sep,tail=requested.partition('/')
-            if sep and prefix in ('oMLX','DeekSuck'):provider,model=prefix,tail
-            else:model=requested
+        selected=actor_selection(self.selection,who.get('model') or self.row.get('subagentModel'))
         actor=frame['actorId']
         history=self.actors.setdefault(actor,[dict(role='system',content=who['system'])] if who.get('system') else [])
         rid=uuid4().hex
-        item=dict(requestId=rid,queueItemId=rid,task='workflow',provider=provider,model=model,sessionId=self.sid,
-                  executor=self.executor,principal=self.runs._principal(self.token),remoteClient=self.remote,
-                  effort=self.selection.get('effort'),text=frame['prompt'],
+        item=dict(requestId=rid,queueItemId=rid,task='workflow',provider=selected['provider'],model=selected['id'],
+                  sessionId=self.sid,executor=self.executor,principal=self.state['principal'],remoteClient=self.remote,
+                  effort=selected.get('effort'),text=frame['prompt'],
                   workflowStep=dict(runId=self.key,name=self.row['name'],actor=who.get('name') or actor,actorId=actor,
                                     stepId=frame['stepId'],**({'launch':self.launch} if self.launch else {})))
-        self.runs._dispatch(item,account_token=self.token,role_history=history)
+        # Persist the exact turn before admission. A crash between SQL settlement
+        # and engine acknowledgement can then recover its answer, never run it twice.
+        with self.state_lock:
+            self.state['pending'][rid]=dict(stepId=frame['stepId'],actorId=actor)
+            self.save()
+        with self.runs.lock:
+            self.admitting[rid]=(threading.get_ident(),actor)
+        try:
+            self.runs._dispatch(item,account_token=self.token,role_history=history)
+        finally:
+            with self.runs.lock:self.admitting.pop(rid,None)
         self.launch=None
         with self.runs.lock:
-            self.current=rid
+            self.inflight[rid]=frame
+            self.current=next(iter(self.inflight))
             if self.cancel_requested.is_set() and not self.runs.rows[rid]['done']:
                 self.runs.cancel(rid)
 
     def start(self,packet):
-        with self.runs.lock:
-            if self.runs.closed:raise ModelError(409,'closed','项目已关闭')
-            self.runs.workflows[self.key]=self
         try:
-            # 首次准入完成才通知中枢导航。后续轮次由服务持有，页面重载不重发请求。
+            # Only a real, admitted first turn (or a model-free result) can be navigated to.
             first=next((e for e in packet['events'] if e['type']=='model_request'),None)
-            if first:self.submit(first)
+            if first and (first['actorId'],first['stepId']) not in self.resume_results:
+                self.submit(first)
             self.save()
             threading.Thread(target=self.drive,args=(packet,),daemon=True,name='natsum-workflow').start()
             return dict(sessionId=self.sid,runId=self.key,toolCallId=self.row['toolCallId'])
         except Exception:
+            self.abort()
             self.close()
-            try:exchange(self.server,'cancel',runId=self.key)
-            except ModelError:pass
             raise
 
     def close(self):
         self.token=None
         with self.runs.lock:
-            self.runs.workflows.pop(self.key,None)
+            if self.runs.workflows.get(self.key) is self:self.runs.workflows.pop(self.key,None)
             self.runs.history_revision+=1
             self.runs.lock.notify_all()
+        self.finished.set()
         if self.row['status']=='completed':self.runs._drain(self.sid)
 
-    def stop(self):
-        self.row.update(status='stopped',stopReason='user')
-        try:exchange(self.server,'cancel',runId=self.key)
+    def abort(self):
+        with self.runs.lock:
+            for rid in self.inflight:
+                if not self.runs.rows[rid]['done']:self.runs.cancel(rid)
+        try:self.request('cancel')
         except ModelError:pass
 
+    def interrupted(self,turn):
+        if turn.get('tools'):
+            # A cancelled native turn may have committed tool effects without a
+            # final answer. Re-entering that ask cannot be guaranteed safe.
+            self.row['unsafeToResume']=True
+
+    def resolve(self,rid,frame,turn):
+        if turn['state']!='completedSuccess' or not turn['answer'].strip():
+            self.interrupted(turn)
+            packet=self.request('reject',requestId=frame['requestId'],error=turn.get('error') or '模型未返回结果')
+        else:
+            packet=self.request('resolve',requestId=frame['requestId'],result={'text':turn['answer']})
+            self.row['spentTokens']+=int((turn.get('usage') or {}).get('total_tokens') or 0)
+            self.actors[frame['actorId']].extend([dict(role='user',content=frame['prompt']),dict(role='assistant',content=turn['answer'])])
+        with self.state_lock:
+            self.state['pending'].pop(rid,None)
+            self.state.setdefault('settled',[]).append(rid)
+        return packet
+
+    def finish(self,settled):
+        status=settled['status']
+        self.row['status']={'completed':'completed','stopped':'stopped'}.get(status,'errored')
+        if status=='stopped':self.row['stopReason']=settled.get('reason','interrupted')
+        if status=='completed' and self.launch:
+            value=settled.get('artifact')
+            # Keep an empty string distinguishable from a missing result. The
+            # public history bridge cannot attest to a native terminal frame.
+            text=value if isinstance(value,str) and value.strip() else json.dumps(value,ensure_ascii=False)
+            # No ask was dispatched by this run. Retain the original workflow
+            # card and its real final result even in an existing conversation.
+            try:count=len(self.server.history.call(dict(op='load',sessionId=self.sid))['turns'])
+            except ModelError as exc:
+                if exc.status!=404 and exc.code not in ('SESSION_NOT_FOUND','session_not_found','NOT_FOUND'):raise
+                count=0
+            self.server.history.call(dict(op='append',sessionId=self.sid,expectedTurnCount=count,turn=dict(
+                id=self.key,text=self.row['name'],answer=text,reasoning='',started=self.row['createdAt'],ended=clock(),
+                state='completedSuccess',executor=self.executor,provider=self.selection.get('provider'),
+                model=self.selection.get('id'),workflowStep=dict(runId=self.key,name=self.row['name'],actor='workflow',stepId='result',launch=self.launch))))
+
     def drive(self,packet):
-        pending=[]
         try:
             while True:
                 settled=None
-                for e in packet['events']:
-                    require(e.get('runId')==self.key,'工作流事件归属不符')
-                    if e['type']=='model_request':pending.append(e)
-                    elif e['type']=='settlement':settled=e['settlement']
-                    elif e['type']=='artifact':self.publish(e)
-                    elif e['type']=='engine_event':self.engine_event(e)
-                if self.cancel_requested.is_set() and not self.current:
-                    self.stop()
+                recovered=[]
+                for event in packet['events']:
+                    require(event.get('runId')==self.key,'工作流事件归属不符')
+                    kind=event['type']
+                    if kind=='model_request':
+                        existing=any(f['requestId']==event['requestId'] for f in self.inflight.values())
+                        if existing or self.cancel_requested.is_set():continue
+                        replay=self.resume_results.pop((event['actorId'],event['stepId']),None)
+                        if replay:
+                            recovered.append((replay[0],event,replay[1]))
+                        else:self.submit(event)
+                    elif kind=='settlement':settled=event['settlement']
+                    elif kind=='artifact':self.publish(event)
+                    elif kind=='engine_event':self.engine_event(event)
+                    elif kind=='model_cancel':
+                        for rid,frame in tuple(self.inflight.items()):
+                            if event['requestId']==frame['requestId'] and not self.runs.rows[rid]['done']:
+                                self.runs.cancel(rid)
+                if self.cancel_requested.is_set() or settled:
+                    if self.inflight:
+                        with self.runs.lock:
+                            for rid in self.inflight:
+                                if not self.runs.rows[rid]['done']:self.runs.cancel(rid)
+                            self.runs.lock.wait_for(lambda:all(self.runs.rows[rid].get('active') is None for rid in self.inflight))
+                            for rid in self.inflight:
+                                turn=self.runs.rows[rid]['turn']
+                                if turn['state']!='completedSuccess':self.interrupted(turn)
+                    if settled:self.finish(settled)
+                    else:
+                        self.row.update(status='stopped',stopReason='user')
+                        self.abort()
                     return
-                if settled:
-                    self.row['status']={'completed':'completed','stopped':'stopped'}.get(settled['status'],'errored')
-                    if not self.actors and self.row['status']=='completed':
-                        value=settled.get('artifact')
-                        text=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False)
-                        self.server.history.call(dict(op='append',sessionId=self.sid,expectedTurnCount=0,turn=dict(
-                            id=self.key,text=self.row['name'],answer=text,started=self.row['createdAt'],ended=clock(),
-                            state='completedSuccess',executor=self.executor,provider=self.selection.get('provider'),
-                            model=self.selection.get('id'),workflowStep=dict(runId=self.key,name=self.row['name'],actor='workflow',stepId='result',launch=self.launch))))
-                    return
-                self.save()
-                if not pending:
-                    require(packet['pending'],'工作流没有结算事件')
-                    packet=exchange(self.server,'poll',runId=self.key)
+                if packet['events']:self.save()
+                if recovered:
+                    packets=[self.resolve(*args) for args in recovered]
+                    packet=dict(events=[evt for p in packets for evt in p['events']],pending=packets[-1]['pending'])
                     continue
-                frame=pending.pop(0)
-                if not self.current:
-                    if self.cancel_requested.is_set():
-                        self.stop()
-                        return
-                    self.submit(frame)
+                require(packet['pending'],'工作流没有结算事件')
                 with self.runs.lock:
-                    row=self.runs.rows[self.current]
-                    # Runs publishes the terminal turn before releasing its active model request.
-                    self.runs.lock.wait_for(lambda:row['done'] and row.get('active') is None)
-                    turn=row['turn']
-                self.current=None
-                if self.cancel_requested.is_set() or turn['state']=='completedInterrupted':
-                    self.stop()
-                    return
-                if turn['state']!='completedSuccess' or not turn['answer'].strip():
-                    packet=exchange(self.server,'reject',runId=self.key,requestId=frame['requestId'],error=turn.get('error') or '模型未返回结果')
-                    continue
-                self.row['spentTokens']+=int((turn.get('usage') or {}).get('total_tokens') or 0)
-                self.actors[frame['actorId']].extend([dict(role='user',content=frame['prompt']),dict(role='assistant',content=turn['answer'])])
-                packet=exchange(self.server,'resolve',runId=self.key,requestId=frame['requestId'],result={'text':turn['answer']})
-        except Exception:
+                    def ready():
+                        return next((rid for rid in self.inflight if self.runs.rows[rid]['done']
+                                     and self.runs.rows[rid].get('active') is None),None)
+                    if self.inflight:
+                        self.runs.lock.wait_for(lambda:ready() or self.cancel_requested.is_set(),timeout=.2)
+                    rid=ready()
+                    if rid:
+                        frame=self.inflight.pop(rid)
+                        self.current=next(iter(self.inflight),None)
+                        turn=self.runs.rows[rid]['turn']
+                if not rid:
+                    packet=self.request('poll') if not self.cancel_requested.is_set() else dict(events=[],pending=True)
+                elif turn['state']=='completedInterrupted':
+                    self.interrupted(turn)
+                    self.cancel_requested.set()
+                    packet=dict(events=[],pending=True)
+                else:packet=self.resolve(rid,frame,turn)
+        except Exception as exc:
             self.row['status']='errored'
-            try:exchange(self.server,'cancel',runId=self.key)
-            except ModelError:pass
+            self.row['error']=str(exc)[:500] if isinstance(exc,ModelError) else '工作流执行中断'
+            self.abort()
         finally:
             try:self.save()
             finally:self.close()

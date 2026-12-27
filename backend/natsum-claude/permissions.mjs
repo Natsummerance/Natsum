@@ -2,44 +2,81 @@
 // sandbox. Operations inside it run silently; confirmation dialogs are opt-in via
 // runtime.approvalPrompts. Operations outside it are denied with a reason the
 // model can adapt to, never as a silent success.
-import {choosePermission} from '../native-runtime.mjs';
+import {choosePermission,elicit,question,workspacePath} from '../native-runtime.mjs';
 const WRITE_TOOLS=new Set(['Write','Edit','MultiEdit','NotebookEdit']);
-// A read-only workflow step is a question, not a request for a project plan.
-// Restrict the SDK's tool surface before it starts, including tools that do
-// not normally ask canUseTool for permission. Explicit plan turns stay native.
-export function sdkPermissions(runtime){
- if(runtime.planMode)return {permissionMode:'plan'};
- if(runtime.permission==='read-only'){
-  if(runtime.parentWorkflowSession)return {permissionMode:'default',
-   tools:['Read','Glob','Grep','AskUserQuestion'],mcpServers:{},strictMcpConfig:true};
-  return {permissionMode:'plan'};
+const TEAM_TOOLS=['Agent','Task','TeamCreate','TeamDelete','SendMessage'];
+const READ_TOOLS=['Read','Glob','Grep','AskUserQuestion'];
+const EDIT_REQUESTS=[...WRITE_TOOLS,'Bash','PowerShell','EnterWorktree','ExitWorktree'];
+function authority(runtime){
+ if(runtime.planMode)return 'read-only';
+ return ['workspace-write','danger-full-access'].includes(runtime.permission)?runtime.permission:'read-only';
+}
+// 普通只读和计划是两种独立状态。只读要限制 SDK 实际提供的工具，
+// 不能借用 plan，否则普通提问会触发写计划和远端 Auto 分类器。
+export function sdkPermissions(runtime,nativeHooks){
+ const mode=authority(runtime),readonly=mode==='read-only',teams=runtime.teamEnabled!==false;
+ // SDK acceptEdits can admit a call without canUseTool. Apply the workspace
+ // boundary in the SDK itself and keep requested confirmations as native rules.
+ const options={
+  permissionMode:runtime.planMode?'plan':readonly?'default':mode==='danger-full-access'?'bypassPermissions':'acceptEdits',
+  allowDangerouslySkipPermissions:mode==='danger-full-access',
+  settings:{useAutoModeDuringPlan:false,...(nativeHooks&&Object.keys(nativeHooks).length?{hooks:nativeHooks}:{}),
+   ...(mode==='workspace-write'?{permissions:{blockWritesOutsideWorkingDirectories:true,
+      ...(runtime.approvalPrompts?{ask:EDIT_REQUESTS}:{})}}:{})},
+  disallowedTools:['WebSearch',...(!teams?TEAM_TOOLS:[]),...(readonly&&!runtime.planMode?EDIT_REQUESTS:[])],
+  canUseTool:(name,args,context)=>nativePermission(name,args,context,runtime),
+  onElicitation:(request,{signal})=>elicit(request.message,request.requestedSchema,request,{signal}),
+ };
+ if(readonly&&!runtime.planMode){
+  if(runtime.parentWorkflowSession)return {...options,tools:READ_TOOLS,mcpServers:{},strictMcpConfig:true};
+  options.tools=[...READ_TOOLS,'ToolSearch','LSP','ListMcpResourcesTool','ReadMcpResourceTool',
+   'TaskGet','TaskList','TaskOutput',...(teams?TEAM_TOOLS:[])];
  }
- return {permissionMode:runtime.permission==='danger-full-access'?'bypassPermissions':runtime.approvalPrompts?'default':'acceptEdits'};
+ return options;
 }
 export async function nativePermission(name,args,context,runtime={}){
- const mode=runtime.permission??'read-only';
+ const mode=authority(runtime);
  const prompts=runtime.approvalPrompts===true;
  const allow=(classification='user_temporary',updatedPermissions)=>({behavior:'allow',updatedInput:args,toolUseID:context.toolUseID,decisionClassification:classification,...(updatedPermissions?{updatedPermissions}:{})});
  const deny=(message,interrupt=false)=>({behavior:'deny',message,toolUseID:context.toolUseID,decisionClassification:'user_reject',...(interrupt?{interrupt:true}:{})});
- const inside=path=>{
-  const root=runtime.workspace;
-  if(!root||typeof path!=='string')return true;
-  const base=root.endsWith('/')?root:root+'/';
-  return path===root||path.startsWith(base);
- };
+ const interaction={signal:context.signal};
+ if(name==='AskUserQuestion'){
+  const rows=args.questions.map((q,i)=>({id:String(i),header:q.header,question:q.question,
+   options:q.options?.map(o=>({id:o.label,label:o.label,description:o.description,preview:o.preview})),
+   multiple:q.multiSelect,allowFreeText:true}));
+  const answer=await question(rows,{...args,id:context.toolUseID},interaction);
+  if(answer.cancelled)return deny('用户取消问题');
+  return {...allow(),updatedInput:{...args,answers:Object.fromEntries(rows.map(({id,question})=>{
+   const value=answer.answers[id];return [question,Array.isArray(value)?value.join(', '):value];
+  }))}};
+ }
+ if(name==='ExitPlanMode'){
+  const id=context.toolUseID;
+  const answer=await question([{id:'plan',header:'计划',question:'批准并退出计划模式？',detail:args.plan,
+   intent:{kind:'plan-review',approve:'approve',callId:id},allowFreeText:true,multiple:false,
+   options:[{id:'approve',label:'批准'},{id:'revise',label:'继续计划'}]}],{id,name,preview:args},interaction);
+  if(answer.cancelled)return deny('用户取消计划审批',true);
+  const decision=answer.answers?.plan;
+  if(decision==='approve')return allow();
+  return deny(decision&&decision!=='revise'?String(decision):'用户要求继续完善计划');
+ }
+ if(runtime.teamEnabled===false&&TEAM_TOOLS.includes(name))return deny('Agent teams are disabled');
  if(mode==='danger-full-access')return allow();
- if(mode==='read-only')return WRITE_TOOLS.has(name)?deny('This Natsum session is read-only'):allow();
- // workspace-write
+ if(mode==='read-only'){
+  if(EDIT_REQUESTS.includes(name))return deny('This Natsum session is read-only');
+  if(!name.startsWith('mcp__')||name.startsWith('mcp__natsum_web__'))return allow();
+  if(!prompts)return deny('This MCP tool needs explicit permission in a read-only session');
+ }
+ const path=args?.file_path??args?.path??args?.notebook_path;
+ if(WRITE_TOOLS.has(name)&&!await workspacePath(runtime.workspace,path))return deny('Outside the authorized Natsum workspace');
  if(prompts){
   const suggestions=context.suggestions??[];
   const decision=await choosePermission({id:context.toolUseID,name,summary:context.decisionReason??name,
    preview:{input:args,blockedPath:context.blockedPath,suggestions},
-   options:[{id:'allow_once',label:'允许本次'},...(suggestions.length?[{id:'allow_native_suggestions',label:'允许并采用原生权限建议'}]:[]),{id:'deny',label:'拒绝'},{id:'cancel',label:'取消当前执行'}]});
+   options:[{id:'allow_once',label:'允许本次'},...(suggestions.length?[{id:'allow_native_suggestions',label:'允许并采用原生权限建议'}]:[]),{id:'deny',label:'拒绝'},{id:'cancel',label:'取消当前执行'}]},interaction);
   if(decision==='allow_once')return allow();
   if(decision==='allow_native_suggestions')return allow('user_permanent',suggestions);
-  return decision===undefined?deny('用户拒绝此操作',true):deny('用户拒绝此操作');
+  return decision===undefined||decision==='cancel'?deny('用户取消此操作',true):deny('用户拒绝此操作');
  }
- const path=args?.file_path??args?.path??args?.notebook_path;
- if(WRITE_TOOLS.has(name)&&!inside(path))return deny('Outside the authorized Natsum workspace');
  return allow();
 }

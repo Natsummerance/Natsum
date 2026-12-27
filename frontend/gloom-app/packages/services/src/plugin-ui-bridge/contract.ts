@@ -105,6 +105,9 @@ export type PluginUiSurfaceEntry = GloomPluginUiSurface;
  * 句柄的 `resourceMeta` 带资源级 prefersBorder / heightHint / minFrameHeight（H02）。
  */
 export interface IPluginUiBridgeService {
+  sendNatsumFollowUp?(
+    input: import("../gen-ui/contract.js").NatsumSandboxInput,
+  ): Promise<import("@gloom/shared/gloom-protocol-v4").CommandAck>;
   validateInstance(params: PluginUiPluginScope): Promise<void>;
   recycleInstance(params: PluginUiPluginScope): Promise<boolean>;
   closeInstance(params: PluginUiPluginScope): Promise<void>;

@@ -1366,6 +1366,7 @@ const hiIN: Record<string, string> = {
     "सिस्टम इस सामग्री को अपने आप स्कैन नहीं करता और न ही संवेदनशील जानकारी छिपाता है। शेयर करने से पहले हर आइटम जाँचें।",
   "conversationShare.import.source": "शेयर से इम्पोर्ट किया गया: {title}",
   "conversationShare.import.dividerLabel": "शेयर से इम्पोर्ट किया गया",
+  "conversationShare.import.removeReference": "साझा संदर्भ हटाएँ",
   "conversationShare.import.fallbackRemoteWorkspace":
     "शेयर से इम्पोर्ट किया गया: {title}। मौजूदा वर्कस्पेस रिमोट है। रिमोट वर्कस्पेस में इम्पोर्ट अभी समर्थित नहीं है, इसलिए सेशन लोकल वर्कस्पेस {workspacePath} में बनाया गया।",
   "conversationShare.import.fallbackDefaultWorkspace":

@@ -6,12 +6,15 @@ profile 配置（settings.json / config.toml）指向中转。"""
 import http.client
 import http.server
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 import test_native_harness as fixtures
 
@@ -24,10 +27,37 @@ import cc_switch
 
 
 class ServiceCcSwitchActors(unittest.TestCase):
+    def test_switch_during_launch_refuses_the_stale_snapshot(self):
+        with tempfile.TemporaryDirectory(prefix='natsum-route-test-') as root:
+            _,digest=cc_switch.route_snapshot(root,'claude')
+            env={'PATH':os.environ['PATH'],'HOME':root,'NATSUM_CC_SWITCH_FILE':str(cc_switch.state_file(root)),
+                 'NATSUM_CC_SWITCH_DIGEST':digest}
+            script="""
+            import {ccSwitchTarget} from './backend/native-cc-switch.mjs';
+            try{console.log(ccSwitchTarget('claude').mode)}catch{process.exitCode=7}
+            """
+            def resolve():
+                return subprocess.run(['node','--input-type=module','-e',script],cwd=ROOT,env=env,
+                                      capture_output=True,text=True,timeout=5)
+            self.assertEqual(resolve().stdout.strip(),'relay')
+            cc_switch.switch_state(root,'codex','official')
+            self.assertEqual(resolve().stdout.strip(),'relay')
+            cc_switch.switch_state(root,'claude','official')
+            self.assertEqual(resolve().returncode,7)
+            env['NATSUM_CC_SWITCH_DIGEST']=cc_switch.route_snapshot(root,'claude')[1]
+            self.assertEqual(resolve().stdout.strip(),'official')
+
+    @patch.dict(os.environ, ANTHROPIC_API_KEY="", ANTHROPIC_AUTH_TOKEN="", OPENAI_API_KEY="")
     def exercise(self, kernel, profile_file, materialize_assert):
         with tempfile.TemporaryDirectory(prefix='natsum-cc-switch-actors-') as temporary:
             root = Path(temporary).resolve(); work = root / 'workspace'; work.mkdir()
-            model = http.server.ThreadingHTTPServer(('127.0.0.1', 0), fixtures.MockModel)
+            class RecordingPeer(fixtures.MockModel):
+                def do_POST(self):
+                    if self.path.startswith('/custom/'):
+                        self.server.custom_auth.append((self.headers.get('Authorization'), self.headers.get('x-api-key')))
+                    super().do_POST()
+            model = http.server.ThreadingHTTPServer(('127.0.0.1', 0), RecordingPeer)
+            model.custom_auth = []
             model.calls = []; model.tool_kernel = kernel; model.background = True
             model_thread = threading.Thread(target=model.serve_forever, daemon=True); model_thread.start()
             target = {'url': f'http://127.0.0.1:{model.server_port}', 'scheme': 'http',
@@ -92,7 +122,47 @@ class ServiceCcSwitchActors(unittest.TestCase):
                 self.assertEqual(len(profiles), 1, profiles)
                 materialize_assert(profiles[0])
 
-                # 6. 切到内置官方：状态持久化，且新会话的 actor 不再经过中转。
+                # 6. 首轮的后台作业会在 done 后回传 task-notification，必须等到原
+                # actor 真正空闲再切换同一会话。旧模型不能收到新提示，反之亦然。
+                actor = next(iter(server.native_actors.actors.values()))
+                deadline = time.monotonic() + 18
+                while time.monotonic() < deadline:
+                    with actor.lock:
+                        idle = actor.ready.is_set() and not (actor.actor_background or {}).get('active') and not actor.resources.server.model_active
+                    if ((work / 'native-proof.txt').is_file() and idle and
+                        (kernel != 'claude' or any('task-notification' in str(body.get('messages', [])) for _, body in model.calls))):
+                        break
+                    time.sleep(.08)
+                else:
+                    self.fail('the initial native background job did not finish')
+                self.assertEqual((work / 'native-proof.txt').read_text(), 'native-tool-ok')
+                original = json.loads((profiles[0] / 'session.json').read_text())
+                provider = {'id': 'other-local', 'name': 'Loopback only', 'baseUrl': target['url'] + '/custom'}
+                if kernel == 'claude':
+                    provider['apiKey'] = 'synthetic-other-key'
+                post('cc-switch', {'op': 'addCustom', 'kernel': kernel, 'provider': provider})
+                post('cc-switch', {'op': 'switch', 'kernel': kernel, 'provider': provider['id']})
+                calls_before = len(model.calls)
+                frames = post('chat', {'requestId': 'cc-switch-custom', 'sessionId': 'fixture-session',
+                                       'modeRevision': mode['revision'], 'executor': kernel, 'provider': 'oMLX',
+                                       'model': 'fixture-model',
+                                       'messages': [{'role': 'user', 'content': 'CUSTOM_ONLY_132, return the fixed response.'}]})
+                self.assertTrue(any(frame['kind'] == 'done' for frame in frames), frames[-5:])
+                custom = [(path.split('?')[0], body) for path, body in model.calls[calls_before:] if 'CUSTOM_ONLY_132' in str(body)]
+                self.assertEqual([path for path, _ in custom], ['/custom' + suffix])
+                self.assertIn('Create the synthetic native proof', str(custom[0][1]))
+                self.assertTrue(model.custom_auth)
+                if kernel == 'claude':
+                    self.assertTrue(all(
+                        auth in (None, 'Bearer synthetic-other-key') and key in (None, 'synthetic-other-key')
+                        and (auth or key) for auth, key in model.custom_auth))
+                else:
+                    self.assertTrue(all(pair == (None, None) for pair in model.custom_auth))
+                restored = json.loads((profiles[0] / 'session.json').read_text())
+                self.assertTrue(original.get('sessionId'))
+                self.assertEqual(restored['sessionId'], original['sessionId'])
+
+                # 7. 切到内置官方：状态持久化，且新会话的 actor 不再经过中转。
                 view = post('cc-switch', {'op': 'switch', 'kernel': kernel, 'provider': 'official'})
                 self.assertEqual([item for item in view['kernels'] if item['id'] == kernel][0]['selected'], 'official')
                 self.assertEqual(cc_switch.resolve_target(server.data_root, kernel)['mode'], 'official')

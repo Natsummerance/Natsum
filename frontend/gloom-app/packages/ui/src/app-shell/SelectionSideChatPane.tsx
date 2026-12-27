@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useContext, useMemo } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import type { MessageFileLinkTarget } from "@/components/ai-elements/message.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import type { SelectionSideChatPaneTab } from "@/lib/workspaceSidePane.js";
@@ -32,11 +33,12 @@ export const SelectionSideChatPane = memo(function SelectionSideChatPane({
   // 父级 tabs.map 原来为每个 memo pane 创建内联闭包，任意父级渲染都会
   // 破坏 onUnavailable 引用稳定性；由叶子按稳定 tab id 收口回调。
   const handleUnavailable = useCallback(() => onUnavailable(tab.id), [onUnavailable, tab.id]);
-  return (
+  const renderLocal = useContext(NatsumIntegration)?.renderSelectionSideChat;
+  const pane = (
     <V4PaneConversationProvider scope={scope}>
       <SessionPane
         paneId={tab.id}
-        sessionId={tab.childSessionId}
+        sessionId={renderLocal ? null : tab.childSessionId}
         rootSessionId={tab.parentSessionId}
         openTrigger="selection"
         selectionSideChat
@@ -52,4 +54,5 @@ export const SelectionSideChatPane = memo(function SelectionSideChatPane({
       />
     </V4PaneConversationProvider>
   );
+  return renderLocal ? renderLocal(tab.parentSessionId, tab.childSessionId, handleUnavailable, pane) : pane;
 });

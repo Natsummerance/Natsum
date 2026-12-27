@@ -115,6 +115,12 @@ function buildGoalResultPayload(
   const payload: Record<string, unknown> = {
     status: toolCall.status,
   };
+  const source = readNestedValue(toolCall.raw, ["toolName"]);
+  if (source && source !== toolCall.toolName) payload.tool = source;
+  const input = normalizeResultValue(toolCall.input);
+  if (!isEmptyResultValue(input) && (!isPlainRecord(input) || Object.keys(input).length > 0)) {
+    payload.input = input;
+  }
 
   if (!isEmptyResultValue(primaryResult)) {
     payload.result = primaryResult;
@@ -154,10 +160,14 @@ export function GoalToolCallBlock(context: ToolCallBlockRenderContext) {
   const resultPayload = buildGoalResultPayload(toolCall, context.errorText);
   const resultText = formatResultPayload(resultPayload);
   const goalLabel = intl.formatMessage({ id: "chat.toolCall.goal.label" });
-  const primaryText = useMemo(
-    () => <span className="min-w-0 truncate">{toolCall.title ?? goalLabel}</span>,
-    [goalLabel, toolCall.title],
-  );
+  const primaryText = useMemo(() => {
+    const input = normalizeResultValue(toolCall.input);
+    const status = readNestedValue(input, ["status"]);
+    const label = [toolCall.title, readNestedValue(input, ["objective"]),
+      status === "complete" || status === "completed" ? null : status]
+      .find((value): value is string => typeof value === "string" && !!value.trim() && value !== goalLabel);
+    return label ? <span className="min-w-0 truncate">{label}</span> : null;
+  }, [goalLabel, toolCall.input, toolCall.title]);
   const handleLoadFullToolCallFields = context.onLoadFullToolCallFields;
   const renderContent = useCallback(
     () => (

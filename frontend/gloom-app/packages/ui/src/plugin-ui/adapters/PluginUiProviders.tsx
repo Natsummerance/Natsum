@@ -51,19 +51,30 @@ export function PluginUiSessionProvider({
     () => (sessionId ? { workspacePath, workspaceIdentity, remoteSessionId, sessionId } : null),
     [workspacePath, workspaceIdentity, remoteSessionId, sessionId],
   );
-  const port = useRef({ sendText, uploadAttachment });
-  port.current = { sendText, uploadAttachment };
+  const port = useRef({ scope, readOnly, sendText, uploadAttachment });
+  port.current = { scope, readOnly, sendText, uploadAttachment };
   usePluginUiResourceDeltaFeed(projectionStore, scope);
   useEffect(() => {
     if (!scope || readOnly) return;
     // 修复：发送配置变更会重建回调，但不应让同一挂载中的待确认请求失效。
-    return registerPluginUiSessionActions(
+    let active = true;
+    // 图片分块上传会跨越多次渲染。旧页面不得复用已切换到另一会话的回调。
+    const current = () => {
+      if (!active || port.current.scope !== scope || port.current.readOnly)
+        throw new Error("Session binding changed");
+      return port.current;
+    };
+    const unregister = registerPluginUiSessionActions(
       scope,
       createPluginUiSessionActions(scope, {
-        sendText: (...args) => port.current.sendText(...args),
-        uploadAttachment: (...args) => port.current.uploadAttachment(...args),
+        sendText: (...args) => current().sendText(...args),
+        uploadAttachment: (...args) => current().uploadAttachment(...args),
       }),
     );
+    return () => {
+      active = false;
+      unregister();
+    };
   }, [scope, readOnly]);
   return <SessionScope.Provider value={scope}>{children}</SessionScope.Provider>;
 }

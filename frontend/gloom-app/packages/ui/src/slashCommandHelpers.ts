@@ -4,6 +4,7 @@
 import { $getRoot, $getSelection, $isRangeSelection, $isTextNode } from "lexical";
 import type { AgentSummary, Locale, SkillSummary, GloomSlashCommand } from "@gloom/shared";
 import type { MentionItem } from "@/mentions/mentionTypes.js";
+import type { IntlInstance } from "@/i18n/IntlProvider.js";
 import { mapSubagentsToMentionItemsForTest } from "@/mentions/providers/subagentsMentionProvider.js";
 import { mapSkillsToMentionItemsForTest } from "@/mentions/providers/skillsMentionProvider.js";
 import {
@@ -44,20 +45,57 @@ export interface AppSlashCommand {
 
 const APP_SLASH_SUGGESTION_ID_PREFIX = "app-slash:";
 
+// 命令名只参与展示与检索。目录、执行器和 mention 的 markdown 始终保留原始拼写。
+const commandTitleIds = new Map<string, string>([
+  ["goal", "chat.goalBanner.label"],
+  ["target", "chat.goalBanner.label"],
+  ["compact", "modelTrajectory.source.compact"],
+  ["plan", "chat.slash.app.plan.label"],
+  ["workflow", "chat.composer.addWorkflow"],
+  ["review", "sidePane.review"],
+  ["export", "settings.resourceActions.export"],
+  ["side", "sidePane.selectionChat"],
+  ["btw", "sidePane.selectionChat"],
+  ["reload", "appHeader.reloadSession"],
+  ["model", "settings.modelProviderTitle"],
+  ["mcp", "settings.plugin.tab.mcps"],
+  ["config", "settings.title"],
+  ["agents", "settings.subagents.title"],
+  ["skills", "settings.skills.title"],
+  ["permission", "extensions.permissions.title"],
+  ["permissions", "extensions.permissions.title"],
+  ["usage", "settings.usageTitle"],
+  ["effort", "chat.toolbar.combined.effort"],
+  ...["context", "autocompact", "deep-research", "output-style", "init", "llama",
+    "list-agents", "reload-skills", "reload-plugins"].map(
+    (key): [string, string] => [key, `chat.slash.native.${key}`],
+  ),
+]);
+
+function commandTitle(value: string, intl?: IntlInstance) {
+  const id = commandTitleIds.get(value);
+  if (!intl || !id) return undefined;
+  const title = intl.formatMessage({ id });
+  return title === id ? undefined : title;
+}
+
 export function buildAppSlashCommandSuggestions(
   commands: readonly AppSlashCommand[],
+  intl?: IntlInstance,
 ): PromptInputSuggestionItem[] {
   return commands.flatMap((command) => {
     const value = normalizeSlashCommandValue(command.value);
     if (!value) {
       return [];
     }
+    const title = commandTitle(value, intl);
     return [
       {
         id: `${APP_SLASH_SUGGESTION_ID_PREFIX}${value}`,
         trigger: "/",
         value,
-        label: command.label ?? `/${value}`,
+        label: title ?? command.label ?? `/${value}`,
+        ...(title ? { commandLabel: title } : {}),
         description: command.description,
         keywords: [...new Set([value, command.description, ...(command.keywords ?? [])])],
       },
@@ -90,7 +128,10 @@ export function normalizeSlashCommandValue(name: string): string {
   return name.trim().replace(/^\/+/, "");
 }
 
-export function buildSlashSuggestions(commands: GloomSlashCommand[]): PromptInputSuggestionItem[] {
+export function buildSlashSuggestions(
+  commands: GloomSlashCommand[],
+  intl?: IntlInstance,
+): PromptInputSuggestionItem[] {
   return commands.flatMap((command) => {
     const value = normalizeSlashCommandValue(command.name);
     // Plan 是 Composer 本地操作。旧 Agent 仍可能广播同名命令，不能让它重新
@@ -98,12 +139,14 @@ export function buildSlashSuggestions(commands: GloomSlashCommand[]): PromptInpu
     if (!value || value.toLowerCase() === "plan") {
       return [];
     }
+    const title = command.source === "custom" ? undefined : commandTitle(value, intl);
     return [
       {
         id: `slash:${value}`,
         trigger: "/",
         value,
-        label: command.inputHint?.trim() || `/${value}`,
+        label: title || command.inputHint?.trim() || `/${value}`,
+        ...(title ? { commandLabel: title } : {}),
         description: command.description,
         keywords: [...new Set([value, command.name, command.description, command.inputHint ?? ""])],
       },

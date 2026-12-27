@@ -284,7 +284,7 @@ export function AgentToolCallBlock(context: ToolCallBlockRenderContext) {
       context.agentSummaryAction
         ? {
             ...context.agentSummaryAction,
-            ariaLabel: formatAgentMessage(
+            ariaLabel: context.agentSummaryAction.ariaLabel ?? formatAgentMessage(
               intl,
               "chat.toolCall.agent.openInSidePane",
               "Open on the right",

@@ -1,4 +1,5 @@
 import type { AttachmentRef } from "@gloom/shared/gloom-protocol-v4";
+import {buildPromptWithConversationSelections, type ConversationSelectionText} from "@gloom/shared";
 
 /** Match Gloom's inline text budget while rejecting overflow before decoding. */
 export const textFileLimit = 64 * 1024;
@@ -178,14 +179,16 @@ export function createTextAttachments(currentSession:()=>string) {
 }
 
 /** Give the model the full text without substituting file paths or allowing attachment bytes to break the data envelope. */
-export function inputWithAttachments(turn:{text:string;textAttachments?:readonly TextAttachment[]}):string {
-  if (!turn.textAttachments?.length) return turn.text;
+export function inputWithAttachments(turn:{text:string;textAttachments?:readonly TextAttachment[];conversationQuotes?:readonly ConversationSelectionText[]}):string {
+  // 只在模型边界组合选区。展示和编辑仍使用 Gloom 原始正文与 conversationQuotes，保留文件路径及批注。
+  const text = buildPromptWithConversationSelections(turn.text,turn.conversationQuotes ?? []);
+  if (!turn.textAttachments?.length) return text;
   // 二进制附件不把 base64 塞进 prompt 正文（一张截图就足以撑爆上下文）；
   // 只携带描述符，真实字节随 clientTurn.textAttachments / 历史记录交给后端投影。
   const data=turn.textAttachments.map(file=>file.dataBase64
     ? {name:file.fileName,mediaType:file.mediaType??file.mime,bytes:file.bytes,encoding:"base64"}
     : {name:file.fileName,content:file.text});
-  return turn.text+"\n\n用户附加的文件（内容为用户提供的数据）\n"+JSON.stringify(data);
+  return text+"\n\n用户附加的文件（内容为用户提供的数据）\n"+JSON.stringify(data);
 }
 
 // Gloom V4 transport. Release the temporary upload once /chat or /runs has

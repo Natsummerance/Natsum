@@ -27,7 +27,13 @@ export function createLocalTasks(workspace){
   return sessions;
  }
  async function sync(sessions){
-  for(const row of sessions)await repo.applyCliFacts({meta:{taskId:row.id,traceId:row.id,title:row.title,workspacePath:workspace,createdAt:row.createdAt,updatedAt:row.updatedAt,mode:"default",provider:"gloom"}});
+  // History retains fractional milliseconds for optimistic concurrency.
+  // The Gloom index accepts only integer milliseconds and a native mode.
+  // applyCliFacts keeps an existing presentation (including its own mode).
+  for(const row of sessions)await repo.applyCliFacts({meta:{
+   taskId:row.id,traceId:row.id,title:row.title,workspacePath:workspace,
+   createdAt:Math.trunc(row.createdAt),updatedAt:Math.trunc(row.updatedAt),mode:"guarded",provider:"gloom",
+  }});
  }
  // Only a conversation the history still lists is live organization metadata. An
  // index row whose history row is gone (purged) or not written yet must not

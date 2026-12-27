@@ -9,6 +9,7 @@
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -38,6 +39,7 @@ import { buildSlashApplyMentionPayload } from "@/lib/slashApplyMentionPayload.js
 import { filterSkillsForProvider } from "@/lib/skillSourceFilter.js";
 import { useGloomIntl } from "./i18n/IntlProvider.js";
 import { useSlashCommands } from "./hooks/useSlashCommands.js";
+import { NatsumConversation } from "@/v4/NatsumConversation.js";
 import { $createPromptMentionNode } from "./mentions/nodes/PromptMentionNode.js";
 import {
   extractActivePromptInputTrigger,
@@ -165,6 +167,12 @@ export function SlashCommandPlugin({
   // 远程 workspace 的 slashCommands 写在 workspaceIdentity 桶。
   // 这里只按 workspacePath 读取会落到 path 桶，表现为 Gloom Agent 已收到 available_commands_update 但 / 面板为空。
   const commands = useSlashCommands(workspacePath, workspaceIdentity);
+  // 读取部分内核的原生命令会启动 CLI，只在首次打开面板时请求，输入过滤词时不重发。
+  const local = useContext(NatsumConversation);
+  const slashOpen = !disabled && activeTrigger?.trigger === "/";
+  useEffect(() => {
+    if (slashOpen) local?.refreshSlashCommands?.();
+  }, [local, slashOpen]);
   const {
     agents,
     loading: subagentsLoading,
@@ -187,18 +195,18 @@ export function SlashCommandPlugin({
   const commandSuggestions = useMemo(() => {
     const excluded = new Set((excludedCommandNames ?? []).map(normalizeSlashCommandValue));
     const recoveryNames = new Set(
-      appCommands?.filter((command) => command.recovery).map((command) => command.value),
+      appCommands?.filter((command) => command.recovery || (local && command.value === "workflow")).map((command) => command.value),
     );
-    const cliSuggestions = buildSlashSuggestions(commands).filter(
+    const cliSuggestions = buildSlashSuggestions(commands, local ? intl : undefined).filter(
       (item) => !excluded.has(item.value) && !recoveryNames.has(item.value),
     );
     // App 层命令追加在 CLI catalog 之后展示；CLI 已提供同名命令时以 CLI 为准，避免遮蔽。
     const cliValues = new Set(cliSuggestions.map((item) => item.value));
-    const appSuggestions = buildAppSlashCommandSuggestions(appCommands ?? []).filter(
+    const appSuggestions = buildAppSlashCommandSuggestions(appCommands ?? [], local ? intl : undefined).filter(
       (item) => !cliValues.has(item.value) && !excluded.has(item.value),
     );
     return [...cliSuggestions, ...appSuggestions];
-  }, [appCommands, commands, excludedCommandNames]);
+  }, [appCommands, commands, excludedCommandNames, intl, local]);
   const subagentSuggestions = useMemo(() => buildSubagentSuggestions(agents), [agents]);
   const skillSuggestions = useMemo(
     () =>

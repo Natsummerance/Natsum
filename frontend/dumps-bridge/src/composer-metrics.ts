@@ -1,5 +1,14 @@
 // Natsum → Dumps sessionStats, tokenUsage and contextPressure projections.
-// Keep their counters disjoint. The controller persists one aggregate usage per turn.
+// Keep their counters disjoint. Per-request measurements and the owner's
+// aggregate describe the same tokens. Never add the two together.
+type ModelCall = {
+  callId: string
+  startedAt: number
+  endedAt?: number
+  firstTokenAt?: number
+  durationMs: number
+  usage?: Record<string, unknown>
+}
 export interface TurnReading {
   id: string
   model: string
@@ -9,10 +18,12 @@ export interface TurnReading {
   ended?: number
   state: string
   usage?: Record<string, unknown>
+  modelCalls?: readonly ModelCall[]
+  compaction?: { origin: string; status: string; tokensAfter?: number }
   text?: string
   answer?: string
   reasoning?: string
-  tools?: readonly { name?: string; input?: unknown; result?: unknown; summary?: string; inputText?: string }[]
+  tools?: readonly { name?: string; input?: unknown; result?: unknown; summary?: string; inputText?: string; started?: number; ended?: number }[]
 }
 interface Snapshot { sessionId: string; turns: readonly TurnReading[] }
 export interface StatsChat {
@@ -28,26 +39,52 @@ function count(value: unknown): number | undefined {
   return n !== undefined && Number.isSafeInteger(n) ? n : undefined
 }
 
+function modelCalls(turn: TurnReading) {
+  return [...new Map((turn.modelCalls ?? []).map(call => [call.callId,call])).values()]
+    .sort((a,b) => a.startedAt - b.startedAt)
+}
+
+function counters(turn: TurnReading, calls: ModelCall[]) {
+  const u = {...turn.usage}
+  for (const key of ['prompt_tokens','completion_tokens','cached_tokens','cache_creation_input_tokens']) {
+    if (u[key] !== undefined) continue
+    const measured = calls.map(call => count(call.usage?.[key])).filter(value => value !== undefined)
+    if (measured.length) u[key] = measured.reduce((sum,n) => sum + n,0)
+  }
+  return u
+}
+
 /** Weighted throughput follows Dumps' deriveStats: only token/time pairs contribute. */
 export function projectPerformance(turns: readonly TurnReading[]) {
   const sessionStats = {turns: 0, steps: 0, llmMs: 0, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0}
   const usage = {uncachedInputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0,
     inputKnown: true, outputKnown: true, cacheKnown: true, partial: false}
   for (const turn of turns) {
-    const u = turn.usage ?? {}
+    const calls = modelCalls(turn)
+    const u = counters(turn,calls)
     const split = count(u.uncachedInputTokens) ?? (u.prompt_tokens===undefined?count(u.input_tokens):undefined)
     const input = count(u.prompt_tokens) ?? split ?? count(u.inputTokens)
     const out = count(u.completion_tokens) ?? count(u.output_tokens) ?? count(u.outputTokens)
-    const steps = count(u.model_steps) ?? (turn.state === 'completedSuccess' || input !== undefined || out !== undefined ? 1 : 0)
+    const manual = turn.compaction?.origin === 'manual' || /^\/compact(?:\s|$)/.test(turn.text?.trimStart() ?? '')
+    const steps = calls.length || (count(u.model_steps) ?? count(u.modelRequestCount) ?? (input !== undefined || out !== undefined || (!manual && turn.state === 'completedSuccess') ? 1 : 0))
     if (steps === 0) continue
     sessionStats.turns++
     sessionStats.steps += steps
-    sessionStats.llmMs += (number(u.total_time) ?? 0) * 1000
-    sessionStats.toolMs += (number(u.tool_duration) ?? 0) * 1000
+    const llm = number(u.total_time)
+    sessionStats.llmMs += llm !== undefined ? llm * 1000 : calls.reduce((sum,call) => sum + (number(call.durationMs) ?? 0),0)
+    const tool = number(u.tool_duration)
+    sessionStats.toolMs += tool !== undefined ? tool * 1000 : (turn.tools ?? []).reduce((sum,item) =>
+      sum + (item.started !== undefined && item.ended !== undefined ? number(item.ended - item.started) ?? 0 : 0),0)
     const ttft = number(u.time_to_first_token)
     if (ttft !== undefined) {
       sessionStats.ttftMs += ttft * 1000
       sessionStats.ttftSteps += count(u.ttft_steps) || 1
+    } else for (const call of calls) {
+      const wait = call.firstTokenAt === undefined ? undefined : number(call.firstTokenAt - call.startedAt)
+      if (wait !== undefined) {
+        sessionStats.ttftMs += wait
+        sessionStats.ttftSteps++
+      }
     }
     // Native runners can hand us the entire answer at once. Never infer
     // a decoder rate from the interval between receipt and process teardown.
@@ -56,6 +93,13 @@ export function projectPerformance(turns: readonly TurnReading[]) {
     if (seconds && out !== undefined) {
       sessionStats.decodeMs += seconds * 1000
       sessionStats.decodeTokens += out
+    } else for (const call of calls) {
+      const decode = call.firstTokenAt !== undefined && call.endedAt !== undefined ? number(call.endedAt - call.firstTokenAt) : undefined
+      const tokens = count(call.usage?.completion_tokens)
+      if (decode && tokens) {
+        sessionStats.decodeMs += decode
+        sessionStats.decodeTokens += tokens
+      }
     }
     if (input === undefined) usage.inputKnown = false
     if (out === undefined) usage.outputKnown = false
@@ -81,14 +125,36 @@ export function projectPerformance(turns: readonly TurnReading[]) {
   return {sessionStats, tokenUsage: usage}
 }
 
+function lastPrompt(u: Record<string, unknown>): number | undefined {
+  const steps = count(u.model_steps) ?? count(u.modelRequestCount) ?? 1
+  const last = count(u.last_prompt_tokens)
+  if (last !== undefined || steps !== 1) return last
+  // Anthropic splits fresh input from cached reads/writes. OpenAI prompt_tokens already includes them.
+  const fresh = count(u.uncachedInputTokens) ?? count(u.input_tokens)
+  return count(u.prompt_tokens) ?? count(u.inputTokens) ?? (fresh === undefined ? undefined :
+    fresh + (count(u.cache_read_input_tokens) ?? count(u.cacheReadTokens) ?? 0)
+      + (count(u.cache_creation_input_tokens) ?? count(u.cacheWriteTokens) ?? 0))
+}
+
+function contextUsage(turn: TurnReading) {
+  const u = turn.usage ?? {}
+  if (u.last_prompt_tokens !== undefined || !turn.modelCalls?.length) return u
+  return modelCalls(turn).findLast(call=>call.usage && lastPrompt(call.usage)!==undefined)?.usage ?? u
+}
+
 export function lastContext(turn: TurnReading | undefined, catalog: ModelCatalog) {
-  const u = turn?.usage
-  if (!turn || !u) return undefined
-  const steps = count(u.model_steps) ?? 1
-  const prompt = count(u.last_prompt_tokens) ?? (steps === 1 ? count(u.prompt_tokens) : undefined)
-  const output = count(u.last_completion_tokens) ?? (steps === 1 ? count(u.completion_tokens) : undefined)
+  if (!turn) return undefined
   const capacity = count(catalog.find(model => model.id === turn.model && (!model.provider||!turn.provider||model.provider===turn.provider))?.contextWindow)
-  if (!capacity || prompt === undefined || output === undefined) return undefined
+  if (!capacity) return undefined
+  const u = contextUsage(turn)
+  const prompt = lastPrompt(u)
+  const output = count(u.last_completion_tokens) ?? ((count(u.model_steps) ?? count(u.modelRequestCount) ?? 1) === 1
+    ? count(u.completion_tokens) ?? count(u.output_tokens) ?? count(u.outputTokens) : undefined)
+  const after = turn.compaction?.status === 'success' ? count(turn.compaction.tokensAfter) : undefined
+  if (after !== undefined && (turn.compaction?.origin === 'manual' || prompt === undefined || output === undefined)) {
+    return { pressureTokens: after, contextWindow: capacity }
+  }
+  if (prompt === undefined || output === undefined) return undefined
   return {pressureTokens: prompt + output, contextWindow: capacity}
 }
 
@@ -121,15 +187,16 @@ export function estimateContextTokens(value: unknown): number {
  */
 export function contextBreakdownOf(turns: readonly TurnReading[]) {
   const last = turns.at(-1)
-  const usage = last?.usage
-  if (!last || !usage) return undefined
+  const usage = last && contextUsage(last)
+  if (!last || !usage || (last.compaction?.status === 'success' && last.compaction.origin === 'manual')) return undefined
   const detail=(usage.contextBreakdown??usage.context_breakdown) as Record<string,unknown>|undefined
   if(detail){
-    const systemTokens=count(detail.systemTokens), toolsTokens=count(detail.toolsTokens), messageTokens=count(detail.messageTokens)
+    const systemTokens=count(detail.systemTokens ?? detail.system_tokens)
+    const toolsTokens=count(detail.toolsTokens ?? detail.tools_tokens)
+    const messageTokens=count(detail.messageTokens ?? detail.message_tokens)
     if(systemTokens!==undefined&&toolsTokens!==undefined&&messageTokens!==undefined)return {systemTokens,toolsTokens,messageTokens}
   }
-  const steps = count(usage.model_steps) ?? 1
-  const prompt = count(usage.last_prompt_tokens) ?? (steps === 1 ? count(usage.prompt_tokens) : undefined)
+  const prompt = lastPrompt(usage)
   if (prompt === undefined) return undefined
   const messageTokens = turns.reduce((sum, turn) =>
     sum + estimateContextTokens(turn.text) + estimateContextTokens(turn.answer) + estimateContextTokens(turn.reasoning)
@@ -163,7 +230,7 @@ export function selectPerformance(chat: StatsChat, catalog: ModelCatalog) {
     const view = chat.getSnapshot()
     const last = view.turns.at(-1)
     const key = JSON.stringify([view.sessionId, view.turns.length, last?.id, last?.state, last?.ended,
-      last?.usage, lastContext(last, catalog)?.contextWindow, last?.text?.length, last?.answer?.length])
+      last?.started, last?.model, last?.provider, last?.usage, last?.modelCalls, last?.compaction, lastContext(last, catalog)?.contextWindow])
     if (key !== signature) {
       signature = key
       previous = read(view)

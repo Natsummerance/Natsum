@@ -80,8 +80,7 @@ function reading(first: string, second: string | null): Pick<PillContent, 'label
     label: (
       <>
         {first}
-        <span className={css.sep} aria-hidden>·</span>
-        {second}
+        <span data-stat-secondary><span className={css.sep} aria-hidden>·</span>{second}</span>
       </>
     ),
     text: `${first} · ${second}`,
@@ -111,18 +110,18 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
   return (
     <span ref={rootRef} style={{ anchorName }} className={css.anchor} data-composer-stat={stat} data-status-capsule={stat}>
       {/* The open dialog already shows every figure; a tooltip would cover it. */}
-      <Tooltip label={text} {...FULL_READING_TOOLTIP} disabled={open}>
+      <Tooltip label={text} {...FULL_READING_TOOLTIP} onlyWhenClipped={label !== null} disabled={open}>
         <button
           type="button"
           className={css.pill}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={label===null?title:text}
+          aria-label={label === null ? title : text.startsWith(title) ? text : title + ' · ' + text}
           data-natsum-turn-usage={label===null?"icon":undefined}
           onClick={() => { setOpen(!open) }}
         >
           {icon}
-          {label!=null && <span className={css.label}>{label}</span>}
+          {label!=null && <span data-stat-label className={css.label}>{label}</span>}
         </button>
       </Tooltip>
       {open && createPortal(
@@ -283,10 +282,10 @@ export function ElapsedPill({ elapsed, started, ended, t }: {elapsed: number; st
   const label = formatDuration(elapsed, t)
   const time = (ms:number)=>new Date(ms).toLocaleTimeString()
   return <DialogPill stat="elapsed" icon={<IconClockOutlineRegular />} label={label}
-    text={'本轮耗时 '+label} title="本轮耗时" titleValue={label}>
+    text={t('stats.dialog.elapsed')+' '+label} title={t('stats.dialog.elapsed')} titleValue={label}>
     <dl className={dialogCss.details}>
-      <dt>开始</dt><dd>{time(started)}</dd>
-      <dt>结束</dt><dd>{ended===undefined?'进行中':time(ended)}</dd>
+      <dt>{t('stats.dialog.start')}</dt><dd>{time(started)}</dd>
+      <dt>{t('stats.dialog.end')}</dt><dd>{ended===undefined?t('stats.dialog.running'):time(ended)}</dd>
     </dl>
   </DialogPill>
 }

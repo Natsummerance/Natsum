@@ -130,6 +130,7 @@ export function validateModelSelectionOptions(
   // 只依赖发布给 Renderer 的 Option 事实，避免 UI 另写一份档位校验或构造领域类。
   model: {
     readonly config: {
+      readonly natsumLoaded?: boolean;
       readonly optionSpecs: { readonly reasoningLevel: { readonly values: readonly string[] } };
     };
   },
@@ -138,6 +139,8 @@ export function validateModelSelectionOptions(
   const reasoningLevel = selection.options?.reasoningLevel;
   const reasoningSpec = model.config.optionSpecs.reasoningLevel;
   if (reasoningLevel === undefined) {
+    // 仅 Natsum 已加载且没有任何推理档位的模型允许省略此参数。
+    if (model.config.natsumLoaded === true && reasoningSpec.values.length === 0) return { ok: true };
     return {
       ok: false,
       code: "reasoning-level-missing",

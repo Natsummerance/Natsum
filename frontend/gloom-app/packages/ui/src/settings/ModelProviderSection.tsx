@@ -274,7 +274,8 @@ function BuiltInKernelSwitch() {
       alive = false;
     };
   }, [service]);
-  if (!service || !state) return null;
+  if (!service) return null;
+  if (!state) return error ? <p role="alert" className="text-ui-sm text-destructive">{error}</p> : null;
   return (
     <div className="mb-4" data-testid="natsum-cc-switch">
       <h2 className="mb-1 text-ui-lg font-semibold">
@@ -288,9 +289,6 @@ function BuiltInKernelSwitch() {
           <SettingsRow
             key={kernel.id}
             label={kernel.name}
-            description={
-              kernel.providers.find((provider) => provider.id === kernel.selected)?.name ?? kernel.selected
-            }
             control={
               <Select
                 value={kernel.selected}
@@ -310,7 +308,8 @@ function BuiltInKernelSwitch() {
               >
                 <SelectTrigger
                   size="lg"
-                  className="w-72"
+                  className="w-48 max-w-full md:w-72"
+                  aria-label={kernel.name}
                   data-testid={"natsum-cc-switch-" + kernel.id}
                 >
                   <SelectValue />
@@ -572,7 +571,7 @@ export function ModelProviderSection({
     resolveStartPlanFamilyFromOAuthProvider(activeOAuthProvider);
   const { entitlements: codingPlanEntitlements, refresh: refreshCodingPlanEntitlements } =
     useCodingPlanEntitlements({
-      providerSettingsView,
+      providerSettingsView: natsum ? null : providerSettingsView,
       connectionSelections: effectiveConnectionSelections,
       suppressProviderFingerprintAutoRefresh: codingPlanStatusSyncProviderId !== null,
     });
@@ -781,6 +780,7 @@ export function ModelProviderSection({
 
   const { navigationGroups, navigationItems, selectedNavItem, navigationUnavailable } =
     useModelProviderNavigation({
+      customOnly: Boolean(natsum),
       presetProviders,
       modelProviders,
       entitledAccountProviderIds,
@@ -1240,6 +1240,10 @@ export function ModelProviderSection({
       customLoading={customLoading}
       onRefresh={() => {
         void (async () => {
+          if (natsum) {
+            await refresh();
+            return;
+          }
           try {
             await oauthService.refreshAccountProfile();
           } catch (error) {
@@ -1266,11 +1270,14 @@ export function ModelProviderSection({
       onSelectNavItem={handleSelectNavItem}
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
+      localProviders={natsum && !templatePickerOpen ? (
+        <>
+          <BuiltInKernelSwitch />
+          {natsum.localModelProviders}
+        </>
+      ) : null}
     >
-      <BuiltInKernelSwitch/>
-      {/* 本机供应商（oMLX/DeekSuck）面板由宿主渲染：地址/端点归服务自身配置，这里不重复展示。 */}
-      {natsum?.localModelProviders}
-      {(invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
+      {!natsum && (invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
         <p role="alert" className="mb-3 text-ui-base text-destructive">
           {intl.formatMessage({
             id: invalidProviderTarget
@@ -1291,7 +1298,7 @@ export function ModelProviderSection({
             return handleCreateProvider({ providerName: label });
           }}
         />
-      ) : (
+      ) : natsum && selectedNavItem?.type !== "custom" ? null : (
         <ModelProviderSectionDetail
           connectionSelections={effectiveConnectionSelections}
           activeProviderFamily={effectiveProviderFamilyDomain}

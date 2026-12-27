@@ -1,4 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Attachment,
+  AttachmentPreview,
+  Attachments,
+} from "@/components/ai-elements/attachments.js";
+import { ImagePreviewDialog } from "@/components/ai-elements/image-preview-dialog.js";
 import { Button } from "@/components/ui/button.js";
 import {
   Dialog,
@@ -12,6 +18,10 @@ import { Textarea } from "@/components/ui/textarea.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { formatPluginDisplayName } from "../domain/pluginDisplayName.js";
 import {
+  buildPluginUiImageFileName,
+  type PluginUiImageBlock,
+} from "../domain/pluginUiImageBlocks.js";
+import {
   getCurrentPluginUiFollowUpRequest,
   resolvePluginUiFollowUpRequest,
   subscribePluginUiFollowUpRequests,
@@ -20,6 +30,49 @@ import {
 export const TID_PLUGIN_UI_FOLLOW_UP_DIALOG = "plugin-ui-follow-up-dialog";
 export const TID_PLUGIN_UI_FOLLOW_UP_TEXT = "plugin-ui-follow-up-text";
 export const TID_PLUGIN_UI_FOLLOW_UP_SEND = "plugin-ui-follow-up-send";
+
+function FollowUpImages({
+  pluginId,
+  images,
+}: {
+  pluginId: string;
+  images: readonly PluginUiImageBlock[];
+}) {
+  const { intl } = useGloomIntl();
+  const [preview, setPreview] = useState<number | null>(null);
+  const items = images.map((image, index) => {
+    const filename = buildPluginUiImageFileName(pluginId, index, image.mimeType);
+    return {
+      alt: filename,
+      filename,
+      mediaType: image.mimeType,
+      src: `data:${image.mimeType};base64,${image.dataBase64}`,
+    };
+  });
+  return (
+    <Attachments className="ml-0">
+      {items.map(({ filename, mediaType, src }, index) => (
+        <Attachment
+          key={filename}
+          data={{ id: filename, type: "file", filename, mediaType, url: src }}
+          className="size-16 overflow-hidden rounded-lg border border-border p-0"
+          openLabel={intl.formatMessage({ id: "chat.attachments.preview.open" })}
+          onOpen={() => setPreview(index)}
+        >
+          <AttachmentPreview className="size-full rounded-none" />
+        </Attachment>
+      ))}
+      <ImagePreviewDialog
+        items={items}
+        initialIndex={preview ?? 0}
+        open={preview !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreview(null);
+        }}
+      />
+    </Attachments>
+  );
+}
 
 /**
  * 无用户手势时插件代发消息的确认框。prompt 可编辑；挂在 RootShell，与 ConfirmDialogHost 并列。
@@ -52,6 +105,13 @@ export function PluginUiFollowUpDialogHost() {
               {intl.formatMessage({ id: "pluginUi.followUp.description" }, { name })}
             </DialogDescription>
           </DialogHeader>
+          {request.images?.length ? (
+            <FollowUpImages
+              key={request.requestId}
+              pluginId={request.pluginId}
+              images={request.images}
+            />
+          ) : null}
           <Textarea
             data-testid={TID_PLUGIN_UI_FOLLOW_UP_TEXT}
             value={draft}

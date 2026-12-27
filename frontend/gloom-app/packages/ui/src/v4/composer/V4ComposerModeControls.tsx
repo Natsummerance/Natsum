@@ -204,7 +204,18 @@ function V4ComposerModeSwitchImpl({
         </DropdownMenuContent>
       </DropdownMenu>
       {draftConfig?.planEnabled && (
-        <span data-testid="v4-composer-plan-marker" className="flex items-center gap-1">
+        <V4ComposerPlanMarker disabled={disabled} onRemove={() => onSwitchMode("plan-off")} />
+      )}
+    </div>
+  );
+}
+export const V4ComposerModeSwitch = memo(V4ComposerModeSwitchImpl);
+
+/** 本地宿主用 DSH 权限菜单，计划入口仍复用 Gloom 原标记。 */
+export function V4ComposerPlanMarker({ disabled, onRemove }: { disabled?: boolean; onRemove: () => void }) {
+  const { intl } = useGloomIntl();
+  return (
+        <span data-testid="v4-composer-plan-marker" className="flex min-w-0 items-center gap-1">
           <span
             role="separator"
             aria-orientation="vertical"
@@ -217,7 +228,7 @@ function V4ComposerModeSwitchImpl({
               size="sm"
               disabled={disabled}
               data-composer-collapse-priority="2"
-              onClick={() => onSwitchMode("plan-off")}
+              onClick={onRemove}
               aria-label={intl.formatMessage({ id: "chat.plan.removeMarker" })}
               className="group/plan h-7 gap-1 rounded-lg px-2 text-ui-base text-foreground-subtle hover:text-foreground-subtle data-[composer-compact=true]:w-7 data-[composer-compact=true]:px-0"
             >
@@ -229,8 +240,5 @@ function V4ComposerModeSwitchImpl({
             </Button>
           </ControlHintTooltip>
         </span>
-      )}
-    </div>
   );
 }
-export const V4ComposerModeSwitch = memo(V4ComposerModeSwitchImpl);

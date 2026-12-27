@@ -277,6 +277,26 @@ class NatsumIntegratedRegressionTest(unittest.TestCase):
         self.assertEqual(self.settings(self.server_b)[1]["value"]["values"], {})
         self.assertEqual(self.settings(self.server_a, {"routeRules": []}, 1)[0], 200)
 
+    def test_automatic_routes_only_consider_ready_capable_kernels(self):
+        from executors import route_for
+        from omlx import ModelError
+        from routing import model_choice
+        model = {"id": MODEL, "provider": "oMLX", "efforts": ["high"]}
+        rule = {"provider":"oMLX", "model":MODEL, "task":"plan", "executor":"pi"}
+        self.assertEqual(self.settings(self.server_a, {"routeRules":[rule]},0)[0],400)
+        rows=[{"id":"pi","ready":True,"capabilities":{"goals":True}},
+              {"id":"claude","ready":False,"installable":True,"capabilities":{"goals":True}}]
+        stale={**rule,"task":"goal","executor":"claude"}
+        with patch('executors.catalog',return_value=rows),patch('executors.installed',side_effect=lambda k:k=='pi'), \
+             patch('kernel_install.prepare') as prepare:
+            self.assertEqual(self.settings(self.server_a, {"routeRules":[stale]},0)[0],400)
+            self.assertEqual(route_for({},model,"goal",{"routeRules":[stale]},requirements=['goals']),"pi")
+            with self.assertRaises(ModelError):
+                route_for({"executor":"claude"},model,"goal",{})
+            with self.assertRaises(ModelError):
+                model_choice(None,model,[],None,rows[1:],"goal")
+            prepare.assert_not_called()
+
     def test_explicit_route_beats_saved_task_and_model_rule(self):
         from executors import route_for
         from omlx import ModelError

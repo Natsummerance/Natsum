@@ -26,6 +26,12 @@ import {
   createGloomAgentConnectionScope,
   IBotsService,
   IProviderProvisioningTargetService,
+  IMcpSyncService,
+  IPluginManagementService,
+  IPluginSyncService,
+  ISettingsSyncService,
+  ISkillSyncService,
+  IUserConfigSyncService,
 } from "@gloom/services";
 import {
   botProviders,
@@ -130,6 +136,19 @@ function setupChannelServer(
         throw new Error("Provider Provisioning 仅支持受信 Desktop Host");
       },
     });
+  }
+  // 设备配置只能经已消费单次 Host capability 的 /ws/host 交换。普通 Web
+  // 连接即便已登录，也不能导出用户文件、导入配置或管理接收端的插件。
+  if (clientMode !== "desktop-continuous") {
+    const desktopOnly = new Proxy({}, {
+      get: () => () => { throw new Error("data-sync.desktop-only"); },
+    });
+    for (const descriptor of [
+      ISkillSyncService, IMcpSyncService, IPluginSyncService, IUserConfigSyncService,
+      ISettingsSyncService, IPluginManagementService,
+    ]) {
+      overrides.set(descriptor.channelName, desktopOnly);
+    }
   }
   services.exposeOnChannelServer(server, overrides);
   socket.onClose(() => {

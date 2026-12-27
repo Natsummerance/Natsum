@@ -1,5 +1,6 @@
 import { pluginUiPages } from "@/plugin-ui/adapters/pluginUiPageRegistry.js";
 import { logger } from "@/logger.js";
+import { builtinPluginId } from "@/lib/pluginStoreNavigation.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { decodeFilePathUriEscapes, isAbsoluteFilePath, joinFilePath } from "@/lib/path.js";
 
@@ -13,7 +14,7 @@ import { decodeFilePathUriEscapes, isAbsoluteFilePath, joinFilePath } from "@/li
 const OFFICE_VIEWER_SURFACE_ROUTES = [
   {
     extensions: [".xlsx"],
-    pluginId: "spreadsheets@gloom-plugins-official",
+    pluginId: builtinPluginId("spreadsheets@gloom-plugins-official"),
     surfaceId: "spreadsheets",
   },
 ] as const;

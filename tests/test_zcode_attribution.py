@@ -1,4 +1,5 @@
 """Actual original V4 dispatch, private relay admission, SQLite and native terminals."""
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,62 @@ import test_native_services as fixture
 class ZCodeAttributionTests(unittest.TestCase):
     setUp = fixture.NativeServicesTests.setUp
     call = fixture.NativeServicesTests.call
+
+    def test_gated_child_terminal_requires_exact_execution_and_is_consumed_once(self):
+        sid='team-owner'
+        self.server.modes.change(dict(op='permission',sessionId=sid,value='danger-full-access'))
+        self.call('agent','createSession',dict(workspacePath=str(self.work),sessionId=sid,
+                  model=dict(providerId='oMLX',modelId='fixture-model')),executor='zcode')
+        sent,entered,release=threading.Event(),threading.Event(),threading.Event()
+        self.addCleanup(release.set)
+        def peer(body):
+            if not body.get('tools'):return
+            if not sent.is_set():
+                sent.set()
+                return 'Agent',dict(description='Read fixture',prompt='Read the fixture.',subagent_type='general-purpose'),None
+            if 'call_fixture_1' not in str(body['messages']):
+                entered.set()
+                release.wait(15)
+        self.model.tool_selector=peer
+        self.call('tasks','sendPrompt',dict(taskId=sid,content='Test child attribution',queryId='root-call'),executor='zcode')
+        self.assertTrue(entered.wait(15))
+        native=self.server.native_services
+        actor=next(iter(self.server.native_actors.actors.values()))
+        def team():
+            return self.call('agent','listSessionSubagents',dict(workspacePath=str(self.work),sessionId=sid),executor='zcode')
+        child=team()['running'][0]['childSessionId']
+        self.assertEqual(native.sessions[child]['sessionKind'],'subagent_child')
+        runs=self.server.runs
+        with runs.lock:
+            row,=[r for r in runs.rows.values() if r['sessionId']==child]
+            parent,task,agent,execution=row['active'].zcode_child_key
+        self.assertEqual(task,child)
+        terminal=dict(childSessionId=child,agentId=agent,executionId=execution,status='completed')
+        for delta in [dict(executionId='old'),dict(parked=True),dict(status='running'),dict(childSessionId='another')]:
+            native.zcode_attribution.child_terminal(actor,parent,{**terminal,**delta})
+        self.assertFalse(actor.requests[row['turn']['id']].get('finishing_child'))
+        release.set()
+        with runs.lock:self.assertTrue(runs.lock.wait_for(lambda:row['active'] is None,timeout=12))
+        self.assertEqual(row['turn']['state'],'completedSuccess')
+        self.assertEqual(row['turn']['answer'],'fixed native response')
+        native.zcode_attribution.child_terminal(actor,parent,terminal)
+        self.assertEqual(sum(f['kind']=='run_end' for f in row['frames']),1)
+        self.assertEqual(team()['ended']['items'][0]['childSessionId'],child)
+        self.assertNotIn(child,{r['sessionId'] for r in runs.snapshot()['runs']})
+
+    def test_goal_control_and_model_turn_share_input_but_only_one_model_query(self):
+        from zcode_attribution import ZCodeAttribution, ModelError
+        control={'type':'turn.started','payload':{'inputId':'request'}}
+        model={'type':'turn.started','payload':{'inputId':'request','queryId':'query_request'}}
+        records=[control,model]
+        class Journal:
+            def request(self,method,args):
+                return {'events':records} if method=='session/events' else {'runtime':{'eventSeq':4}}
+        owner=ZCodeAttribution(None)
+        event,_=owner._started(Journal(),'session','request')
+        self.assertIs(event,model)
+        records.append(dict(model))
+        with self.assertRaises(ModelError):owner._started(Journal(),'session','request')
 
     def test_original_v4_turn_and_memory_use_actual_query_without_resubmission(self):
         sid = 'owned-attribution'

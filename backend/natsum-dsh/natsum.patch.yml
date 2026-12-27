@@ -6,10 +6,6 @@
     - id: natsum-full-sdk-gateway
       name: './full-gateway.mjs'
 
-- insert:
-    - id: natsum-api-remotes
-      name: '@deepseek-ai/dsh-api-remotes'
-
 - id: llm-deepseek
   disabled: true
 - id: llm-pi-ai
@@ -129,7 +125,7 @@
     - id: natsum-headless-connection
       name: '@deepseek-ai/dsh-client-connection'
 
-# Exactly one original forwarded-event owner accompanies the Gateway.
+# full-gateway mounts the original API remotes after the SDK answerer.
 - id: api-remotes
   disabled: true
 

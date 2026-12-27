@@ -1,6 +1,8 @@
 // Thin transport for the original Gloom local business services.
 import {dispatchScheduled,runtimeState,localCall,withLocalAccount} from "./local-dispatch.mjs";
 import {createServiceEvents} from "./service-events.mjs";
+import {createNatsumFileWatcher} from "./file-watcher.mjs";
+import {workspaceHookSettings} from './workspace-hooks.mjs'
 import {encodeServiceWire,decodeServiceWire} from "./service-wire.mjs";
 import {nativePlatformMethods,dispatchNativePlatform} from './platform.mjs';
 import {createNatsumProviderServices} from './providers.mjs';
@@ -33,8 +35,9 @@ import {createInterface} from "node:readline";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdir,realpath,lstat,readFile} from "node:fs/promises";
-import {resolve,join,relative,isAbsolute,dirname,basename} from "node:path";
-import {expandCustomCommandPrompt,createGloomSessionService,createFileService,createMemoryService,createSkillsService,createCommandsService,createHooksService,createPluginManagementService,createProjectService,createFileWatcherService,createGitService,GitCommitMessageGenerator,createGitCheckpointService,createSystemService,createOutputStyleService,createTaskGroupService,createSubagentsService,createTerminalService,createAppControlService,createAppControlDiscoveryDirectory,ProxyChannel,TaskIndexRepo,AutomationRepo,AutomationService,getWorkspaceHash,setDataBaseDir} from "./upstream-services.mjs";
+import {resolve,join,relative,isAbsolute,dirname,basename,win32} from "node:path";
+import {expandCustomCommandPrompt,createGloomSessionService,createFileService,createMemoryService,createSkillsService,createCommandsService,createPluginManagementService,createProjectService,createFileWatcherService,createGitService,GitCommitMessageGenerator,createGitCheckpointService,createSystemService,createOutputStyleService,createTaskGroupService,createSubagentsService,createTerminalService,createAppControlService,createAppControlDiscoveryDirectory,ProxyChannel,TaskIndexRepo,AutomationRepo,AutomationService,getWorkspaceHash,setDataBaseDir} from "./upstream-services.mjs";
+import {resolvePluginContext,mergeSkillContext} from "./plugin-context.mjs";
 // Original service loggers use console.log; reserve stdout for JSONL only.
 const diagnostic=console.error.bind(console);console.log=diagnostic;console.info=diagnostic;console.debug=diagnostic;
 const profile=resolve(process.env.NATSUM_AUX_ROOT),workspace=resolve(process.argv[2]);
@@ -59,7 +62,7 @@ const automation=new AutomationService(repo,async projectId=>({
 // 缺方法时报 "Unsupported local service operation"，连接状态整体降级为未连接。
 // 这里给出与离线入口一致的全空投影：无 Deeksuck 登录时 families 为空、不报错。
 const emptyAccountAvailability=()=>({loginProvider:null,userId:null,sessionRevision:null,families:[]});
-const services={file:createFileService(),memory:createMemoryService(),skills:createSkillsService({isDesktopRuntime:true}),commands:createCommandsService(),hooks:createHooksService(),
+const services={file:createFileService(),memory:createMemoryService(),skills:createSkillsService({isDesktopRuntime:true}),commands:createCommandsService(),hooks:workspaceHookSettings(),
  oauth:{
   restoreCachedSessionState:async()=>({status:"signed-out"}),
   getActiveProvider:async()=>null,
@@ -122,15 +125,33 @@ const nativeAgentBridge=createNatsumServiceBridge({executor:()=>runtimeState.exe
  request:(action,params,signal)=>localCall(action,params,undefined,workspace,signal)});
 // 插件管理是 ZCode 官方运行时能力，其管理面（ZCodeControl）不依赖会话内核：
 // 固定 zcode 路由，渲染层传 executor=auto 时不再撞 native_adapter_missing。
-const pluginAgentBridge=createNatsumServiceBridge({executor:()=>'zcode',
- request:(action,params,signal)=>localCall(action,params,undefined,workspace,signal)});
+async function requestUserPlugins(action,params,signal){
+ // Gloom's settings attachment identifies its user view with system.info().homedir.
+ // Bind that exact profile marker to the verified owner. Never select another
+ // workspace from this field, or translate a workspace-scoped or session target.
+ const [view,...rest]=params.args??[];
+ if(params.service==='agent'&&view?.workspacePath===profile&&!view.workspaceIdentity&&!view.sessionId){
+  const read=['listPlugins','getPluginsOverview'].includes(params.method)&&view.configScope==='user';
+  const desktop=runtimeState.clientMode==='desktop-continuous';
+  const update=desktop&&['installPlugin','configurePlugin','setPluginEnabled'].includes(params.method)&&view.scope==='user';
+  let mirror=false;
+  if(desktop&&params.method==='addPluginMarketplace'&&typeof view.source==='string'&&isAbsolute(view.source)){
+   const root=join(profile,'.gloom','plugins','marketplace-sources');
+   const inside=path=>{const child=relative(root,path);return Boolean(child&&!child.startsWith('..')&&!isAbsolute(child));};
+   mirror=inside(view.source)&&inside(await realpath(view.source));
+  }
+  if(read||update||mirror)params={...params,args:[{...view,workspacePath:workspace},...rest]};
+ }
+ return localCall(action,params,undefined,workspace,signal);
+}
+const pluginAgentBridge=createNatsumServiceBridge({executor:()=>'zcode',request:requestUserPlugins});
 services.pluginManagement=createPluginManagementService({gloomAgentService:pluginAgentBridge.service('agent')});
 const nativeTaskOwner=createNativeTaskServices({workspace,bridge:nativeAgentBridge,taskIndexRepo:new TaskIndexRepo(undefined,'local'),settingService:{get:async()=>{
  const {value}=await (await localCall('settings',{})).json();return Object.fromEntries(Object.entries(value.values).filter(([key])=>key.startsWith('gloom.')).map(([key,value])=>[key.slice(6),value]));
 }}});
 services.tasks=nativeTaskOwner.service;
 services.session=createGloomSessionService({agentService:nativeAgentBridge.service('agent'),taskIndexSyncer:nativeTaskOwner.syncer});
-services.fileWatcher=createFileWatcherService();
+services.fileWatcher=createNatsumFileWatcher({native:createFileWatcherService(),workspace,profile,ownedPath});
 services.git=createGitService({commitMessageGenerator:new GitCommitMessageGenerator({
  currentModelProvider:{readCurrentModel:async()=>{
   const {value}=await (await localCall('settings',{})).json();
@@ -232,6 +253,7 @@ allowed.tasks=[...new Set([...allowed.tasks,...taskMethods])].filter(key=>!['dis
 // The original project-data owner requires a removed project before purge.
 allowed.subagents=allowed.subagents.filter(key=>!["prepareRuntimeState","readRuntimeConfig","disposeAll"].includes(key));
 allowed.terminal=allowed.terminal.filter(key=>key!=="disposeAll");
+allowed.fileWatcher=allowed.fileWatcher.filter(key=>key!=='disposeAll');
 allowed.sourceServerManagement=allowed.sourceServerManagement.filter(key=>key!=='dispose');
 allowed.bots=allowed.bots.filter(key=>!['disposeAll','disposeAllAndWait'].includes(key));
 const serviceEvents=createServiceEvents(services,{ProxyChannel,allowed,checkPaths});
@@ -269,12 +291,64 @@ async function checkPaths(value,relativeTo,hostService=false){
   }else if(typeof item==="object")await checkPaths(item,relativeTo,hostService);
  }
 }
+function remoteSyncPath(value){
+ // Only mapping metadata may refer to a different device. It can run Windows.
+ if(typeof value!=='string'||value.includes('\0')||!isAbsolute(value)&&!win32.isAbsolute(value))
+  throw Error('Invalid remote sync path');
+}
+function syncPathArguments(service,method,args){
+ // Inspect a projection for local filesystem access. The native importer still
+ // receives the full payload and validates destinations, archives and hashes.
+ if(!['skillSync','mcpSync','pluginSync','userConfigSync'].includes(service))return args;
+ const [request,...rest]=args;
+ if(request&&['getSyncContentHashes','exportSyncItems'].includes(method)){
+  const {targetHomeDir,workspace:scope,...local}=request;
+  if(targetHomeDir!==undefined)remoteSyncPath(targetHomeDir);
+  if(scope){
+   const {targetWorkspacePath,...source}=scope;
+   remoteSyncPath(targetWorkspacePath);
+   local.workspace=source;
+  }
+  return [local,...rest];
+ }
+ if(method!=='importSyncItems'||!request?.payload)return args;
+ const {sourceHomeDir,sourceWorkspacePath,...payload}=request.payload;
+ remoteSyncPath(sourceHomeDir);
+ if(sourceWorkspacePath!==undefined)remoteSyncPath(sourceWorkspacePath);
+ if(service==='userConfigSync'&&request.category==='commands'&&Array.isArray(payload.items)){
+  payload.items=payload.items.map(({relativePath,...item})=>{
+   if(typeof relativePath!=='string'||!/\.md$/iu.test(relativePath)||
+      relativePath.split('/').some(part=>!part||part.startsWith('.')||/[\\:\0]/u.test(part)))
+    throw Error('Invalid sync command path');
+   return item;
+  });
+ }
+ return [{...request,payload},...rest];
+}
 async function dispatch({service,method,args=[]}){
+ if(runtimeState.clientMode!=='desktop-continuous'&&
+   ['skillSync','mcpSync','pluginSync','userConfigSync','settingsSync'].includes(service)&&
+   ['importSyncItems','exportSyncItems','importMarketplaceSourceArchive','exportMarketplaceSourceArchive','importSelected','copyClaudeAgentsFileToGloomAgentsFile'].includes(method))
+  throw Object.assign(Error('data-sync.desktop-only'),{code:'desktop_only'});
  if(service==='providerProvisioningStatus'&&runtimeState.clientMode!=='desktop-continuous')throw Object.assign(Error('Provider synchronization controls require the local desktop'),{code:'feature_disabled'});
  if(service==="events")return serviceEvents.call(method,args);
+ // The watcher validates canonical workspace paths and the one exact native
+ // workflow directory; other shared file operations retain the normal guard.
+ if(service==='fileWatcher'&&method==='watch')return services.fileWatcher.watch(...args);
  if(service==='settingsSchema'&&['validatePatch','validateClearFields'].includes(method))return services.settingsSchema[method](...args);
  // Pure original response-schema validation performs no filesystem access.
  if(service==='nativeProtocol'&&['decode','validateImport','validateWorkspaceTextRequest','validateWorkspaceTextResult'].includes(method))return services.nativeProtocol[method](...args);
+ // GenUI model state is arbitrary bounded JSON. A widget key named "path"
+ // is data, not a file request. Keep checking both real document paths.
+ if(service==='nativeProtocol'&&method==='validateCommand'){
+  const envelope=args[0]?.envelope,body=envelope?.payload;
+  if(envelope?.type==='sendText'&&body?.source?.kind==='genUi'&&Array.isArray(body.genUiContext)){
+   const result=services.nativeProtocol.validateCommand(...args);
+   const payload={...body,genUiContext:body.genUiContext.map(({path})=>({path}))};
+   await checkPaths([{...args[0],envelope:{...envelope,payload}}]);
+   return result;
+  }
+ }
  // Projection builders only validate and encode adapter-supplied facts. Row
  // payloads may legitimately carry paths outside the workspace (tool call
  // arguments), so the owned-path guard must not gate them.
@@ -292,7 +366,7 @@ async function dispatch({service,method,args=[]}){
   return services[service][method](...args);
  }
  if(service==="terminal"&&method==="create"&&args[0]&&typeof args[0]==='object'&&args[0].cwd===undefined)args=[{...args[0],cwd:workspace}];
- await checkPaths(args,["git","gitCheckpoint"].includes(service)?args[0]?.workspacePath??workspace:undefined,
+ await checkPaths(syncPathArguments(service,method,args),["git","gitCheckpoint"].includes(service)?args[0]?.workspacePath??workspace:undefined,
   ['terminal','managedWorktree','managedWorktreeInventory'].includes(service));
  if(/^on[A-Z]/.test(method))throw Error("Service events require a subscription");
  if(service==="outputStyle"){
@@ -304,7 +378,11 @@ async function dispatch({service,method,args=[]}){
   if(typeof name!=="string" || name.length>256 || name.includes("\\") || name.includes("\0") || name.replace(/^\//,"").split("/").some(part=>!part || part==="." || part===".."))throw Error("Invalid command name");
  }
  if(service==="runtime"&&method==="describe")return allowed;
- if(service==="runtime"&&method==="state")return {pendingApprovals:[...runtimeState.pending.values()],activeJobs:runtimeState.activeJobs,historyRevision:runtimeState.historyRevision};
+ if(service==="runtime"&&method==="state"){
+  const pending=[...runtimeState.pending.values()].filter(row=>!args[0]?.sessionId||row.sessionId===args[0].sessionId);
+  return {pendingApprovals:pending.filter(row=>row.kind==="approval"),pendingQuestions:pending.filter(row=>row.kind==="question"),
+   activeJobs:runtimeState.activeJobs,historyRevision:runtimeState.historyRevision};
+ }
  if(service==="tasks" && taskMethods.includes(method)&&!["previewArchivedTaskDeletion","previewArchivedTaskDeletions","permanentlyDeleteArchivedTask"].includes(method))return tasks(method,args);
  if(service==="platform"&&nativePlatformMethods.includes(method))return dispatchNativePlatform(method,args);
  if(service==="platform" && ["openInFileManager","openExternalFile","openExternal"].includes(method)){
@@ -328,9 +406,15 @@ async function dispatch({service,method,args=[]}){
   if(slash){
    const listed=await services.commands.list({workspacePath:workspace});
    const command=listed.commands.find(row=>row.name.replace(/^\//,"")===slash[1] && row.enabled);
+   // 手工键入与选择原生菜单走同一路径。Gloom 已启用模板优先，
+   // 其余 CLI 命令保留引号、变量和参数，不把记忆或锚定追加到 $@。
+   if(!command && args[0]?.preserveNativeCommand && !slash[1].includes("/") && !slash[1].includes("\\")){
+    return {prompt,nativeCommand:true};
+   }
    if(command)prompt=expandCustomCommandPrompt({args:slash[2]||"",command:{content:command.prompt,metadata:{name:command.name.replace(/^\//,""),scope:command.scope==="project"?"project":"user",source:command.location?.source||"gloom",skills:[]}}}).prompt;
   }
-  return services.skills.buildPromptContext({workspacePath:workspace,prompt});
+  const plugins=await resolvePluginContext({profile,workspace,prompt,agent:pluginAgentBridge.service('agent')});
+  return mergeSkillContext({workspace,prompt,plugins,skills:services.skills});
  }
  if(service==="memory")await ownedPath(process.env.NATSUM_PROJECT_MEMORY_ROOT);
  if(service==="memory"&&method==="context"){
@@ -443,6 +527,15 @@ async function handleRequest(line){
       .then(async()=>{await notifyProjectDirectory();return {sessionIds};});
    }
    if(request.op==='nativeAgentPrepare')return nativeFacade.prepareSession(request.params);
+   if(request.op==='nativeAppTask'){
+    // Only the authenticated Host can supply a snapshot from the owned
+    // execution ledger. The original syncer reconciles the session before it
+    // becomes visible/targetable in AppControl's project tree.
+    const snapshot=request.snapshot;
+    if(snapshot?.session?.workspace?.workspacePath!==workspace||!snapshot.session.sessionId)throw Error('Invalid Host session workspace');
+    return nativeTaskOwner.syncer.syncSnapshotAndBroadcast(snapshot,{broadcastReason:'task_meta_changed'})
+     .then(async()=>{await notifyProjectDirectory();return true;});
+   }
    if(request.op==='nativeAgentEvents'){
     if(request.executor!=='zcode')throw Error('Original Agent events require ZCode');
     return facadeEvents().call(request.method,request.args);

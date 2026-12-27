@@ -3,7 +3,7 @@ import {createRequire} from 'node:module'
 
 // Reuse Natsum's installed dependencies. Revalidate at connection time, including redirects.
 const require = createRequire(new URL('../../../frontend/gloom-app/package.json', import.meta.url))
-const {Agent} = require('undici')
+const client = require('undici')
 const ipaddr = require('ipaddr.js')
 
 export function publicAddress(value) {
@@ -24,4 +24,11 @@ function publicLookup(host,opts,callback) {
   })
 }
 
-export const publicDispatcher = new Agent({connect:{lookup:publicLookup}})
+export const publicDispatcher = new client.Agent({connect:{lookup:publicLookup}})
+
+// Pi supplies its own global fetch. Its bundled transport may use a different
+// dispatcher ABI, losing response headers and leaving compressed bytes encoded.
+// Keep the HTTP client, parser and validated DNS agent on one dependency.
+export function fetchPublic(url, options) {
+  return client.fetch(url, {...options, dispatcher:publicDispatcher, redirect:'manual'})
+}

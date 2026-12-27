@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tarfile
 from core import ROOT, OUT
+from dsh_sharp import check_source, inspect_archive
 
 platform = sys.argv[1]
 mac = platform == "darwin-arm64"
@@ -18,6 +19,8 @@ codex_triple = "aarch64-apple-darwin" if mac else "x86_64-unknown-linux-musl"
 loop_triple = "aarch64-apple-darwin" if mac else "x86_64-unknown-linux-gnu"
 codex_dir = "backend/natsum-codex/node_modules/@openai/codex-" + platform
 dsh = (deps if mac else linux) / "dsh/node_modules"
+if mac:
+    check_source(dsh)
 pi_candidates=[ROOT/'backend/natsum-pi/node_modules',ROOT.parents[1]/'toolchains/node-tools/pi/node_modules']
 pi=next((p for p in pi_candidates if (p/'@earendil-works/pi-coding-agent/dist/bundle/cli.js').is_file()),None)
 if pi is None:raise FileNotFoundError('Prepare the locked Pi CLI with packaging/pi-assets.py')
@@ -86,6 +89,8 @@ with tmp.open("wb") as f:
     finally:
         proc.stdin.close()
         if proc.wait(): raise RuntimeError("kernel archive compression failed")
+if mac:
+    inspect_archive(tmp)
 os.replace(tmp,archive)
 with archive.open("rb") as f:
     archive.with_suffix(".sha256").write_text(hashlib.file_digest(f,"sha256").hexdigest()+"\n")

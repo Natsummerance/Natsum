@@ -52,6 +52,26 @@ class NativePlatform:
                     if not row.get('done', False) or row.get('background_active', False):
                         active_ids.add(request_id)
                         running.add((context.workspace.root, row.get('sessionId', request_id)))
+                # A saved workflow can be running entirely on files or between
+                # agents. Likewise a queued turn can be between dequeue and
+                # Runs.start(). Do not release the owner during those gaps.
+                root=context.workspace.root
+                running.update((root,workflow.sid) for workflow in getattr(runs,'workflows',{}).values())
+                for pending in ('_dispatching','_editing'):
+                    running.update((root,sid) for sid in getattr(runs,pending,{}))
+                checked=set()
+                for item in getattr(runs,'queue',()):
+                    sid=item['sessionId']
+                    if sid in checked:continue
+                    checked.add(sid)
+                    if sid not in runs.paused and not item.get('editLock'):running.add((root,sid))
+                idle=getattr(runs,'idle',None)
+            # The scheduler acquires idle.lock before runs.lock.
+            if idle is not None:
+                with idle.lock:
+                    for ident,task in idle.rows.items():
+                        if task.get('status') in ('queued','running'):
+                            running.add((root,task.get('sessionId') or 'offpeak:'+ident))
         bridge = getattr(owner, 'omlx', None)
         if bridge is not None:
             with bridge.lock:

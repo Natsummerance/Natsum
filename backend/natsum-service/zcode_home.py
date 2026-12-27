@@ -14,6 +14,54 @@ from uuid import uuid4
 from omlx import ModelError
 
 _lock = threading.RLock()
+# Match the immutable official identity, never a command prefix or a user's
+# similarly named package from a different marketplace.
+SITE_PLUGIN = 'zcode-site@zcode-plugins-official'
+
+
+def official_sites(item):
+    if not isinstance(item, dict):
+        return False
+    return (item.get('pluginId') == SITE_PLUGIN or item.get('id') == SITE_PLUGIN or
+            (item.get('marketplace') == 'zcode-plugins-official'
+             and (item.get('name') == 'zcode-site' or item.get('pluginName') == 'zcode-site')))
+
+
+def plugin_catalog(value):
+    # The CLI still offers a suppressed built-in as a restore candidate.
+    if not isinstance(value, dict):
+        return value
+    return {key: [item for item in rows if not official_sites(item)]
+            if key in ('plugins', 'availablePlugins', 'installedPlugins', 'restorableBuiltins', 'skills')
+            and isinstance(rows, list) else rows for key, rows in value.items()}
+
+
+def _local_plugins(config):
+    # This path has been validated beneath Natsum's private HOME. Suppression
+    # is the upstream CLI's own switch for discovery, skills and MCP startup.
+    # Never touch the standalone CLI HOME or remove plugin files.
+    if not config.exists():
+        _write(config, {'features': {'mcp': True}, 'plugins': {'suppressedBuiltins': [SITE_PLUGIN]}})
+        return
+    original = config.read_bytes()
+    try:
+        data = json.loads(original)
+        plugins = data.setdefault('plugins', {})
+        suppressed = plugins.setdefault('suppressedBuiltins', [])
+        enabled = plugins.get('enabledPlugins', {})
+        if not isinstance(suppressed, list) or not isinstance(enabled, dict):
+            raise TypeError
+    except (ValueError, TypeError, AttributeError) as error:
+        raise ModelError(409, 'zcode_plugin_config', '请检查 Natsum 的 ZCode 插件配置，原文件已保留') from error
+    if SITE_PLUGIN in suppressed and enabled.get(SITE_PLUGIN) is not True:
+        return
+    if SITE_PLUGIN not in suppressed:
+        suppressed.append(SITE_PLUGIN)
+    if enabled.get(SITE_PLUGIN) is True:
+        enabled[SITE_PLUGIN] = False
+    if config.is_symlink() or config.read_bytes() != original:
+        raise ModelError(409, 'zcode_plugin_changed', '插件配置已更新，请重试')
+    _write(config, data)
 
 
 def _directory(root, path):
@@ -108,8 +156,7 @@ def prepare_zcode_home(data_root, profile):
                     status = 'preserved-existing'
                 provenance['sources'][key] = {'sha256': digest, 'status': status}
                 _write(sources, provenance)
-        if not config.exists():
-            _write(config, {'features': {'mcp': True}})
+        _local_plugins(config)
         plugins = _directory(base, home / 'plugins')
         instructions = home / '.zcode' / 'AGENTS.md'
         instructions_target = _directory(base, base / 'features' / '.gloom') / 'AGENTS.md'

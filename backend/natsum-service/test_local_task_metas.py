@@ -16,6 +16,8 @@ import http.client
 import json
 import re
 import socket
+from contextlib import closing
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -161,6 +163,20 @@ class LocalTaskMetasTest(unittest.TestCase):
         visible, removed = restore(list(summaries.values()), self.metas())
         self.assertEqual(set(visible), {"sess-one", "sess-two"})
         self.assertEqual(removed, set())
+
+    def test_index_accepts_submillisecond_history_without_rounding_its_revision(self):
+        self.append("fractional", "owned-turn", started=1000.375)
+        self.assertIn("fractional", self.live())
+        index, = Path(self.server.data_root).rglob("tasks-index.sqlite")
+        with closing(sqlite3.connect(index.as_uri()+"?mode=ro", uri=True)) as db:
+            raw, created, updated = db.execute(
+                "SELECT meta_json,cli_created_at,cli_updated_at FROM tasks WHERE task_id=?", ("fractional",)
+            ).fetchone()
+        meta=json.loads(raw)
+        self.assertEqual((meta["mode"], meta["createdAt"], meta["updatedAt"]), ("guarded", 1000, 1100))
+        self.assertEqual((created, updated), (1000, 1100))
+        original, = self.history_list()
+        self.assertEqual((original["createdAt"], original["updatedAt"]), (1000.375, 1100.375))
 
     def test_purged_conversation_does_not_resurface_as_a_saved_conversation(self):
         """history owns deletion; the derived index must not keep a ghost row."""

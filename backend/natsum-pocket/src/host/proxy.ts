@@ -52,6 +52,9 @@ const STRIPPED_REQUEST_HEADERS = [
   'x-forwarded-host',
   'x-forwarded-proto',
   'x-real-ip',
+  // Only the local desktop host and the account relay can issue these.
+  'x-natsum-local-capability',
+  'x-natsum-remote-auth',
 ]
 
 function proxyFactory(): ProxyFactory {

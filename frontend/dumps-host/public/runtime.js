@@ -42,6 +42,16 @@ export function createDumpsRuntime(port,options={}) {
   const env=createEnvironment(port,options), globals=env.globals
   const mounted=new Set()
   let ctx,modules,reference,releaseStyles,stopUploads,disposed=false,ready=false,sessionVersion=0,timer
+  // Gloom owns the saved language. Update Dumps' locale service in place so a
+  // settings change keeps the active session, component state and streams.
+  function syncLocale(){
+    const service=ctx?.get('locale')
+    const language=document.documentElement.lang.toLowerCase().split('-')[0]
+    const snapshot=service?.getSnapshot()
+    if(!disposed&&snapshot&&snapshot.active!==language&&snapshot.locales.some(item=>item.id===language))
+      service.setLocale(language)
+  }
+  const languageObserver=new MutationObserver(syncLocale)
   registerGraph(globals);registerPlugins(globals)
   const kernel=installKernel(globals)
   installCarriers(globals)
@@ -105,6 +115,8 @@ export function createDumpsRuntime(port,options={}) {
     await Promise.all(modules.manifest.plugins.filter(r=>r.immediately).map(r=>modules.prefetch(r.id)))
     await kernel.bootClient({ctx,modules,manifest:modules.manifest})
     if(disposed)return
+    languageObserver.observe(document.documentElement,{attributes:true,attributeFilter:['lang']})
+    syncLocale()
     bridge.manager=globals.createNatsumPluginManager(ctx,bridge,()=>report())
     const result=await bridge.manager.load()
     if(!result.ok)throw Error(result.error.message)
@@ -133,7 +145,7 @@ export function createDumpsRuntime(port,options={}) {
       return ()=>{mounted.delete(s);unmount(s);s.surface.dispose()}
     },
     async dispose(){
-      disposed=true;clearTimeout(timer);sessionVersion++
+      disposed=true;clearTimeout(timer);sessionVersion++;languageObserver.disconnect()
       for(const s of mounted){unmount(s);s.surface.dispose()}mounted.clear()
       reference?.release();stopUploads?.();releaseStyles?.();bridge.dispose()
       try{await startup;await ctx?.fiber.dispose();await modules?.dispose()}finally{env.dispose()}

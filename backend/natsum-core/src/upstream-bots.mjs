@@ -128013,7 +128013,7 @@ function readRuntimeEnvValue(env, key) {
 function normalizeGloomEndpointOrigin(value2) {
   const trimmed = value2.trim();
   if (!trimmed) {
-    throw new Error("Gloom endpoint origin is empty");
+    throw new Error("Natsum endpoint origin is empty");
   }
   const parsed = new URL(trimmed);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -140908,7 +140908,7 @@ var GLOOM_PROVIDER_ID = "gloom";
 
 // frontend/gloom-app/packages/shared/src/feedback.ts
 var FEEDBACK_FRAMEWORK_NONE = "none";
-var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Gloom Agent" }];
+var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Natsum Agent" }];
 var FEEDBACK_TICKET_FRAMEWORKS = [{ value: FEEDBACK_FRAMEWORK_NONE, label: "\u672A\u6307\u5B9A" }, ...FEEDBACK_TICKET_FRAMEWORK_OPTIONS];
 
 // frontend/gloom-app/packages/shared/src/helpAppConfig.ts
@@ -141046,7 +141046,7 @@ function formatLogPrefix(source, pid) {
 var MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
-    label: "Gloom",
+    label: "Natsum",
     rootDomain: "gloom.ai",
     oauthProviderId: GLOOM_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
@@ -141056,7 +141056,7 @@ var MODEL_PROVIDER_FAMILY_SPECS = [
   },
   {
     id: "gloomcn",
-    label: "GloomCn",
+    label: "NatsumCn",
     rootDomain: "gloomcn.ai",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
@@ -141449,6 +141449,13 @@ var GLOOM_KNOWN_TOOL_NAMES = [
   "mcp__node_repl__js_add_node_module_dir",
   "Agent",
   "Task",
+  // DSH 原生内核的子代理工具名（小写）。与 Agent/Task 同属 agent family：
+  // 未登记时 subagent 工具行 identity 退回 unknown，子代理卡片会掉进
+  // raw fallback renderer，只显示"工具调用已执行"。
+  "subagent",
+  // DSH agent-team 的消息工具（wire 名小写带下划线）。未登记时团队消息
+  // 行会掉进 raw fallback；登记进 message family 后复用消息卡片。
+  "send_message",
   "Skill",
   "CreateWorkflow",
   // 修订入口：登记进 workflow family 让确认窗
@@ -145618,6 +145625,10 @@ var EMPTY_ACCOUNT_PROVIDER_CONFIG_SNAPSHOT = Object.freeze({
 function completeNewModelSelection(registry2, selection) {
   const model = registry2.providers.find((provider) => provider.providerId === selection.providerId)?.models.find((candidate) => candidate.modelId === selection.modelId);
   const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
+  if (model?.config.natsumLoaded === true && model.config.optionSpecs.reasoningLevel.values.length === 0) {
+    if (selection.options?.reasoningLevel !== void 0) return void 0;
+    return { providerId: selection.providerId, modelId: selection.modelId };
+  }
   if (!reasoningLevel) return void 0;
   return {
     providerId: selection.providerId,
@@ -159786,9 +159797,9 @@ function createNatsumModelService(initialModels) {
   let revision = 0;
   let selection = null;
   const selectionListeners = /* @__PURE__ */ new Set();
+  const preferenceListeners = /* @__PURE__ */ new Set();
   const externalListeners = /* @__PURE__ */ new Set();
   const modelListeners = /* @__PURE__ */ new Set();
-  const settingsListeners = /* @__PURE__ */ new Set();
   function validate2(input2) {
     if (!Array.isArray(input2)) throw new Error("\u6A21\u578B\u76EE\u5F55\u683C\u5F0F\u65E0\u6548");
     const seen = /* @__PURE__ */ new Set();
@@ -159857,24 +159868,16 @@ function createNatsumModelService(initialModels) {
       ...input2 ? { effectiveSelection, ...input2.selection && !valid ? { selectionIssue: "reasoning-level-missing" } : {} } : {}
     };
   }
-  function settingsView() {
-    return {
-      revision,
-      providerTemplates: [],
-      providerOrder: [...new Set(models.map((model) => model.provider))],
-      providers: providers().map((p) => ({
-        providerId: p.providerId,
-        providerName: p.providerName,
-        effectiveConfig: {},
-        models: []
-      }))
-    };
-  }
   function publish(value2) {
     const next = convert(value2);
     if (JSON.stringify(next) === JSON.stringify(selection)) return;
     selection = next;
     for (const listener of selectionListeners) listener(selection && { ...selection });
+  }
+  function remember(value2) {
+    const valid = convert(value2);
+    if (valid && find(valid.provider, valid.id)?.loaded)
+      for (const listener of preferenceListeners) listener({ ...valid });
   }
   function updateModels(input2) {
     models = validate2(input2);
@@ -159886,8 +159889,6 @@ function createNatsumModelService(initialModels) {
     })) publish(null);
     const next = view();
     for (const listener of modelListeners) listener(next);
-    const settings = settingsView();
-    for (const listener of settingsListeners) listener(settings);
   }
   models = validate2(initialModels);
   const modelSelectionService = {
@@ -159900,9 +159901,11 @@ function createNatsumModelService(initialModels) {
       } };
     },
     publishNatsumSelection: publish,
-    applyNatsumSelection(value2) {
+    rememberNatsumSelection: remember,
+    applyNatsumSelection(value2, rememberChoice = false) {
       const next = convert(value2);
       if (!next || !find(next.provider, next.id)?.loaded) return false;
+      if (rememberChoice) remember(value2);
       if (JSON.stringify(selection) === JSON.stringify(next)) return true;
       publish(value2);
       for (const listener of externalListeners) listener(value2);
@@ -159916,37 +159919,19 @@ function createNatsumModelService(initialModels) {
     },
     getNatsumDefaultEffort: (provider, id3) => find(provider, id3)?.defaultEffort ?? void 0
   };
-  const unsupported = async () => {
-    throw new Error("Natsum \u5F53\u524D\u53EA\u63D0\u4F9B\u6A21\u578B\u76EE\u5F55\uFF0C\u914D\u7F6E\u4FEE\u6539\u5C1A\u672A\u63A5\u5165");
-  };
-  const providerSettingsService = {
-    getView: async () => settingsView(),
-    refresh: async () => settingsView(),
-    onDidChange: (listener) => {
-      settingsListeners.add(listener);
-      return { dispose: () => {
-        settingsListeners.delete(listener);
-      } };
-    },
-    createPersonalProvider: unsupported,
-    resolveModelConfig: unsupported,
-    savePersonalProviderOverlay: unsupported,
-    deletePersonalProvider: unsupported,
-    reorderPersonalProviders: unsupported,
-    reorderPersonalModels: unsupported,
-    addPersonalModel: unsupported,
-    renamePersonalModel: unsupported,
-    deletePersonalModel: unsupported,
-    savePersonalModelDraft: unsupported,
-    setPersonalModelEnabled: unsupported,
-    testModelConnectivity: unsupported
-  };
   return {
     modelSelectionService,
-    providerSettingsService,
     updateModels,
     canSend: () => !!selection && find(selection.provider, selection.id)?.loaded === true,
     getSelection: () => selection && { ...selection },
+    // 离开聊天页时原生输入框会释放草稿。中枢只使用仍可用的选项或模型服务的首选项。
+    getWorkflowSelection: () => selection ? { ...selection } : convert(preferred() ?? null),
+    onPreference: (listener) => {
+      preferenceListeners.add(listener);
+      return () => {
+        preferenceListeners.delete(listener);
+      };
+    },
     subscribeSelection: (listener) => {
       selectionListeners.add(listener);
       return () => {

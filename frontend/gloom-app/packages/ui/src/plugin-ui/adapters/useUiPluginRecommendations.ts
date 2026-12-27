@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ClientConfigSnapshot } from "@gloom/shared";
-import { useOptionalServices } from "@/hooks/useServices.js";
+import { usePublishedClientConfig } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
 
 /** 缓存和请求合并归 Host 配置服务；此处只持有当前入口的展示投影。 */
 export function useUiPluginRecommendations(enabled: boolean) {
-  const service = useOptionalServices()?.clientConfigService;
+  const service = usePublishedClientConfig();
   const [snapshot, setSnapshot] = useState<{
     service: typeof service;
     recommendations: ClientConfigSnapshot["uiPluginRecommendations"];

@@ -75,11 +75,13 @@ import { shouldShowTurnChatLoading } from "@/v4/chatLoadingVisibility.js";
 import {
   buildAssistantWorkRenderItems,
   groupConsecutiveAssistantSummaries,
+  formatAssistantHistoryActions,
   formatAssistantSummaryStatistics,
   getAssistantSummaryTailRowId,
   getActiveAssistantSummaryItem,
   getAssistantSummaryIconItem,
   getAssistantSummaryChangeFiles,
+  needsToolAttention,
   type ConversationAssistantWorkRenderItem,
 } from "@/v4/conversationAssistantWorkItems.js";
 import { ConversationAgentToolCallRow } from "@/v4/ConversationAgentToolCallRow.js";
@@ -283,7 +285,8 @@ function ConversationAssistantWorkContent({
 }) {
   const { intl } = useGloomIntl();
   const summaryBoundary = useContext(SummaryGroupBoundaryContext);
-  const grouping = useContext(NatsumIntegration)?.chatPresentation?.stepGrouping;
+  const presentation = useContext(NatsumIntegration)?.chatPresentation;
+  const { stepGrouping: grouping, workDisclosure, liveProcessDetail } = presentation ?? {};
   const groups = useMemo(() => groupConsecutiveAssistantSummaries(items), [items]);
   const groupKeys = useContinuousGroupKeys(groups, (group) => ({
     kind: "summary",
@@ -308,7 +311,9 @@ function ConversationAssistantWorkContent({
     return (
       <div className="flex flex-col gap-1" data-conversation-work-items>
         {groups.map((group, index) => {
-          if (grouping === "none" || (grouping === "history" && summaryBoundary.taskRunning)) {
+          // Dumps「详细」原来把运行中的 Gloom 工具组拆成裸行，整轮结束前无法开合。
+          // 保留明确选择的全部展开模式，其余复用原生连续摘要与活动项动画。
+          if (grouping === "none") {
             return <Fragment key={groupKeys[index]}>{group.items.map(renderItem)}</Fragment>;
           }
           if (group.items.length < 2) return renderItem(group.items[0]!);
@@ -327,9 +332,18 @@ function ConversationAssistantWorkContent({
             completed,
           );
           const changes = getAssistantSummaryChangeFiles(group.items, context.workspacePath);
+          // 实时列表、虚拟历史和重新打开的外层工作段会分别挂载。组头只能用稳定的
+          // 首次调用身份，不可用追加时不断变化的末行、运行状态或数组下标。
+          const firstTool = group.items.find((item) => item.row.kind === "toolCall")?.row;
+          const anchor = firstTool?.kind === "toolCall" ? firstTool.toolCallId : group.items[0]!.row.rowId;
+          const disclosureKey = JSON.stringify(["tools", context.sessionId, last.row.turnId, anchor]);
           return (
             <ConsecutiveSummaryGroup
               key={groupKeys[index]}
+              rememberedOpen={workDisclosure?.get(disclosureKey)}
+              onOpenChange={workDisclosure ? (next) => workDisclosure.set(disclosureKey, next) : undefined}
+              revealByDefault={group.items.some((item) => needsToolAttention(item.row))}
+              liveDetail={liveProcessDetail}
               statistics={statistics}
               collapsedStatistics={
                 changes ? (
@@ -373,6 +387,8 @@ function ConversationAssistantWorkContent({
     assistantCodeCommentProjectionEnabled,
     intl,
     grouping,
+    workDisclosure,
+    liveProcessDetail,
     summaryBoundary.taskRunning,
     summaryBoundary.tailRowId,
   ]);
@@ -547,6 +563,7 @@ function OffPeakTurnCards({
 
 function AssistantHistoryStatus({
   segment,
+  workspacePath,
   open,
   highspeed,
   highspeedMeta,
@@ -554,6 +571,7 @@ function AssistantHistoryStatus({
   collapsible = true,
 }: {
   segment: ConversationTurnWorkSegment;
+  workspacePath?: string;
   open: boolean;
   highspeed: boolean;
   highspeedMeta?: HighspeedMessageMeta;
@@ -561,6 +579,12 @@ function AssistantHistoryStatus({
   collapsible?: boolean;
 }) {
   const { intl, locale } = useGloomIntl();
+  const actions = useMemo(
+    () => collapsible && !open && segment.workStatus?.state !== "running"
+      ? formatAssistantHistoryActions(segment.assistantHistoryRows, intl, workspacePath)
+      : "",
+    [collapsible, open, segment.assistantHistoryRows, segment.workStatus?.state, intl, workspacePath],
+  );
   const topicInterrupted = useBotTopicInterruption(sourceCommandIds);
   const durationLabel = formatConversationWorkDuration(
     segment.workStatus?.durationMs,
@@ -598,15 +622,21 @@ function AssistantHistoryStatus({
           collapsible ? testId(TID_CHAT_ASSISTANT_HISTORY_TRIGGER, segment.key) : undefined
         }
         data-history-open={collapsible ? String(open) : undefined}
-        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-base text-foreground-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-input-border-focused)]"
+        className="group/history-message inline-flex min-w-0 max-w-full items-center gap-2 text-left text-ui-base text-foreground-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-input-border-focused)]"
       >
         <span
-          className={cn("truncate", highspeed && "font-medium leading-5 text-icon-purple")}
+          className={cn("truncate", actions && "shrink-0", highspeed && "font-medium leading-5 text-icon-purple")}
           data-highspeed-duration={highspeed ? "true" : undefined}
         >
           {label}
         </span>
-        {collapsible && !segment.assistantHistoryDefaultOpen ? (
+        {actions && (
+          <>
+            <span aria-hidden className="shrink-0">·</span>
+            <span data-history-actions className="min-w-0 truncate" title={actions}>{actions}</span>
+          </>
+        )}
+        {collapsible && (!segment.assistantHistoryDefaultOpen || !open) ? (
           <ChevronRightIcon
             aria-hidden
             className={cn(
@@ -680,6 +710,20 @@ function useContinuousGroupKeys<T>(
   return identity.keys;
 }
 
+// A live turn is remounted when Gloom moves it to the virtualized history.
+// Retain explicit choices there without freezing automatic defaults for other rows.
+function useWorkDisclosure(key: string, autoOpen: boolean) {
+  const saved = useContext(NatsumIntegration)?.chatPresentation?.workDisclosure;
+  const [open, setOpen] = useState(() => saved?.get(key) ?? autoOpen);
+  useEffect(() => {
+    setOpen(saved?.get(key) ?? autoOpen);
+  }, [autoOpen, key, saved]);
+  return [open, (next: boolean) => {
+    saved?.set(key, next);
+    setOpen(next);
+  }] as const;
+}
+
 function ConversationWorkSegmentFlow({
   segment,
   turnRunning,
@@ -722,17 +766,17 @@ function ConversationWorkSegmentFlow({
   // 外层过程收纳由工作段独立控制，不能由内部工具分组隐藏入口或强制展开。
   const presentation = useContext(NatsumIntegration)?.chatPresentation;
   const autoOpen = presentation
-    ? !presentation.foldCompletedTurns || segment.workStatus?.state === "interrupted" || (presentation.collapseTiming === "next-input" && turnIsLast)
+    ? !presentation.foldCompletedTurns ||
+      segment.workStatus?.state === "interrupted" ||
+      segment.assistantHistoryRows.some(needsToolAttention) ||
+      (presentation.collapseTiming === "next-input" && turnIsLast)
     : segment.assistantHistoryDefaultOpen;
-  const [historyOpen, setHistoryOpen] = useState(autoOpen);
+  const [historyOpen, setHistoryOpen] = useWorkDisclosure(segment.key, autoOpen);
   const flowItemKeys = useContinuousGroupKeys(segment.flowItems, (item) =>
     item.kind === "userInput" || item.kind === "assistantText"
       ? { kind: item.kind, rowIds: [item.row.rowId], key: `${item.kind}:${item.row.rowId}` }
       : { kind: item.kind, rowIds: item.rows.map((row) => row.rowId) },
   );
-  useEffect(() => {
-    setHistoryOpen(autoOpen);
-  }, [autoOpen, segment.key, presentation?.mode, presentation?.collapseTiming]);
 
   // 恢复外层收纳时曾覆盖 staging 的去重条件，导致 Working 标题与 ChatLoading 同时显示。
   // 整轮运行中只保留加载提示，过程内容展开；内部工具分组仍独立管理自己的收纳。
@@ -819,6 +863,7 @@ function ConversationWorkSegmentFlow({
             {showHistoryStatus ? (
               <AssistantHistoryStatus
                 segment={segment}
+                workspacePath={context.workspacePath}
                 open={open}
                 collapsible={presentation?.foldCompletedTurns !== false}
                 highspeed={highspeed}
@@ -833,6 +878,7 @@ function ConversationWorkSegmentFlow({
       {shouldShowHistoryStatus && firstAssistantFlowItemIndex < 0 ? (
         <AssistantHistoryStatus
           segment={segment}
+          workspacePath={context.workspacePath}
           sourceCommandIds={sourceCommandIds}
           open={open}
           collapsible={presentation?.foldCompletedTurns !== false}
@@ -1062,10 +1108,7 @@ function ConversationBackgroundResultWork({
   assistantCodeCommentProjectionEnabled: boolean;
   assistantPreviewCardsAutoOpenKey?: string;
 }) {
-  const [historyOpen, setHistoryOpen] = useState(unit.assistantHistoryDefaultOpen);
-  useEffect(() => {
-    setHistoryOpen(unit.assistantHistoryDefaultOpen);
-  }, [unit.assistantHistoryDefaultOpen, unit.key]);
+  const [historyOpen, setHistoryOpen] = useWorkDisclosure(unit.key, unit.assistantHistoryDefaultOpen);
   const open =
     !unit.workStatus || unit.isRunning || unit.assistantHistoryDefaultOpen || historyOpen;
   const historySegment: ConversationTurnWorkSegment = {
@@ -1167,6 +1210,7 @@ function ConversationBackgroundResultWork({
       {!unit.isRunning && unit.workStatus ? (
         <AssistantHistoryStatus
           segment={historySegment}
+          workspacePath={context.workspacePath}
           collapsible={hasHistory}
           open={open}
           highspeed={false}

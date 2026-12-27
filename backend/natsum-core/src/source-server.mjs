@@ -34,7 +34,20 @@ export function createNatsumSourceServerServices({profile,database,projectServic
   return release;
  };
  let remoteProject,management;
- const directory=new SourceServerDirectory({settingService,credentialService});
+ // An empty directory has nothing to migrate. Avoid advancing a fresh
+ // workspace's revision when its first read constructs the original UI.
+ const directorySettings={
+  get:async(...args)=>{
+   const settings=await settingService.get(...args);
+   if(settings.sourceServerDirectoryMigrationVersion===undefined&&
+      !settings.lastWorkspaceSession?.some(entry=>entry.kind==='remote'&&entry.target?.kind!=='server')&&
+      !settings.connectionProfiles?.length&&!settings.sourceServers?.length&&!settings.sourceServerWorkspaceHistory?.length)
+    return {...settings,sourceServerDirectoryMigrationVersion:1};
+   return settings;
+  },
+  update:(...args)=>settingService.update(...args),
+ };
+ const directory=new SourceServerDirectory({settingService:directorySettings,credentialService});
  const manager=new SourceServerConnectionManager({directory,
   admitConnection:input=>createRemoteProjectConnectionAdmission(remoteProject)(input),
   onProjectChange,resolveRelease,...(createAdapter?{createAdapter}:{}),...(connectServer?{connectServer}:{}),
@@ -139,6 +152,13 @@ export function createNatsumSourceServerApi(registry,{port=0,host='127.0.0.1',au
  if(typeof authToken!=='string'||authToken.length<32)throw Error('Source Server requires its private ingress token');
  if(typeof serverId!=='string'||!serverId)throw Error('Persistent Source Server identity required');
  const names={file:'IFileService',mediaPreview:'IMediaPreviewService',git:'IGitService',gitCheckpoint:'IGitCheckpointService',system:'ISystemService',terminal:'ITerminalService',setting:'ISettingService',credential:'ICredentialService',broadcast:'IBroadcastService',tasks:'IGloomTaskService',agent:'IGloomAgentService',session:'IGloomSessionService',project:'IProjectService',managedWorktree:'IManagedWorktreeService',managedWorktreeInventory:'IManagedWorktreeInventoryService',remoteProject:'IRemoteProjectService',taskGroup:'ITaskGroupService',providerSettings:'IProviderSettingsService',providerProvisioningTarget:'IProviderProvisioningTargetService',sourceServerWorkspace:'ISourceServerWorkspaceService',sourceServerManagement:'ISourceServerManagementService',windowProjectChanges:'IWindowProjectChangesService',skills:'ISkillsService',commands:'ICommandsService',hooks:'IHooksService',memory:'IMemoryService',outputStyle:'IOutputStyleService',subagents:'ISubagentsService'};
+ // Original source-settings attachment channels. The desktop-only policy is
+ // applied per physical connection in packages/server/src/http.ts.
+ Object.assign(names,{
+  skillSync:'ISkillSyncService',mcpSync:'IMcpSyncService',pluginSync:'IPluginSyncService',
+  userConfigSync:'IUserConfigSyncService',settingsSync:'ISettingsSyncService',
+  pluginManagement:'IPluginManagementService',
+ });
  const collection=new serviceDescriptors.ServiceCollection();
  for(const [key,descriptor] of Object.entries(names))if(registry[key])collection.register(serviceDescriptors[descriptor],registry[key]);
  return createHttpServer(collection,port,{host,authToken,authRequired:true,serverId,virtualProjects:true,

@@ -35,7 +35,7 @@ import {
   resolveDraftInitialModelSelection,
 } from "@/lib/composerRecent.js";
 import { initializeNewTaskDraft } from "@/v4/composer/newTaskDraft.js";
-import { useComposerClientNamespace, useOptionalServices } from "@/hooks/useServices.js";
+import { useComposerClientNamespace, usePublishedClientConfig } from "@/hooks/useServices.js";
 import { resolveComposerScope, composerScopeKey } from "@/v4/composer/composerDraftStore.js";
 import {
   decideDraftModelMigration,
@@ -659,7 +659,7 @@ export function useDraftConfigControl(params: {
 
   // ── 服务端草稿模型迁移（docs/chat/draft-model-migration.md）──
   // 每次打开 Root 草稿读一次规则；Host 按服务端间隔缓存，读取也会触发过期快照的刷新。
-  const clientConfigService = useOptionalServices()?.clientConfigService ?? null;
+  const clientConfigService = usePublishedClientConfig();
   const [migrationRule, setMigrationRule] = useState<{
     incarnation: symbol;
     rule: DraftModelMigrationRule | null | "unknown";
@@ -1206,6 +1206,15 @@ export function useDraftConfigControl(params: {
     });
   }, [modelSelectionService, sessionId, updateDraftConfig]);
 
+  // Only explicit picker actions persist a default. Rehydrating another session
+  // is allowed to update the current draft without changing other windows.
+  const rememberSelection = useCallback((selection: ModelSelection) => {
+    const bridge = modelSelectionService as (IModelSelectionService & {
+      rememberNatsumSelection?: (value: ModelSelection) => void;
+    }) | null;
+    bridge?.rememberNatsumSelection?.(selection);
+  }, [modelSelectionService]);
+
   const handleDraftSelectModel = useCallback(
     (modelProvider: string, model: string, reasoningLevel?: string) => {
       const modelId = modelProvider ? `${modelProvider}/${model}` : model;
@@ -1239,8 +1248,10 @@ export function useDraftConfigControl(params: {
         workspaceIdentity: workspaceIdentity ?? null,
       });
       updateDraftConfig((current) => applyDraftModelSelection(current, modelSelection));
+      rememberSelection(modelSelection);
     },
     [
+      rememberSelection,
       modelSelectionView,
       modelSelectionRead.state,
       modelSelectionService,
@@ -1252,6 +1263,11 @@ export function useDraftConfigControl(params: {
 
   const handleDraftSelectThought = useCallback(
     (thought: string) => {
+      const selected = stateRef.current.draft.modelSelection ?? draftConfigRef.current.modelSelection;
+      if (selected && thought.trim()) rememberSelection({
+        ...selected,
+        options: { ...selected.options, reasoningLevel: thought.trim() },
+      });
       updateDraftConfig((current) => {
         const providerId = current.modelSelection?.providerId ?? current.provider?.trim();
         const modelId = current.modelSelection?.modelId ?? current.model?.trim();
@@ -1275,7 +1291,7 @@ export function useDraftConfigControl(params: {
         };
       });
     },
-    [updateDraftConfig],
+    [rememberSelection, updateDraftConfig],
   );
 
   const handleDraftSwitchMode = useCallback(

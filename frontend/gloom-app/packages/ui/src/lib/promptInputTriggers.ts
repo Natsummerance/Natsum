@@ -18,6 +18,8 @@ export interface PromptInputSuggestionItem {
   trigger: PromptInputTrigger;
   value: string;
   label: string;
+  /** 内置操作的本地化名称，和命令参数提示、实际传输值分开。 */
+  commandLabel?: string;
   description: string;
   keywords?: string[];
   data?: {
@@ -36,6 +38,8 @@ interface PromptInputReplacement {
 type PromptInputReplacementCandidates = string | readonly string[];
 
 const ACTIVE_TRIGGER_RE = /(^|\s)([/@$#¥￥])([^\s/@$#¥￥]*)$/;
+// /skill:namespace/name 是同一个命令。路径、URL 和其他触发符仍按原边界匹配。
+const ACTIVE_SKILL_COMMAND_RE = /(^|\s)(\/)(skill:[^\s/@$#¥￥:\\]+(?:\/[^\s/@$#¥￥:\\]+)*\/?)$/;
 // 中文输入通常不在句中插入空格；仅放宽 @，避免改变 slash、skill、session 面板的触发边界。
 const ACTIVE_MENTION_TRIGGER_RE =
   /(^|[\s\p{Script=Han}\u3000-\u303f\uff00-\uffef])(@)([^\s/@$#¥￥]*)$/u;
@@ -122,7 +126,8 @@ export function extractActivePromptInputTrigger(
 ): ActivePromptInputTrigger | null {
   const match =
     ACTIVE_MENTION_TRIGGER_RE.exec(textBeforeCursor) ??
-    ACTIVE_TRIGGER_RE.exec(textBeforeCursor);
+    ACTIVE_TRIGGER_RE.exec(textBeforeCursor) ??
+    ACTIVE_SKILL_COMMAND_RE.exec(textBeforeCursor);
   if (!match) {
     return null;
   }
@@ -147,7 +152,9 @@ export function getActivePromptInputTokenTailLength(
     return 0;
   }
 
-  const tailMatch = ACTIVE_TRIGGER_TAIL_RE.exec(textAfterCursor);
+  const tailMatch = activeTrigger.trigger === "/" && activeTrigger.query.startsWith("skill:")
+    ? /^[^\s@$#¥￥:\\]*/.exec(textAfterCursor)
+    : ACTIVE_TRIGGER_TAIL_RE.exec(textAfterCursor);
   const tailText = tailMatch?.[0] ?? "";
   if (!tailText) {
     return 0;

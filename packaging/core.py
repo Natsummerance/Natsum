@@ -81,7 +81,7 @@ def main():
         for source in (ROOT/"backend"/("natsum-"+kernel)).iterdir():
             if source.is_file() and source.suffix in ('.mjs','.py','.ts'):
                 tree(source)
-    for part in ('dist', 'assets', 'package.json', 'LICENSE', 'upstream.json', 'README.md'):
+    for part in ('dist', 'assets', 'src', 'build.mjs', 'main.ts', 'package.json', 'LICENSE', 'upstream.json', 'README.md'):
         pocket=ROOT/'backend/natsum-pocket'/part
         if pocket.exists():tree(pocket)
     roots=["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod","node-pty","ws","ssh2"]
@@ -118,7 +118,9 @@ def main():
                 'backend/natsum-pocket/assets/apple-touch-icon.png',
                 'backend/natsum-pocket/assets/icon-192.png', 'backend/natsum-pocket/assets/icon-512.png',
                 'backend/natsum-pocket/LICENSE']
-    required += ['backend/natsum-service/native_fetch.py', 'backend/natsum-service/native_usage.py',
+    required += ['backend/natsum-service/native_control.py', 'backend/natsum-service/zcode_home.py',
+                 'backend/natsum-mcp/pi-web/local-web-core.mjs', 'backend/natsum-mcp/pi-web/public-network.mjs',
+                 'backend/natsum-service/native_fetch.py', 'backend/natsum-service/native_usage.py',
                  'backend/natsum-dsh/full-gateway.mjs', 'backend/natsum-dsh/native-admission.mjs',
                  'backend/natsum-dsh/upstream-connection-rpc.mjs',
                  'backend/natsum-core/src/upstream-services.mjs', 'backend/natsum-core/src/upstream-bots.mjs',
@@ -135,6 +137,11 @@ def main():
     required += ['backend/natsum-service/native_history.py', 'backend/natsum-service/native_services.py',
                  'backend/natsum-service/native_projection.py', 'backend/natsum-service/remote.py', 'backend/natsum-service/native_attachments.py', 'backend/natsum-service/idle_tasks.py','backend/natsum-service/saved_workflows.py','backend/natsum-service/native_details.py',
                  'backend/natsum-core/src/service-events.mjs', 'backend/natsum-core/src/services-jsonl.mjs']
+    # In-tree service and CLI adapters in the editable source manifest are
+    # runtime dependencies. Missing one must stop assembly before signing.
+    source_manifest=json.loads((ROOT/'packaging/source-manifest.json').read_text())
+    required+=[name for name in source_manifest['required'] if name.startswith('backend/natsum-')
+               and not name.startswith('backend/natsum-deeksuck/') and name.endswith(('.py','.ts','.mjs'))]
     if '--electron' in sys.argv:
         required+=product['requiredFiles']+['frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']
     missing = [name for name in required if name not in files]

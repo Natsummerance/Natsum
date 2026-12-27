@@ -1,3 +1,5 @@
+import type { PluginUiImageBlock } from "../domain/pluginUiImageBlocks.js";
+
 /**
  * 无用户手势的 sendFollowUpMessage 需要用户确认（可编辑 prompt）。
  * 与 confirmDialogStore 同构：请求排队、宿主组件订阅并渲染当前一条，resolve 返回最终文本或 null（取消）。
@@ -6,6 +8,7 @@ export interface PluginUiFollowUpRequest {
   requestId: number;
   pluginId: string;
   prompt: string;
+  images?: readonly PluginUiImageBlock[];
 }
 
 type Listener = () => void;
@@ -19,10 +22,9 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
-export function requestPluginUiFollowUpConfirmation(input: {
-  pluginId: string;
-  prompt: string;
-}): Promise<string | null> {
+export function requestPluginUiFollowUpConfirmation(
+  input: Omit<PluginUiFollowUpRequest, "requestId">,
+): Promise<string | null> {
   return new Promise((resolve) => {
     queue.push({ request: { requestId: nextId++, ...input }, resolve });
     notify();

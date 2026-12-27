@@ -1,0 +1,15 @@
+{
+  "name": "node-pty",
+  "version": "1.2.0-beta.15",
+  "license": "MIT",
+  "source": "backend/natsum-dsh/package-lock.json",
+  "platform": "linux-x64",
+  "sha256": {
+    "backend/natsum-dsh/node_modules/node-pty/LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+    "backend/natsum-dsh/node_modules/node-pty/lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+    "backend/natsum-dsh/node_modules/node-pty/lib/unixTerminal.js": "63b605fb25c4e6d237493cd1799b01a8d880d89c78850108aae1853d04b4cdf0",
+    "backend/natsum-dsh/node_modules/node-pty/lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+    "backend/natsum-dsh/node_modules/node-pty/package.json": "f4a19bbc7cf4c2e35c081e6a18a3d11d21c54c2f3cc25bfe48142742a781b71d",
+    "backend/natsum-dsh/node_modules/node-pty/prebuilds/linux-x64/pty.node": "123792d8f22f36d519b21dfb6f4b716f9b18b9e579085ea2840d0773d88d35fd"
+  }
+}

@@ -5,6 +5,7 @@ import { DumpsPluginSurface } from "@natsum/dumps-plugins";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Input } from "../../ui/src/components/ui/input.js";
 import { enabledPlugins } from "./natsum-preferences.js";
+import { kernelCapabilityAny } from "./natsum-capabilities.js";
 import type { Runtime } from "./natsum-offline.js";
 
 export function usePlugins(runtime: Runtime) {
@@ -29,7 +30,7 @@ function SessionToolsContent({runtime, view}: {runtime: Runtime; view: ReturnTyp
   return <section className="natsum-plugins min-w-0" style={{width:"100%", height:"auto"}}
     data-testid="natsum-dumps-plugins">
       <div className="natsum-plugin-actions">
-        {enabled["ui-plan"] && !mode.plan?.active && <Button variant="outline" disabled={locked}
+        {enabled["ui-plan"] && kernelCapabilityAny(runtime,"planMode") && !mode.plan?.active && <Button variant="outline" disabled={locked}
           onClick={() => void runtime.modes.change("plan", {active: true})}>开启计划模式</Button>}
         {enabled["ui-goal"] && !mode.goal && <form onSubmit={async event => {
           event.preventDefault();

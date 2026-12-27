@@ -1112,6 +1112,7 @@ const ruRU: Record<string, string> = {
     "Система не сканирует и не скрывает это содержимое автоматически. Проверьте каждый пункт перед публикацией.",
   "conversationShare.import.source": "Импортировано из публикации: {title}",
   "conversationShare.import.dividerLabel": "Импортировано из публикации",
+  "conversationShare.import.removeReference": "Убрать общий контекст",
   "conversationShare.import.fallbackRemoteWorkspace":
     "Импортировано из публикации: {title}. Текущее рабочее пространство удалённое, импорт в него пока не поддерживается, поэтому сеанс создан в локальном рабочем пространстве {workspacePath}.",
   "conversationShare.import.fallbackDefaultWorkspace":

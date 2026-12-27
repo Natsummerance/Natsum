@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { Context } from '@dumps/cordis'
 import { installIconSprite } from '../../references/dumps/packages/client/ui-theme/src/client/icon-sprite.ts'
 import { zh as commonZh } from '../../references/dumps/packages/client/locale/src/locales/zh.ts'
-import { zh as chatZh } from '../../references/dumps/packages/client/ui-chat/src/client/locale.ts'
-import { zh as conversationZh } from '../../references/dumps/packages/client/ui-conversation/src/client/locales.ts'
+import { en as commonEn } from '../../references/dumps/packages/client/locale/src/locales/en.ts'
+import { en as chatEn, zh as chatZh } from '../../references/dumps/packages/client/ui-chat/src/client/locale.ts'
+import { en as conversationEn, zh as conversationZh } from '../../references/dumps/packages/client/ui-conversation/src/client/locales.ts'
 import { ContextMeter } from '../../references/dumps/packages/client/ui-conversation/src/client/skeleton/ContextMeter.tsx'
 import { LIVE_RUN_CLOCK_INTERVAL_MS } from '../../references/dumps/packages/client/ui-chat/src/client/chat/message-chrome.ts'
 import { selectPerformance, type StatsChat, type ModelCatalog } from './composer-metrics.ts'
@@ -22,10 +23,32 @@ const labels: Record<string, string> = {
   'stats.dialog.stepCount': '步数',
   'stats.dialog.totalTokens': '总用量',
   'stats.dialog.contextPercent': '上下文占用',
+  'stats.dialog.elapsed': '本轮耗时',
+  'stats.dialog.start': '开始',
+  'stats.dialog.end': '结束',
+  'stats.dialog.running': '进行中',
 }
-const t = (key: string, fields: Record<string, string | number> = {}) =>
-  (labels[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name) =>
+const english: Record<string, string> = {
+  ...commonEn, ...conversationEn, ...chatEn,
+  'stats.dialog.turnCount': 'Turns',
+  'stats.dialog.stepCount': 'Steps',
+  'stats.dialog.totalTokens': 'Total tokens',
+  'stats.dialog.contextPercent': 'Context used',
+  'stats.dialog.elapsed': 'Turn duration',
+  'stats.dialog.start': 'Started',
+  'stats.dialog.end': 'Finished',
+  'stats.dialog.running': 'In progress',
+}
+const translate = (messages: Record<string,string>) => (key: string, fields: Record<string, string | number> = {}) => {
+  if (messages === english && key === 'stats.counts') {
+    return `${fields.turns} ${fields.turns === 1 ? 'turn' : 'turns'} ${fields.steps} ${fields.steps === 1 ? 'step' : 'steps'}`
+  }
+  return (messages[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name) =>
     fields[name] == null ? placeholder : String(fields[name]))
+}
+const zh = translate(labels), en = translate(english)
+const language = () => /^en\b/i.test(document.documentElement.lang) ? en : zh
+const t = (key: string, fields?: Record<string, string | number>) => language()(key, fields)
 const emptyCatalog: ModelCatalog = []
 
 function Portal({ children, onKeyDown }: { children: ReactNode; onKeyDown?: (e: KeyboardEvent) => void }) {
@@ -54,6 +77,7 @@ export function DumpsComposerStats({ chat, mode, catalog = emptyCatalog }: {
   catalog?: ModelCatalog
 }) {
   const getProjection = useMemo(() => selectPerformance(chat, catalog), [chat, catalog])
+  const t = language()
   const view = useSyncExternalStore(chat.subscribe, getProjection)
   useEffect(() => {
     const ctx = new Context()

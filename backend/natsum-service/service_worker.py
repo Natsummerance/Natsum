@@ -66,7 +66,11 @@ class ServiceWorker(LocalWorker):
         response = row['response']
         if not response.get('ok'):
             error = response.get('error', {})
-            failure=ModelError(400,error.get('code','local_service_error'),
+            # Preserve mode conflicts through the original session/task RPC
+            # bridge so the composer can reload state instead of retrying.
+            status = 409 if error.get('code') in ('unsupported_plan', 'queued_plan_unavailable',
+                                                   'stale_mode', 'route_unavailable') else 400
+            failure=ModelError(status,error.get('code','local_service_error'),
                                str(error.get('message','本地服务未完成')))
             if error.get('details') is not None:failure.data=error['details']
             raise failure

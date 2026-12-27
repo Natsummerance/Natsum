@@ -8,6 +8,12 @@ class Questions:
     def __init__(self):
         self.lock=threading.Lock()
         self.pending={}
+    def snooze(self,request_id,token):
+        with self.lock:
+            entry=self.pending.get(token)
+            if entry and entry['requestId']==request_id and not entry['done'].is_set():
+                entry['snoozed']=True
+
     def respond(self,params):
         if (not isinstance(params,dict) or set(params)-{'requestId','id','answers','cancelled'}
             or not isinstance(params.get('requestId'),str) or not isinstance(params.get('id'),str)
@@ -48,7 +54,8 @@ class Questions:
             agent.emit({'kind':'question','id':key,'requestId':agent.id,'questions':questions,'native':request.get('native')})
             deadline=time.monotonic()+1800
             while not entry['done'].wait(.1):
-                if entry['cancel'].is_set() or time.monotonic()>=deadline:return {'answers':{},'cancelled':True}
+                if entry['cancel'].is_set() or (not entry.get('snoozed') and time.monotonic()>=deadline):
+                    return {'answers':{},'cancelled':True}
             return entry['result']
         finally:
             with self.lock:self.pending.pop(key,None)

@@ -389,6 +389,7 @@ export interface ConversationStatusPanelProps {
   endedSubagentCount?: number;
   rootSessionId?: string;
   parentSessionId?: string;
+  goalPauseSupported?: boolean;
   onPauseGoal?: () => void;
   onResumeGoal?: () => void;
   onOpenBackgroundBash?: (work: BackgroundWorkSummary) => void;
@@ -433,10 +434,12 @@ function getBackgroundWorkElapsedMs(work: BackgroundWorkSummary, now: number) {
 
 function GoalStatusSection({
   model,
+  goalPauseSupported = true,
   onPauseGoal,
   onResumeGoal,
 }: {
   model: ConversationStatusPanelModel;
+  goalPauseSupported?: boolean;
   onPauseGoal?: () => void;
   onResumeGoal?: () => void;
 }) {
@@ -461,7 +464,7 @@ function GoalStatusSection({
     getConversationGoalElapsedSeconds(goal, now),
     intl.formatMessage,
   );
-  const control = isPausable ? (
+  const control = isPausable && goalPauseSupported ? (
     <ControlHintTooltip title={intl.formatMessage({ id: "chat.target.pause" })}>
       <Button
         type="button"
@@ -477,7 +480,7 @@ function GoalStatusSection({
         {intl.formatMessage({ id: "chat.target.pause" })}
       </Button>
     </ControlHintTooltip>
-  ) : isPaused ? (
+  ) : isPaused && goalPauseSupported ? (
     <ControlHintTooltip title={intl.formatMessage({ id: "chat.target.resume" })}>
       <Button
         type="button"
@@ -1496,6 +1499,7 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
         >
           <GoalStatusSection
             model={model}
+            goalPauseSupported={props.goalPauseSupported}
             onPauseGoal={props.onPauseGoal}
             onResumeGoal={props.onResumeGoal}
           />

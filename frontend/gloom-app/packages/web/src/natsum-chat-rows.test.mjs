@@ -43,3 +43,20 @@ test('running subagent tool stays running and failed ones map to failed status',
   assert.equal(live.status, 'running')
   assert.equal(dead.status, 'failed')
 })
+test('native background results keep the answer but cannot manufacture a user row or retry command', () => {
+  const base={id:'origin-test',text:'<task-notification>fixture</task-notification>',answer:'37',reasoning:'',
+    state:'completedSuccess',started:2,ended:4,usage:{completion_tokens:1}}
+  const originMeta={backgroundSource:'subagent',workId:'test-agent',title:'Read file',subagentResult:{status:'completed'}}
+  for(const meta of [originMeta,undefined]){
+    const rows=toGloomRows([{...base,origin:'backgroundResult',originMeta:meta}])
+    assert.equal(rows[0].origin,'backgroundResult')
+    assert.deepEqual(rows[0].originMeta,meta)
+    assert(!rows.some(r=>r.kind==='userInput'||r.actions?.canRetry||r.actions?.canEdit))
+    assert.equal(rows.find(r=>r.kind==='assistantText').text,'37')
+    assert(!JSON.stringify(rows).includes('task-notification'))
+  }
+  const ordinary=toGloomRows([{...base,originMeta}])
+  assert.equal(ordinary[0].origin,'userInput')
+  assert.equal(ordinary[0].originMeta,undefined)
+  assert.equal(ordinary.find(r=>r.kind==='userInput').text,base.text)
+})

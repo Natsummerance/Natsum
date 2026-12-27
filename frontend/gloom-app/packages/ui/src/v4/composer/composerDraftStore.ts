@@ -123,6 +123,9 @@ export function releasePendingTaskDraftCommand(
   writePendingTaskDraft(scope, { draftId, workspacePath: current.workspacePath });
 }
 
+const SELECTION_SIDE_PREFIX = "natsum-side-";
+export const selectionSideClientNamespace = (childId: string) => SELECTION_SIDE_PREFIX + childId;
+
 export function resolveComposerScope(
   projectId: string | null | undefined,
   workspaceIdentity?: string,
@@ -133,7 +136,8 @@ export function resolveComposerScope(
     hostId: workspaceIdentity
       ? (remoteHostIdFromWorkspaceIdentity(workspaceIdentity) ?? workspaceIdentity)
       : "local",
-    projectId: projectId ?? null,
+    // 辅助对话已有独立的 child id，不能继承或迁移父窗口当前项目的新建草稿。
+    projectId: clientNamespace.startsWith(SELECTION_SIDE_PREFIX) ? null : projectId ?? null,
   };
 }
 

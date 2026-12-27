@@ -1,0 +1,34 @@
+{
+  // CLI 源码只保留在 Natsum 后端。TypeScript 与桌面 E2E 共用这一份源码，
+  // 包解析指向 Gloom 工作区已有的锁定依赖，检查时不需要安装另一个 CLI。
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../../../../backend/natsum-source-server/vendor/gloom-server-cli/src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "paths": {
+      "@gloom/rpc": ["../rpc/src/index.ts"],
+      "@gloom/services": ["../services/src/index.ts"],
+      "@gloom/services/node": ["../services/src/node.ts"],
+      "@gloom/shared": ["../shared/src/index.ts"],
+      "@gloom/shared/node": ["../shared/src/node.ts"],
+      "@gloom/shared/credential-security": ["../shared/src/credential-security/module.ts"],
+      "@gloom/shared/gloom-protocol-v4": ["../shared/src/gloom-protocol-v4/index.ts"],
+      "@hono/*": ["../../node_modules/@hono/*/dist/index.d.ts"],
+      "hono": ["../../node_modules/hono/dist/types/index.d.ts"],
+      "tar": ["../../node_modules/tar/dist/esm/index.d.ts"],
+      "ws": ["../../node_modules/@types/ws/index.d.mts"],
+      "yauzl": ["../../node_modules/@types/yauzl/index.d.ts"],
+      "zod": ["../../node_modules/zod/index.d.cts"]
+    }
+  },
+  "include": ["../../../../backend/natsum-source-server/vendor/gloom-server-cli/src"],
+  "references": [
+    { "path": "../shared" },
+    { "path": "../rpc" },
+    { "path": "../services" }
+  ]
+}

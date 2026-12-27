@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,42 @@ const selection = '"$(command -v gloom-python || command -v python3)"';
 describe("document Python command gate", () => {
   it("checks all distributed plugin commands", async () => {
     await expect(exec(process.execPath, [checker])).resolves.toMatchObject({ stderr: "" });
+  });
+
+  it("checks the Natsum import and rejects future unselected commands and missing sources", async () => {
+    const root = await mkdtemp(join(tmpdir(), "document-import-gate-"));
+    try {
+      const check = join(root, "scripts/check-document-python.mjs");
+      const packages = join(root, "apps/gloom-cli/packages");
+      await cp(checker, check);
+      await cp("NATSUM-SOURCE-IMPORT.json", join(root, "NATSUM-SOURCE-IMPORT.json"));
+      for (const plugin of ["documents", "pdf", "presentations", "spreadsheets"]) {
+        await mkdir(join(packages, `${plugin}-plugin/scripts`), { recursive: true });
+      }
+      const assets = join(packages, "visualize-plugin/skills");
+      await mkdir(assets, { recursive: true });
+      await expect(exec(process.execPath, [check])).resolves.toMatchObject({
+        stdout: expect.stringContaining("pdf-plugin/skills"),
+      });
+      // Passing an explicit directory must still require the complete distribution.
+      await expect(exec(process.execPath, [check, packages])).rejects.toHaveProperty("code", 1);
+      await writeFile(join(assets, "example.js"), 'spawn("python", ["example.py"])');
+      await expect(exec(process.execPath, [check])).rejects.toMatchObject({
+        stderr: expect.stringContaining("example.js:1"),
+      });
+      await rm(join(assets, "example.js"));
+      const skills = join(packages, "pdf-plugin/skills");
+      await mkdir(skills);
+      await writeFile(join(skills, "restore.sh"), "python helper.py");
+      await expect(exec(process.execPath, [check])).rejects.toMatchObject({
+        stderr: expect.stringContaining("restore.sh:1"),
+      });
+      await rm(join(skills, "restore.sh"));
+      await rm(join(packages, "pdf-plugin/scripts"), { recursive: true });
+      await expect(exec(process.execPath, [check])).rejects.toHaveProperty("code", 1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("accepts interpreter selection and prose but rejects a newly added bare command", async () => {

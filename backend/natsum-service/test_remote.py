@@ -18,13 +18,18 @@ class RemoteBindingTest(unittest.TestCase):
         self.binding.owner={'id':1,'username':'fixture-one'}
         self.binding.token='one'
         self.binding.info.update(enabled=True,online=True,deviceId='fixture-device')
-        self.binding.registration=(self.account,{}, {'auth':'fixture-device:fixture-secret'})
+        self.binding.account=self.account
+        self.binding.registration=(self.account,self.account._get('one'), {'auth':'fixture-device:fixture-secret'})
         self.assertEqual(self.binding.authorize('fixture-device:fixture-secret'),'one')
         self.assertIsNone(self.binding.authorize('fixture-device:wrong'))
         self.assertNotIn('fixture-secret',str(self.binding.state(self.account,'one')))
         other=self.binding.state(self.account,'two')
         self.assertNotIn('owner',other);self.assertNotIn('deviceId',other)
         with self.assertRaises(ModelError):self.binding.call({'op':'disable'},self.account,'two')
+        self.binding.token='two'
+        self.assertIsNone(self.binding.authorize('fixture-device:fixture-secret'))
+        self.binding.owner={'id':2,'username':'fixture-two'}
+        self.assertIsNone(self.binding.authorize('fixture-device:fixture-secret'))
 
     def test_manual_disable_survives_selection_and_logout_releases_owner(self):
         with patch.object(self.binding,'_connect') as connect:
@@ -58,6 +63,28 @@ class RemoteBindingTest(unittest.TestCase):
         self.assertTrue(self.binding.info['online'])
         self.binding.call({'op':'selection','provider':'oMLX'},self.account,'one')
         self.assertFalse(self.binding.info['enabled'])
+
+    def test_expiry_is_checked_against_the_binding_not_the_foreground_window(self):
+        self.binding.owner={'id':1}
+        self.binding.token='one'
+        self.binding.account=self.account
+        self.binding.info.update(enabled=True,online=True)
+        row=self.account._get('one')
+        self.binding.registration=(self.account,row,{'deviceId':'temporary','auth':'scoped'})
+        self.binding.server.account_token=None
+        with patch.object(self.account,'_request',create=True) as revoke:
+            self.binding.stop(revoke=True,if_expired=True)
+            self.assertEqual(self.binding.authorize('scoped'),'one')
+            self.assertTrue(self.binding.info['online'])
+            revoke.assert_not_called()
+            self.binding.server.account_token='two'
+            self.account._get=lambda token:None if token=='one' else {'user':{'id':2}}
+            self.binding.stop(revoke=True,if_expired=True)
+            self.assertFalse(self.binding.info['online'])
+            self.assertIsNone(self.binding.authorize('scoped'))
+            self.binding.stop(revoke=True,if_expired=True)
+            revoke.assert_called_once_with('POST','/api/harness/devices/temporary/disable',{},
+                                          site_cookie=row['site_cookie'],csrf=row['csrf'])
 
     def test_install_identity_is_stable_private_and_not_machine_serial(self):
         first=self.binding._install_id()

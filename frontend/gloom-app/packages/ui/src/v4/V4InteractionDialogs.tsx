@@ -19,7 +19,7 @@ import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { usePendingInteractionTaskNotifications } from "@/hooks/useTaskNotifications.js";
 import { logger } from "@/logger.js";
 import { useGloomStoreWithDefault } from "@/store/StoreProvider.js";
-import { useWorkspaceHookReviewStore } from "@/store/workspaceHookReviewStore.js";
+import { useWorkspaceHookReviewStore, type WorkspaceHookCommandBinding } from "@/store/workspaceHookReviewStore.js";
 import {
   getTaskUiState,
   getWorkspaceState,
@@ -90,68 +90,23 @@ export function buildV4ElicitationProgressKey(request: GloomElicitationRequest):
   return `${request.requestId}:${request.currentQuestionIndex ?? 0}:${JSON.stringify(request.answerDrafts ?? {})}`;
 }
 
-/**
- * 竖切：把 projection.pendingInteractions 接到 PermissionDialog / userInput 弹窗。
- * ChatView 删除后若无此组件，带 tool 权限的会话会永久阻塞。
- */
-export function V4InteractionDialogs({
-  sessionId,
-  workspacePath,
-  workspaceIdentity,
-  remoteSessionId,
-  isWebRemoteControl = false,
-  provider,
-  snapshot,
-  onCommandSettled,
-  onPlanInteractionAccepted,
-  resolveRecentScope,
-}: V4InteractionDialogsProps) {
-  const { sendCommand } = useV4Conversation();
+/** 审核命令不依赖消息渲染。宿主和原生任务使用同一份 Hook 选择、授权及解绑逻辑。 */
+export function useWorkspaceHookReviewBinding({
+  sessionId, workspacePath, workspaceIdentity, remoteSessionId, sendCommand, onCommandSettled,
+  pendingInteractions,
+}: Omit<WorkspaceHookCommandBinding, "sendCommand"> & {
+  sendCommand?: WorkspaceHookCommandBinding["sendCommand"];
+  pendingInteractions?: ConversationSnapshot["pendingInteractions"];
+}) {
   const connectWorkspaceHookCommands = useWorkspaceHookReviewStore((state) => state.connect);
   const disconnectWorkspaceHookCommands = useWorkspaceHookReviewStore((state) => state.disconnect);
   const upsertWorkspaceHookReview = useWorkspaceHookReviewStore((state) => state.upsert);
   const clearWorkspaceHookReview = useWorkspaceHookReviewStore((state) => state.clear);
-  const platform = useOptionalPlatform();
-  const { intl } = useGloomIntl();
-  // task 切换时 sessionId 会先更新，旧 task snapshot 可能再保留一帧。
-  // 若直接使用旧 snapshot，会把当前 task 的 renderer-local 问答草稿误判为过期并清理。
-  const currentSnapshot = getCurrentSessionInteractionSnapshot(sessionId, snapshot);
-  // 工作流确认窗里「会话模型」那一项的名字（与 run 卡「配置」弹层同一个来源）。
-  const workflowSessionModel = useMemo(
-    () => workflowSessionModelOf(currentSnapshot?.config),
-    [currentSnapshot?.config],
-  );
-  // Bug 根因：workspaceHookReview 是 Settings/Hooks 处理的特殊交互，不能由通用 Dialog 渲染；
-  // 但它可以和 permission/userInput 共存，固定读取 [0] 会遮挡后续真正需要弹窗的交互。
-  // 这里只选择本组件可渲染的首个交互，同时保留 permission/userInput 的队列顺序。
-  const pending =
-    currentSnapshot?.pendingInteractions.find(
-      (interaction) =>
-        interaction.payload.kind === "permission" ||
-        interaction.payload.kind === "userInput" ||
-        interaction.payload.kind === "pluginInstall",
-    ) ?? null;
-  const workspaceHookReview = currentSnapshot?.pendingInteractions.find(
+  const workspaceHookReview = pendingInteractions?.find(
     (interaction) => interaction.payload.kind === "workspaceHookReview",
   );
-  const notificationEnabled = useGloomStoreWithDefault((state) => state.notificationEnabled, true);
-  const botElicitationProgress = useGloomSessionStore(
-    (state) =>
-      getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
-        .elicitationRequest,
-  );
-  const localElicitationDraft = useGloomSessionStore((state) => {
-    if (!pending || pending.payload.kind !== "userInput") return undefined;
-    return getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
-      .elicitationFormDraftsByRequestId[pending.interactionId];
-  });
-  usePendingInteractionTaskNotifications({
-    snapshot: currentSnapshot,
-    enabled: notificationEnabled,
-    platform,
-    formatMessage: intl.formatMessage,
-  });
   useEffect(() => {
+    if (!sendCommand) return;
     connectWorkspaceHookCommands(sessionId, {
       sessionId,
       workspacePath,
@@ -172,6 +127,7 @@ export function V4InteractionDialogs({
     workspacePath,
   ]);
   useEffect(() => {
+    if (!sendCommand) return;
     if (!workspaceHookReview || workspaceHookReview.payload.kind !== "workspaceHookReview") {
       clearWorkspaceHookReview(sessionId);
       return;
@@ -193,6 +149,66 @@ export function V4InteractionDialogs({
     workspaceHookReview,
     workspacePath,
   ]);
+}
+
+/**
+ * 竖切：把 projection.pendingInteractions 接到 PermissionDialog / userInput 弹窗。
+ * ChatView 删除后若无此组件，带 tool 权限的会话会永久阻塞。
+ */
+export function V4InteractionDialogs({
+  sessionId,
+  workspacePath,
+  workspaceIdentity,
+  remoteSessionId,
+  isWebRemoteControl = false,
+  provider,
+  snapshot,
+  onCommandSettled,
+  onPlanInteractionAccepted,
+  resolveRecentScope,
+}: V4InteractionDialogsProps) {
+  const { sendCommand } = useV4Conversation();
+  const platform = useOptionalPlatform();
+  const { intl } = useGloomIntl();
+  // task 切换时 sessionId 会先更新，旧 task snapshot 可能再保留一帧。
+  // 若直接使用旧 snapshot，会把当前 task 的 renderer-local 问答草稿误判为过期并清理。
+  const currentSnapshot = getCurrentSessionInteractionSnapshot(sessionId, snapshot);
+  // 工作流确认窗里「会话模型」那一项的名字（与 run 卡「配置」弹层同一个来源）。
+  const workflowSessionModel = useMemo(
+    () => workflowSessionModelOf(currentSnapshot?.config),
+    [currentSnapshot?.config],
+  );
+  // Bug 根因：workspaceHookReview 是 Settings/Hooks 处理的特殊交互，不能由通用 Dialog 渲染；
+  // 但它可以和 permission/userInput 共存，固定读取 [0] 会遮挡后续真正需要弹窗的交互。
+  // 这里只选择本组件可渲染的首个交互，同时保留 permission/userInput 的队列顺序。
+  const pending =
+    currentSnapshot?.pendingInteractions.find(
+      (interaction) =>
+        interaction.payload.kind === "permission" ||
+        interaction.payload.kind === "userInput" ||
+        interaction.payload.kind === "pluginInstall",
+    ) ?? null;
+  useWorkspaceHookReviewBinding({
+    sessionId, workspacePath, workspaceIdentity, remoteSessionId, sendCommand, onCommandSettled,
+    pendingInteractions: currentSnapshot?.pendingInteractions,
+  });
+  const notificationEnabled = useGloomStoreWithDefault((state) => state.notificationEnabled, true);
+  const botElicitationProgress = useGloomSessionStore(
+    (state) =>
+      getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
+        .elicitationRequest,
+  );
+  const localElicitationDraft = useGloomSessionStore((state) => {
+    if (!pending || pending.payload.kind !== "userInput") return undefined;
+    return getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
+      .elicitationFormDraftsByRequestId[pending.interactionId];
+  });
+  usePendingInteractionTaskNotifications({
+    snapshot: currentSnapshot,
+    enabled: notificationEnabled,
+    platform,
+    formatMessage: intl.formatMessage,
+  });
   const autoResolutionIntentRef = useRef(createInteractionAutoResolutionIntentTracker());
   const loggedSnoozeSourceIdsRef = useRef(new Set<string>());
   const [permissionResponse, setPermissionResponse] = useState<{

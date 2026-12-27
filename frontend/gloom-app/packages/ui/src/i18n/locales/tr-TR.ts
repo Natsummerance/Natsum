@@ -1430,6 +1430,7 @@ const trTR: Record<string, string> = {
     "Sistem bu içeriği otomatik olarak taramaz veya hassas bilgileri maskelemez. Paylaşmadan önce her öğeyi inceleyin.",
   "conversationShare.import.source": "Paylaşımdan içe aktarıldı: {title}",
   "conversationShare.import.dividerLabel": "Paylaşımdan içe aktarıldı",
+  "conversationShare.import.removeReference": "Paylaşılan bağlamı kaldır",
   "conversationShare.import.fallbackRemoteWorkspace":
     "Paylaşımdan içe aktarıldı: {title}. Geçerli çalışma alanı uzak bir çalışma alanı. Uzak çalışma alanlarına içe aktarma henüz desteklenmediği için oturum yerel çalışma alanında oluşturuldu: {workspacePath}.",
   "conversationShare.import.fallbackDefaultWorkspace":

@@ -253,6 +253,7 @@ export interface ToolCallBlockRenderContext {
   agentSummaryAction?: {
     onActivate: () => void;
     testId?: string;
+    ariaLabel?: string;
   };
   /** v4 已配对 subagentRow 投影出的 runtime 权威类型；流式 input 尚未完整时优先使用。 */
   authoritativeAgentType?: string;

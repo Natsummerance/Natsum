@@ -52,26 +52,22 @@ export function useSlashCommandMentionPanelSections(
         id: "commands",
         title: intl.formatMessage({ id: "chat.slash.commands.title" }),
         options: filteredCommandSuggestions.map<MentionPanelOption>((suggestion) => {
-          const description = isAppSlashCommandSuggestion(suggestion)
-            ? suggestion.description
-            : builtinCommandDescription(suggestion, intl);
+          const app = isAppSlashCommandSuggestion(suggestion);
+          const description = app ? suggestion.description : builtinCommandDescription(suggestion, intl);
+          const syntax = `/${suggestion.value}`;
+          const label = suggestion.commandLabel ?? (app ? suggestion.label : syntax);
+          const detail = suggestion.commandLabel ? syntax : description;
           return {
             id: suggestion.id,
-            // 修复原因：7c20a02c71（无关的浏览器资源修复）误删了 App 操作的本地化名称，计划模式
-            // 退回显示 `/plan`，违反 docs/plan-slash-command.md；App 操作按其 label 展示。
-            label: isAppSlashCommandSuggestion(suggestion)
-              ? suggestion.label
-              : `/${suggestion.value}`,
+            label,
             description,
             content: (
-              <span className="min-w-0 flex-1 flex items-center gap-2">
+              <span className="min-w-0 flex-1 flex items-center gap-2" title={description}>
                 <span className="truncate text-ui-base font-medium text-foreground max-w-[40%]">
-                  {isAppSlashCommandSuggestion(suggestion)
-                    ? suggestion.label
-                    : `/${suggestion.value}`}
+                  {label}
                 </span>
                 <span className="truncate text-ui-base text-foreground-subtlest flex-1">
-                  {description}
+                  {detail}
                 </span>
               </span>
             ),

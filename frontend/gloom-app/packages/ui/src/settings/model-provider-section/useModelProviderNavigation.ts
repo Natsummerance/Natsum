@@ -44,6 +44,7 @@ interface PresetProviderWithConfig extends PresetProviderSpec {
 }
 
 interface UseModelProviderNavigationOptions {
+  customOnly?: boolean;
   presetProviders: PresetProviderWithConfig[];
   modelProviders: ProviderSettingsFormProvider[];
   /**
@@ -69,6 +70,7 @@ interface UseModelProviderNavigationOptions {
 }
 
 export function useModelProviderNavigation({
+  customOnly = false,
   presetProviders,
   modelProviders,
   entitledAccountProviderIds = new Set(),
@@ -98,7 +100,7 @@ export function useModelProviderNavigation({
 
   const codingPlanItems = useMemo(
     () =>
-      CODING_PLAN_PROVIDER_SPECS.filter((spec) =>
+      (customOnly ? [] : CODING_PLAN_PROVIDER_SPECS).filter((spec) =>
         shouldShowCodingPlanForProviderFamilyDomain(
           spec.oauthProviderId,
           // Bug 原因：国内无关联账号家族为空，Start 走“全部显示”分支，出现两个 Start 入口。
@@ -154,6 +156,7 @@ export function useModelProviderNavigation({
         };
       }),
     [
+      customOnly,
       entitledAccountProviderIds,
       codingPlanEntitlements,
       intl,
@@ -237,8 +240,9 @@ export function useModelProviderNavigation({
       },
     ];
 
-    return groups;
+    return customOnly ? groups.filter((group) => group.id === "custom" && group.items.length > 0) : groups;
   }, [
+    customOnly,
     customProviders,
     codingPlanItems,
     connectionModeCodingPlanItems,

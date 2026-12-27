@@ -43,7 +43,7 @@ class ModelPeer(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.calls.append({'path': self.path, 'headers': dict(self.headers), 'body': body})
         path = urlsplit(self.path).path
-        text = 'synthetic provider response'
+        text = getattr(self.server, 'response_text', 'synthetic provider response')
         usage = {'input_tokens': 7, 'output_tokens': 3}
         if path.endswith('/chat/completions'):
             frames = [{'choices': [{'delta': {'content': text}}]}, {'choices': [], 'usage': {'prompt_tokens': 7, 'completion_tokens': 3}}]

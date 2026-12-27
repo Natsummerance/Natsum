@@ -14,8 +14,15 @@ Object.defineProperty(runtimeState,'nativeClientId',{get(){return accounts.getSt
 export const withLocalAccount=(account,callback,context={})=>accounts.run({...context,account},callback);
 export async function localCall(name,body,account=runtimeState.account,workspace=process.env.NATSUM_WORKSPACE_ROOT,signal){
  if(!origin)throw Error("Natsum execution service is unavailable");
- const capability=['nativeStorage','worktreeCommand','sourceService','sourceApiControl','nativeClient'].includes(name)?process.env.NATSUM_LOCAL_CAPABILITY:undefined;
- const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1","X-Natsum-Client-Mode":runtimeState.clientMode,...(capability?{'X-Natsum-Local-Capability':capability}:{}),...(workspace?{"X-Natsum-Workspace":encodeURIComponent(workspace)}:{}),...(account?{Cookie:account.cookie}:{})},body:JSON.stringify(body),...(signal?{signal}:{})});
+ const internal=['nativeStorage','worktreeCommand','sourceService','sourceApiControl','nativeClient'].includes(name)
+  || (name==='chat' && body?.scheduledTask);
+ const capability=internal?process.env.NATSUM_LOCAL_CAPABILITY:undefined;
+ const response=await fetch(origin+"/natsum-files/v1/natsum/"+name,{method:"POST",headers:{"Content-Type":"application/json","Origin":origin,"X-Natsum-Intent":"1","X-Natsum-Client-Mode":runtimeState.clientMode,...(capability?{'X-Natsum-Local-Capability':capability}:{}),...(workspace?{"X-Natsum-Workspace":encodeURIComponent(workspace)}:{}),...(account?{Cookie:account.cookie}:{})},body:JSON.stringify(body),...(signal?{signal}:{})}).catch(error=>{
+  if(signal?.aborted||error?.name==="AbortError")throw error;
+  const code=error?.cause?.code;
+  const source=[name,body?.service,body?.method].filter(v=>typeof v==="string"&&/^[\w/.-]{1,80}$/.test(v)).join(".");
+  throw Object.assign(Error("本机服务请求中断 "+source+(typeof code==="string"?" ("+code+")":"")),{code:"local_transport_failed",cause:error});
+ });
  if(!response.ok){const data=await response.json();throw Object.assign(Error(data.error?.message || "Local request failed"),{code:data.error?.code,status:response.status,details:data.error?.details});}
  return response;
 }
@@ -38,8 +45,8 @@ export async function dispatchScheduled(request){
   if(model.provider==='DeekSuck')runtimeState.authorizeAutomation?.({...request,modelSelection:{...selection,providerId:model.provider}},account);
   turn.model=model.id;
   turn.provider=model.provider;
-  let mode=await value("modes",{op:"get",sessionId});
-  if(request.mode==="plan")mode=await value("modes",{op:"plan",sessionId,active:true});
+  const mode=await value("modes",{op:"get",sessionId});
+  const scheduledTask={mode:request.mode??null,newSession:!request.targetTaskId};
   const loaded=await value("history",{op:"load",sessionId}).catch(()=>({turns:[]}));
   const prior=loaded.turns || [];
   const messages=prior.flatMap(t=>[{role:"user",content:t.text},{role:"assistant",content:t.answer}]);
@@ -49,7 +56,7 @@ export async function dispatchScheduled(request){
   const effort=wanted || model.defaultEffort;
   if(model.efforts.length && !effort)throw Error("请在自动化的模型选择中设置思考档位");
   if(effort)turn.effort=effort;
-  const response=await call("chat",{requestId:id,sessionId,modeRevision:mode.revision,executor:"auto",provider:model.provider,model:model.id,...(effort?{effort}:{}),messages});
+  const response=await call("chat",{requestId:id,sessionId,modeRevision:mode.revision,scheduledTask,executor:"auto",provider:model.provider,model:model.id,...(effort?{effort}:{}),messages});
   turn.executor=response.headers.get("X-Natsum-Executor") || undefined;
   let buffer="",done=false;
   const decoder=new TextDecoder();
@@ -63,8 +70,8 @@ export async function dispatchScheduled(request){
     if(frame.kind==="reasoning")turn.reasoning+=frame.text;
     if(frame.kind==="usage")turn.usage=frame.usage;
     if(frame.kind==="tool")tools.set(frame.id,frame);
-    if(frame.kind==="approval")runtimeState.pending.set(frame.id,frame);
-    if(frame.kind==="approval_end")runtimeState.pending.delete(frame.id);
+    if(frame.kind==="approval"||frame.kind==="question")runtimeState.pending.set(id+":"+frame.id,{...frame,requestId:id,sessionId});
+    if(frame.kind==="approval_end"||frame.kind==="question_end")runtimeState.pending.delete(id+":"+frame.id);
     if(frame.kind==="error")throw Error(frame.message);
     if(frame.kind==="done")done=true;
    }

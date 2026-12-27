@@ -1,7 +1,8 @@
 import { lastContext, projectPerformance } from "@natsum/dumps-performance";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { localValue,natsumPath } from "./natsum-chat.js";
-import {kernelCapability} from "./natsum-capabilities.js";
+import { isTeamCall,localValue,natsumPath } from "./natsum-chat.js";
+import { describeTeamCall } from "./natsum-conversation/index.js";
+import {kernelCapability,hasSessionFeature} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
@@ -21,15 +22,10 @@ const fail = (message: string) => ({ok: false, error: {code: "natsum/unavailable
 
 import type {ToolEvent} from "./natsum-chat.js";
 
-export function isTeamCall(tool:ToolEvent){
-  return ["agent","task","subagent","spawn_agent","spawnagent","spawn_subagent","delegate_tasks","launch_agent"].includes(tool.name.toLowerCase());
-}
+export {isTeamCall} from "./natsum-chat.js";
 function teamTool(tool:ToolEvent){
   if(!isTeamCall(tool))return tool;
-  const input=tool.input && typeof tool.input==="object" ? tool.input as Record<string,unknown> : {};
-  const label=(...values:unknown[])=>values.find((v):v is string=>typeof v==="string"&&v.trim()!=="");
-  return {...tool,name:"subagent",role:label(tool.role,input.subagent_type,input.agent_type,input.name,tool.executor,tool.name),
-    task:label(tool.task,input.description,input.task,input.prompt,tool.summary)};
+  return {...tool,name:"subagent",...describeTeamCall(tool)};
 }
 function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
   const view = runtime.getView();
@@ -38,12 +34,20 @@ function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
   const disabledPlugins = Array.isArray(stored) ? stored.filter(item=>typeof item==="string") : [];
   // The list carries metadata only. The parent supplies messages only after an explicit selection.
   const sessions = runtime.sharedSessions().map(({id,title,createdAt,updatedAt,turnCount})=>({id,title,createdAt,updatedAt,turnCount}));
-  return {sessions,nativeRemote:runtime.featureMethods.nativeRemote?.includes("fetch")===true&&kernelCapability(runtime,"dumpsModes"),metrics:{...projectPerformance(view.turns), contextPressure:lastContext(view.turns.at(-1),runtime.catalog)},
+  const measured = view.turns.findLast(turn => lastContext(turn, runtime.catalog) !== undefined);
+  // 选核、计划草稿和工作流子角色都不创建同名 DSH 会话。只有宿主确认绑定后才订阅；
+  // 旧服务须已返回此会话的 activity 且有真实的 DSH 完成轮，显式原生目标可先于首轮创建。
+  const activity = view.activity?.sessionId === view.sessionId ? view.activity : undefined;
+  const bound = activity?.dshSessionBound ?? Boolean(activity && view.turns.some(turn =>
+    turn.executor === "dsh" && !turn.workflowStep && turn.state === "completedSuccess"));
+  const ownsDshGoal = (activity?.goalOwner ?? view.executor) === "dsh" && !!(view.mode.goal || activity?.nativeGoal);
+  const nativeRemote = (bound || ownsDshGoal) && runtime.featureMethods.nativeRemote?.includes("fetch") === true && (ownsDshGoal || kernelCapability(runtime,"dumpsModes"));
+  return {sessions,nativeRemote,metrics:{...projectPerformance(view.turns), contextPressure:lastContext(measured,runtime.catalog)},
     root: runtime.info.root, executor: view.executor, executors: runtime.info.executors?.filter(e=>e.ready), sessionId: view.sessionId, mode: view.mode, settingsRevision: preferences.revision, disabledPlugins, selection: runtime.models.getSelection(),
     models: runtime.catalog.map(({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow}) =>
       ({provider,id,name,efforts,defaultEffort,loaded,loading,engine,maxOutputTokens,contextWindow})),
-    turns: view.turns.map(({id,text,textAttachments,answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools,workflowStep}) =>
-      ({id,text,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,error,tools:tools?.map(teamTool),workflowStep,rpcId: requestIds.get(id)}))};
+    turns: view.turns.map(({id,text,textAttachments,origin,answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,modelCalls,error,tools,workflowStep}) =>
+      ({id,text,origin,files:textAttachments?.map(({ref,fileName,bytes})=>({attachmentId:ref,name:fileName,bytes})),answer,reasoning,model,provider,effort,state,started,ended,firstToken,usage,modelCalls,error,tools:tools?.map(teamTool),workflowStep,rpcId: requestIds.get(id)}))};
 }
 
 async function fileRequest(root: string, action: string, args: unknown[]) {
@@ -134,13 +138,16 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       const [,command,value] = parts;
       let error: string | null;
       if (command === "plan" && (!value || value === "on" || value === "off")) {
-        error = await runtime.modes.change("plan",{active: value ? value === "on" : !mode.plan?.active},sessionId);
+        error = await runtime.modes.plan(value ? value === "on" : undefined,sessionId,
+          hasSessionFeature(runtime.info,runtime.getView().executor,mode.preset??"standard","planMode"));
       } else if (command === "permission" && value) {
         if (value==="danger-full-access" && args[3]!=="confirmed-by-picker")
           return fail("请在输入栏的权限菜单中选择完全访问，阅读风险提示并确认。");
         error = await runtime.modes.change("permission",{value},sessionId);
-      } else if (command === "goal" && value) {
-        error = await runtime.modes.change("create",{objective:value},sessionId);
+      } else if (command === "goal" || command === "plan") {
+        if (runtime.getView().selectedFile) return fail("请先取消文件引用");
+        const result = await runtime.chat.send(line);
+        error = result === "sent" ? null : runtime.getView().notice || "请在输入框中确认操作";
       } else return fail("命令参数无效");
       return error ? fail(error) : ok({commandId:crypto.randomUUID(),result:{kind:"success"}});
     }
@@ -166,10 +173,15 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       if (turn && typeof input.requestId === "string") requestIds.set(turn.id,input.requestId);
       return ok({accepted:true});
     }
-    case "session/cancel":
-      if (turns.at(-1)?.state !== "running") return fail("没有运行中的任务");
-      runtime.chat.stop();
-      return ok({accepted:true});
+    case "session/cancel": {
+      const turn=turns.at(-1);
+      if (turn?.state !== "running") return fail("没有运行中的任务");
+      if (input.requestId && input.requestId!==turn.id && input.requestId!==requestIds.get(turn.id)) return fail("当前任务已切换");
+      if (await runtime.chat.stop(turn.id)) return ok({accepted:true});
+      const view=runtime.getView();
+      return fail(view.sessionId===sessionId && view.turns.at(-1)?.id===turn.id && view.phase==="running"
+        ? view.notice || "服务未接受停止请求" : "任务已结束");
+    }
     case "session/create": {
       if (turns.at(-1)?.state === "running") return fail("请等当前任务结束后再新建会话");
       const preset = string(input.agentPreset);
@@ -189,14 +201,16 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       const effort = string(input.reasoningEffort) || model.defaultEffort;
       if (model.efforts.length && (!effort || !model.efforts.includes(effort))) return fail("模型不支持该思考档位");
       const selected=runtime.models.modelSelectionService.applyNatsumSelection({providerId:model.provider,modelId:model.id,
-        ...(effort ? {options:{reasoningLevel:effort}} : {})});
+        ...(effort ? {options:{reasoningLevel:effort}} : {})},true);
       return selected ? ok(undefined) : fail("模型选择无效");
     }
     case "goals/edit": case "goals/pause": case "goals/resume": case "goals/clear": {
       const ref = fields(args[1]);
       if (args[0]!==sessionId || !mode.goal || ref.id!==mode.goal.id || ref.revision!==mode.goal.revision) return fail("目标已变更");
       const action = msg.action.split("/")[1] as "edit"|"pause"|"resume"|"clear";
-      return runtime.modes.adapter.mutateGoal(sessionId,mode.goal,action,string(fields(args[2]).objective));
+      if ((runtime.getView().activity?.goalOwner ?? runtime.getView().executor) === "claude" && (action === "pause" || action === "resume")) return fail("Claude Code 不支持暂停或继续目标");
+      const changed = await runtime.chat.changeGoal?.(action, string(fields(args[2]).objective));
+      return changed ? ok(runtime.getView().mode.goal) : fail("目标未更新");
     }
     case "session/setPlan": {
       const error = await runtime.modes.change("plan",{active:input.active===true},sessionId);
@@ -280,16 +294,15 @@ export function DumpsNativeSlot({kind,className,onOpenFile}:{kind:SlotKind;class
   const hint=useSyncExternalStore(context?.runtime.chat.subscribe??noSubscription,()=>{
     if(kind!=="team"||!context)return "";
     const {mode,turns}=context.runtime.getView();
-    if(mode.teamAvailable===false)return "当前已停用团队插件。";
-    if(mode.teamEnabled===false)return "此会话的团队协作已关闭。";
-    return turns.some(t=>t.tools?.some(isTeamCall))?"":"子代理获派任务后，进度和结果会显示在这里。";
+    if(turns.some(t=>t.tools?.some(isTeamCall)))return "";
+    return mode.teamAvailable===false||mode.teamEnabled===false?"团队协作已关闭":"暂无子任务";
   });
   useEffect(()=>{
     if(!host||!ref.current)return;
     return host.mount(ref.current,kind,path=>open.current?.(path));
   },[host,kind]);
   return <div className={className} data-natsum-dumps-slot={kind} data-testid={"natsum-dumps-slot-"+kind}>
-    {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+    {hint && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">{hint}</p>}
     {context?.audit?.error && <p role="alert">{context.audit.error}</p>}
     <div ref={ref} className="min-w-0" data-natsum-native-mount={kind}/>
   </div>;

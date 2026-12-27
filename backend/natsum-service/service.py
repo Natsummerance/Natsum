@@ -31,7 +31,7 @@ _pin_bundled_runtime()
 
 from modes import Modes
 from preferences import Preferences, valid_rules
-from executors import catalog, route_for
+from executors import catalog, route_task
 from native_questions import Questions
 from agents import Approvals, TOOL_MODES, MAX_STEPS, MAX_TOTAL_STEPS, MAX_DEPTH, MAX_AGENTS, agent_stream, dispatch
 from mcp_bridge import McpBridge
@@ -58,6 +58,16 @@ ENDPOINTS |= frozenset(('/v1/natsum/sourceApiControl',))
 ENDPOINTS |= frozenset(('/v1/natsum/clientContent','/v1/natsum/feedback','/v1/natsum/feedbackUpload'))
 ENDPOINTS |= frozenset(('/v1/natsum/conversationShare','/v1/natsum/shareUpload'))
 ENDPOINTS |= frozenset(('/v1/natsum/nativeClient',))
+PRIVATE_ENDPOINTS = frozenset('/v1/natsum/' + name for name in (
+    'nativeStorage', 'worktreeCommand', 'sourceService', 'sourceApiControl', 'electronHost', 'nativeClient'))
+# The physical Electron bridge carries Gloom widget state and MCP frames. Apply
+# its private limit only after authenticating the owner, before reading a body.
+BODY_LIMITS = {'/v1/natsum/' + name: limit for limit, names in (
+    (MAX_CHAT_BODY, ('gloom', 'nativeClient', 'sourceService', 'chat', 'runs', 'modelText')),
+    (32 * 1024 * 1024, ('platform',)),
+    (16 * 1024 * 1024, ('conversationShare', 'electronHost')),
+    (8 * 1024 * 1024, ('history', 'settings', 'workflow')),
+) for name in names}
 _REQUEST_ACCOUNT = object()
 # Conversation-organization methods owned by the local task index
 # (backend/natsum-core/src/local-tasks.mjs `organizationMethods`, mirrored by
@@ -100,7 +110,7 @@ def _local_features_of(server):
     return workspace_features(server)
 
 
-def begin_chat(server, params, scoped, account_token=None, *, remote_client=False):
+def begin_chat(server, params, scoped, account_token=None, *, remote_client=False, queue_config=None, replaces_turn=None):
     """/v1/natsum/chat 的完整准入管线：HTTP 端点与 runs 队列派发共用同一条路径。
 
     history 开启时（Natsum 本地会话的常态）内部已完成 owner.start，返回
@@ -108,8 +118,15 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     否则返回 {"owned": False, "stream", "active", ...}，由调用方直写响应流。
     启动失败时的 active/stream 清理由本函数负责，调用方只需处理返回值。"""
     client_turn = params.pop('clientTurn', None)
-    if client_turn is not None and (not isinstance(client_turn, dict) or set(client_turn) - {'text','textAttachments','workflowStep','selectedFile','started'}):
+    if client_turn is not None and (not isinstance(client_turn, dict) or set(client_turn) - {'text','textAttachments','workflowStep','selectedFile','started','sharedContextRefs','conversationQuotes'}):
         raise RequestError(400, 'invalid_turn', '用户消息展示字段无效')
+    if isinstance(client_turn,dict) and 'conversationQuotes' in client_turn:
+        from queue_commands import quotes
+        client_turn['conversationQuotes']=quotes(server,params.get('sessionId'),client_turn['conversationQuotes'])
+    refs=(client_turn or {}).get('sharedContextRefs')
+    if refs:
+        from native_shared_context import materialize,attach
+        markdown=materialize(getattr(server,'native_services',None),params.get('sessionId'),refs)
     # 与 Handler._feature_call 同口径解析账号上下文；排队操作沿用入队时已验证的账号。
     account = None
     if account_token and server.deeksuck is not None:
@@ -119,19 +136,35 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
                        'origin': account_row['origin']}
     preferences = server.preferences.call({}, server.history)["values"]
     messages = params.get("messages")
+    # Route on the user's request only. Memory, anchors, attached file bodies,
+    # prompts and role history must not bias the classifier or reach its model.
+    routing_messages = []
+    if isinstance(messages, list) and messages:
+        from routing import user_text
+        text = (queue_config or {}).get("routingText", user_text(messages))
+        if isinstance(text, str):
+            routing_messages = [{"role": "user", "content": text}]
+    kernel_control = False
+    plugin_context = None
+    native_plugin = False
     if isinstance(messages, list) and messages and isinstance(messages[-1], dict):
         last = messages[-1]
         content = last.get("content")
-        if isinstance(content, str) and (content.lstrip().startswith("/") or "$" in content):
-            expanded = _local_features_of(server).call({"service": "runtime", "method": "promptContext", "args": [{"prompt": content}]}, account=account)
+        # Keep CLI arguments byte-for-byte. Workspace prompt templates,
+        # memory and anchors apply to prose, never to a native control.
+        command = content.lstrip().split(maxsplit=1)[0] if isinstance(content,str) and content.lstrip().startswith("/") else ""
+        kernel_control = command in {
+            "/compact", "/compress", "/goal", "/review", "/plan", "/clear", "/resume", "/init",
+            "/export", "/status", "/context", "/output-style", "/effort", "/autocompact"
+        } or command.startswith("/skill:") or (params.get('executor') in ('loop','pi') and command=='/trust')
+        if isinstance(content, str) and not kernel_control and (content.lstrip().startswith("/") or "$" in content or "](plugin://" in content):
+            expanded = _local_features_of(server).call({"service": "runtime", "method": "promptContext",
+                "args": [{"prompt": content, "preserveNativeCommand": True}]}, account=account)
+            kernel_control = expanded.get("nativeCommand") is True
+            plugin_context = expanded.get("pluginContext")
+            native_plugin = expanded.get("nativePlugin") is True
             params["messages"] = [*messages[:-1], {**last, "content": expanded["prompt"]}]
-    native_hooks = {}
-    if params.get("executor") == "claude" and preferences.get("gloom.hooksEnabled") is not False:
-        native_hooks = _local_features_of(server).call({"service": "hooks", "method": "nativeSettings"}, account=account)
-        # 每轮会创建 SDK 进程，但 SessionStart 属于逻辑会话，续聊不重复执行。
-        if sum(1 for m in params.get("messages", []) if isinstance(m, dict) and m.get("role") == "user") > 1:
-            native_hooks.pop("SessionStart", None)
-    if preferences.get("gloom.memoryEnabled") is True:
+    if not kernel_control and preferences.get("gloom.memoryEnabled") is True:
         memory = _local_features_of(server).call({"service": "memory", "method": "context"}, account=account)
         messages = params.get("messages")
         if messages and isinstance(messages[-1], dict) and isinstance(messages[-1].get("content"), str):
@@ -144,7 +177,7 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     if anchors is None:
         anchors = server.chat_anchors = {}
     session_key = params.get("sessionId")
-    if session_key and isinstance(params.get("messages"), list) and params["messages"]:
+    if not kernel_control and session_key and isinstance(params.get("messages"), list) and params["messages"]:
         msgs = params["messages"]
         if isinstance(msgs[-1], dict) and isinstance(msgs[-1].get("content"), str):
             stripped = msgs[-1]["content"].lstrip()
@@ -164,26 +197,54 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     task = {"kind": params.pop("task", "chat")}
     if task["kind"] not in ("chat", "workflow"):
         raise RequestError(400, "invalid_task", "任务类型无效")
-    params = server.modes.apply(params, server.workspace, preferences, task=task)
-    if native_hooks and "dumpsModes" not in task.get("requirements", []):
-        task.setdefault("requirements", []).append("hooks")
+    params = server.modes.apply(params, server.workspace, preferences, task=task,
+                               **({'queue_config':queue_config} if queue_config else {}))
+    if native_plugin:
+        task.setdefault("requirements", []).append("nativePluginManagement")
     route = {key: params.pop(key) for key in ("provider", "executor") if key in params}
     route["effort"] = params.get("effort")
+    if plugin_context:
+        # The explicit skill is context, not part of the user's routing intent.
+        # Preserve the composer Markdown in client_turn and the queue ledger.
+        execution_messages=params["messages"]
+        last=execution_messages[-1]
+        params["messages"]=[*execution_messages[:-1],{**last,"content":last["content"]+"\n\n"+plugin_context}]
     active, payload = scoped.begin(
-        params, route=lambda model: route_for(route, model, task["kind"], preferences, params["messages"], scoped, task.get("requirements", ())),
+        params, route=lambda model: route_task(route, model, task, preferences, routing_messages, scoped,
+                                               modes=server.modes),
         **({"provider": route.get("provider")} if hasattr(scoped, "for_account") else {}))
+    try:
+        from local_features import kernel_hooks
+        active.native_hooks=kernel_hooks(server,active.executor,preferences,
+            continued=sum(m.get("role")=="user" for m in params.get("messages",[]) if isinstance(m,dict))>1)
+        if refs and (active.executor!='zcode' or replaces_turn):
+            payload['messages']=attach(payload['messages'],markdown)
+    except Exception:
+        scoped.finish(params['requestId'],active)
+        raise
     active.remote_client=remote_client
+    active.requested_executor=route.get('executor','auto')
     active.catalog_bridge = scoped
     active.input_files=(client_turn or {}).get('textAttachments') or []
+    active.input_intent=(queue_config or {}).get('inputIntent')
+    if (client_turn or {}).get('conversationQuotes'):
+        active.input_intent={**(active.input_intent or {}),'conversationQuotes':client_turn['conversationQuotes']}
     active.native_owner = server
+    # Derive browser hints from the account-bound Electron window. Renderer
+    # input, background jobs, plugins and phone sessions cannot name a tab.
+    intent=active.input_intent or {}
+    if (not remote_client and not kernel_control and session_key and not replaces_turn
+            and not intent.get('source') and not intent.get('backgroundDispatch')
+            and not (client_turn or {}).get('workflowStep') and task.get('kind') in ('chat','plan')):
+        from native_browser import browser_owner
+        active.host_context=browser_owner(server).ambient(session_key,server.workspace.root,scoped,active.cancelled)
     route['provider'] = getattr(active, 'provider', route.get('provider') or 'oMLX')
     if route.get('provider') == 'DeekSuck' and server.deeksuck is not None:
         _remote_of(server).ensure(server.deeksuck, account_token)
-    elif (server.remote is not None and server.remote.owner is not None
-            and (server.deeksuck is None or server.deeksuck._get(server.account_token) is None)):
-        # 选模变更由显式 selection 处理，失效账号也要回收远控绑定。
-        _remote_of(server).stop(revoke=True)
-    active.native_hooks = native_hooks if active.executor == "claude" else {}
+    elif server.remote is not None and server.remote.owner is not None:
+        # Explicit owner selection handles provider changes. A different
+        # window's local request must not disconnect a valid Pocket session.
+        _remote_of(server).stop(revoke=True,if_expired=True)
     mode = task.get("permission", "text")
     from native import runtime_context
     native_sid=task.get("sessionId")
@@ -197,17 +258,22 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     # 角色进程一致，Runs.start 仍按 task.sessionId 保存到父会话。
     active.session_id = native_sid
     active.runtime_context = runtime_context(server, native_sid, mode,
-                                             preset=task.get("preset", "standard"), plan=task["kind"] == "plan",
-                                             prompts=preferences.get("approvalPrompts", True) is True)
+                                             preset=task.get("preset", "standard"), plan=task.get("planActive", task["kind"] == "plan"),
+                                             executor=active.executor, prompts=preferences.get("approvalPrompts", True) is True,
+                                             branch=params["requestId"] if replaces_turn else None)
+    if (queue_config or {}).get('cwd'):
+        active.runtime_context.update(ownerWorkspace=server.workspace.root,workspace=queue_config['cwd'])
+    active.replaces_turn=replaces_turn
+    active.plan_revision=task.get("planRevision")
+    from executors import capabilities
     active.runtime_context["teamEnabled"]=task.get("teamEnabled",False)
     if native_sid!=task.get("sessionId"):
         active.runtime_context["parentWorkflowSession"]=task.get("sessionId")
-    from executors import capabilities
     if not capabilities(active.executor).get("parallelTools"):
         preferences = {**preferences, "maxParallelToolCalls": 1}
     if mode in TOOL_MODES:
         stream = agent_stream(server, params["requestId"], active, payload, mode,
-                              {**preferences, "sessionPreset": task.get("preset", "standard"), "planMode": task["kind"] == "plan"},
+                              {**preferences, "sessionPreset": task.get("preset", "standard"), "planMode": task.get("planActive", task["kind"] == "plan")},
                               team_enabled=task["teamEnabled"],
                               team_guard=lambda: server.modes.team_enabled(task["sessionId"]))
     else:
@@ -391,12 +457,15 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
-        if self.local_features is not None:self.local_features.close()
         if self.workspace_contexts is not None:self.workspace_contexts.close()
         if self.native_services is not None:self.native_services.close()
         if self.titles is not None:self.titles.close()
         if self.native_actors is not None:self.native_actors.close()
-        if self.runs is not None:self.runs.close()
+        if self.runs is not None:self.runs.finish_shutdown()
+        if self.mcp is not None:self.mcp.close()
+        # The host owns worktree leases. It must outlive the consumers that
+        # release those leases after the final kernel event is journaled.
+        if self.local_features is not None:self.local_features.close()
 
     def feature_account(self):
         row=self.deeksuck._get(self.account_token) if self.deeksuck else None
@@ -449,6 +518,13 @@ class Handler(BaseHTTPRequestHandler):
                 or self._header('X-Natsum-Client-Mode') == 'web-remote-replayable'
                 else 'desktop-continuous')
         service = params.get('service')
+        # The original Electron MessagePort uses the private, capability-verified
+        # sourceService route. A plain local Web request can also omit client mode.
+        if (service in ('skillSync', 'mcpSync', 'pluginSync', 'userConfigSync', 'settingsSync')
+                and params.get('method') in ('importSyncItems', 'exportSyncItems', 'importMarketplaceSourceArchive',
+                                             'exportMarketplaceSourceArchive', 'importSelected', 'copyClaudeAgentsFileToGloomAgentsFile')
+                and (mode != 'desktop-continuous' or self.api_path != '/v1/natsum/sourceService')):
+            raise RequestError(403, 'desktop_only', '请在桌面端确认设备同步')
         if service=='offPeakTask':
             return self._runs().idle_tasks().call(params.get('method'),params.get('args',[]),token,
                 params.get('executor'),mode!='desktop-continuous')
@@ -489,6 +565,16 @@ class Handler(BaseHTTPRequestHandler):
                     target = target.workspace_contexts.select(encoded)
                 params = {**params, 'args': [{**args[0], 'cwd': target.workspace.root}, *args[1:]]}
         if service=='hooks' and params.get('method')=='grantWorkspaceHookTrust':
+            from workspace_hooks import enabled
+            if mode!='desktop-continuous' or not enabled(self.server):
+                return {'accepted':False,'reasonCode':'workspace_hooks_blocked_by_policy'}
+            target=(params.get('args') or [{}])[0]
+            if (not isinstance(target,dict) or target.get('workspacePath')!=self.server.workspace.root or
+                    target.get('workspaceIdentity') not in (None,self.server.workspace.root)):
+                return {'accepted':False,'reasonCode':'workspace_hooks_snapshot_mismatch'}
+            # Desktop sends workspaceIdentity for a local binding, too. Forward
+            # only the verified local path, never a user-chosen remote identity.
+            params={**params,'args':[{k:v for k,v in target.items() if k!='workspaceIdentity'}]}
             return self._native_services().call({**params,'service':'agent','trustedClientMode':mode},bridge=bridge,account=account)
         if service in ('agent', 'nativeRemote'):
             return self._native_services().call({**params,'trustedClientMode':mode}, bridge=bridge,account=account)
@@ -516,6 +602,11 @@ class Handler(BaseHTTPRequestHandler):
                                           client_mode=mode,attachment_id=params.get('attachmentId'))
         result = _local_features_of(self.server).call({key:value for key,value in params.items() if key!='attachmentId'},
                                                 account=account, client_mode=mode)
+        if service=='hooks' and params.get('method')=='loadHooks' and params.get('args'):
+            target=params['args'][0]
+            if isinstance(target,dict) and target.get('sessionId'):
+                from workspace_hooks import attach
+                return attach(self._native_services(),target,result,account,mode)
         if service == 'runtime' and params.get('method') == 'describe':
             if mode=='desktop-continuous' and sys.platform=='darwin':
                 result['cuaPermission']=['getStatus','restartHelper','openOnboarding','cancelOnboarding']
@@ -731,15 +822,22 @@ class Handler(BaseHTTPRequestHandler):
             content_length = self._header("Content-Length")
             if content_length is None or not content_length.isascii() or not content_length.isdigit():
                 raise RequestError(400, "invalid_request", "Content-Length is required")
-            size = int(content_length)
-            if size > (64 * 1024 * 1024 if self.api_path in ('/v1/natsum/gloom','/v1/natsum/nativeClient') else 32 * 1024 * 1024 if self.api_path == '/v1/natsum/platform' else 16 * 1024 * 1024 if self.api_path == '/v1/natsum/conversationShare' else 8 * 1024 * 1024 if self.api_path in ("/v1/natsum/history", "/v1/natsum/settings", "/v1/natsum/workflow") else MAX_CHAT_BODY if self.api_path in ("/v1/natsum/chat", '/v1/natsum/modelText') else MAX_BODY):
+            if self.api_path in PRIVATE_ENDPOINTS:
+                supplied = self._header('X-Natsum-Local-Capability') or ''
+                if not hmac.compare_digest(supplied.encode(), self.server.internal_capability.encode()):
+                    raise RequestError(403, 'internal_capability_required', '此操作仅由本机存储和工作区管理器调用')
+            if len(content_length) > 12 or int(content_length) > BODY_LIMITS.get(self.api_path, MAX_BODY):
                 raise RequestError(413, "too_large", "Request body is too large")
             try:
-                params = json.loads(self.rfile.read(size))
+                params = json.loads(self.rfile.read(int(content_length)))
             except (ValueError, UnicodeDecodeError) as exc:
                 raise RequestError(400, "invalid_request", "Invalid JSON body") from exc
             if not isinstance(params, dict):
                 raise RequestError(400, "invalid_request", "Expected a JSON object")
+            if self.api_path == '/v1/natsum/chat' and 'scheduledTask' in params:
+                supplied = self._header('X-Natsum-Local-Capability') or ''
+                if not supplied or not hmac.compare_digest(supplied.encode(), self.server.internal_capability.encode()):
+                    raise RequestError(403, 'internal_capability_required', '仅允许本机调度器提交定时任务')
             from workspace_context import WorkspaceContexts, is_workspace_request
             workspace_headers = self.headers.get_all('X-Natsum-Workspace', [])
             if len(workspace_headers) > 1:
@@ -811,10 +909,7 @@ class Handler(BaseHTTPRequestHandler):
                     cookie = f"{LOCAL_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self._response(200, {"value": data}, cors=True, cookie=cookie)
                 return
-            if self.api_path in ('/v1/natsum/nativeStorage', '/v1/natsum/worktreeCommand', '/v1/natsum/sourceService', '/v1/natsum/sourceApiControl', '/v1/natsum/electronHost','/v1/natsum/nativeClient'):
-                supplied = self._header('X-Natsum-Local-Capability') or ''
-                if not hmac.compare_digest(supplied.encode(), self.server.internal_capability.encode()):
-                    raise RequestError(403, 'internal_capability_required', '此操作仅由本机存储和工作区管理器调用')
+            if self.api_path in PRIVATE_ENDPOINTS:
                 if self.api_path.endswith('/nativeClient'):
                     data=self._native_services().protocol_call({**params,'trustedClientMode':
                          'web-remote-replayable' if self.headers.get_all('X-Natsum-Remote-Auth',[])
@@ -833,6 +928,11 @@ class Handler(BaseHTTPRequestHandler):
                                   if host_row else None)
                     if method in ('browser.register','browser.poll','browser.respond','browser.unregister'):
                         data=self._native_services().host_browser_call(method,args,bridge=scoped)
+                    elif method in ('appControl.command','sandbox.command'):
+                        from native_app_input import dispatch
+                        if not explicit_account and hasattr(self.server.omlx,'for_account'):
+                            scoped=self.server.omlx.for_account(self.server.deeksuck,host_token)
+                        data=dispatch(self.server,args,scoped,host_account,method=method)
                     elif method=='account.getIdentity':
                         if args:raise RequestError(400,'invalid_host_operation','账号身份读取不接受参数')
                         data=({'provider':'DeekSuck','origin':host_row['origin'],'userId':host_row['user']['id']}
@@ -951,6 +1051,8 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         data = self.server.deeksuck.site(token,params)
                 elif self.api_path.endswith("/kernels"):
+                    if self.headers.get_all('X-Natsum-Remote-Auth',[]) or self._header('X-Natsum-Client-Mode')=='web-remote-replayable':
+                        raise RequestError(403,'local_only','请直接在本机选择需要下载的内核')
                     if params != {"op":"prepare","id":"claude"}:
                         raise RequestError(400,"invalid_kernel","内核无效")
                     from kernel_install import prepare
@@ -1070,7 +1172,7 @@ class Handler(BaseHTTPRequestHandler):
                         params["workspaceRoot"] = str(self.server.workspace.root)
                     params["permission"] = "read-only" if state["plan"]["active"] else state["permissions"]["currentValue"]
                 if op not in ('inspectSaved','importSaved'):
-                    packet = self.server.workflow.exchange(params)
+                    packet = saved_run.launch_packet(params) if saved_run else self.server.workflow.exchange(params)
                     data = saved_run.start(packet) if saved_run else packet
             elif self.api_path == "/v1/natsum/settings":
                 patch = params.get("patch")
@@ -1114,10 +1216,15 @@ class Handler(BaseHTTPRequestHandler):
                     additions = [rule for rule in rules if rule not in prior]
                     if additions:
                         known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
-                        ready = {"model", *[e["id"] for e in catalog() if e["ready"] or e.get("installable")]}
-                        if 'pi' in ready:ready.add('natsum')
-                        if any((r["provider"], r["model"]) not in known or r["executor"] not in ready for r in additions):
-                            raise RequestError(400, "invalid_route", "模型或执行器不可用")
+                        ready = {e["id"]:e["capabilities"] for e in catalog() if e["ready"]}
+                        if 'pi' in ready:ready['natsum']=ready['pi']
+                        from routing import task_requirements
+                        for rule in additions:
+                            kernel,needs=rule["executor"],task_requirements(rule["task"])
+                            candidates=(caps for key,caps in ready.items() if kernel in ('model',key))
+                            if ((rule["provider"],rule["model"]) not in known
+                                    or not any(all(caps.get(key) is True for key in needs) for caps in candidates)):
+                                raise RequestError(400, "invalid_route", "模型或执行器不可用，或不支持此任务")
                 if isinstance(patch, dict) and ("subagentAllowedModels" in patch or "subagentDefaultModel" in patch):
                     known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
                     selections = patch.get("subagentAllowedModels") or []
@@ -1143,6 +1250,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.terminals and patch and patch.get("plugin.ui-sidebar-terminal") is False:
                     self.server.terminals.close_all()
             elif self.api_path == "/v1/natsum/history":
+                if params.get('op')=='append' and isinstance(params.get('turn'),dict) and 'source' in params['turn']:
+                    raise RequestError(403,'untrusted_extension_source','输入来源只能由桌面宿主登记')
                 if params.get("op") not in ("list", "load", "append", "search", "appUsage","usageSnapshot","purge","title"):
                     raise RequestError(400, "invalid_request", "不支持此会话操作")
                 if params.get("op")=="title" and (params.get("source")!="custom" or self._header("X-Natsum-Intent")!="1"):
@@ -1157,7 +1266,7 @@ class Handler(BaseHTTPRequestHandler):
                         if any(getattr(item[1] if isinstance(item,tuple) else item,"session_id",None)==params.get("sessionId") for item in values):raise RequestError(409,"session_busy","运行中的会话不能删除")
                 if self.server.history is None:
                     raise RequestError(503, "history_disabled", "未开启本地历史记录")
-                if params.get('op') in ('list','load'):
+                if params.get('op') in ('list','load','search'):
                     from native_history import read_history
                     data=read_history(self.server.history,params,self._native_services())
                 else:
@@ -1180,27 +1289,45 @@ class Handler(BaseHTTPRequestHandler):
                 data=self._remote().call(params,self.server.deeksuck,self._account_token())
             elif self.api_path == '/v1/natsum/runs':
                 op=params.get('op','snapshot')
-                if op=='snapshot' and not set(params)-{'op','sessionId'}:
+                if op=='snapshot' and not set(params)-{'op','sessionId','watch','requestId'}:
                     sid=params.get('sessionId')
                     if sid is not None and not isinstance(sid,str):raise RequestError(400,'invalid_session','会话标识无效')
-                    data=self._runs().snapshot(sid)
+                    watch=params.get('watch',False)
+                    if type(watch) is not bool or watch and not sid:raise RequestError(400,'invalid_watch','实时快照需要指定会话')
+                    rid=params.get('requestId')
+                    if 'requestId' in params and (not watch or not isinstance(rid,str) or not 1<=len(rid)<=128):
+                        raise RequestError(400,'invalid_watch','实时快照的请求标识无效')
+                    if sid is None or watch:self._native_services()
+                    data=self._runs().snapshot(sid,watch=watch,request_id=rid)
+                elif op=='activity' and set(params)=={'op','sessionId'}:
+                    data=self._native_services().projection.activity(params['sessionId'])
                 elif op=='events' and not set(params)-{'op','requestId','after'}:
                     self._run_events(self._runs().events(params.get('requestId'),params.get('after',0)))
                     return
                 # 会话消息排队：busy 输入入队、撤回、立即发送、拖拽排序与恢复自动派发。
                 elif op=='enqueue' and not set(params)-{'op','sessionId','item'}:
                     item=params.get('item')
+                    if isinstance(item,dict) and 'conversationQuotes' in item:self._native_services()
                     if isinstance(item,dict) and item.get('textAttachments'):
                         self._native_services().attachments.hydrate(params.get('sessionId'),item)
                     data=self._runs().enqueue(params.get('sessionId'),item,account_token=self._account_token(),
                         remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
                                            self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
+                elif op=='queueCommand' and not set(params)-{'op','sessionId','type','commandId','clientId','payload','expectedRevision'}:
+                    from queue_commands import validate
+                    services=self._native_services()
+                    command=validate(services,params)
+                    data=self._runs().queue_command(command['sessionId'],command['type'],command['payload'],self._account_token(),
+                        command_id=command['commandId'],client_id=command['clientId'],expected_revision=params.get('expectedRevision'),
+                        remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
+                                           self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
+                    services._changed(command['sessionId'],'state')
                 elif op=='dequeue' and not set(params)-{'op','queueItemId'}:
-                    data=self._runs().dequeue(params.get('queueItemId'))
+                    data=self._runs().dequeue(params.get('queueItemId'),account_token=self._account_token())
                 elif op=='sendNow' and not set(params)-{'op','queueItemId'}:
                     data=self._runs().send_now(params.get('queueItemId'),account_token=self._account_token())
                 elif op=='reorder' and not set(params)-{'op','queueItemId','beforeQueueItemId'}:
-                    data=self._runs().reorder(params.get('queueItemId'),params.get('beforeQueueItemId'))
+                    data=self._runs().reorder(params.get('queueItemId'),params.get('beforeQueueItemId'),account_token=self._account_token())
                 elif op=='resume' and not set(params)-{'op','sessionId'}:
                     data=self._runs().resume(params.get('sessionId'),account_token=self._account_token())
                 else:raise RequestError(400,'invalid_run_operation','运行记录操作无效')
@@ -1217,9 +1344,11 @@ class Handler(BaseHTTPRequestHandler):
                     else:data = self.server.omlx.cancel(params)
                 else:
                     turn=params.get('clientTurn')
+                    if isinstance(turn,dict) and 'conversationQuotes' in turn:self._native_services()
                     if isinstance(turn,dict) and turn.get('textAttachments'):
                         self._native_services().attachments.hydrate(params.get('sessionId'),turn)
-                    result = begin_chat(self.server, params, scoped, account_token=self._account_token(),
+                    from queue_commands import submit_chat
+                    result = submit_chat(self.server, params, scoped, account_token=self._account_token(),
                                         remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
                                                            self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
                     if result["owned"]:
@@ -1333,8 +1462,6 @@ def main() -> int:
             if server.remote is not None:server.remote.stop(revoke=True)
             if server.runs is not None:
                 server.runs.close()
-            if server.mcp:
-                server.mcp.close()
             if server.terminals:
                 server.terminals.close()
             if server.workflow is not None:

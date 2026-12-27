@@ -1,6 +1,10 @@
-import { useState } from "react";
-import type { GloomElicitationRequest, GloomPermissionOption, GloomPermissionRequest } from "@gloom/shared";
-import { ElicitationDialog } from "@/ElicitationDialog.js";
+import { useMemo, useState } from "react";
+import type { CommandEnvelope } from "@gloom/shared/gloom-protocol-v4";
+import { useWorkspaceHookReviewBinding } from "./V4InteractionDialogs.js";
+import { sendLocalEnvelope } from "./NatsumConversation.js";
+import { natsumToolInput } from "./toolCallRowAdapter.js";
+import type { GloomPermissionOption, GloomPermissionRequest } from "@gloom/shared";
+import { ElicitationDialog, type ElicitationDialogRequest } from "@/ElicitationDialog.js";
 import { PermissionDialog } from "@/PermissionDialog.js";
 import { toast } from "@/components/ui/toast.js";
 import type {
@@ -63,12 +67,18 @@ export function natsumApprovalRequest(item: LocalApprovalRequest, sessionId: str
   };
 }
 
-/** 后端 question 帧 → 原生 ElicitationDialog 可消费的 GloomElicitationRequest。
- *  选项 value 即后端选项 id；header 原生为短标签，Natsum 提问没有该字段，留空不伪造。 */
-export function natsumQuestionRequest(item: LocalQuestionRequest, sessionId: string): GloomElicitationRequest {
+/** 选项值始终使用内核原始 ID。仅结构化计划审批使用原生计划 UI，普通授权详情保留原文。 */
+export function natsumQuestionRequest(item: LocalQuestionRequest, sessionId: string): ElicitationDialogRequest {
+  const first = item.questions[0];
+  const approve = first?.intent?.kind === "plan-review" ? first.intent.approve : undefined;
+  const plan = item.questions.length === 1 && !first?.multiple && approve &&
+    first?.options?.some((option) => option.id === approve);
   const questions = item.questions.map((question) => ({
     question: question.question,
-    header: "",
+    header: question.header ?? "",
+    allowFreeText: question.allowFreeText ?? !question.options?.length,
+    ...(question.detail ? { detail: question.detail } : {}),
+    ...(plan ? { approvalValue: approve } : {}),
     options: (question.options ?? []).map((option) => ({
       value: option.id,
       label: option.label,
@@ -82,6 +92,7 @@ export function natsumQuestionRequest(item: LocalQuestionRequest, sessionId: str
     traceId: sessionId,
     requestId: item.id,
     message: item.questions[0]?.question ?? "",
+    ...(plan ? { schema: { interaction: "plan_approval", toolName: "ExitPlanMode" } } : {}),
     options: questions[0]?.options ?? [],
     ...(questions[0]?.multiSelect ? { multiSelect: true } : {}),
     questions,
@@ -95,7 +106,7 @@ function elicitationAnswers(
   item: LocalQuestionRequest,
   content: Record<string, unknown> | undefined,
 ): Record<string, string | string[]> | null {
-  const answers: Record<string, string | string[]> = {};
+  const answers: Record<string, string | string[]> = Object.create(null);
   for (const [index, question] of item.questions.entries()) {
     const value = content?.[`answer_${index}`];
     if (value === undefined) {
@@ -103,7 +114,7 @@ function elicitationAnswers(
       else return null;
     } else if (Array.isArray(value)) {
       const values = value.filter((entry): entry is string => typeof entry === "string");
-      if (values.length !== value.length) return null;
+      if (!question.multiple || values.length !== value.length) return null;
       answers[question.id] = values;
     } else if (typeof value === "string") {
       answers[question.id] = value;
@@ -114,20 +125,40 @@ function elicitationAnswers(
   return answers;
 }
 
+// Use the host's standard permission card only when ACP supplied the option
+// semantics. A form with labels that look like permissions stays a form.
+function acpPermissionRequest(item: LocalQuestionRequest, sessionId: string): GloomPermissionRequest | undefined {
+  const ask = item.questions[0];
+  const { name, preview } = item.native ?? {};
+  if (item.questions.length !== 1 || ask?.intent?.kind !== "acp-permission" || ask.id !== "decision" ||
+      ask.multiple || ask.allowFreeText || !ask.options?.length || !name || !isRecord(preview)) return;
+  const options: GloomPermissionOption[] = [];
+  for (const { id, label, kind } of ask.options) {
+    if (!kind || !/^(?:allow|reject)_(?:once|always)$/.test(kind)) return;
+    options.push({ optionId: id, name: label, kind, response: { decision: kind.startsWith("allow_") ? "allow" : "deny" } });
+  }
+  const { toolName, input } = natsumToolInput(name, preview.rawInput ?? preview.input);
+  return {
+    type: "permission_request", taskId: sessionId, traceId: sessionId, requestId: item.id,
+    description: ask.question === name ? "" : ask.question,
+    kind: toolName, title: toolName, options,
+    raw: { ...preview, toolName, input },
+  };
+}
+
 function NatsumApprovalDock({
   item,
   controller,
-  sessionId,
+  request,
   workspacePath,
 }: {
-  item: LocalApprovalRequest;
+  item: LocalApprovalRequest | LocalQuestionRequest;
   controller: LocalConversation;
-  sessionId: string;
+  request: GloomPermissionRequest;
   workspacePath: string;
 }) {
   const [responding, setResponding] = useState(false);
   const [responseError, setResponseError] = useState<string | undefined>();
-  const request = natsumApprovalRequest(item, sessionId);
   return (
     <PermissionDialog
       request={request}
@@ -135,16 +166,18 @@ function NatsumApprovalDock({
       responding={responding}
       responseError={responseError}
       onRespond={(_requestId, option: GloomPermissionOption, feedback) => {
-        if (responding || !controller.respondApproval) return;
+        if (responding || !request.options.some(o => o.optionId === option.optionId)) return;
+        // An ACP reply is the opaque choice ID, not an allow/deny boolean.
+        const answer = "questions" in item
+          ? controller.respondQuestion?.(item.requestId, item.id, { decision: option.optionId })
+          : controller.respondApproval?.(item.requestId, item.id, /^allow/i.test(option.kind), feedback?.trim() || undefined);
+        if (!answer) return;
         setResponding(true);
         setResponseError(undefined);
-        // 拒绝时的反馈随应答透传；后端只认 allow/deny 裁决，反馈进模型可见的拒绝原因。
-        void controller
-          .respondApproval(item.requestId, item.id, /^allow/i.test(option.kind), feedback?.trim() || undefined)
-          .catch((error: unknown) => {
-            setResponseError(error instanceof Error ? error.message : "未确认本次操作");
-            setResponding(false);
-          });
+        void answer.catch((error: unknown) => {
+          setResponseError(error instanceof Error ? error.message : "未确认本次操作");
+          setResponding(false);
+        });
       }}
     />
   );
@@ -200,19 +233,30 @@ export function NatsumInteractionDock({
   state: LocalSnapshot;
   workspacePath: string;
 }) {
+  const command = controller.command;
+  const sendCommand = useMemo(() => command
+    ? (envelope: CommandEnvelope) => sendLocalEnvelope(command, envelope)
+    : undefined, [command]);
+  useWorkspaceHookReviewBinding({
+    sessionId: state.sessionId, workspacePath, sendCommand, pendingInteractions: state.pendingInteractions,
+  });
   // 提问优先于权限：与旧 CurrentApproval 的呈现顺序一致；按请求 id 重建以隔离应答状态。
   const question = state.question;
   if (question) {
-    return <NatsumQuestionDock key={question.id} item={question} controller={controller} sessionId={state.sessionId} />;
+    const permission = acpPermissionRequest(question, state.sessionId);
+    if (permission) return <NatsumApprovalDock key={JSON.stringify([state.sessionId, question.requestId, question.id])}
+      item={question} controller={controller} workspacePath={workspacePath} request={permission} />;
+    return <NatsumQuestionDock key={JSON.stringify([state.sessionId, question.requestId, question.id])}
+      item={question} controller={controller} sessionId={state.sessionId} />;
   }
   const approval = state.approval;
   if (approval) {
     return (
       <NatsumApprovalDock
-        key={approval.id}
+        key={JSON.stringify([state.sessionId, approval.requestId, approval.id])}
         item={approval}
         controller={controller}
-        sessionId={state.sessionId}
+        request={natsumApprovalRequest(approval, state.sessionId)}
         workspacePath={workspacePath}
       />
     );

@@ -108,7 +108,7 @@ import { ConfigSelect } from "@/chat-input-toolbar/display.js";
 import {
   AUTOMATION_DEFAULT_MODE,
   buildAutomationModelSelectGroups,
-  buildAutomationModeOption,
+  useAutomationModeOption,
   buildAutomationThoughtLevelOption,
   resolveAutomationModelItem,
   resolveAutomationModelTriggerLabel,
@@ -1545,7 +1545,7 @@ export function AutomationEditView({
     JSON.stringify([editing?.automationId, workspaceKey, saving, tab]),
     mode,
   );
-  const modeOption = useMemo(() => buildAutomationModeOption(mode), [mode]);
+  const taskMode = useAutomationModeOption(mode, "auto");
   const selectedModelItem = useMemo(
     () => resolveAutomationModelItem(modelSelectGroups, effectiveModelValue),
     [effectiveModelValue, modelSelectGroups],
@@ -1626,7 +1626,7 @@ export function AutomationEditView({
     selectedModelItem !== null &&
     Boolean(effectiveReasoningLevel) &&
     !modelSelectionView?.selectionIssue;
-  const canSubmit = submissionContextReady && requiredFieldErrors.length === 0;
+  const canSubmit = taskMode.valid && submissionContextReady && requiredFieldErrors.length === 0;
 
   const requestRequiredFieldValidation = useCallback(
     (source: "save" | "run-now") => {
@@ -2621,7 +2621,7 @@ export function AutomationEditView({
                     {/* Bugfix：自动化曾复制首页权限菜单，导致图标、字号和选中态逐渐分叉。
                         直接复用首页 ConfigSelect，只覆盖紧凑 trigger 布局。 */}
                     <ConfigSelect
-                      option={modeOption}
+                      option={taskMode.option}
                       onValueChange={(value) =>
                         confirmMode(value, () => {
                           markFieldTouched("mode");
@@ -2639,7 +2639,7 @@ export function AutomationEditView({
                         "w-fit max-w-56 min-w-0 shrink justify-start gap-1 px-2",
                       )}
                       labelVisibilityClassName="inline-flex min-w-0 truncate text-left"
-                      provider={GLOOM_AGENT_PROVIDER}
+                      provider={taskMode.local ? undefined : GLOOM_AGENT_PROVIDER}
                       restoreFocusSelector={null}
                     />
                   </div>

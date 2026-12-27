@@ -1,14 +1,18 @@
 # Natsum 原服务接口覆盖快照
 
-当前源码有62个原Accessor槽、757个成员（689方法、65事件、3聚合属性）。**前端传输已覆盖，后端业务仍未完整。** 机器清单见[service-interface-coverage.json](service-interface-coverage.json)，缺口见[service-interface-remaining.json](service-interface-remaining.json)。
+0.2.14 的[当前路由检查](../scripts/check-service-bindings.py)读取本次桌面构建生成的服务目录和隔离应用返回的 `runtime.describe`。本版保留原来的 62 组，在 757 个原始成员上新增两条沙箱跟进输入和一条释放接口。结果按运行时声明、原生桌面端口、账号与本地方法、已移除商业入口等区分。使用 `tests/natsum-mac-product.cjs` 的 `description.json` 复查，不能用路由数量推断每项业务都通过了实测。
+
+## 2026 年 12 月 9 日历史清单
+
+以下记录描述当时的源码。共有62个原Accessor槽、757个成员（689方法、65事件、3聚合属性）。**前端传输已覆盖，后端业务仍未完整。** 机器清单见[service-interface-coverage.json](service-interface-coverage.json)，缺口见[service-interface-remaining.json](service-interface-remaining.json)。
 
 这次仅更新源码与隔离临时目录的runtime description，未加载模型、未读私人聊天、未重跑全部验收。当前53个原Node owner共481个声明成员；这些数量包含内部服务、兼容alias，不是757成员的完成率。Native按executor分别记录，ZCode原协议声明不能外推其他6核。
 
-## 当前可追溯链路
+## 当时可追溯链路
 
 原Project/Terminal/Git/FileWatcher/ManagedWorktree/Inventory与额外本地factory已按真实owner装配，原Controller/Session/Provider有同一实例端口与事件。SourceServer9+24接口和Directory三对象聚合已接原factory，Source HTTP/WS规范身份映射、原Supervisor复用现owner/默认启动现Natsum启动器两条隔离实际链路通过；不是远程机器或全功能验收。
 
-## 仍有影响的缺口
+## 当时的缺口
 
 | 组 | 原成员 | 当前边界 |
 |---|---:|---|

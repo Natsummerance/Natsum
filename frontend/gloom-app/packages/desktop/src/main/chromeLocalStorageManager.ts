@@ -418,7 +418,7 @@ async function runChromeHelper<T>(options: {
     "about:blank",
   ];
   const child = spawn(options.executablePath, args, {
-    stdio: ["ignore", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
   let transport: WebSocketCdpTransport | null = null;

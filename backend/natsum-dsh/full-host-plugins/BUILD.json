@@ -152,21 +152,21 @@
           "mapped": "@deepseek-ai/dsh-brand",
           "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-brand/lib/index.js"
         },
-        "@dumps/dumps-session": {
-          "mapped": "@deepseek-ai/dsh-session",
-          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session/lib/index.js"
-        },
         "@dumps/dumps-session-title": {
           "mapped": "@deepseek-ai/dsh-session-title",
           "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-title/lib/index.js"
         },
-        "@dumps/dumps-session-store": {
-          "mapped": "@deepseek-ai/dsh-session-store",
-          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-store/lib/index.js"
+        "@dumps/dumps-session": {
+          "mapped": "@deepseek-ai/dsh-session",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session/lib/index.js"
         },
         "@dumps/dumps-tool-web": {
           "mapped": "@deepseek-ai/dsh-tool-web",
           "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-tool-web/lib/index.js"
+        },
+        "@dumps/dumps-session-store": {
+          "mapped": "@deepseek-ai/dsh-session-store",
+          "path": "runtime/deps/dsh/node_modules/@deepseek-ai/dsh-session-store/lib/index.js"
         }
       }
     }

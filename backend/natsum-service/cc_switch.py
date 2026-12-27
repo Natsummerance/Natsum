@@ -12,6 +12,7 @@ runners（backend/natsum-claude/run.mjs、backend/natsum-codex/run.mjs）在每�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -156,6 +157,14 @@ def resolve_target(data_root, kernel) -> dict:
     return _target(kernel, state)
 
 
+def route_snapshot(data_root, kernel) -> tuple[str, str]:
+    """The process identity and the runner must agree on the same provider."""
+    target = resolve_target(data_root, kernel)
+    route = [target["mode"], target["baseUrl"], target["apiKey"]]
+    raw = json.dumps(route, separators=(",", ":"), ensure_ascii=False).encode()
+    return target["mode"], hashlib.sha256(raw).hexdigest()
+
+
 def _target(kernel: str, state: dict) -> dict:
     provider = state["selections"][kernel]
     if provider == OFFICIAL_PROVIDER:
@@ -249,7 +258,8 @@ def _materialize_codex(profile: Path, target: dict, relay: dict | None) -> None:
         url = base if base.endswith("/v1") else base + "/v1"
         kept.insert(0, 'model_provider = "natsum"')
         kept.extend(["", _NATSUM_SECTION, 'name = "Natsum"', "base_url = " + json.dumps(url),
-                     'env_key = "NATSUM_OPENAI_API_KEY"', 'wire_api = "responses"',
+                     *([] if target["mode"] == "custom" and not target["apiKey"] else ['env_key = "NATSUM_OPENAI_API_KEY"']),
+                     'wire_api = "responses"',
                      "supports_websockets = false", "request_max_retries = 0",
                      "stream_max_retries = 0", ""])
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

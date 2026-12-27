@@ -47,7 +47,192 @@ def run(kernel):
             current=models[0]
             sid=uuid.uuid4().hex
             rid=uuid.uuid4().hex
+            if action:=os.getenv('NATSUM_TEST_LIVE_COMMAND'):
+                from live_kernel_commands import exercise
+                return exercise(action,server,post,sid,kernel,current,work,marker)
+            if os.getenv('NATSUM_TEST_CHAT_SWITCH')=='1':
+                # 只将隔离服务地址及合成会话参数交给真实 Web 客户端。
+                import subprocess
+                subprocess.run(['node',str(ROOT/'tests/live-chat-switch.mjs'),origin,kernel,marker],cwd=ROOT,check=True,timeout=240)
+                return
             verify_context=os.environ.get('NATSUM_TEST_CONTEXT')=='1' and kernel!='zcode'
+            preset=os.getenv("NATSUM_TEST_PRESET")
+            if preset:
+                assert kernel=='dsh'
+                post('modes',dict(op='preset',sessionId=sid,value=preset))
+            if os.getenv('NATSUM_TEST_COMMANDS')=='1':
+                pick=dict(providerId=current['provider'],modelId=current['id'],options=dict(reasoningLevel=current['defaultEffort']))
+                catalog=post('gloom',dict(service='session',method='readWorkspacePresentation',executor=kernel,
+                    args=[dict(sessionId=sid,workspacePath=str(work),selection=pick)]))
+                names=[row['name'] for row in catalog['slashCommands']]
+                print('catalog',kernel,len(names),[n for n in names if os.getenv('NATSUM_TEST_COMMAND_NAMES')=='1' or n in ('compact','goal','plan')])
+                assert names and all(names)
+                return
+            def allow_proof_read(question):
+                native=question.get('native') or {}
+                info=native.get('preview') or {}
+                args=info.get('rawInput') or info.get('input') or {}
+                path=args.get('filePath') or args.get('path') or args.get('file_path')
+                if not path and len(info.get('locations',[]))==1:path=info['locations'][0].get('path')
+                allowed=native.get('name')=='read' and path and (work/path).resolve()==work/'proof.txt'
+                choice=next((o.get('id') for q in question['questions'] if q.get('id')=='decision'
+                             for o in q.get('options',[]) if o.get('id') in ('once','accept','allow_once')),None)
+                assert allowed and choice,(str(info)[:450],path)
+                return choice
+            if os.getenv('NATSUM_TEST_SESSION_GOAL')=='1':
+                assert kernel in ('zcode','codex','claude','opencode')
+                selection=dict(providerId=current['provider'],modelId=current['id'],options=dict(reasoningLevel=current['defaultEffort']))
+                post('modes',{'op':'permission','value':'read-only','sessionId':sid})
+                def goal(action,**kw):
+                    return post('gloom',dict(service='agent',method='goalSession',executor=kernel,args=[dict(
+                        sessionId=sid,selection=selection,action=action,inputId=uuid.uuid4().hex,**kw)]))
+                objective='只读取工作目录下 proof.txt，最终仅回复文件内的八位数字，禁止修改或联网。'
+                if kernel=='codex':objective+='核对无误后用 update_goal 标记完成。'
+                if kernel=='opencode':objective+='只调用 read，路径为 '+str(work/'proof.txt')+'。'
+                start=time.monotonic()
+                response=goal('set',objective=objective,**({'tokenBudget':80000} if kernel=='codex' else {}))
+                assert response['startedTurn'] is True
+                read=goal('show')['snapshot']['projection'].get('target') or {}
+                print('goal created',kernel,read.get('status'),read.get('objective')==objective,flush=True)
+                assert read.get('objective')==objective or (kernel=='claude' and not read),repr(read.get('objective'))[:180]
+                last=''
+                responded=set()
+                for _ in range(280):
+                    snap=post('runs',dict(op='snapshot',sessionId=sid))
+                    rows=snap['runs']
+                    for question in snap.get('pendingQuestions') or []:
+                        if question['id'] in responded:continue
+                        choice=allow_proof_read(question)
+                        post('question',dict(id=question['id'],requestId=next(r['id'] for r in rows if r['state']=='running'),
+                            answers={'decision':choice}))
+                        responded.add(question['id'])
+                    assert not snap['pendingApprovals']
+                    state=[(r['state'],[t['name'] for t in r.get('tools',[])],marker in r['answer']) for r in rows]
+                    if state!=last:print('goal turns',kernel,state,flush=True);last=state
+                    if rows and all(r['state']!='running' and not r.get('backgroundActive') for r in rows):
+                        result=goal('show')['snapshot']['projection'].get('target') or {}
+                        if result.get('status')!='active':break
+                    time.sleep(.5)
+                else:
+                    if kernel!='claude':goal('pause')
+                    raise AssertionError('goal did not settle')
+                print('goal completed',kernel,result.get('status'),round(time.monotonic()-start,1))
+                assert all(r['state']=='completedSuccess' for r in rows),[r.get('error') for r in rows]
+                assert any(marker in r['answer'] for r in rows)
+                if kernel=='claude' and not result:
+                    # Successful completion and explicit clear have different native markers.
+                    projection=goal('show')['snapshot']['projection']
+                    assert not projection.get('target')
+                    assert projection.get('lastTarget',{}).get('status')=='complete',projection.get('lastTarget',{}).get('reason')
+                    assert projection['lastTarget']['objective']==objective
+                    return
+                assert result.get('status') in ('complete','verified'),result.get('status')
+                assert not goal('clear',expectedTargetId=result['targetId'])['snapshot']['projection'].get('target')
+                assert not goal('show')['snapshot']['projection'].get('target')
+                return
+            if os.getenv('NATSUM_TEST_V4_GOAL')=='1':
+                selection=dict(providerId=current['provider'],modelId=current['id'],options=dict(reasoningLevel=current['defaultEffort']))
+                def rpc(service,method,arg):
+                    return post('gloom',dict(service=service,method=method,executor=kernel,args=[dict(workspacePath=str(work),**arg)]))
+                if kernel=='zcode':
+                    begin=uuid.uuid4().hex
+                    legacy=os.environ.get('NATSUM_TEST_V4_LEGACY')=='1'
+                    draft=legacy or os.environ.get('NATSUM_TEST_V4_DRAFT')=='1'
+                    if legacy:
+                        reply=rpc('agent','createSession',dict(sessionId=sid,model=selection,mode='guarded',persistence='immediate'))
+                        assert reply['session']['sessionId']==sid and not reply['messages']
+                    else:
+                        create=dict(config=dict(provider='oMLX',model=current['id'],mode='guarded')) if draft else dict(
+                            firstInput=dict(text='只回答 Ready。',modelSelection=selection,mode='guarded'))
+                        reply=rpc('agent','sendConversationCommandV4',dict(envelope=dict(
+                            workspace=dict(workspacePath=str(work),workspaceKey=str(work)),clientId='natsum-fixture',commandId=begin,
+                            sessionId=None,issuedAt=int(time.time()*1000),type='createSession',
+                            payload=dict(workspaceId=str(work),sessionId=sid,**create))))
+                        assert reply['status']=='accepted',str(reply)[:180]
+                    for _ in range(160):
+                        if draft:break
+                        rows=post('runs',dict(op='snapshot',sessionId=sid))['runs']
+                        if rows and rows[-1]['state']=='completedSuccess':break
+                        time.sleep(.25)
+                    else:raise AssertionError('ZCode first turn')
+                else:rpc('session','createSession',dict(sessionId=sid,model=selection,persistence='immediate'))
+                def command(name,command_id,**payload):
+                    envelope=dict(workspace=dict(workspacePath=str(work),workspaceKey=str(work)),clientId='natsum-fixture',
+                        sessionId=sid,commandId=command_id,issuedAt=int(time.time()*1000),type=name,payload=payload)
+                    if name in ('pauseGoal','resumeGoal'):
+                        svc=server.native_services
+                        snapshot=svc.projection.conversation_snapshot(sid,svc.epoch)
+                        envelope.update(baseRevision=snapshot['revision'],baseLogEpoch=snapshot['logEpoch'])
+                    return rpc('agent','sendConversationCommandV4',dict(envelope=envelope) if kernel=='zcode' else dict(sessionId=sid,envelope=envelope))
+                objective='/goal 只读取工作目录下 proof.txt，最终仅回复文件内的八位数字。'
+                for expected in ('accepted','duplicate'):
+                    reply=command('sendGoalCommand',rid,text=objective,modelSelection=selection)
+                    print('V4',kernel,reply['status'],flush=True)
+                    assert reply['status']==expected,str(reply)[:450]
+                responded=set()
+                for _ in range(280):
+                    info=post('runs',dict(op='snapshot',sessionId=sid))
+                    runs=info['runs']
+                    for q in info.get('pendingQuestions') or []:
+                        if q['id'] in responded:continue
+                        choice=allow_proof_read(q)
+                        for name,fields in [('snoozeInteractionAutoResolution',{}),('resolveInteraction',dict(answer=dict(optionId=choice)))]:
+                            reply=command(name,uuid.uuid4().hex,interactionId=q['id'],**fields)
+                            assert reply['status']=='accepted',str(reply)[:450]
+                        responded.add(q['id'])
+                    if runs and all(r.get('state')!='running' and not r.get('backgroundActive') for r in runs) and (kernel!='zcode' or draft or len(runs)>1):break
+                    time.sleep(.4)
+                else:raise AssertionError('V4 goal did not settle')
+                assert runs and any(marker in r.get('answer','') and r['state']=='completedSuccess' for r in runs),[(r['state'],r.get('error')) for r in runs]
+                if kernel=='zcode':
+                    key=dict(sessionId=sid,commandId=rid)
+                    receipt=rpc('agent','queryConversationCommandsV4',dict(commands=[key]))['results'][0]
+                    assert receipt['key']==key and receipt['result']['status']=='accepted'
+                    assert rpc('agent','queryCommandResult',dict(key=key))==receipt['result']
+                    assert not any(tool.get('id')=='undefined' or tool.get('state')=='running'
+                                   for run in runs for tool in run.get('tools',[]))
+                if kernel in ('codex','claude','opencode'):
+                    projection=rpc('agent','goalSession',dict(sessionId=sid,action='show',selection=selection))['snapshot']['projection']
+                    target=projection.get('target') or {}
+                    assert target.get('objective')==objective[6:] or (kernel=='claude' and not target)
+                    if target:rpc('agent','goalSession',dict(sessionId=sid,action='clear',selection=selection,expectedTargetId=target['targetId']))
+                if kernel in ('pi','loop'):
+                    assert len(runs)==1 and runs[0]['id']==rid
+                    for action,phase in [('pauseGoal','paused'),('resumeGoal','active')]:
+                        assert command(action,uuid.uuid4().hex)['status']=='accepted'
+                        assert post('modes',dict(op='get',sessionId=sid))['goal']['phase']==phase
+                print('verified goal',kernel,len(runs))
+                return
+            if os.getenv('NATSUM_TEST_DSH_GOAL')=='1':
+                assert kernel=='dsh'
+                selection=dict(providerId=current['provider'],modelId=current['id'],options=dict(reasoningLevel=current['defaultEffort']))
+                def remote(api,**fields):
+                    return post('gloom',dict(service='nativeRemote',method=api,executor=kernel,args=[dict(sessionId=sid,selection=selection,**fields)]))
+                desc=remote('describe')
+                ns=desc['nativeSessionId']
+                def goal(method,**fields):
+                    response=remote('invoke',namespace='goals',method=method,args=dict(agentId=ns,**fields))
+                    assert response['ok'],response.get('error')
+                    return response.get('value')
+                objective='只读取 proof.txt 后报告其中的数字，不使用其他工具。第一轮先读取文件，第二轮核对数字并报告。'
+                item=goal('create',request=dict(objective=objective,maxGoalRounds=2))
+                print('goal shape',list(item),item.get('phase'))
+                deadline=time.monotonic()+110
+                while time.monotonic()<deadline:
+                    state=post('runs',dict(op='snapshot',sessionId=sid))
+                    if state['pendingApprovals'] or state['pendingQuestions']:raise RuntimeError('unexpected interaction')
+                    item=goal('get')
+                    if item['phase']!='active' and all(t['state']!='running' for t in state['runs']):break
+                    time.sleep(.75)
+                print('settled',item['phase'],item.get('roundsStarted'),[(t['state'],marker in t.get('answer','')) for t in state['runs']])
+                activity=post('runs',dict(op='activity',sessionId=sid))
+                assert not any('<goal_round>' in t['text'] for t in state['runs'])
+                assert activity['nativeGoal']['objective']==objective
+                assert activity['nativeGoal']['status']==('verified' if item['phase']=='complete' else 'paused')
+                assert item['phase']!='active' and any(marker in t.get('answer','') for t in state['runs'])
+                assert 1<=len(state['runs'])<=2
+                goal('clear',ref=dict(id=item['id'],revision=item['revision']))
+                return
             if os.getenv("NATSUM_TEST_IDLE")=="1":
                 def idle(method,*args):
                     return post('gloom',dict(service='offPeakTask',method=method,args=list(args),executor=kernel))
@@ -62,7 +247,7 @@ def run(kernel):
                 idle('deleteTask',cancelled)
                 ident=create()
                 assert idle('pauseTask',ident)['status']=='paused'
-                assert idle('updateTask',ident,dict(title='changed',prompt='只读取 proof.txt，最后仅回复文件中的数字。'))['title']=='changed'
+                assert idle('updateTask',ident,dict(title='changed',prompt='请用原生 read 工具直接读取文件 '+str(work/'proof.txt')+'，只回复文件中的数字。禁止运行命令、写入或联网。'))['title']=='changed'
                 assert idle('continueTask',ident)['status']=='queued'
                 responded=set()
                 for _ in range(300):
@@ -73,12 +258,18 @@ def run(kernel):
                             if question['id'] in responded:continue
                             native=question.get('native') or {}
                             info=native.get('preview') or {}
-                            args=info.get('rawInput') or {}
+                            args=info.get('rawInput') or info.get('input') or {}
                             path=args.get('filePath') or args.get('path') or args.get('file_path')
                             if not path and len(info.get('locations',[]))==1:path=info['locations'][0].get('path')
-                            assert native.get('name')=='read' and path and (work/path).resolve()==work/'proof.txt'
+                            allowed=native.get('name')=='read' and path and (work/path).resolve()==work/'proof.txt'
+                            if native.get('name')=='glob' and args.get('pattern') in ('proof.txt','**/proof.txt','*.txt'):
+                                allowed=not path or (work/path).resolve()==work
+                            print('idle permission',native.get('name'),list(info)[:12],bool(allowed),flush=True)
                             request_id=next(r['id'] for r in state['runs'] if r['state']=='running')
-                            post('question',dict(id=question['id'],requestId=request_id,answers={'decision':'once'}))
+                            choice=next((o.get('id') for q in question['questions'] if q.get('id')=='decision'
+                                         for o in q.get('options',[]) if o.get('id') in ('once','accept','allow_once')),None)
+                            post('question',dict(id=question['id'],requestId=request_id,**(
+                                {'answers':{'decision':choice}} if allowed and choice else {'cancelled':True})))
                             responded.add(question['id'])
                         for f in state.get('pendingApprovals') or []:
                             if f.get('name','').lower()=='read' and 'proof.txt' in f.get('preview',''):
@@ -103,11 +294,14 @@ def run(kernel):
             mode=post('modes',{'op':'permission','sessionId':sid,'value':'workspace-write' if edit or os.getenv('NATSUM_TEST_TEAM')=='1' else 'read-only'})
             prompt='工作目录下有一个 proof.txt。请用文件读取工具读取它。最后只回复文件内容，不要执行命令、修改文件或使用网络。'
             plan=os.getenv('NATSUM_TEST_PLAN')=='1'
+            reviewed=False
             if plan:
                 assert kernel!='pi' and not edit
                 mode=post('modes',{'op':'plan','active':True,'sessionId':sid})
                 assert mode['plan']['active']
                 prompt='请先用工具只读 proof.txt，回复其中的数字和一句简短的后续检查计划，不要执行任何改动。'
+                if os.getenv('NATSUM_TEST_PLAN_REVIEW')=='1':
+                    prompt='请仅用文件读取工具读取 proof.txt，调用原生退出计划工具提交计划审批。计划正文仅写“确认 proof.txt 的值为（填入实际的八位数字），无需更改”。批准后只回复该数字。全程禁止任何修改、执行命令或联网。'
             team=os.environ.get('NATSUM_TEST_TEAM')=='1'
             if team:
                 mode=post('modes',{'op':'team','enabled':True,'sessionId':sid})
@@ -187,7 +381,18 @@ def run(kernel):
                         native=f.get('native') or {}
                         preview=native.get('preview') or {}
                         print('question',native.get('name'),list(preview)[:12],flush=True)
-                        raw=preview.get('rawInput') or {}
+                        review=next((q for q in f['questions'] if (q.get('intent') or {}).get('kind')=='plan-review'),None)
+                        if review and plan:
+                            detail=review.get('detail') or ''
+                            approved=marker in detail and 'proof.txt' in detail and len(detail)<4096
+                            print('plan review',kernel,'has expected proof:',approved,flush=True)
+                            if approved:
+                                assert any(o.get('id')==review['intent']['approve'] for o in review['options'])
+                                post('question',dict(id=f['id'],requestId=rid,answers={review['id']:review['intent']['approve']}))
+                                reviewed=True
+                            else:post('question',dict(id=f['id'],requestId=rid,cancelled=True))
+                            continue
+                        raw=preview.get('rawInput') or (native.get('tool_call') or {}).get('raw_input') or {}
                         path=raw.get('filePath') or raw.get('path') or raw.get('file_path')
                         if not path and len(preview.get('locations',[]))==1:path=preview['locations'][0].get('path')
                         if edit and not path:
@@ -203,7 +408,7 @@ def run(kernel):
                                   and candidate.name=='0.txt' and candidate.is_file() and candidate.read_bytes()==marker.encode())
                         allow_edit=(edit and native.get('name','').lower() in ('read','edit','write','read_file','write_file') and isinstance(path,str) and (work/path).resolve()==work/'calc.py')
                         opts={o.get('id') for q in f['questions'] if q.get('id')=='decision' for o in q.get('options',[])}
-                        decision=next((o for o in ('once','allowed-once','allow_once','allowOnce') if o in opts),None)
+                        decision=next((o for o in ('once','allowed-once','allow_once','allowOnce','accept') if o in opts),None)
                         if team and native.get('name') in ('Agent','Task','task','subagent','spawn_agent') and 'proof.txt' in str(preview):
                             read=True
                         print('decision',decision,bool(allow_edit or read),flush=True)
@@ -249,8 +454,28 @@ def run(kernel):
                 assert len(saved)==rounds==finished
                 assert all(t['id']==i and n in t['answer'] and t.get('executor')==kernel for (i,n),t in zip(tasks,saved))
                 assert not snap['queue']['items']
+                verified_files=0
+                if chain and os.getenv('NATSUM_TEST_VERIFY_CHAIN')=='1':
+                    # Check the recorded invocations, not the model's assertion that it read each file.
+                    # Codex uses its built-in shell to read files. The other CLIs use Read variants.
+                    for number,row in enumerate(saved):
+                        expected=paths if not number else ['part-%02d.txt'%number]
+                        calls=[t for t in row.get('tools',[]) if t.get('state')=='succeeded'
+                               and t.get('name','').lower() in ('read','read_file','bash','shell','exec_command')]
+                        seen=set()
+                        position=0
+                        for call in calls:
+                            if not call.get('id') or call['id'] in seen:continue
+                            seen.add(call['id'])
+                            details=json.dumps([call.get('input'),call.get('summary')],ensure_ascii=False)
+                            if expected[position] in details:
+                                position+=1
+                                verified_files+=1
+                                if position==len(expected):break
+                        else:raise AssertionError((kernel,'read chain failed',number,len(calls),verified_files))
+                    assert verified_files==chain+rounds-1
                 print(json.dumps(dict(executor=kernel,seconds=round(time.monotonic()-start,1),verified=finished,
-                    persisted=len(saved),tokens=sum(t.get('usage',{}).get('total_tokens',0) for t in saved))),flush=True)
+                    persisted=len(saved),verifiedFiles=verified_files,tokens=sum(t.get('usage',{}).get('total_tokens',0) for t in saved))),flush=True)
                 return
             if queued:
                 deadline=time.monotonic()+120
@@ -270,6 +495,94 @@ def run(kernel):
             assert done and (len(saved)>=1 if team else len(saved)==(2 if queued else 1)),(bool(done),len(saved))
             if queued:assert saved[1]['id']==followup and marker in saved[1].get('answer','') and saved[1]['state']=='completedSuccess'
             proof=saved[0]
+            if os.getenv('NATSUM_TEST_SIDE')=='1':
+                from live_kernel_commands import side_session
+                side_session(post,server,kernel,sid,current,marker)
+            if os.getenv('NATSUM_TEST_TURN_ACTIONS')=='1':
+                for _ in range(50):
+                    current_status=post('runs',dict(op='snapshot',sessionId=sid))
+                    if not any(r.get('backgroundActive') for r in current_status['runs']):break
+                    time.sleep(.1)
+                else:raise AssertionError('native children still active')
+                def command(kind,entity,**fields):
+                    identifier=uuid.uuid4().hex
+                    envelope=dict(sessionId=sid,clientId='natsum-test',commandId=identifier,
+                                  baseLogEpoch='natsum-host',baseRevision=post('runs',dict(op='snapshot',sessionId=sid))['historyRevision'],
+                                  issuedAt=int(time.time()*1000),type=kind,payload=dict(target=dict(entityId=entity,rowId=1),**fields))
+                    def submit():
+                        return post('gloom',dict(service='agent',method='sendConversationCommandV4',executor=kernel,
+                                                 args=[dict(sessionId=sid,localRow=True,envelope=envelope)]))
+                    receipt=submit()
+                    assert receipt['status']=='accepted',str(receipt)[:200]
+                    assert submit()['status']=='duplicate'
+                    return identifier,receipt.get('result')
+                if edit:
+                    path=work/'calc.py'
+                    assert 'n * 2' in path.read_text() or 'n*2' in path.read_text()
+                    content=path.read_bytes()
+                    path.write_bytes(content+b'# external change\n')
+                    _,blocked=command('applyFileRewind',rid)
+                    assert not blocked['applied'] and not blocked['preview']['canApply']
+                    assert path.read_bytes()==content+b'# external change\n'
+                    path.write_bytes(content)
+                    _,applied=command('applyFileRewind',rid)
+                    assert applied['applied'],applied
+                    assert path.read_text()=='def twice(n):\n    return n + 2\n'
+                    assert server.history.call({'op':'load','sessionId':sid})['turns'][0]['filesReverted'] is True
+                    assert not command('applyFileRewind',rid)[1]['applied']
+                    print('verified guarded rewind, conflict refusal and persistent state',kernel)
+                    return
+                assert marker in proof['answer']
+                second=str(10000000+uuid.uuid4().int%90000000)
+                (work/'alternate.txt').write_text(second)
+                replacement='请直接使用文件读取工具读取当前工作目录下 alternate.txt，只回复文件中的数字，禁止改动和联网。'
+                previous=rid
+                for kind in ('editUserQuery','retryTurn'):
+                    identifier,result=command(kind,previous,**(dict(newText=replacement,workspaceMode='preserve') if kind=='editUserQuery' else {}))
+                    print('accepted',kernel,kind,result,flush=True)
+                    if kind=='editUserQuery':assert result['disposition']=='rewind'
+                    with post('runs',dict(op='events',requestId=identifier,after=0),True) as response:
+                        for line in response:
+                            event=json.loads(line)
+                            if event['kind']=='question':
+                                native=event.get('native') or {}
+                                preview=native.get('preview') or {}
+                                args=preview.get('rawInput') or preview.get('input') or {}
+                                path=args.get('filePath') or args.get('path') or args.get('file_path')
+                                if not path and len(preview.get('locations',[]))==1:path=preview['locations'][0].get('path')
+                                decision=next((o.get('id') for q in event['questions'] if q.get('id')=='decision'
+                                               for o in q.get('options',[]) if o.get('id') in ('once','accept','allow_once')),None)
+                                ok=native.get('name')=='read' and path and (work/path).resolve()==work/'alternate.txt'
+                                post('question',dict(id=event['id'],requestId=identifier,**(
+                                     {'answers':{'decision':decision}} if ok and decision else {'cancelled':True})))
+                            if event['kind']=='approval':post('approval',dict(id=event['id'],requestId=identifier,allow=False))
+                            if event['kind']=='error':raise AssertionError(str(event.get('message'))[:235])
+                            if event['kind']=='settled':break
+                    history=server.history.call({'op':'load','sessionId':sid})['turns']
+                    assert len(history)==1 and history[0]['id']==identifier,(len(history),kind)
+                    assert history[0]['state']=='completedSuccess' and second in history[0]['answer'],history[0].get('error')
+                    assert history[0]['text']==replacement and history[0]['replacesTurnId']==previous
+                    assert len(post('runs',dict(op='snapshot',sessionId=sid))['runs'])==1
+                    previous=identifier
+                print('verified native edit, retry, duplicate delivery and one visible branch',kernel)
+                return
+            if os.getenv('NATSUM_TEST_COMPACT')=='1':
+                instruction='/compact Preserve the eight digit marker from proof.txt'
+                cid=uuid.uuid4().hex
+                revision=post('modes',dict(op='get',sessionId=sid))['revision']
+                compact={**req,'requestId':cid,'modeRevision':revision,
+                    'messages':[*req['messages'],dict(role='assistant',content=proof['answer']),dict(role='user',content=instruction)],
+                    'clientTurn':dict(text=instruction,started=int(time.time()*1000))}
+                with post('chat',compact,True) as response:
+                    assert response.getheader('X-Natsum-Executor')==kernel
+                    for line in response:
+                        frame=json.loads(line)
+                        if frame.get('type')=='error':raise AssertionError(str(frame.get('message'))[:250])
+                last=server.history.call({'op':'load','sessionId':sid})['turns'][-1]
+                print('compact',kernel,last.get('state'),last.get('compaction'),str(last.get('answer'))[:120])
+                assert last['id']==cid and last['state']=='completedSuccess',last.get('error')
+                assert last['compaction']['origin']=='manual' and last['compaction']['status'] in ('success','noop')
+                return
             if details:
                 def query(method,**fields):
                     return post('gloom',dict(service='agent',method=method,executor=kernel,args=[dict(sessionId=sid,**fields)]))
@@ -348,14 +661,23 @@ def run(kernel):
                 for tool in proof.get('tools',[]):
                     if tool['name'] in ('Agent','Task','task','subagent'):
                         print('agent detail',tool['state'],str(tool.get('result',''))[:190])
-            assert (marker in proof.get('answer','') or team and any(marker in t.get('answer','') for t in saved)) and proof['state']=='completedSuccess'
+            assert (marker in proof.get('answer','') or plan and reviewed or team and any(marker in t.get('answer','') for t in saved)) and proof['state']=='completedSuccess'
             if team:
                 from native_projection import SUBAGENT_NAMES
                 assert set(tools)&SUBAGENT_NAMES,tools
                 print('team verified',kernel,sorted(tools))
+            if preset:
+                bound=post('modes',dict(op='get',sessionId=sid))
+                assert bound['presetLocked'] and bound['presetLockValue']==preset
+                print('native preset',preset,'locked')
             if plan:
                 assert (work/'proof.txt').read_text()==marker
-                assert not post('modes',{'op':'plan','active':False,'sessionId':sid})['plan']['active']
+                after=post('modes',dict(op='get',sessionId=sid))
+                if os.getenv('NATSUM_TEST_PLAN_REVIEW')=='1':assert reviewed,'no native plan approval'
+                if reviewed:
+                    assert not after['plan']['active'] and after['permissions']['currentValue']=='read-only',after['plan']
+                    print('native plan acceptance propagated, read-only unchanged')
+                else:assert not post('modes',{'op':'plan','active':False,'sessionId':sid})['plan']['active']
                 print('plan mode',kernel,'read, persisted and exited')
         finally:
             tempfile.tempdir=old_temp

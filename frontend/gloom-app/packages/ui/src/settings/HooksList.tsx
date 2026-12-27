@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Anchor, CircleAlert, Download, ShieldCheck } from "lucide-react";
+import { Anchor, CircleAlert, Download, PowerOff, ShieldCheck, ShieldOff } from "lucide-react";
 import type { Hook, PluginHookDetail, PluginScope } from "@gloom/shared";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
@@ -66,6 +66,8 @@ export function groupHookSections(
   return sections;
 }
 
+type RestrictHook = (hook: Hook, action: "disable" | "revoke") => Promise<void>;
+
 export function HooksList({
   compatibilityHooks,
   editableHooks,
@@ -76,6 +78,7 @@ export function HooksList({
   onEdit,
   onImport,
   onTrust,
+  onRestrict,
   onToggle,
   formatPluginName = (name) => name,
   installedAction,
@@ -93,6 +96,7 @@ export function HooksList({
   onEdit: (hook: Hook) => void;
   onImport: (hook: Hook) => Promise<void>;
   onTrust?: (hook: Hook) => Promise<void>;
+  onRestrict?: RestrictHook;
   onToggle: (hook: Hook, enabled: boolean) => Promise<void>;
   formatPluginName?: (name: string, pluginId?: string) => string;
   installedAction?: ReactNode;
@@ -158,6 +162,7 @@ export function HooksList({
                           onToggle={onToggle}
                           onEdit={onEdit}
                           onTrust={onTrust}
+                          onRestrict={onRestrict}
                         />
                       ) : (
                         <CompatibilityHookRow hook={hook} busy={operatingHookId === hook.id} onImport={onImport} />
@@ -239,6 +244,7 @@ function ConfiguredHookRow({
   hook,
   onEdit,
   onTrust,
+  onRestrict,
   onToggle,
   readOnly = false,
   requiresTrust,
@@ -249,6 +255,7 @@ function ConfiguredHookRow({
   hook: Hook;
   onEdit: (hook: Hook) => void;
   onTrust?: (hook: Hook) => Promise<void>;
+  onRestrict?: RestrictHook;
   onToggle: (hook: Hook, enabled: boolean) => Promise<void>;
   /** 上游/祖先 gloom.json 的只读工作区 Hook：不可编辑、不可 toggle，但仍可逐条 Trust。 */
   readOnly?: boolean;
@@ -257,6 +264,12 @@ function ConfiguredHookRow({
   trusting: boolean;
 }) {
   const { intl } = useGloomIntl();
+  const review = hook.workspaceHook;
+  const restrict = review?.trustState === "trusted_persistent" ? "revoke" :
+    review?.trustState === "pending_trust" && review.configuredEnabled && !readOnly ? "disable" : undefined;
+  const restrictLabel = restrict === "revoke"
+    ? intl.formatMessage({id: "settings.mcp.trust.revoke"})
+    : intl.formatMessage({id: "settings.plugins.toggle.disable"}, {plugin: hook.event});
   return (
     <HookItemFrame
       testId="configured-hook-row"
@@ -283,6 +296,22 @@ function ConfiguredHookRow({
             >
               <ShieldCheck className="size-3.5" aria-hidden="true" />
               {intl.formatMessage({ id: "settings.hooks.review.trust" })}
+            </Button>
+          ) : null}
+          {restrict && onRestrict ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={restrictLabel}
+              title={restrictLabel}
+              disabled={busy || trusting}
+              onClick={(event) => {
+                event.stopPropagation();
+                void onRestrict(hook, restrict);
+              }}
+            >
+              {restrict === "revoke" ? <ShieldOff aria-hidden="true" /> : <PowerOff aria-hidden="true" />}
             </Button>
           ) : null}
           {/* workspace-hook-trust：未通过信任审核的工作区 Hook 禁止直接启用，

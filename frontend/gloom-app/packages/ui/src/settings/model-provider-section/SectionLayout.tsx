@@ -19,6 +19,7 @@ interface ModelProviderSectionLayoutProps {
   onSelectNavItem: (item: ModelProviderNavGroup["items"][number]) => void;
   onReorderProviderIds?: (providerIds: string[]) => Promise<void>;
   reorderableProviderIds?: ReadonlySet<string>;
+  localProviders?: ReactNode;
   children: ReactNode;
 }
 
@@ -43,6 +44,7 @@ export function ModelProviderSectionLayout({
   onSelectNavItem,
   onReorderProviderIds,
   reorderableProviderIds,
+  localProviders,
   children,
 }: ModelProviderSectionLayoutProps) {
   const refreshButtonLoading = shouldShowModelProviderRefreshLoading({
@@ -64,35 +66,40 @@ export function ModelProviderSectionLayout({
         />
       </div>
 
-      <div className="overflow-clip rounded-xl border border-border bg-card">
-        <div
-          className="grid min-h-[36rem] grid-cols-[56px_minmax(0,1fr)] gap-0 md:grid-cols-[224px_minmax(0,1fr)]"
-          data-model-provider-split-panel="true"
-        >
+      {localProviders}
+      {navigationGroups.length === 0 ? (
+        <ProviderDetailFeedbackBoundary>{children}</ProviderDetailFeedbackBoundary>
+      ) : (
+        <div className="overflow-clip rounded-xl border border-border bg-card">
           <div
-            className="min-w-0 border-r border-border"
-            data-model-provider-navigation-scroll="true"
+            className="grid min-h-[36rem] grid-cols-[56px_minmax(0,1fr)] gap-0 md:grid-cols-[224px_minmax(0,1fr)]"
+            data-model-provider-split-panel="true"
           >
-            <ModelProviderSectionNavigation
-              navigationGroups={navigationGroups}
-              selectedNodeKey={selectedNodeKey}
-              presetLoading={presetLoading}
-              customLoading={customLoading}
-              onSelectNavItem={onSelectNavItem}
-              onReorderProviderIds={onReorderProviderIds}
-              reorderableProviderIds={reorderableProviderIds}
-            />
-          </div>
-          <div
-            className="relative min-w-0 p-4 pb-20 sm:p-6 sm:pb-24"
-            data-model-provider-detail-scroll="true"
-          >
-            <ProviderDetailFeedbackBoundary key={selectedNodeKey ?? "unselected-provider"}>
-              {children}
-            </ProviderDetailFeedbackBoundary>
+            <div
+              className="min-w-0 border-r border-border"
+              data-model-provider-navigation-scroll="true"
+            >
+              <ModelProviderSectionNavigation
+                navigationGroups={navigationGroups}
+                selectedNodeKey={selectedNodeKey}
+                presetLoading={presetLoading}
+                customLoading={customLoading}
+                onSelectNavItem={onSelectNavItem}
+                onReorderProviderIds={onReorderProviderIds}
+                reorderableProviderIds={reorderableProviderIds}
+              />
+            </div>
+            <div
+              className="relative min-w-0 p-4 pb-20 sm:p-6 sm:pb-24"
+              data-model-provider-detail-scroll="true"
+            >
+              <ProviderDetailFeedbackBoundary key={selectedNodeKey ?? "unselected-provider"}>
+                {children}
+              </ProviderDetailFeedbackBoundary>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

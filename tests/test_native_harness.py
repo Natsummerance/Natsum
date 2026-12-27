@@ -39,6 +39,8 @@ class MockModel(http.server.BaseHTTPRequestHandler):
             self.send_json({'error':{'type':'invalid_request_error','message':'Fixture auxiliary model unavailable'}},400);return
         reply_text=getattr(self.server,'auxiliary_text','## Objective\n- Preserve the fixture context.\n\n## Next Move\n- Continue the fixture task.') if body.get('model')==getattr(self.server,'aux_model',None) else 'fixed native response'
         if getattr(self.server,'summary_mode',False):reply_text='## Objective\n- Preserve the fixture context.'
+        if response_for:=getattr(self.server,'response_for',None):
+            reply_text=response_for(body) or reply_text
         kernel=getattr(self.server,'tool_kernel',None)
         names={'codex':'exec_command','claude':'Bash','dsh':'bash','opencode':'shell','loop':'bash','pi':'bash','zcode':'Bash'}
         wanted=names.get(kernel)
@@ -93,6 +95,7 @@ class MockModel(http.server.BaseHTTPRequestHandler):
             base={'id':'fixture','object':'chat.completion.chunk','created':1,'model':'fixture-model'}
             frames=[{**base,'choices':[{'index':0,'delta':{'role':'assistant','tool_calls':[{'index':0,'id':call_id,'type':'function','function':{'name':wanted,'arguments':json.dumps(arguments)}}]},'finish_reason':None}]},
              {**base,'choices':[{'index':0,'delta':{},'finish_reason':'tool_calls'}],'usage':{'prompt_tokens':30,'completion_tokens':12,'total_tokens':42}}]
+            if getattr(self.server,'tool_preface',None):frames[0]['choices'][0]['delta']['content']=self.server.tool_preface
             raw=(''.join('data: '+json.dumps(f)+'\n\n' for f in frames)+'data: [DONE]\n\n').encode()
         elif self.path.split('?')[0].endswith('/responses'):
 
@@ -129,6 +132,8 @@ class NativeHarness(unittest.TestCase):
         profile=self.root/kernel;profile.mkdir()
         data={'model':'fixture-model','messages':[{'role':'user','content':'Give the fixture response.'}],'stream':True,'max_tokens':2048,'limits':{'contextWindow':262144,'maxOutputTokens':2048},'runtime':{'workspace':str(self.work),'profile':str(profile),'sessionId':'fixture-session','permission':'danger-full-access','preset':getattr(self,'preset','standard'),'planMode':getattr(self,'plan',False)}}
         env={**os.environ,'NATSUM_OPENAI_BASE_URL':f'http://127.0.0.1:{self.server.server_port}/v1','NATSUM_OPENAI_API_KEY':'fixture-key','NATSUM_NATIVE_PROFILE':str(profile),'HOME':str(profile),'XDG_DATA_HOME':str(profile/'data'),'XDG_CONFIG_HOME':str(profile/'config'),'XDG_STATE_HOME':str(profile/'state'),'XDG_CACHE_HOME':str(profile/'cache')}
+        env['CLAUDE_CODE_TMPDIR']=str(self.root/'scratch')
+        env.pop('NATSUM_CC_SWITCH_FILE',None)
         self.native_command,self.native_data,self.native_env,self.native_profile=command,data,env,profile
     def exercise(self,kernel,repeat=True):
         self.prepare(kernel)
@@ -175,7 +180,12 @@ class NativeMcp(NativeHarness):
     def exercise(self,kernel,repeat=True):
         super().exercise(kernel,False)
         tools=[t.get('function',t).get('name','') for _,b in self.server.calls for t in b.get('tools',[])]
-        self.assertTrue(any('natsum_web' in name for name in tools) or any('natsum_web' in json.dumps(b) for _,b in self.server.calls),(kernel,tools))
+        if kernel in ('pi','dsh'):
+            # 两个内核由原生扩展注册；不允许重复暴露同名 MCP 搜索。
+            self.assertTrue({'web_search','web_fetch'} <= set(tools),(kernel,tools))
+            self.assertFalse(any('natsum_web' in name for name in tools),(kernel,tools))
+        else:
+            self.assertTrue(any('natsum_web' in name for name in tools) or any('natsum_web' in json.dumps(b) for _,b in self.server.calls),(kernel,tools))
 
 class NativeCompaction(NativeHarness):
     def exercise(self,kernel,repeat=True):
@@ -186,10 +196,10 @@ class NativeCompaction(NativeHarness):
         proc=subprocess.run(self.native_command,input=json.dumps(self.native_data)+'\n',text=True,capture_output=True,cwd=self.work,env=self.native_env,timeout=35)
         events=[json.loads(line) for line in proc.stdout.splitlines() if line.startswith('{')]
         if kernel in ('loop','pi'):
-            self.assertEqual(proc.returncode,1,(kernel,events[-6:]))
-            self.assertIn('nothing to compact',json.dumps(events).lower())
-            self.assertFalse(any(e.get('kind')=='done' for e in events))
-            return
+            # 短会话不产生摘要。终态和失败、成功写入检查点要明确区分。
+            markers=[e.get('result') for e in events if e.get('executor')==kernel and e.get('operation')=='compact']
+            self.assertEqual(markers,[{'status':'noop'}],(kernel,events[-6:]))
+            self.assertFalse(any(e.get('kind') in ('error','text') for e in events))
         self.assertEqual(proc.returncode,0,(kernel,events[-6:],proc.stderr[-1000:]))
         self.assertTrue(any(e.get('kind')=='done' for e in events),(kernel,events[-6:]))
         self.assertEqual(json.loads((self.native_profile/'session.json').read_text())['sessionId'],state['sessionId'])
@@ -317,7 +327,7 @@ class NativeInteractionHelpers(unittest.TestCase):
         fixture=NativeHarness('test_claude');fixture.setUp();self.addCleanup(fixture.doCleanups)
         fixture.server.question_decision='allow_native_suggestions'
         suggestions=[{'type':'addRules','rules':[{'toolName':'Bash','ruleContent':'printf *'}],'behavior':'allow','destination':'session'}]
-        script="import {nativePermission} from "+json.dumps((ROOT/'backend/natsum-claude/permissions.mjs').as_uri())+";console.log(JSON.stringify(await nativePermission('Bash',{command:'printf fixture'},"+json.dumps({'toolUseID':'native-call','suggestions':suggestions})+")));"
+        script="import {nativePermission} from "+json.dumps((ROOT/'backend/natsum-claude/permissions.mjs').as_uri())+";console.log(JSON.stringify(await nativePermission('Bash',{command:'printf fixture'},"+json.dumps({'toolUseID':'native-call','suggestions':suggestions})+",{permission:'workspace-write',approvalPrompts:true})));"
         proc=subprocess.run(['node','--input-type=module','-e',script],capture_output=True,text=True,check=True,env={**os.environ,'NATSUM_OPENAI_BASE_URL':f'http://127.0.0.1:{fixture.server.server_port}/v1','NATSUM_OPENAI_API_KEY':'fixture'})
         result=json.loads(proc.stdout)
         self.assertEqual(result['updatedPermissions'],suggestions)

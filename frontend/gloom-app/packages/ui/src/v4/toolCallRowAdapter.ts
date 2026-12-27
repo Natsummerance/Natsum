@@ -110,20 +110,37 @@ const toolFamilies = new Map<string, string>([
   ["edit_file", "Edit"], ["editfile", "Edit"], ["str_replace", "Edit"], ["apply_patch", "ApplyPatch"],
   ["filechange", "ApplyPatch"], ["list_directory", "ls"], ["list_dir", "ls"], ["search_files", "Grep"],
   ["search_text", "Grep"], ["glob_files", "Glob"], ["web_fetch", "WebFetch"], ["web_search", "WebSearch"],
-  ["websearch", "WebSearch"], ["webfetch", "WebFetch"], ["spawn_agent", "Agent"],
+  ["websearch", "WebSearch"], ["webfetch", "WebFetch"],
+  ["agent", "Agent"], ["task", "Task"], ["spawn_agent", "Agent"], ["spawnagent", "Agent"],
+  ["launch_agent", "Agent"], ["delegate_tasks", "Agent"], ["spawn_subagent", "Agent"], ["subagent_fork", "Agent"],
+  ["wait_agent", "TaskOutput"], ["waitagent", "TaskOutput"], ["task_output", "TaskOutput"],
+  ["stop_agent", "TaskStop"], ["closeagent", "TaskStop"], ["close_agent", "TaskStop"], ["task_stop", "TaskStop"],
+  ["sendinput", "SendMessage"], ["send_input", "SendMessage"], ["send_message", "SendMessage"],
+  ["get_goal", "GoalRead"], ["read_goal", "GoalRead"], ["update_goal", "GoalUpdate"], ["create_goal", "GoalCreate"],
+  ["goal_read", "GoalRead"], ["goal_update", "GoalUpdate"], ["goal_create", "GoalCreate"],
+  ["update_plan", "TodoWrite"], ["write_todos", "TodoWrite"],
+  ["plan_exit", "ExitPlanMode"], ["exit_plan_mode", "ExitPlanMode"], ["exit_plan", "ExitPlanMode"],
   ["todo_write", "TodoWrite"], ["todo_read", "TodoRead"], ["ask_user_question", "AskUserQuestion"],
 ]);
 
-function toolPresentation(row: ToolCallRow): ToolCallRow {
-  const key = row.toolName.toLowerCase();
-  const web = /^(?:mcp__.+__|.+[./:])(web_search|web_fetch)$/.exec(key);
-  const toolName = toolFamilies.get(web?.[1] ?? key) ?? row.toolName;
-  let input = row.input;
+export function isAgentToolName(name: string) {
+  return AGENT_TOOL_NAMES.has(toolFamilies.get(name.toLowerCase()) ?? name);
+}
+
+export function natsumToolInput(name: string, value: unknown) {
+  const key = name.toLowerCase();
+  const web = /^(?:mcp__.+__|natsum_web_|.+[./:])(web_search|web_fetch)$/.exec(key);
+  let toolName = toolFamilies.get(web?.[1] ?? key) ?? name;
+  let input = value;
   if (typeof input === "string" && input.trimStart().startsWith("{")) {
     try { input = JSON.parse(input); } catch { /* 流式参数尚未收齐。 */ }
   }
   if (input && typeof input === "object" && !Array.isArray(input)) {
     const args = input as Record<string, unknown>;
+    // Codex 的 wait 既可能是普通等待，也可以是协作调用，只把有目标的等待映射到 TaskOutput。
+    const target = args.task_id ?? args.taskId ?? args.childSessionId ?? args.agent_id ?? args.agentId ?? args.id ??
+      (Array.isArray(args.ids) ? args.ids.join(", ") : undefined);
+    if (key === "wait" && target) toolName = "TaskOutput";
     if (toolName === "Bash") {
       const command = args.command ?? args.cmd ?? args.script ?? args.argv;
       if (command !== undefined) input = { ...args, command: Array.isArray(command) ? command.join(" ") : command };
@@ -134,9 +151,26 @@ function toolPresentation(row: ToolCallRow): ToolCallRow {
     } else if (toolName === "Grep" || toolName === "Glob") {
       input = { ...args, pattern: args.pattern ?? args.query ?? args.glob };
     } else if (toolName === "WebSearch") {
-      input = { ...args, query: args.query ?? args.q ?? args.search_query };
+      const queries = Array.isArray(args.queries) ? args.queries.filter(q => typeof q === "string").join(" · ") : undefined;
+      input = { ...args, query: args.query ?? args.q ?? args.search_query ?? queries };
+    } else if (toolName === "TaskOutput" || toolName === "TaskStop") {
+      if (typeof target === "string") input = { ...args, task_id: target };
+    } else if (toolName === "SendMessage") {
+      input = { ...args, to: args.to ?? args.recipient ?? args.target ?? target,
+        message: args.message ?? args.content ?? args.prompt ?? args.text };
+    } else if (AGENT_TOOL_NAMES.has(toolName)) {
+      input = { ...args, description: args.description ?? args.task ?? args.summary ?? args.message ?? args.prompt,
+        subagent_type: args.subagent_type ?? args.agent_type ?? args.agentType ?? args.role ?? args.name };
+    } else if (toolName === "TodoWrite" && !args.todos && Array.isArray(args.plan)) {
+      input = { ...args, todos: args.plan.map((item) => item && typeof item === "object"
+        ? { ...item, content: item.content ?? item.step } : item) };
     }
   }
+  return { toolName, input };
+}
+
+function toolPresentation(row: ToolCallRow): ToolCallRow {
+  const { toolName, input } = natsumToolInput(row.toolName, row.input);
   // ACP、Pi 和 Claude 有时用 content 数组发送纯文本。含图片、资源或额外结构时保留原文。
   let output = row.output;
   const text = output?.text;
@@ -184,12 +218,12 @@ export function toolCallRowToLegacyNode(source: ToolCallRow): TaskChatToolCallTr
       error: errorText,
       raw: {
         error: row.error,
-        rawOutput: row.output?.text,
+        rawOutput: source.output?.text,
         outputPreview: row.outputPreview,
         outputTruncated: row.output?.truncated,
         status: legacyStatus,
         toolCallId: row.toolCallId,
-        toolName: row.toolName,
+        toolName: source.toolName,
         v4Status: row.status,
         ...(row.cuaApp ? { cuaApp: row.cuaApp } : {}),
         ...(legacyDisplay ? { display: legacyDisplay } : {}),

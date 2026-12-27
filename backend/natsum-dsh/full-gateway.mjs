@@ -12,6 +12,7 @@ import {dshRequire as require} from './dsh-dependencies.mjs';
 // Loader imports siblings concurrently. Await ESM imports so require() cannot
 // race an incompletely initialized original Connection module.
 const SDK=await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-sdk-jsonrpc-server')).href);
+const Remotes=await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-api-remotes')).href);
 const {Peer}=await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-client-connection')).href);
 const {symbols}=await import(pathToFileURL(require.resolve('@deepseek-ai/cordis')).href);
 const {remoteMethods}=await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-typert-protocol')).href);
@@ -51,6 +52,18 @@ export function createRemoteCarrier(ctx,peer,output=process.stdout){
  const streams=new Map(),requests=new Map();let disposed=false;
  const nativeAdmission=installNativeAdmission(ctx);
  const send=value=>new Promise((resolve,reject)=>{if(output.destroyed)return reject(Error('Native parent transport closed'));output.write(JSON.stringify(encodeServiceWire(value))+'\n',error=>error?reject(error):resolve());});
+ // SDK 的 subagent.started 是持久会话的创建事件。续跑时 ID 不变，
+ // 用原生生命周期的 runId 区分每次执行，在 Gateway 再次校验后才允许中止。
+ const activations=new Map();
+ const offStart=ctx.on('subagent/start',info=>{
+  if(!info.local)return;
+  const {id,runId,parentSessionId}=info;
+  activations.set(id,runId);
+  return send({jsonrpc:'2.0',method:'natsum/subagent/start',params:{childSessionId:id,runId,parentSessionId}});
+ });
+ const offEnd=ctx.on('subagent/end',info=>{
+  if(activations.get(info.id)===info.runId)activations.delete(info.id);
+ });
  const notify=(id,kind,fields={})=>send({jsonrpc:'2.0',method:'natsum/remote/stream',params:{id,kind,...fields}});
  const originalFetch=ctx.connection.createSharedFetchHandler('/api');
  const rawToken=randomBytes(32).toString('hex');
@@ -90,6 +103,12 @@ export function createRemoteCarrier(ctx,peer,output=process.stdout){
   // Private owner query. NativeServices does not publish this method or secret
   // through the browser-facing generic nativeRemote contract.
   if(method==='endpoint'){await rawReady;await reply({url:'http://127.0.0.1:'+rawServer.address().port,token:rawToken});return;}
+  if(method==='subagent/stop'){
+   if(!params.executionId||activations.get(params.taskId)!==params.executionId)throw Error('子任务已结束或执行标识已失效');
+   const result=await unary.call('/api','subagents/interruptByUser',{args:{childSessionId:params.taskId}});
+   if(!result?.ok||!result.value?.accepted)throw Error(result?.error?.message??'DSH 未确认子任务中止');
+   await reply(result.value);return;
+  }
   if(method==='describe'){
    const rows=new Map();for(const d of [...ctx.typert.remotes.list(),...ctx.typert.local.list()])rows.set(d.namespace+'/'+d.method,descriptor(d));
    // Strict reflection is only part of the original gateway. SRC controllers
@@ -148,13 +167,15 @@ export function createRemoteCarrier(ctx,peer,output=process.stdout){
    if(!record(message)||typeof message.method!=='string'||!message.method.startsWith('natsum/remote/'))return false;
    void run(message).catch(error=>send({jsonrpc:'2.0',id:message.id??null,error:{code:-32603,message:error.message,data:ctx.typertGateway.wireStream.failure(error)}}).catch(()=>{}));return true;
   },
-  dispose(){if(disposed)return;disposed=true;nativeAdmission.dispose();for(const controller of requests.values())controller.abort(Error('Native parent disconnected'));for(const row of streams.values())row.controller.abort(Error('Native parent disconnected'));requests.clear();streams.clear();rawServer.close();rawServer.closeAllConnections();},
+  dispose(){if(disposed)return;disposed=true;offStart();offEnd();activations.clear();nativeAdmission.dispose();for(const controller of requests.values())controller.abort(Error('Native parent disconnected'));for(const row of streams.values())row.controller.abort(Error('Native parent disconnected'));requests.clear();streams.clear();rawServer.close();rawServer.closeAllConnections();},
  };
 }
 
 export function apply(ctx,config){
  const input=new PassThrough(),output=config.output??process.stdout;
  SDK.apply(ctx,{...config,input,output});
+ // SDK 会话先向 Natsum 转交问答和授权，其他会话继续走原版 Gateway。
+ // 独立 Loader 行并发挂载会让没有 Web 监听者的 waterfall 先拿到请求，永不返回。
  ctx.effect(()=>{
   const peer=new Peer(ctx,{principal:{kind:'owner'},interactions:'answer'});
   const carrier=createRemoteCarrier(ctx,peer,output);
@@ -163,4 +184,5 @@ export function apply(ctx,config){
   lines.on('close',()=>input.end());
   return async()=>{carrier.dispose();lines.close();input.end();await peer.dispose();};
  },'natsum.full-remote-carrier');
+ Remotes.apply(ctx);
 }

@@ -12,6 +12,10 @@ Natsum 只有一个 Gloom 界面。启动时，`NativeDumpsProvider` 通过 ES �
 
 `DumpsNativeSlot` 也可挂载原版详细统计视图。界面按需装载各个插件视图。可选插件停用后，Cordis 会释放相关组件与订阅。
 
+## 会话统计
+
+Gloom 的「统计」和「轨迹」使用同一份 Dumps 会话事件。模型调用按 callId 去重，按 toolCallIds、步骤号和实际时间关联工具。每步只记录该次调用的计时与分桶用量，每轮上下文取最后一次有计量的请求。旧记录若只有整轮用量，只在末步展示一次。实时事件逐步追加，已完成的步骤必须有对应的 assistant/message 和 step/end，重新打开同一会话应得到相同统计。
+
 ## 运行与隔离
 
 每个 Natsum 实例使用私有 MessageChannel、内存存储和受限浏览器对象。组件和样式进入 Gloom 中各自的 ShadowRoot，模型、权限、历史和工作区服务由 Natsum 统一处理。主页面的 fetch、浏览器存储和 DOM 事件继续由 Gloom 持有。宿主只接收随项目固定和检查过的插件。云服务、桌面专用操作和任意动态脚本不在此接口的执行范围内。

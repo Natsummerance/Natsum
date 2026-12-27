@@ -44,11 +44,32 @@ async function checkDirectory(directory, failures) {
 
 try {
   const failures = [];
-  for (const plugin of ["documents", "pdf", "presentations", "spreadsheets"]) {
+  const plugins = ["documents", "pdf", "presentations", "spreadsheets"];
+  // Natsum 只导入文档启动器与可视化资源。指定外部目录时仍要求原版完整发布树。
+  const imported = process.argv[2]
+    ? null
+    : JSON.parse(await readFile(new URL("../NATSUM-SOURCE-IMPORT.json", import.meta.url), "utf8"))
+        .engineering_checks.cli_plugin_directories;
+  if (imported) plugins.push("visualize");
+  const omitted = [];
+  for (const plugin of plugins) {
+    const name = `${plugin}-plugin`;
+    const declared = imported?.[name];
+    const required = plugin === "visualize" ? "skills" : "scripts";
+    if (imported && (!Array.isArray(declared) || !declared.includes(required))) {
+      throw new Error(`Missing source declaration for ${name}/${required}`);
+    }
+    const actual = await readdir(join(root, name));
     for (const directory of ["skills", "scripts"]) {
-      await checkDirectory(join(root, `${plugin}-plugin`, directory), failures);
+      // 只允许清单和磁盘同时没有的目录。后续补回的内容也要立即进入检查。
+      if (declared && !declared.includes(directory) && !actual.includes(directory)) {
+        omitted.push(`${name}/${directory}`);
+        continue;
+      }
+      await checkDirectory(join(root, name, directory), failures);
     }
   }
+  if (omitted.length) process.stdout.write(`Outside Natsum source import: ${omitted.join(", ")}\n`);
   if (failures.length) {
     process.stderr.write(`${failures.join("\n")}\n`);
     process.exitCode = 1;

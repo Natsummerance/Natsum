@@ -1,4 +1,6 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useContext, useMemo } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
+import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { TID_V4_ROW, TID_V4_SUBAGENT_OPEN_SIDE_PANE, testId } from "@gloom/shared/test-ids";
 import { ToolCallBlock } from "@/ToolCallBlocks.js";
 import { getAgentPrimaryText } from "@/ToolCallBlocks/renderers/agentHelpers.js";
@@ -45,6 +47,8 @@ export function ConversationAgentToolCallRow({
 }) {
   const toolCallNode = useMemo(() => toolCallRowToLegacyNode(item.row), [item.row]);
   const childSessionId = item.subagentRow.childSessionId;
+  const { intl } = useGloomIntl();
+  const openTeam = useContext(NatsumIntegration)?.openTeam;
   const subagentType = item.subagentRow.subagentType;
   // 与 Agent 摘要行复用同一 title resolver，保证右侧 tab 和用户点击的可见标题逐字一致。
   const title = getAgentPrimaryText(toolCallNode.toolCall, "");
@@ -60,16 +64,17 @@ export function ConversationAgentToolCallRow({
       failureStage: "subagent_open",
     });
   }, [childSessionId, context, subagentType, title]);
-  const agentSummaryAction = useMemo(
-    () =>
-      canOpenChildSession && childSessionId
-        ? {
-            onActivate: handleOpenChildSession,
-            testId: testId(TID_V4_SUBAGENT_OPEN_SIDE_PANE, childSessionId),
-          }
-        : undefined,
-    [canOpenChildSession, childSessionId, handleOpenChildSession],
-  );
+  const agentSummaryAction = useMemo(() => {
+    if (canOpenChildSession && childSessionId) {
+      return {onActivate: handleOpenChildSession, testId: testId(TID_V4_SUBAGENT_OPEN_SIDE_PANE, childSessionId)};
+    }
+    // 本机执行器可只返回工具调用号，不能将其当成 Gloom 子会话号打开空白侧栏。
+    if (openTeam) {
+      return {onActivate: openTeam, testId: testId(TID_V4_SUBAGENT_OPEN_SIDE_PANE, item.row.toolCallId),
+        ariaLabel: intl.formatMessage({id: "subagentDirectory.title"})};
+    }
+    return undefined;
+  }, [canOpenChildSession, childSessionId, handleOpenChildSession, intl, item.row.toolCallId, openTeam]);
 
   // Agent 工具行和普通工具行同属工作流，不能在配对壳上额外加 px-4，
   // 否则会和未配对 toolCall 行产生左右缩进差异。

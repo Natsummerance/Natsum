@@ -129,17 +129,23 @@ class History(LocalWorker):
         return self.exchange({'op':'sessionObjectives','workspace':self.root,'id':str(uuid4()),
                               'sessionId':sid,**({'value':value} if value is not None else {})})
 
+    def exit_plan_read_only(self, sid, activation, value):
+        # Session-local only. Persist both changes together, never a global preset.
+        return self.exchange(dict(op='exitPlanReadOnly', id=str(uuid4()), workspace=self.root,
+                                  sessionId=sid, activation=activation, value=value))
+
     def fork(self, parent, turn, child):
         return self.exchange({'op':'fork','workspace':self.root,'id':str(uuid4()),
                               'parent':parent,'turnId':turn,'sessionId':child})
 
-    def call(self, params: dict):
+    def call(self, params: dict, *, hidden=()):
         allowed = {"purge":{"sessionId","expectedTurnCount","expectedUpdatedAt"},"appUsage":{"range","timeZone","scope"},"usageSnapshot":{"range","timeZone","scope"},"usage":set(), "search": {"query", "limit", "offset"}, "preferences": {"patch", "expectedRevision", "clearFields"}, "list": {"limit", "offset"}, "load": {"sessionId"},
-                   "append": {"sessionId", "turn", "expectedTurnCount", "nativeCompleted"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"},
+                   "append": {"sessionId", "turn", "expectedTurnCount"}, "title":{"sessionId","title","source","firstTurnId"}, "sessionPreset":{"sessionId","value"}, "sessionPresetLock":{"sessionId","value"}, "sessionTeam": {"sessionId","enabled"},
                    "sessionPermission":{"sessionId","value"}}
         op = params.get("op")
         if not isinstance(op, str) or op not in allowed or set(params) - {"op"} - allowed[op]:
             raise ModelError(400, "invalid_request", "不支持此会话操作或参数")
         key = str(uuid4())
         request = {**params, "workspace": self.root, "id": key}
+        if op=='search' and hidden:request['hiddenSessionIds']=list(hidden)
         return self.exchange(request)

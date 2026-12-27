@@ -2,7 +2,7 @@
 
 Natsum 是带图形界面的编程 Harness。Gloom 提供主窗口、聊天、导航和设置，Dumps 提供工具时间线、团队、模式和用量组件。Natsum 源码负责工作区、账号、权限、执行器适配、持久运行与远程入口；修改本仓库后重新构建即可更新这些功能。
 
-[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md)
+[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md) · [0.2.15 实测与截图](reports/natsum-0.2.15-integration.md)
 
 ## 从源码启动
 
@@ -20,9 +20,26 @@ python3 scripts/run_local.py --build --workspace /path/to/workspace --port 5197
 
 上面的命令恢复 UI、公共服务及源码适配器；完整原生内核运行依赖另按[发行构建说明](packaging/README-public.md#源码与构建)恢复，或从同版本安装包提取经 SHA-256 校验的 `kernels.tgz` 到本仓库。源码包不含账号、模型、聊天、`runtime` 状态和个人配置。打包输入白名单见 [source-manifest.json](packaging/source-manifest.json)。
 
+## 自动路由和模式
+
+「自动路由」先检查内核是否就绪、当前预设和本轮需要的能力，再应用同一供应商、模型和任务的路由规则。选择「模型自主选择」时，当前模型只能从符合条件的内核中选择。没有可用选项时会保留草稿。手动选核保留你的选择。
+
+- 用 `/plan` 或输入框的计划入口开始规划。计划期间只读，退出后恢复原权限。Pi 和 DSH 极简预设不提供原生计划，主动切到这些选项会退出计划并保持只读。
+- 开启团队功能后，明确要求“创建一名子代理”或 `swarm it` 的自动路由任务只会分给支持团队的内核。手动选核和已关闭的团队设置保持原样。
+- 切换权限后立即发送，输入框会等后台确认。另一个窗口已经改过权限时会保留草稿，需核对后重发。
+- 用 `/goal` 设置会话目标。无匹配规则和实测偏好时优先使用内核原生的目标机制。暂停、继续等操作按当前目标所属内核显示。
+- 工具行按实际动作汇总。展开可看每一项结果，审批和待回答的问题单独保留。桌面与 Pocket 共享同一回答状态。
+
+| 输入框中的权限或模式 | Claude Code 对应方式 | 工作区行为 |
+| --- | --- | --- |
+| 仅可查看 | 手动模式，`default` 配合只读工具 | 浏览、检索，不允许写入项目 |
+| 工作区内修改 | 自动模式，`acceptEdits` | 可编辑当前工作区，遵循用户的审批设置 |
+| 计划模式 | `plan` | 内核可以写入自己的计划草稿，项目保持只读 |
+| 完全权限 | `bypassPermissions` | 允许超出工作区修改，使用前须确认 |
+
 ## 原生内核与共享会话
 
-Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 的原生 CLI 及必要文件搜索工具随发行包提供。Claude Code 保留可选适配器，专有 CLI／SDK 由用户自行管理，本版不分发、镜像或自动安装；其许可和官方认证要求见 [NOTICE](NOTICE.md)。DeekSuck 账号提供本站允许的模型服务，不等于第三方商业产品授权。
+Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 的原生 CLI 及必要文件搜索工具随发行包提供。Claude Code 提供可选适配器，发行包不包含专有 CLI／SDK。桌面端若提示「首次选择时下载」，手动选择将从 npm 官方源取得锁定版本，自动路由和 Pocket 仅使用已就绪内核。许可与认证要求见 [NOTICE](NOTICE.md)。DeekSuck 账号提供本站允许的模型服务，不等于第三方商业产品授权。
 
 原生内核负责自己的工具循环、上下文和会话。Natsum 为同一 GUI 会话保留持续的原生执行进程，公开当前内核支持的能力，通过权限桥接约束工作区与工具操作。公共层提供审批、问题交互、MCP、计划、目标、工作流和协作接口；不同上游的能力范围仍有差异。共享 API 不代表所有上游功能都已移植。
 

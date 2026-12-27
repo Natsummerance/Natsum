@@ -12,6 +12,7 @@ import {
   type PluginUiRowPinResolver,
 } from "@/plugin-ui/domain/pluginUiRowPolicy.js";
 import { buildConversationFlowItems } from "@/v4/conversationTurnFlowItems.js";
+import { extractPlanToolCallContent } from "@/lib/planToolCall.js";
 import type { AssistantWorkRow, ConversationTurnFlowItem } from "@/v4/conversationTurnFlowItems.js";
 
 export interface ConversationTurnWorkStatus {
@@ -188,6 +189,9 @@ export function buildConversationTurnWorkSegments(options: {
     const visibleAssistantIndex = visibleAssistantTextRow
       ? segmentFlowRows.findIndex((row) => row.rowId === visibleAssistantTextRow.rowId)
       : -1;
+    // 最后一份已交付的计划与最终答复同级。保留它的原位卡片，旧稿和过程工具仍可在「已工作」里查阅。
+    const plan = segmentFlowRows.findLast(row => row.kind === "toolCall" && row.toolName === "ExitPlanMode" &&
+      row.status === "success" && !!extractPlanToolCallContent({input: row.input, inputText: row.inputText}, "").markdown);
     // 插件 UI 工具行留在折叠区外（与 assistantText 同级），过程行照常折叠；见 isPluginUiPinnedToolRow。
     const segmentHistoryRows = (
       options.timelineOnly
@@ -195,7 +199,7 @@ export function buildConversationTurnWorkSegments(options: {
         : visibleAssistantIndex < 0
           ? segmentFlowRows
           : segmentFlowRows.slice(0, visibleAssistantIndex)
-    ).filter((row) => !isPluginUiPinnedToolRow(row, options.pluginUiPinResolver));
+    ).filter((row) => row !== plan && !isPluginUiPinnedToolRow(row, options.pluginUiPinResolver));
     const segmentFollowingRows =
       visibleAssistantIndex < 0 ? [] : segmentFlowRows.slice(visibleAssistantIndex + 1);
     const segmentRunning = segmentIndex === visualDrafts.length - 1 && options.isRunning;

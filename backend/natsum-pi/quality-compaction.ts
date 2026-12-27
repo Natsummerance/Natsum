@@ -72,7 +72,7 @@ export function requestWindowModel<T extends LocalModel>(model: T): T {
 
 export function isLocalConversation(model?: LocalModel): boolean {
   const qwen4 = isQwen4(model);
-  if (!model?.baseUrl || (!qwen4 && !["local-omlx", "local-ds4", "local-qwen-q8", "grant-ai", "local-27b-gguf", "local-qwen-27b", "local-inventory-llama"].includes(model.provider))) return false;
+  if (!model?.baseUrl || (!qwen4 && !["local-omlx", "local-ds4", "grant-ai", "local-27b-gguf", "local-qwen-27b", "local-inventory-llama"].includes(model.provider))) return false;
   try {
     const url = new URL(model.baseUrl);
     return url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
@@ -87,9 +87,6 @@ export function budgetField(model?: LocalModel): string | undefined {
   if (model.provider === "local-omlx" && [
     "Huihui-Qwen3.8-27B-8bit", "GLM-5.3-Flash-Abliterated-Q4",
   ].includes(model.id)) return "thinking_budget";
-  if (model.provider === "local-qwen-q8" && ["Huihui-Qwen3.8-Flash-Next-Q8_0", "Qwen3.8-Flash-Next-UD-Q4_K_XL"].includes(model.id)) {
-    return url.port === "8000" ? "thinking_budget" : url.port === "8007" ? "reasoning_budget_tokens" : undefined;
-  }
   if (model.provider === "local-27b-gguf" && model.id === "local/Qwen3.8-27B-Heretic-Q4-MTP" && url.port === "8000") {
     return "thinking_budget";
   }

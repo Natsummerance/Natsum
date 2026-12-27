@@ -70,8 +70,12 @@ def relay(handler, bridge):
         if length is not None and length<0:raise ValueError()
     except ValueError as error:
         raise ModelError(400,'invalid_native_body','文件传输长度无效') from error
+    remote_auth=handler.headers.get_all('X-Natsum-Remote-Auth',[])
+    if remote_auth and not handler._account_token():
+        raise ModelError(403,'remote_owner_mismatch','远控实例授权已失效')
     endpoint=handler._native_services().native_fetch_endpoint({'sessionId':session,
-        'workspacePath':handler.server.workspace.root,'executor':executor},bridge=bridge)
+        'workspacePath':handler.server.workspace.root,'executor':executor},bridge=bridge,
+        remote=bool(remote_auth or handler._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
     target=urlsplit(endpoint['url'])
     if (target.scheme!='http' or target.hostname!='127.0.0.1' or not target.port
             or not isinstance(endpoint.get('token'),str) or not endpoint['token'].isascii()

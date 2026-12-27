@@ -4,6 +4,7 @@
     "allowImportingTsExtensions": false,
     "noEmit": false,
     "outDir": "dist-node",
+    "tsBuildInfoFile": "dist-node/tsconfig.tsbuildinfo",
     "rootDir": "src",
     "types": ["node"]
   },

@@ -2,6 +2,22 @@
   "source": "/Users/summer/Public/program/Pi/Test/harness-gui/Gloom",
   "destination": "/Users/summer/Public/program/codex/LLM/projects/Natsum/frontend/gloom-app",
   "source_head": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+  "engineering_checks": {
+    "revision": "151d7a9fd68d0568dc84d2b081cc05c57f6a1aa8",
+    "license": "Apache-2.0",
+    "source_trees": ["packages/plugin-api", "apps/dev-docs"],
+    "graph": ".agents/skills/feature-boundary-planner/references/gloom-feature-graph.yaml",
+    "changes": "Registered the development site as a managed module. Split traffic rendering, filters and protocol tables. Aligned its graph assertions to the pinned 419 nodes, 811 edges and two additional unresolved endpoints.",
+    "server_cli_source": "../../backend/natsum-source-server/vendor/gloom-server-cli/src",
+    "cli_plugin_directories": {
+      "documents-plugin": ["scripts"],
+      "pdf-plugin": ["scripts"],
+      "presentations-plugin": ["scripts"],
+      "spreadsheets-plugin": ["scripts"],
+      "visualize-plugin": ["skills"]
+    },
+    "scope": "Development checks only. Plugin API, docs site and four document launcher copies are excluded from the application runtime."
+  },
   "packages": [
     "web",
     "ui",

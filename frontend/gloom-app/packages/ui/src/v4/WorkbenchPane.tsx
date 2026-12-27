@@ -33,6 +33,7 @@ import type {
   SyncSubagentSessionTabsRequest,
 } from "@/lib/workspaceSidePane.js";
 import { SessionPane } from "@/v4/SessionPane.js";
+import { useNatsumSessionId } from "@/v4/NatsumConversation.js";
 import type { PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
 import { type RegisterConversationDropTarget } from "@/v4/composer/conversationDropTarget.js";
 import { V4PaneConversationProvider } from "@/v4/V4ConversationContext.js";
@@ -298,6 +299,7 @@ export function WorkbenchLeafPane({
   onBindSession,
   onPaneActiveSessionChange,
 }: WorkbenchLeafPaneProps) {
+  const localSessionId = useNatsumSessionId();
   const isPrimary = paneId === V4_PRIMARY_PANE_ID;
   const isGroupPrimary = isPrimary && Boolean(primaryBinding);
   const scope = useMemo<PaneWorkspaceScope>(() => {
@@ -383,6 +385,7 @@ export function WorkbenchLeafPane({
       ? shell.searchResultHighlightRequest
       : null;
 
+  const selectionParent = isPrimary && isShellWorkspace && !sessionId ? localSessionId : null;
   return (
     <ChatPaneShell
       paneId={paneId}
@@ -415,8 +418,8 @@ export function WorkbenchLeafPane({
           sessionId={sessionId}
           openTrigger={isPrimary ? "sidebar" : "split"}
           activeSelectionSideChatSessionId={resolvePaneActiveSelectionSideChatSessionId(
-            sessionId,
-            shell.activeSessionId ?? shell.sessionId,
+            selectionParent ?? sessionId,
+            shell.activeSessionId ?? selectionParent ?? shell.sessionId,
             shell.activeSelectionSideChatSessionId,
           )}
           workspacePath={scope.workspacePath}

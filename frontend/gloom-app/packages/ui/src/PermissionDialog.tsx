@@ -60,6 +60,7 @@ import { EditToolCallBlock } from "@/ToolCallBlocks/renderers/edit.js";
 import { ExecuteToolCallBlock } from "@/ToolCallBlocks/renderers/execute.js";
 import { FallbackToolCallBlock } from "@/ToolCallBlocks/renderers/fallback.js";
 import { WebFetchToolCallBlock } from "@/ToolCallBlocks/renderers/web-fetch.js";
+import { buildReadSummary, ReadToolCallBlock } from "@/ToolCallBlocks/renderers/read.js";
 import { SearchToolCallBlock } from "@/ToolCallBlocks/renderers/search.js";
 import { SkillToolCallBlock } from "@/ToolCallBlocks/renderers/skill.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
@@ -81,6 +82,7 @@ import { ChevronDownIcon, Info, LoaderCircle, WrenchIcon } from "lucide-react";
 const MCP_PERMISSION_TOOL_ICON = <WrenchIcon className="size-4 shrink-0 text-foreground-subtle" />;
 
 type PermissionBlockKind =
+  | "file-read"
   | "edit"
   | "execute"
   | "mcp"
@@ -328,6 +330,7 @@ function resolvePermissionBlockKind(
     return "workflow";
   }
 
+  if (identity.family === "file-read" && !preview.command && buildReadSummary(toolCall)) return "file-read";
   if (identity.family === "web-fetch") return "web-fetch";
   if (identity.family === "search") {
     // WebFetch/WebSearch 权限请求以前落到 fallback，会把整包 toolCall JSON 打出来。
@@ -344,6 +347,8 @@ function resolvePermissionBlockKind(
 
 function getPermissionBlockInteraction(blockKind: PermissionBlockKind): PermissionBlockInteraction {
   switch (blockKind) {
+    case "file-read":
+    case "fallback":
     case "edit":
       return {
         canToggle: false,
@@ -356,7 +361,6 @@ function getPermissionBlockInteraction(blockKind: PermissionBlockKind): Permissi
     case "execute":
     case "workflow":
     case "saveWorkflow":
-    case "fallback":
       // 这里是权限弹窗的中间态展示，不提供收起/展开交互，避免用户把关键内容藏起来。
       // workflow / saveWorkflow 只为穷尽性列在这里：它们由各自的专用块直接渲染，不走通用块，
       // 块内脚本折叠是 spec 记录的刻意例外（图、名称与落点仍不可折叠）。
@@ -600,7 +604,13 @@ export function PermissionDialog({
       ),
     [blockKind, codePreviewSettings, intl, rawFileSummaries, theme, toolCall, workspacePath],
   );
-  const displayReason = useMemo(() => getPermissionDisplayReason(request), [request]);
+  const displayReason = useMemo(() => {
+    const reason = getPermissionDisplayReason(request);
+    if (blockKind !== "file-read") return reason;
+    const file = buildReadSummary(toolCall);
+    // A bare file name is already on the chip. Preserve paths and genuine explanations.
+    return file && reason === file.fileName && reason === file.path ? null : reason;
+  }, [blockKind, request, toolCall]);
   // 工作流确认窗的两项 run 设置（WorkflowPermissionBlock 画，这里只存改过的值与「模型不可用」）。
   const isWorkflowAsk = blockKind === "workflow";
   const workflowSettings = usePermissionWorkflowSettings(request.requestId);
@@ -872,7 +882,9 @@ export function PermissionDialog({
               ? SearchToolCallBlock
               : blockKind === "execute"
                 ? ExecuteToolCallBlock
-                : FallbackToolCallBlock;
+                : blockKind === "file-read"
+                  ? ReadToolCallBlock
+                  : FallbackToolCallBlock;
   // 当前 Gloom Agent 的 ExitPlanMode 权限请求不再传 legacy switch_mode。
   // 这里复用 tool identity，避免审批弹窗和聊天区的计划模式工具分流再次漂移。
   const shouldUseSwitchModePlaceholder = resolveToolCallIdentity(toolCall).family === "switch-mode";

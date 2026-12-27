@@ -13,7 +13,7 @@ import { zh as planZh } from '../../references/dumps/packages/client/ui-plan/src
 import { GoalBar } from '../../references/dumps/packages/client/ui-goal/src/client/GoalBar.tsx'
 import { zh as goalZh } from '../../references/dumps/packages/client/ui-goal/src/client/locales.ts'
 import { PermissionSelect } from '../../references/dumps/packages/client/ui-permission-presets/src/client/PermissionSelect.tsx'
-import { accessZh } from '../../references/dumps/packages/client/ui-permission-presets/src/client/locales.ts'
+import { accessEn, accessZh } from '../../references/dumps/packages/client/ui-permission-presets/src/client/locales.ts'
 
 type GoalRef = { id: string; revision: number }
 type Goal = GoalRef & { objective: string; phase: 'active' | 'paused' | 'blocked' | 'complete'; maxGoalRounds: number; blockedReason?: { code: string; message: string } }
@@ -198,8 +198,9 @@ export function DumpsModeControls({ adapter }: { adapter?: DumpsModeAdapter }) {
 
 /** Reuse the native permission menu in Gloom's composer, bound to the same session. */
 export function ComposerPermission({adapter}: {adapter: DumpsModeAdapter}) {
+  const labels = /^en\b/i.test(document.documentElement.lang) ? accessEn : accessZh
   const t = (key: string, params?: Record<string, unknown>) => {
-    let label: string = (accessZh as Record<string,string>)[key] ?? key
+    let label: string = (labels as Record<string,string>)[key] ?? key
     for (const [name, value] of Object.entries(params ?? {})) label = label.replaceAll('{' + name + '}', String(value))
     return label
   }

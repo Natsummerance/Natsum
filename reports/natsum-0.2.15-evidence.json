@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-27",
+  "platform": "macOS arm64",
+  "installed": {
+    "version": "0.2.15",
+    "build": "27",
+    "source": "e52fc9347aa41ac04530610be5a3ff9e5aac4e1a87f7e828f81ebe9b95d35270",
+    "kernels": "ef69c60c7f7e5d632156d63bb55802c3bd75c5cd7e6da05b180d3067d662cbe9",
+    "runtime": "d0f1d4be3b3ae233b281961987778f1fd60a5f694b6bc7211545b51d825707eb",
+    "windowReady": true,
+    "executors": {
+      "pi": true,
+      "zcode": true,
+      "dsh": true,
+      "opencode": true,
+      "loop": true,
+      "codex": true,
+      "claude": true
+    },
+    "matchingWorkspace": true,
+    "installed": "/Applications/Natsum.app"
+  },
+  "macProduct": [
+    "dsh",
+    "claude",
+    "loop",
+    "zcode",
+    "pi",
+    "opencode",
+    "codex",
+    "original extension mention",
+    "codex per-answer and composer metrics, context, timeline, session stats",
+    "opencode per-answer and composer metrics, context, timeline, session stats",
+    "pi per-answer and composer metrics, context, timeline, session stats",
+    "zcode per-answer and composer metrics, context, timeline, session stats",
+    "loop per-answer and composer metrics, context, timeline, session stats",
+    "claude per-answer and composer metrics, context, timeline, session stats",
+    "dsh per-answer and composer metrics, context, timeline, session stats",
+    "quit during task, resume original owner, inspect result after reopening",
+    "composer.status extension lists original projects",
+    "Pi plan rejected, native plan rule saved at the same revision",
+    "extension creates, watches, opens and continues one native session, retries deliver once"
+  ],
+  "macIntegrity": {
+    "coreFilesCompared": 14082,
+    "kernelFiles": 50335,
+    "verifiedSignedImage": true,
+    "notarized": false
+  },
+  "portable": {
+    "core": "c9963c743dc232f8cab478da434b2d7ed352392e51fcce58a65505ee60522509",
+    "kernels": "9c92cb18e68557e42b4b62ac02801219eb4a68323bca922e1d8d64cc5ba2eff0",
+    "debDataMembersVerified": 1936,
+    "linuxAmd64": {
+      "startup": true,
+      "catalogGroups": 57,
+      "kernelCountCleanProfile": 6,
+      "terminalShellsReaped": 9
+    },
+    "windows": {
+      "embeddedZipMembersVerified": 1935,
+      "setupScriptAndPayloadMatched": true,
+      "executionVerified": false
+    },
+    "localServicesSourceChecks": 1076
+  },
+  "live": {
+    "scope": "Isolated projects, installed CLI runtimes, one resident oMLX model. Features depend on preset and installed components.",
+    "automaticQuestionOrder": [
+      "zcode",
+      "claude",
+      "dsh"
+    ],
+    "rapidReturns": 12,
+    "permissionSaveConflictRetainedDraft": true
+  },
+  "byKernel": {
+    "claude": {
+      "plan": "read-only -> approval -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "native",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "codex": {
+      "plan": "read-only -> approval -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "native",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "dsh": {
+      "plan": "read-only -> approval -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "native",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "loop": {
+      "plan": "read-only -> approval -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "session",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "opencode": {
+      "plan": "read-only -> explicit exit -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "native",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "pi": {
+      "plan": "not supported",
+      "teamPanel": "not supported",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "session",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    },
+    "zcode": {
+      "plan": "read-only -> approval -> project write",
+      "teamPanel": "native child verified",
+      "workflow": {
+        "resumeFromSecondRole": true,
+        "firstResult": 37,
+        "result": 42
+      },
+      "manualAndAutoGoal": "native",
+      "idleTask": true,
+      "marketplaceSkillTurn": true,
+      "disconnectedRun": {
+        "initialChainedReads": 12,
+        "persistedTurns": 5,
+        "verifiedFiles": 16,
+        "queueEmpty": true
+      }
+    }
+  },
+  "extensions": {
+    "isolatedCatalog": {
+      "code-review": "1.0.1",
+      "frontend-design": "1.1.1",
+      "skill-creator": "a7ba5b93db0c",
+      "plugin-dev": "0.1.1",
+      "commit-commands": "1.0.1",
+      "feature-dev": "1.0.1",
+      "explanatory-output-style": "1.0.1"
+    },
+    "liveMarketSkill": "frontend-design",
+    "nativeAgent": "feature-dev:code-explorer",
+    "allExternalPluginsVerified": false
+  },
+  "pocket": {
+    "public": {
+      "source": "e52fc9347aa41ac04530610be5a3ff9e5aac4e1a87f7e828f81ebe9b95d35270",
+      "scope": "production administrator, isolated Chromium mobile session",
+      "viewport": [
+        390,
+        844
+      ],
+      "question": true,
+      "cleanup": true,
+      "passes": [
+        "official signed-out login",
+        "website login",
+        "administrator desktop",
+        "390x844 composer",
+        "seven live desktop kernels",
+        "remote project and selected workspace",
+        "desktop read-only session sync",
+        "Pi read via public Pocket and desktop history match",
+        "same card, same identifier on Mac and public Pocket after retry window",
+        "answered on mobile web UI, matched desktop history and completion",
+        "own test turn removed",
+        "own test turn removed",
+        "project removed on Mac",
+        "isolated website session closed"
+      ]
+    },
+    "isolatedSite": [
+      "member",
+      "admin"
+    ],
+    "physicalIphoneTested": false
+  },
+  "regression": {
+    "nativePython": 537,
+    "servicePython": 203,
+    "previousFailuresRetestedInPassingModules": [
+      "test_codex_plan_resume_model_and_native_review",
+      "test_switch_sessions_while_question_pending"
+    ],
+    "repeatedModuleTestsNotAdded": 54,
+    "node": 27,
+    "controlledHistoryChecks": 51,
+    "remotePython": [
+      10,
+      21
+    ],
+    "remoteNode": 1,
+    "frontend": {
+      "typecheck": "passed",
+      "lintWarnings": 513,
+      "lintErrors": 0,
+      "architectureViolations": 0
+    }
+  },
+  "bindings": {
+    "catalogSlots": 62,
+    "catalogMembers": 760,
+    "runtimeGroups": 58,
+    "runtimeDeclarations": 695,
+    "counts": {
+      "account_and_usage": 16,
+      "deeksuck_session": 14,
+      "desktop_port": 55,
+      "host_lifecycle": 1,
+      "model_picker": 2,
+      "no_oauth_redirect": 3,
+      "preferences": 5,
+      "retired_product": 34,
+      "runtime_description": 627,
+      "window_directory": 3
+    },
+    "unassigned": [],
+    "scope": "Routing only. A declared method is not a verified end-to-end operation."
+  }
+}

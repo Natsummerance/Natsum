@@ -154,7 +154,7 @@ export async function createToolSearchCliFixture(
         {
           cwd: workspace,
           env,
-          stdio: ["ignore", "pipe"],
+          stdio: ["ignore", "pipe", "pipe"],
           timeout: 60_000,
           killSignal: "SIGKILL",
         },

@@ -180,6 +180,19 @@ export function DirectoryBrowser({
     navigateTo(parent);
   };
 
+  const matchesListing = (path: string) =>
+    Boolean(currentPath.trim()) && path.trim() === currentPath.trim();
+  const canSelect = matchesListing(inputPath) && !loading && !error && !selecting;
+
+  const handlePathEdit = (path: string) => {
+    // 输入优先于尚未返回的主目录或旧导航，保留最后一次成功的目录列表。
+    requestGuardRef.current.begin();
+    setLoading(false);
+    setError("");
+    setInputPath(path);
+    onNavigationStateChange?.(matchesListing(path));
+  };
+
   const handleInputSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputPath.trim();
@@ -191,18 +204,13 @@ export function DirectoryBrowser({
     showHiddenDirectoriesRef.current = nextShowHiddenDirectories;
     setShowHiddenDirectories(nextShowHiddenDirectories);
 
-    if (currentPath) {
-      void navigateTo(currentPath, nextShowHiddenDirectories);
+    if (inputPath.trim()) {
+      void navigateTo(inputPath.trim(), nextShowHiddenDirectories);
     }
   };
 
   const handleSelectCurrentPath = () => {
-    const selectedPath = currentPath.trim();
-    if (!selectedPath || loading || selecting) {
-      return;
-    }
-
-    onSelect(selectedPath);
+    if (canSelect) onSelect(currentPath.trim());
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -232,7 +240,7 @@ export function DirectoryBrowser({
             })}
             size="lg"
             value={inputPath}
-            onChange={(e) => setInputPath(e.target.value)}
+            onChange={(e) => handlePathEdit(e.target.value)}
             placeholder={intl.formatMessage({
               id: "directoryBrowser.pathPlaceholder",
             })}
@@ -347,7 +355,7 @@ export function DirectoryBrowser({
             selecting !== undefined && "grid",
             selecting && "disabled:opacity-100",
           )}
-          disabled={!currentPath.trim() || loading || Boolean(error) || selecting}
+          disabled={!canSelect}
           aria-busy={selecting}
           data-testid="directory-browser-confirm"
           onClick={handleSelectCurrentPath}

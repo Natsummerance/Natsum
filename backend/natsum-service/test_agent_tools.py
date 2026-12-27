@@ -82,6 +82,16 @@ class LocalToolsTest(unittest.TestCase):
             with self.assertRaises(ModelError):
                 modes.change({**get,"op":"permission","value":invalid})
 
+    def test_automatic_plan_routing_requires_a_plan_kernel_and_read_only(self):
+        modes=Modes(lambda:None)
+        state=modes.change({'op':'plan','sessionId':'plan-test','active':True})
+        task={'kind':'chat'}
+        modes.apply({'executor':'auto','sessionId':'plan-test','modeRevision':state['revision'],
+            'messages':[{'role':'user','content':'Plan'}]},self.root,{},task=task)
+        self.assertEqual(task['kind'],'plan')
+        self.assertIn('planMode',task['requirements'])
+        self.assertNotIn(task['permission'],('workspace-write','danger-full-access'))
+
     def test_session_team_switch_controls_native_tool_schemas_and_execution(self):
         from history import History
         history = History(str(self.root.parent / "team.db"), str(self.root), None)
@@ -124,7 +134,9 @@ class LocalToolsTest(unittest.TestCase):
         state = modes.change({"sessionId":"s", "op":"plan", "active":True})
         task = {"kind":"chat"}
         modes.apply({"executor":"codex","sessionId":"s", "modeRevision":state["revision"], "messages":[{"role":"user","content":"plan"}]},self.ws,task=task)
-        self.assertEqual(task, {"kind":"plan","permission":"read-only","teamEnabled":True,"sessionId":"s","preset":"standard","requirements":["planMode"]})
+        self.assertEqual(task, {"kind":"plan","planRevision":state["revision"],"modeRevision":state["revision"],
+                                "planActive":True,"permission":"read-only","teamEnabled":True,"sessionId":"s",
+                                "preset":"standard","requirements":["planMode","nativePlan"]})
         self.assertNotIn("write_file", self.agent(task["permission"],maxDepth=0).by_name)
         self.assertNotIn("delegate_tasks", self.active.agent.by_name)
         child = ActiveRequest()

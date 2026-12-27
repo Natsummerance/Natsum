@@ -224,6 +224,7 @@ import {
 } from "@/lib/conversationSelectionReference.js";
 import { deleteConversationAnnotationWithUndo } from "@/selection-comment/index.js";
 import { V4ComposerCuaEntry } from "@/v4/composer/V4ComposerCuaEntry.js";
+import { V4ComposerPlanMarker } from "@/v4/composer/V4ComposerModeControls.js";
 import type { ModelConfigSelectGuide } from "@/ModelConfigSelect.js";
 import {
   V4ComposerModeSwitch,
@@ -391,6 +392,10 @@ function arePromptHistoryEntriesEqual(left: readonly string[], right: readonly s
 
 export interface ConversationComposerProps {
   localRunning?: boolean;
+  localQueue?: ConversationSnapshot["queue"];
+  localFollowupMode?: "queue" | "guide";
+  localSession?: Pick<import("./NatsumConversation.js").LocalSnapshot,
+    "sessionId" | "workspaceHookAdmission" | "sharedContextImport">;
   statusContent?: ReactNode;
   queueContent?: ReactNode;
 
@@ -587,6 +592,9 @@ function ConversationComposerImpl({
   inputPending = false,
   lifecycle,
   localRunning = false,
+  localQueue,
+  localFollowupMode,
+  localSession,
   sessionId = null,
   skillCatalogSessionId = sessionId,
   pluginUiSessionId = sessionId,
@@ -777,14 +785,17 @@ function ConversationComposerImpl({
   const localPermission = useContext(NatsumIntegration)?.composerPermission;
   // ＋菜单的会话级动作（计划模式等）由 Natsum 宿主注入；Gloom 独立运行时为空。
   const localSessionActions = useContext(NatsumIntegration)?.composerSessionActions;
+  const localPlan = localSessionActions?.find((action) => action.id === "plan");
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
+  const queueRef = useRef(localQueue);
+  queueRef.current = localQueue ?? snapshot?.queue;
   // 指向最新渲染的 submit：等待语音识别后由它重新读取最新的附件、引用和可发送状态。
   const latestSubmitRef = useRef<ComposerSubmit | null>(null);
   // 这条线断过一次：composer 原本读一个平行的 sharedContextImport prop，而 SessionPane 从没
   // 传过它（全仓 `sharedContextImport=` 零命中），于是首条消息永远不带 sharedContextRefs。
   // 现在从必然拿到的 snapshot 推导，理由与边界见 resolveAttachableShareContext。
-  const activeShareContext = resolveAttachableShareContext(snapshot?.sharedContextImport);
+  const activeShareContext = resolveAttachableShareContext((snapshot ?? localSession)?.sharedContextImport);
   const pendingShareContext = activeShareContext?.status === "pending" ? activeShareContext : null;
   const inputApiRef = useRef<LexicalChatInputHandle | null>(null);
   // 语音输入只在桌面本机可用（docs/chat/composer-voice-input.md）；手机远控不显示。
@@ -1032,6 +1043,10 @@ function ConversationComposerImpl({
     remoteSessionId,
     onOpenCodeViewer,
   });
+  const referenceSessionId = sessionId ?? localSession?.sessionId ?? null;
+  // 本机编辑器的 local: 前缀只隔离草稿，原生选区、注释及已发送标记使用真实会话号。
+  const referenceEditScope = localSession && draftScopeIdProp === "local:" + localSession.sessionId
+    ? undefined : draftScopeIdProp;
   const {
     references: conversationSelectionReferences,
     limitReason: conversationSelectionLimitReason,
@@ -1039,10 +1054,10 @@ function ConversationComposerImpl({
     clearReferences: clearConversationSelectionReferences,
   } = useConversationSelectionReferences({
     // 编辑态的会话引用属于 edit scope，不能与原草稿共用同一份。
-    sessionId: draftScopeIdProp ?? sessionId,
+    sessionId: referenceEditScope ?? referenceSessionId,
     workspaceKey,
     draftScopeKey: rootDraftScopeKey,
-    liveSourceRows: draftScopeIdProp ? null : snapshot?.rows,
+    liveSourceRows: referenceEditScope ? null : snapshot?.rows,
   });
   const hasConversationSelectionReferences = conversationSelectionReferences.length > 0;
 
@@ -1571,7 +1586,7 @@ function ConversationComposerImpl({
       const submittedDraft = snapshotDraftOfEditor();
       const trimmed = submittedDraft.text.trim();
       const submittedQueueItemIds =
-        snapshotRef.current?.queue.items.map((item) => item.queueItemId) ?? [];
+        queueRef.current?.items.map((item) => item.queueItemId) ?? [];
       const hasPendingAttachments = attachmentsApi.attachments.length > 0;
       const currentCodeCommentContexts = getCodeCommentContexts();
       const hasPendingCodeCommentContexts = currentCodeCommentContexts.length > 0;
@@ -1774,8 +1789,8 @@ function ConversationComposerImpl({
           removePptxElementReference(reference.id),
         );
         // 已发出的注释在正文里改画灰色“已发送”标记；编辑态（edit scope）的引用不属于主时间线。
-        if (sessionId && !draftScopeIdProp) {
-          recordSentConversationSelections(sessionId, workspaceKey, currentConversationSelections);
+        if (referenceSessionId && !referenceEditScope) {
+          recordSentConversationSelections(referenceSessionId, workspaceKey, currentConversationSelections);
         }
         currentConversationSelections.forEach((reference) =>
           removeConversationSelectionReference(reference.id),
@@ -1944,7 +1959,7 @@ function ConversationComposerImpl({
           rollbackPromptHistory();
           restoreSubmittedDraft();
           const latestQueueItemIds =
-            snapshotRef.current?.queue.items.map((item) => item.queueItemId) ?? [];
+            queueRef.current?.items.map((item) => item.queueItemId) ?? [];
           // 首次提交冻结当前队列；跨端 stale 后用最新投影替换，要求用户重新确认。
           setHeldQueueConfirmation({
             // 标记 queueConfirmed：确认后复用该 seed 落定，send_cost_ms 含用户在弹窗上的停留。
@@ -1992,7 +2007,8 @@ function ConversationComposerImpl({
       conversationSelectionReferences,
       conversationTelemetry,
       draftConfig,
-      draftScopeIdProp,
+      referenceEditScope,
+      referenceSessionId,
       createSubmissionFromComposer,
       submissionReady,
       remoteAvailable,
@@ -2076,6 +2092,16 @@ function ConversationComposerImpl({
     });
   }, [conversationTelemetry, sessionId]);
 
+  // 本机内核只接受排队与引导。修饰键只切换这两种投递方式，不能隐式停止前台任务。
+  const submissionDelivery = useCallback((reverse: boolean) => {
+    if (localFollowupMode) {
+      if (!reverse) return localFollowupMode;
+      return localFollowupMode === "queue" ? "guide" : "queue";
+    }
+    const followupMode = snapshotRef.current?.config.followupMode;
+    return reverse && followupMode ? resolveOppositeFollowupDelivery(followupMode) : undefined;
+  }, [localFollowupMode]);
+
   // 编辑器提交（Enter / 发送键 form submit 同路径）。返回 false：编辑器不自行 reset，
   // 由 submit 成功后经 inputApiRef.clear() 清空——失败时草稿留在输入框。
   const handleEditorSubmit = useCallback(
@@ -2083,33 +2109,21 @@ function ConversationComposerImpl({
       textRef.current = value;
       const reverseDelivery = reversePointerDeliveryRef.current;
       reversePointerDeliveryRef.current = false;
-      const followupMode = snapshotRef.current?.config.followupMode;
-      void submit(
-        undefined,
-        undefined,
-        undefined,
-        reverseDelivery && followupMode ? resolveOppositeFollowupDelivery(followupMode) : undefined,
-      );
+      void submit(undefined, undefined, undefined, submissionDelivery(reverseDelivery));
       return false;
     },
-    [submit],
+    [submit, submissionDelivery],
   );
 
   const handleModifiedEditorSubmit = useCallback(
     (value: string) => {
-      const followupMode = snapshotRef.current?.config.followupMode;
       textRef.current = value;
       // inputRouting 在 turn 启动初期可能仍为 startNow，不能用它
       // 推断空闲。组合键始终表达单次反向 delivery；空闲时 CLI 自然 startNow。
-      void submit(
-        undefined,
-        undefined,
-        undefined,
-        followupMode ? resolveOppositeFollowupDelivery(followupMode) : undefined,
-      );
+      void submit(undefined, undefined, undefined, submissionDelivery(true));
       return false;
     },
-    [submit],
+    [submit, submissionDelivery],
   );
 
   const handleClearQueueSend = useCallback(() => {
@@ -2206,17 +2220,20 @@ function ConversationComposerImpl({
   // 发送键提示与原生 enqueue 一致（「加入队列」），而不是误导为立即发送。
   const localQueueHint = snapshot === null && localRunning;
   const sendTooltipTitle = intl.formatMessage({
-    id: mode === "enqueue" || localQueueHint ? "chat.queue.enqueue" : "chat.send",
+    id: localFollowupMode === "guide" ? "chat.followup.guideCurrent"
+      : mode === "enqueue" || localQueueHint ? "chat.queue.enqueue" : "chat.send",
   });
   const modifierTooltip = resolveFollowupModifierTooltip({
     enabled: modifiedEnterReversesDelivery,
     canSend,
     modifierPressed: primaryModifierPressed,
-    followupMode: snapshot?.config.followupMode,
+    followupMode: snapshot?.config.followupMode ?? localFollowupMode,
     isApplePlatform: appleKeyboardPlatform,
   });
   const resolvedSendTooltipTitle = modifierTooltip
-    ? intl.formatMessage({ id: modifierTooltip.titleId })
+    ? intl.formatMessage({
+        id: localFollowupMode === "queue" ? "chat.followup.guideCurrent" : modifierTooltip.titleId,
+      })
     : sendTooltipTitle;
   const resolvedSendTooltipShortcut = modifierTooltip?.shortcut ?? sendShortcut;
   const stopTooltipTitle = intl.formatMessage({ id: "chat.stop" });
@@ -2680,10 +2697,10 @@ function ConversationComposerImpl({
             <ConversationSelectionReferenceChip
               references={conversationSelectionReferences}
               // 正文编号对应主 composer scope；编辑态（edit scope）的列表不编号，避免与正文错位。
-              numbered={!draftScopeIdProp}
+              numbered={!referenceEditScope}
               onRemove={(id) => {
                 deleteConversationAnnotationWithUndo({
-                  sessionId: draftScopeIdProp ?? sessionId,
+                  sessionId: referenceEditScope ?? referenceSessionId,
                   workspaceKey,
                   draftScopeKey: rootDraftScopeKey,
                   id,
@@ -2694,9 +2711,9 @@ function ConversationComposerImpl({
               }}
               onEdit={
                 // 编号对应主时间线正文；编辑态（edit scope）的引用不在主时间线上画标记。
-                selectionCommentEnabled && sessionId && !draftScopeIdProp
+                selectionCommentEnabled && referenceSessionId && !referenceEditScope
                   ? (id, fallback) =>
-                      dispatchConversationSelectionEdit({ sessionId, workspaceKey, id, fallback })
+                      dispatchConversationSelectionEdit({ sessionId: referenceSessionId, workspaceKey, id, fallback })
                   : undefined
               }
               onRemoveAll={clearConversationSelectionReferences}
@@ -2734,10 +2751,10 @@ function ConversationComposerImpl({
     onOpenAttachmentPreview,
     openComposerAttachmentPreview,
     openPptxElementReference,
-    draftScopeIdProp,
+    referenceEditScope,
     rootDraftScopeKey,
     selectionCommentEnabled,
-    sessionId,
+    referenceSessionId,
     workspaceKey,
   ]);
   // Bug 根因：草稿正文晚一帧（rAF）才载入 Lexical，状态条与附件行却随 scope 切换立即渲染；
@@ -2943,7 +2960,8 @@ function ConversationComposerImpl({
   // 左下：模式选择 + Hook / MCP + CUA 入口。followupMode 由 app 设置页同步到 CLI，
   // 不在 composer 暴露局部开关；后台入口只消费同一 snapshot，不维护第二份任务状态。
   // memo 捕获整个 snapshot 会让共享词法环境中的稳定发送回调也持有旧历史；只捕获展示字段。
-  const workspaceHookAdmission = snapshot?.workspaceHookAdmission;
+  const workspaceHookAdmission = (snapshot ?? localSession)?.workspaceHookAdmission;
+  const hookOwner = sessionId ?? localSession?.sessionId;
   const workspaceMcpAdmission = snapshot?.workspaceMcpAdmission;
   const leadingActionsNode = useMemo(
     () => (
@@ -2958,10 +2976,16 @@ function ConversationComposerImpl({
           onConfigPickerOpenChange={handleConfigPickerOpenChange}
           onSwitchMode={onSwitchMode}
         />}
-        {sessionId && workspaceHookAdmission ? (
+        {localPermission && localPlan?.checked ? (
+          <V4ComposerPlanMarker
+            disabled={disabled || runtimeBlocked || localPlan.disabled}
+            onRemove={localPlan.onSelect}
+          />
+        ) : null}
+        {hookOwner && workspaceHookAdmission ? (
           <WorkspaceHookPendingIndicator
-            key={JSON.stringify([sessionId, workspaceHookAdmission.bundleDigest])}
-            sessionId={sessionId}
+            key={JSON.stringify([hookOwner, workspaceHookAdmission.bundleDigest])}
+            sessionId={hookOwner}
             workspacePath={workspacePath}
             workspaceIdentity={workspaceIdentity}
             worktreeCwd={worktreeCwd}
@@ -2997,6 +3021,7 @@ function ConversationComposerImpl({
       activeConfigPicker,
       canStop,
       localPermission,
+      localPlan,
       disabled,
       runtimeBlocked,
       draftConfig,
@@ -3006,6 +3031,7 @@ function ConversationComposerImpl({
       provider,
       remoteSessionId,
       sessionId,
+      hookOwner,
       workspaceHookAdmission,
       workspaceMcpAdmission,
       workspaceIdentity,

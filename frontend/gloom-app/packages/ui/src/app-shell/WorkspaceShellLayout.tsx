@@ -1360,8 +1360,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       // 本地 Runs 会话由 NatsumConversation 驱动，不能再为同一轮挂第二个原生会话订阅。
       if (openLocalWorkspace && !targetRemoteSessionId && !targetWorkspaceIdentity) {
         showChatMainView();
-        void openLocalWorkspace(targetWorkspacePath, taskId).catch(error => toast(String(error)));
-        return;
+        // Wait for the local Runs owner before publishing Gloom's navigation
+        // commit. Opening another workspace replaces this renderer entirely.
+        return openLocalWorkspace(targetWorkspacePath, taskId).then(() => {
+          const active = tabStoreApi.getState();
+          if (!active.activeWorkspaceIdentity && active.activeWorkspacePath === targetWorkspacePath) {
+            useGloomSessionStore.getState().setActiveTaskId(targetWorkspacePath, taskId);
+          }
+        }).catch(error => { toast(String(error)); });
       }
       if (!isWebRemoteControlShell) {
         const workspaceResult = ensureTaskNavigationWorkspace({
@@ -1987,25 +1993,25 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       workspaceReadOnlyReason,
     ],
   );
-  const activeSelectionSideChatSessionId = activeTaskId
+  const activeSelectionSideChatSessionId = sidePaneOwnerId
     ? (getActiveSelectionSideChatTab(sidePaneState, {
         workspaceKey,
-        parentSessionId: activeTaskId,
+        parentSessionId: sidePaneOwnerId,
       })?.childSessionId ?? null)
     : null;
   const handleOpenSelectionSideConversationLauncher = useCallback(() => {
-    if (!activeTaskId) return;
+    if (!sidePaneOwnerId) return;
     const requested = requestSelectionSideChatOpen(
-      buildSelectionSideChatKey(workspaceKey, activeTaskId),
+      buildSelectionSideChatKey(workspaceKey, sidePaneOwnerId),
     );
     if (!requested) {
       // 固定入口由当前主 SessionPane 承接命令；若 pane 尚未挂载，不允许壳层自行拼接远程身份或协议。
       logger.warn("[WorkspaceShell] 辅助对话入口没有可用的主会话控制器", {
-        parentSessionId: activeTaskId,
+        parentSessionId: sidePaneOwnerId,
         workspaceKey,
       });
     }
-  }, [activeTaskId, workspaceKey]);
+  }, [sidePaneOwnerId, workspaceKey]);
   const hasUpdateStatusButton =
     updateReadyVersion !== null ||
     updateState?.kind === "update-available" ||

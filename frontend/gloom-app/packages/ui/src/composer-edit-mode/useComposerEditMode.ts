@@ -51,6 +51,12 @@ type DispatchCommand = (
 
 type DraftConfig = Pick<V4ComposerDraft, "mode" | "planEnabled" | "modelSelection">;
 
+// The composer only needs these projections. A local controller can supply them
+// without synthesizing the rest of a remote ConversationSnapshot.
+type EditSnapshot = Pick<ConversationSnapshot, "sessionId" | "queue"> & {
+  rows: Pick<ConversationSnapshot["rows"], "window">;
+};
+
 interface EditContent {
   inputKind: "sendText" | "sendGoalCommand";
   /** 含序列化上下文块的原文；载入时拆成可见正文与 chip。 */
@@ -225,7 +231,7 @@ function useComposerEditProjection({
   editorIdentityConfirmed,
   releaseLock,
 }: {
-  snapshot: ConversationSnapshot | null;
+  snapshot: EditSnapshot | null;
   sessionId: string | null;
   workspaceKey: string;
   sessionKey: string | null;
@@ -299,8 +305,8 @@ export function useComposerEditMode(params: {
   workspaceIdentity?: string;
   workspaceKey: string;
   remoteSessionId?: string;
-  snapshot: ConversationSnapshot | null;
-  snapshotRef: RefObject<ConversationSnapshot | null>;
+  snapshot: EditSnapshot | null;
+  snapshotRef: RefObject<EditSnapshot | null>;
   composerDraftStateRef: RefObject<{ hasContent: boolean; busy: boolean }>;
   composerTextRef: RefObject<string>;
   readCurrentDraftConfig: () => DraftConfig;
@@ -336,9 +342,14 @@ export function useComposerEditMode(params: {
   bindingRef.current = { sessionId, workspaceKey };
 
   /** 释放编辑锁；返回是否已确定释放（accepted/noop），供遗留锁自愈判断是否需要重试。 */
+  const pendingReleases = useRef(new Map<string, Promise<boolean>>());
   const releaseLock = useCallback(
-    (targetSessionId: string, queueItemId: string): Promise<boolean> =>
-      dispatchCommand("releaseQueueItemEdit", { queueItemId }, targetSessionId)
+    (targetSessionId: string, queueItemId: string): Promise<boolean> => {
+      // 取消和投影自愈可能在同一帧观察到旧锁。复用回执，避免第二次释放误伤下一次编辑。
+      const key = JSON.stringify([targetSessionId, queueItemId]);
+      const existing = pendingReleases.current.get(key);
+      if (existing) return existing;
+      const pending = dispatchCommand("releaseQueueItemEdit", { queueItemId }, targetSessionId)
         .then((ack) => {
           if (ack.status === "accepted" || ack.status === "noop") return true;
           logger.warn(`[v4-composer-edit] 释放编辑锁失败: ${ack.status} ${ack.reasonCode ?? ""}`);
@@ -347,7 +358,11 @@ export function useComposerEditMode(params: {
         .catch((error: unknown) => {
           logger.warn("[v4-composer-edit] 释放编辑锁失败", error);
           return false;
-        }),
+        })
+        .finally(() => pendingReleases.current.delete(key));
+      pendingReleases.current.set(key, pending);
+      return pending;
+    },
     [dispatchCommand],
   );
 

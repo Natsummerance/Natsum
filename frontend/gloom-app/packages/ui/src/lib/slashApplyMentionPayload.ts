@@ -38,7 +38,7 @@ export function buildSlashApplyMentionPayload(
   return {
     id: suggestion.id,
     category: "commands",
-    label: commandValue,
+    label: suggestion.commandLabel ?? commandValue,
     value: commandValue,
     markdown: `/${commandValue}`,
     description: suggestion.description,

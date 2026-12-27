@@ -17,8 +17,7 @@ process.env.GLOOM_DATA_BASE_DIR = home;
 process.env.GLOOM_DESKTOP_HOME_DIR = home;
 const { createHttpServer } = await import("@gloom/server");
 const { createStdioServer } = await import("@gloom/server/stdio");
-const { createCoreHttpServer } =
-  await import("../../../../../gloom-server-cli/src/server-core/http.js");
+const { createCoreHttpServer } = await import("../source-server-http.js");
 const { exposeWindowHostAttachmentServices } =
   await import("../../../../src/host/windowHostAttachmentRpcPolicy.js");
 const { ServiceCollection, ICredentialService } = await import("@gloom/services");

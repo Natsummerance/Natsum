@@ -78,6 +78,7 @@ export function createPluginUiInteractions(
         const confirmed = await requestPluginUiFollowUpConfirmation({
           pluginId: input.pluginId,
           prompt,
+          ...(images.length ? { images } : {}),
         });
         if (confirmed === null || !confirmed.trim()) {
           throw rpcError(JSON_RPC_CANCELLED, "User cancelled the follow-up message");
@@ -88,7 +89,12 @@ export function createPluginUiInteractions(
       if (getPluginUiSessionActions(input) !== actions)
         throw rpcError(JSON_RPC_UNAVAILABLE, "Session binding is no longer available");
       context.assertCurrent();
-      await actions.sendFollowUp({ prompt, source, ...(images.length > 0 ? { images } : {}) });
+      await actions.sendFollowUp({
+        prompt,
+        source,
+        ...(context.sandbox ? { sandbox: context.sandbox } : {}),
+        ...(images.length > 0 ? { images } : {}),
+      });
     },
     async onUpdateModelContext(payload) {
       const text = concatMcpAppsTextContent(payload.content);

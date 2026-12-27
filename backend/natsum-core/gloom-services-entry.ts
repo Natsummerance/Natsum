@@ -1,8 +1,10 @@
 export {createMemoryService} from "../../frontend/gloom-app/packages/services/src/memory/memoryService.js";
 export {createFileService} from "../../frontend/gloom-app/packages/services/src/file/fileService.js";
-export {createSkillsService} from "../../frontend/gloom-app/packages/services/src/skills/skillsService.js";
+export {createSkillsService, buildActivatedSkillsPromptBlock, readFrontmatter as readSkillFrontmatter} from "../../frontend/gloom-app/packages/services/src/skills/skillsService.js";
+export {buildSkillMentionMarkdown, parseMentionMarkdown, readSkillMentionLinks} from "../../frontend/gloom-app/packages/ui/src/mentions/mentionMarkdown.js";
 export {createCommandsService} from "../../frontend/gloom-app/packages/services/src/commands/commandsService.js";
 export {createHooksService} from "../../frontend/gloom-app/packages/services/src/hooks/hooksService.js";
+export {createHooksService as createZCodeHooksService} from "natsum:hook-service";
 export {createPluginManagementService} from "../../frontend/gloom-app/packages/services/src/plugins/pluginManagementService.js";
 export {AutomationService} from "../../frontend/gloom-app/packages/services/src/session/automationService.js";
 export {AutomationRepo} from "../../frontend/gloom-app/packages/services/src/session/automationRepo.js";

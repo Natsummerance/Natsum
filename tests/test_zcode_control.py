@@ -13,6 +13,38 @@ class ZCodeControlTests(unittest.TestCase):
     setUp = fixture.NativeServicesTests.setUp
     call = fixture.NativeServicesTests.call
 
+    def test_parallel_profiles_publish_one_canonical_plugin_catalog(self):
+        from concurrent.futures import ThreadPoolExecutor
+        scope = {'workspacePath':str(self.work)}
+        self.assertTrue(self.call('agent','listPlugins',scope,executor='zcode')['plugins'])
+        root = Path(self.server.data_root) / 'kernel-homes/zcode/plugins'
+        partition = root / 'marketplaces/zcode-plugins-official/bundled-marketplace.json'
+
+        def manifest_paths():
+            entries = json.loads(partition.read_text())['manifest']['plugins']
+            self.assertTrue(entries)
+            return [Path(item['cachePath']) for item in entries]
+
+        before = manifest_paths()
+        self.assertTrue(all(path.is_relative_to(root / 'cache') for path in before), before[:1])
+        identity = partition.stat()
+        def open_session(sid):
+            return self.call('session', 'createSession', {**scope, 'sessionId':sid,
+                'model':{'providerId':'oMLX','modelId':'fixture-model'}}, executor='zcode')
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futures = [pool.submit(open_session, 'catalog-'+str(n)) for n in range(2)]
+            futures.append(pool.submit(self.call, 'agent', 'listPlugins', scope, executor='zcode'))
+            for future in futures:
+                future.result(timeout=45)
+        self.assertEqual(manifest_paths(), before)
+        self.assertEqual(partition.stat().st_mtime_ns, identity.st_mtime_ns)
+        profiles = {Path(actor.resources.profile) for actor in self.server.native_actors.actors.values()}
+        self.assertEqual(len(profiles), 2)
+        for profile in profiles:
+            self.assertTrue((profile / 'sessions.db').is_file())
+            self.assertIsNotNone(shared_plugin_link(self.server.data_root, profile / 'storage/cli/plugins'))
+        self.assertEqual(self.model.calls, [])
+
     def test_no_model_management_options_survive_restart_and_native_session(self):
         catalog = self.bridge.models()
         self.bridge.models = lambda: []

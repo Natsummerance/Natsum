@@ -21034,7 +21034,7 @@ function readRuntimeEnvValue(env, key) {
 function normalizeGloomEndpointOrigin(value2) {
   const trimmed = value2.trim();
   if (!trimmed) {
-    throw new Error("Gloom endpoint origin is empty");
+    throw new Error("Natsum endpoint origin is empty");
   }
   const parsed = new URL(trimmed);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -33780,7 +33780,7 @@ var GLOOM_PROVIDER_ID = "gloom";
 
 // frontend/gloom-app/packages/shared/src/feedback.ts
 var FEEDBACK_FRAMEWORK_NONE = "none";
-var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Gloom Agent" }];
+var FEEDBACK_TICKET_FRAMEWORK_OPTIONS = [{ value: "gloom-agent", label: "Natsum Agent" }];
 var FEEDBACK_TICKET_FRAMEWORKS = [{ value: FEEDBACK_FRAMEWORK_NONE, label: "\u672A\u6307\u5B9A" }, ...FEEDBACK_TICKET_FRAMEWORK_OPTIONS];
 
 // frontend/gloom-app/packages/shared/src/helpAppConfig.ts
@@ -33886,7 +33886,7 @@ function formatLogPrefix(source, pid) {
 var MODEL_PROVIDER_FAMILY_SPECS = [
   {
     id: "gloom",
-    label: "Gloom",
+    label: "Natsum",
     rootDomain: "gloom.ai",
     oauthProviderId: GLOOM_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomStartPlan,
@@ -33896,7 +33896,7 @@ var MODEL_PROVIDER_FAMILY_SPECS = [
   },
   {
     id: "gloomcn",
-    label: "GloomCn",
+    label: "NatsumCn",
     rootDomain: "gloomcn.ai",
     oauthProviderId: GLOOM_CN_PROVIDER_ID,
     startPlanProviderId: BUILTIN_MODEL_PROVIDER_IDS.gloomcnStartPlan,
@@ -33999,6 +33999,13 @@ var GLOOM_KNOWN_TOOL_NAMES = [
   "mcp__node_repl__js_add_node_module_dir",
   "Agent",
   "Task",
+  // DSH 原生内核的子代理工具名（小写）。与 Agent/Task 同属 agent family：
+  // 未登记时 subagent 工具行 identity 退回 unknown，子代理卡片会掉进
+  // raw fallback renderer，只显示"工具调用已执行"。
+  "subagent",
+  // DSH agent-team 的消息工具（wire 名小写带下划线）。未登记时团队消息
+  // 行会掉进 raw fallback；登记进 message family 后复用消息卡片。
+  "send_message",
   "Skill",
   "CreateWorkflow",
   // 修订入口：登记进 workflow family 让确认窗

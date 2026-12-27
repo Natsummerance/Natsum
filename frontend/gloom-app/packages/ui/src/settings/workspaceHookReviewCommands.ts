@@ -66,6 +66,7 @@ function shouldGrantCurrentWorkspaceSnapshot(reasonCode: string | undefined): bo
  */
 export async function trustWorkspaceHookWithReview(input: {
   hook: Hook;
+  restrict?: "disable" | "revoke";
   workspacePath?: string | null;
   workspaceIdentity?: string;
   /** 无会话授权时 Agent 重新发现的目录；受管 worktree 审核时是 worktree，缺省为 workspacePath。 */
@@ -83,9 +84,22 @@ export async function trustWorkspaceHookWithReview(input: {
   if (!workspaceHook || !workspaceKey || workspaceHook.workspaceIdentity !== workspaceKey) {
     return { accepted: false, reasonCode: "workspace_hooks_snapshot_mismatch" };
   }
+  if (input.restrict === "revoke") {
+    const binding = findWorkspaceHookCommandBinding(
+      useWorkspaceHookReviewStore.getState().commandBindings, input.workspacePath, input.workspaceIdentity,
+    );
+    if (!binding) return { accepted: false, reasonCode: "workspace_hooks_require_trust_capable_host" };
+    return sendWorkspaceHookCommand(binding, binding.sessionId, "revokeWorkspaceHookTrust", {
+      sessionId: binding.sessionId,
+      ...(binding.remoteSessionId ? {remoteSessionId: binding.remoteSessionId} : {}),
+      workspaceIdentity: workspaceKey,
+      bundleDigest: workspaceHook.bundleDigest,
+      hookDeclarationDigests: [workspaceHook.hookDeclarationDigest],
+    });
+  }
   const grantWorkspacePath = input.grantWorkspacePath ?? input.workspacePath;
   const grantCurrentWorkspaceSnapshot = () => {
-    if (!input.grantWithoutSession || !grantWorkspacePath) return undefined;
+    if (input.restrict || !input.grantWithoutSession || !grantWorkspacePath) return undefined;
     return input.grantWithoutSession({
       workspacePath: grantWorkspacePath,
       ...(input.workspaceIdentity ? { workspaceIdentity: input.workspaceIdentity } : {}),
@@ -155,6 +169,13 @@ export async function trustWorkspaceHookWithReview(input: {
   }
 
   const request = reviewBinding.request;
+  if (input.restrict === "disable") {
+    return sendWorkspaceHookCommand(reviewBinding, request.sessionId, "toggleWorkspaceHookReviewItem", {
+      ...toWorkspaceHookReviewCommandTarget(request),
+      reviewItemId: workspaceHook.reviewItemId,
+      enabled: false,
+    });
+  }
   return sendWorkspaceHookCommand(reviewBinding, request.sessionId, "respondWorkspaceHookReview", {
     ...toWorkspaceHookReviewCommandTarget(request),
     decision: {

@@ -33,10 +33,8 @@ export function createNativeTaskServices({workspace,bridge,taskIndexRepo,setting
  // Keep the original disposal order; ownership of the native actor remains
  // with the server even when this Node service connection is released.
  service.disposeAll=()=>{for(const row of retained.values())row.subscription.dispose();retained.clear();original.disposeAll();};
- // 合同钉死：host 侧任何 task service 解析结果都必须带 workspace 事件方法。
- // 原 adapter 始终定义 onDynamicWorkspaceEvent，但未来若缺失，renderer 与
- // window controller 的 typeof 守卫会把它降级成空订阅；这里补一个 no-op Event，
- // 让「方法缺失」不再以 onDynamicWorkspaceEvent(...) is not a function 的形式炸出来。
- if(typeof service.onDynamicWorkspaceEvent!=="function")service.onDynamicWorkspaceEvent=()=>()=>({dispose(){}});
+ // Require the real index subscription. A disposable with no event source
+ // would leave the task list stale after a project or account change.
+ if(typeof service.onDynamicWorkspaceEvent!=="function")throw Error('Gloom task index subscription missing');
  return {service,syncer};
 }

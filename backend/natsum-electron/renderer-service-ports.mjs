@@ -9,6 +9,7 @@ import {handleSourceSettingsServicePortMessage} from '../../frontend/gloom-app/p
 import {parseRemoteWorkspaceServicePortMessage,parseRemoteWorkspaceServicePortReleasedMessage,notifyRemoteWorkspaceServicePortReady} from '../../frontend/gloom-app/packages/desktop/src/renderer/src/remoteWorkspaceServicePortBridge.ts';
 import {buildRemoteWorkspaceSessionServicesForRegistration} from '../../frontend/gloom-app/packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts';
 import {registerBaseWorkspaceServices,registerRemoteWorkspaceSession,unregisterRemoteWorkspaceSession,getRemoteWorkspaceSession,createRemoteWorkspaceDisconnectedError} from '../../frontend/gloom-app/packages/ui/src/index.ts';
+import {bindPluginUiDelivery} from './plugin-ui-delivery.mjs';
 
 const electron=typeof window!=='undefined'&&'gloom' in window;
 const admission=new DatabaseStartupAdmission(),pending=[],attachments=new WeakMap();
@@ -48,15 +49,31 @@ function receive(event){
 }
 if(electron){window.addEventListener('message',receive);window.addEventListener('beforeunload',()=>{window.removeEventListener('message',receive);connection?.dispose();},{once:true});}
 
+
 export function withOriginalElectronHostServices(original){
  if(!electron)return original;
  const slots=new Set(['extensionsService','extensionViewsService','extensionGrantsService','genUiService','pluginUiBridgeService','pluginUiSamplingService','pluginUiAppToolsService']);
+ // Device transfer uses the native Host's private connection. A browser
+ // window and Pocket cannot acquire these authenticated service ports.
+ for(const service of ['skillSyncService','mcpSyncService','pluginSyncService','userConfigSyncService','settingsSyncService'])slots.add(service);
+ // List devices on the very same Host that grants source-settings attachments.
+ slots.add('sourceServerManagementService');
+ slots.add('deviceSyncStateService');
  const delayed=new Map();
  const combined=new Proxy(original,{get(target,key,receiver){
   if(!slots.has(key))return Reflect.get(target,key,receiver);
-  if(!delayed.has(key))delayed.set(key,ProxyChannel.toService(getDelayedChannel(ready.then(peer=>{
-   const value=peer.services[key];if(!value)throw Error('Original Electron Host did not expose '+String(key));return ProxyChannel.fromService(value);
-  }))));
+  if(!delayed.has(key)){
+   const service=ProxyChannel.toService(getDelayedChannel(ready.then(peer=>{
+   const value=peer.services[key];if(!value)throw Error('Original Electron Host did not expose '+String(key));
+   // fromService exposes IServerChannel(context, name, payload), whereas
+   // getDelayedChannel uses IChannel(name, payload). The attached MessagePort
+   // already owns the peer context. Keep dynamic event arguments and method
+   // parameters in their original positions when the port becomes ready.
+   const channel=ProxyChannel.fromService(value);
+   return {call:channel.call.bind(channel,undefined),listen:channel.listen.bind(channel,undefined)};
+   })));
+   delayed.set(key,key==='pluginUiBridgeService'?bindPluginUiDelivery(service,original.gloomAgentService):service);
+  }
   return delayed.get(key);
  }});
  base=combined;registerBaseWorkspaceServices(combined);for(const params of pending.splice(0))remote(params);

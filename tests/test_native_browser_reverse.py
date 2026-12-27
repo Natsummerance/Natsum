@@ -139,4 +139,80 @@ class NativeBrowserReverseTests(unittest.TestCase):
                             and '"originalBytes":2' in frame.get('result','') for frame in frames),frames[-10:])
 
 
+class BrowserContextTests(unittest.TestCase):
+    setUp=fixture.NativeServicesTests.setUp
+
+    def host(self,method,params,*,private=True,status=200,endpoint='electronHost',length=None):
+        headers={'Content-Type':'application/json','Origin':self.server.origin,'X-Natsum-Intent':'1'}
+        if private:headers['X-Natsum-Local-Capability']=self.server.internal_capability
+        body=json.dumps({'method':'browser.'+method,'args':[params],'workspacePath':str(self.work)})
+        if length is not None:
+            headers['Content-Length']=str(length);body=''
+        conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=8)
+        try:
+            conn.request('POST','/v1/natsum/'+endpoint,body,headers)
+            response=conn.getresponse();result=json.load(response)
+        finally:conn.close()
+        self.assertEqual(response.status,status,str(result)[:160])
+        return result.get('value',result.get('error'))
+
+    def register(self,name):
+        return self.host('register',dict(hostId=name,clientMode='desktop-continuous',
+             workspacePath=str(self.work),ports=['ambient']))
+
+    def test_ambient_private_body_limit_and_one_shot_delivery(self):
+        broker=browser_owner(self.server)
+        self.assertIsNone(broker.ambient('active',str(self.work),self.bridge))
+        lease=self.register('owner')
+        second=self.register('other')
+        self.assertIsNone(broker.ambient('active',str(self.work),self.bridge))
+        self.assertIsNone(broker.ambient('active',str(self.work.parent),self.bridge))
+        self.assertEqual(self.host('poll',lease)['requests'],[])
+        self.host('unregister',second)
+        after=0
+        def request(value):
+            nonlocal after
+            result=[]
+            worker=threading.Thread(target=lambda:result.append(broker.ambient('active',str(self.work),self.bridge)))
+            worker.start()
+            for _ in range(20):
+                page=self.host('poll',dict(lease,after=after))
+                if page['requests']:break
+                time.sleep(.01)
+            row,=page['requests'];after=page['cursor']
+            self.assertEqual(row['method'],'ambient')
+            self.assertEqual(row['params'],dict(sessionId='active',workspacePath=str(self.work),clientMode='desktop-continuous'))
+            answer=dict(lease,id=row['id'],result=value)
+            self.assertTrue(self.host('respond',answer)['accepted'])
+            worker.join(2)
+            self.assertEqual(len(result),1)
+            self.assertFalse(broker.requests)
+            return result[0]
+        widgets=[dict(path='chart.html',state={'marker':'x'*48000})]
+        url='https://example.invalid/demo'
+        state=dict(browser=dict(tabCount=1,currentUrl=url),widgets=widgets)
+        self.assertEqual(request(state),state)
+        for bad in ('file:///private','https://user:secret@example.invalid/',url+'?token=x',url+'#x'):
+            self.assertEqual(request(dict(browser=dict(tabCount=2,currentUrl=bad))),dict(browser=dict(tabCount=2)))
+        self.assertIsNone(request(dict(widgets=[dict(path='x',state='y'*65536)])))
+        self.assertIsNone(request(dict(widgets=[dict(path='x',state=1,privateContent='hidden')])))
+        self.assertEqual(self.host('respond',{},private=False,status=403,length=60000)['code'],'internal_capability_required')
+        self.assertEqual(self.host('respond',{},status=413,length=(16<<20)+1)['code'],'too_large')
+        self.assertEqual(self.host('respond',{},private=False,status=413,endpoint='modes',length=60000)['code'],'too_large')
+        self.host('unregister',lease)
+
+    def test_timeout_late_reply_does_not_replay_or_drop_the_physical_host(self):
+        broker=browser_owner(self.server)
+        lease=self.register('timeout')
+        self.assertIsNone(broker.ambient('sid',str(self.work),self.bridge))
+        page=self.host('poll',lease)
+        first,cancel=page['requests']
+        self.assertEqual(cancel['method'],'host.cancel')
+        self.assertEqual(cancel['params'],dict(requestId=first['id']))
+        for row in [first,cancel]:
+            self.assertTrue(self.host('respond',dict(lease,id=row['id'],result={'late':True}))['accepted'])
+        self.assertFalse(self.host('poll',dict(lease,after=page['cursor']))['requests'])
+        self.assertNotIn('late',str(broker.requests))
+        self.host('unregister',lease)
+
 if __name__=='__main__':unittest.main()

@@ -51,7 +51,7 @@ async def main(state):
     account=DeekSuckBridge(wp)
     work=state/'workspace';work.mkdir()
     ws=Workspace(str(work))
-    front=Workspace(str(ROOT/'frontend/gloom-app/natsum-web-dist'))
+    front=Workspace(os.environ.get('NATSUM_PROJECT_DIST') or str(ROOT/'frontend/gloom-app/natsum-web-dist'))
     if os.environ.get('NATSUM_TEST_MOBILE')=='1':
         cfg=json.loads((Path.home()/'Library/Application Support/Natsum/desktop.json').read_text())
         models=LocalModelServices(cfg.get('omlxPort',8000),cfg['omlxSettings'],cfg['modelCatalog'],cfg['modelPolicy'])

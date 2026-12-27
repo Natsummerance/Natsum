@@ -14,7 +14,7 @@ export async function prepareTtftOtlpFixture(
   const child = spawn(
     process.execPath,
     [fileURLToPath(new URL("../../../scripts/ttft-otlp-receiver.mjs", import.meta.url)), "0"],
-    { stdio: ["ignore", "pipe"] },
+    { stdio: ["ignore", "pipe", "pipe"] },
   );
   let stderr = "";
   child.stderr.on("data", (chunk) => {

@@ -6,7 +6,7 @@
       "source": "configs/pi-extensions/quality-compaction.ts",
       "sha256": "fbad5066e811dc098273e30a1a4722158587148eabfd3abb813a2e59052a118d",
       "destination": "backend/natsum-pi/quality-compaction.ts",
-      "destinationSha256": "49d54f779f0a7bfd9bfa0b4d53f348d80c10e6201fe51b5f97251db0c756ec5f"
+      "destinationSha256": "18183db258410b40995447e85d14d7bbcb88bce47047c3766074412e5812fd9a"
     },
     {
       "source": "configs/dsh-local-compactor/index.mjs",

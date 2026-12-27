@@ -1465,6 +1465,7 @@ const esES: Record<string, string> = {
     "El sistema no analiza ni oculta este contenido automáticamente. Revisa cada elemento antes de compartir.",
   "conversationShare.import.source": "Importado de un enlace compartido: {title}",
   "conversationShare.import.dividerLabel": "Importado de un enlace compartido",
+  "conversationShare.import.removeReference": "Quitar el contexto compartido",
   "conversationShare.import.fallbackRemoteWorkspace":
     "Importado de un enlace compartido: {title}. El espacio de trabajo actual es remoto, lo que la importación aún no admite, así que la sesión se creó en el espacio de trabajo local {workspacePath}.",
   "conversationShare.import.fallbackDefaultWorkspace":

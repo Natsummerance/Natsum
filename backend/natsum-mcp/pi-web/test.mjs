@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import {createRequire} from 'node:module'
 import {sdk} from '../sdk.mjs'
 import {createPiWebService} from './server.mjs'
-import {searchWeb} from './local-web-core.mjs'
+import {fetchWeb,searchWeb} from './local-web-core.mjs'
 import {webProviderDirectory} from '../../../frontend/gloom-app/packages/web/src/natsum-web-providers.ts'
 
 test('only explicitly enabled MCP capabilities appear in the provider picker',()=>{
@@ -43,4 +44,30 @@ test('all-engine failures retain their reason and fail instead of claiming no re
   await assert.rejects(searchWeb({query:'unique fixture network failure',limit:1}),/搜索服务未能完成查询：.*HTTP 503/)
   assert.ok(destinations.length>0)
   assert.ok(destinations.every(value=>['www.bing.com','cn.bing.com','html.duckduckgo.com','lite.duckduckgo.com','www.so.com'].includes(new URL(value).hostname)),destinations)
+})
+
+test('public reader accepts headerless UTF-8 but retains binary and HTTP errors',async t=>{
+  const client=createRequire(new URL('../../../frontend/gloom-app/package.json',import.meta.url))('undici')
+  const original=client.fetch
+  t.after(()=>{client.fetch=original})
+  t.mock.method(globalThis,'fetch',async()=>{throw Error('incompatible global fetch')})
+  let serial=0
+  function read(bytes,headers={},status=200){
+    client.fetch=async(_url,options)=>{
+      assert.equal(options.redirect,'manual')
+      assert.ok(options.dispatcher)
+      return new Response(typeof bytes==='string'?Buffer.from(bytes):bytes,{headers,status})
+    }
+    return fetchWeb({url:'https://93.184.216.34/owned-reader-'+(++serial)})
+  }
+  const html='<!doctype html><html><body><article><p>Reader body 37.</p></article></body></html>'
+  const clean=await read(html)
+  assert.match(clean.content,/Reader body 37/)
+  assert.doesNotMatch(clean.content,/<article>/)
+  assert.match((await read('公开文本 42')).content,/公开文本 42/)
+  assert.match((await read(html,{'Content-Type':'Text/HTML; charset=UTF-8'})).content,/Reader body/)
+  await assert.rejects(read('not a text file',{'Content-Type':'application/octet-stream'}),/cannot read/)
+  await assert.rejects(read(new Uint8Array([0xff,0xab])),/cannot read/)
+  await assert.rejects(read('header\u0000body'),/cannot read/)
+  await assert.rejects(read('',{},403),/HTTP 403/)
 })

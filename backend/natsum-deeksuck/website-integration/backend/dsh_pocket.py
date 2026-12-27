@@ -340,8 +340,14 @@ class PocketMount:
             payload = request.stream()
         elif request.method not in READ:
             maximum = 4096 if path == '/pair' else 16 * 1024 * 1024
-            if self.product=='Natsum' and path in ('/natsum-files/v1/natsum/chat','/natsum-files/v1/natsum/gloom'):
-                maximum=64*1024*1024
+            if self.product == 'Natsum':
+                # Keep image-bearing turns and queued edits at the desktop's
+                # JSON limit. Binary transfers use the streaming path above.
+                if path in ('/natsum-files/v1/natsum/chat', '/natsum-files/v1/natsum/gloom',
+                            '/natsum-files/v1/natsum/runs', '/natsum-files/v1/natsum/modelText'):
+                    maximum = 64 * 1024 * 1024
+                elif path == '/natsum-files/v1/natsum/platform':
+                    maximum = 32 * 1024 * 1024
             payload = bytearray()
             async with asyncio.timeout(30):
                 async for chunk in request.stream():
@@ -407,6 +413,15 @@ class PocketMount:
                 kept.pop('content-length', None)
                 kept['x-accel-buffering'] = 'no'
                 response = StreamingResponse(self.plugin_events(request, client, result), headers=kept)
+            elif (self.product == 'Natsum' and result.is_success
+                  and (native_fetch or events and result.headers.get('content-type', '').split(';', 1)[0].strip().lower()
+                       in {'application/x-ndjson', 'application/ndjson'})):
+                # Runs can outlive a phone login or a device grant. Revalidate
+                # the same owner while quiet and under load. Never splice SSE
+                # comments into NDJSON, a native archive, or a range response.
+                kept['x-accel-buffering'] = 'no'
+                response = StreamingResponse(self.plugin_events(request, client, result, keepalive=False),
+                                             status_code=result.status_code, headers=kept)
             else:
                 async def stream():
                     try:
@@ -427,7 +442,7 @@ class PocketMount:
             await client.aclose()
             raise
 
-    async def plugin_events(self, request, client, result):
+    async def plugin_events(self, request, client, result, *, keepalive=True):
         chunks = result.aiter_raw()
         loop = asyncio.get_running_loop()
         next_check = loop.time() + EVENT_HEARTBEAT
@@ -435,16 +450,17 @@ class PocketMount:
         pending = asyncio.create_task(anext(chunks))
         try:
             while True:
+                done, _ = await asyncio.wait({pending}, timeout=max(0, next_check - loop.time()))
                 if loop.time() >= next_check:
                     await asyncio.wait_for(self.authorize(request), timeout=5)
                     next_check = loop.time() + EVENT_HEARTBEAT
-                done, _ = await asyncio.wait({pending}, timeout=max(0, next_check - loop.time()))
                 if done:
                     chunk = pending.result()
-                    tail = (tail + chunk[-4:])[-4:]
+                    if keepalive:
+                        tail = (tail + chunk[-4:])[-4:]
                     yield chunk
                     pending = asyncio.create_task(anext(chunks))
-                elif tail.endswith(b'\n\n') or tail.endswith(b'\r\n\r\n'):
+                elif keepalive and (tail.endswith(b'\n\n') or tail.endswith(b'\r\n\r\n')):
                     # Comments keep the carrier alive without creating graph
                     # events. Only insert them after a complete SSE frame.
                     yield b': pocket keepalive\n\n'
@@ -456,6 +472,7 @@ class PocketMount:
             pending.cancel()
             with anyio.CancelScope(shield=True):
                 await asyncio.gather(pending, return_exceptions=True)
+                await result.aclose()
                 await client.aclose()
 
     def native_headers(self, request):

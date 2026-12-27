@@ -1419,6 +1419,7 @@ const idID: Record<string, string> = {
     "Sistem tidak memindai atau menyamarkan konten ini secara otomatis. Tinjau setiap item sebelum berbagi.",
   "conversationShare.import.source": "Diimpor dari berbagi: {title}",
   "conversationShare.import.dividerLabel": "Diimpor dari berbagi",
+  "conversationShare.import.removeReference": "Hapus konteks bersama",
   "conversationShare.import.fallbackRemoteWorkspace":
     "Diimpor dari berbagi: {title}. Workspace saat ini berada di perangkat jarak jauh, yang belum didukung untuk impor, sehingga sesi dibuat di workspace lokal {workspacePath}.",
   "conversationShare.import.fallbackDefaultWorkspace":

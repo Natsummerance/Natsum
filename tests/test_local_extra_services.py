@@ -1,9 +1,10 @@
 """Original factories over synthetic state, including actual RPC events and bytes."""
-import base64
+from http.client import HTTPConnection
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend/natsum-service'))
@@ -52,7 +53,27 @@ class OriginalExtraServices(unittest.TestCase):
         content = b'RIFF' + struct.pack('<I', 38) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 8000, 16000, 2, 16) + b'data' + struct.pack('<Ih', 2, 0)
         source.write_bytes(content)
         preview = self.call('mediaPreview', 'prepare', {'path': str(source), 'expectedKind': 'audio'})
-        self.assertEqual(base64.b64decode(preview['dataBase64']), content)
+        # Gloom's media owner leases a local range URL. Exercise the actual
+        # bytes instead of expecting an inline copy in the JSON control reply.
+        self.assertEqual(preview['kind'], 'host-range-url')
+        self.assertRegex(preview['url'], r'^natsum-files/v1/natsum/media/[a-f0-9]{64}/[a-f0-9]{64}$')
+        token = preview['url'].rsplit('/', 1)[-1]
+        resource = self.worker.media_resource({'token': token}, None)
+        target = urlsplit(resource['url'])
+        self.assertEqual((target.scheme, target.hostname, target.path),
+                         ('http', '127.0.0.1', '/__gloom_media/' + token))
+        connection = HTTPConnection('127.0.0.1', target.port, timeout=5)
+        try:
+            connection.request('GET', target.path)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), content)
+        finally:
+            connection.close()
+            self.call('mediaPreview', 'release', {'previewId': preview['previewId']})
+        with self.assertRaises(ModelError) as released:
+            self.worker.media_resource({'token': token}, None)
+        self.assertEqual(released.exception.code, 'media_preview_not_found')
         self.call('events', 'subscribe', {'id': 'synthetic-attachment', 'service': 'promptAttachmentTransfer', 'event': 'onDynamicProgress', 'arg': 'synthetic-op'})
         result = self.call('promptAttachmentTransfer', 'stage', {'operationId': 'synthetic-op', 'sessionId': 'synthetic-session', 'workspacePath': str(self.work), 'localPath': str(source), 'fileName': source.name, 'mime': 'audio/wav'})
         self.assertEqual((result['ref'], result['bytes']), (str(source), len(content)))

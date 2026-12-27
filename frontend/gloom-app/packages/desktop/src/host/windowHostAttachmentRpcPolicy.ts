@@ -9,6 +9,7 @@ import {
   IWindowRemoteProjectService,
   IWindowProjectChangesService,
   IMcpSyncService,
+  ISettingsSyncService,
   IFeedbackService,
   IGenUiService,
   IHighspeedCardService,
@@ -61,7 +62,7 @@ const WEB_REMOTE_REPLAYABLE_ALLOWED_CHANNELS = new Set<string>([
   ServiceChannels.Skills,
   // 手机端没有同步 UI，只在 UI 层隐藏不足以阻止写入：导入方法在 RPC 层仍可调用。
   // 因此 SkillSync、PluginSync 及后续新增的同步通道一律不进手机 allowlist。
-  // McpSync 例外：通道里混有手机 MCP 设置页在用的配置方法，按方法放行，见 scopeMcpSyncServiceForMobile。
+  // MCP 设置、首次引导沿用手机所需方法，两者都不能借用桌面 attachment 导入文件。
   ServiceChannels.McpSync,
   ServiceChannels.Plugins,
   ServiceChannels.PluginManagement,
@@ -98,19 +99,25 @@ const MOBILE_MCP_SYNC_ALLOWED_METHODS = new Set<string>([
   "setWorkspaceMcpTrust",
 ] satisfies ReadonlyArray<keyof IMcpSyncService>);
 
-function scopeMcpSyncServiceForMobile(service: IMcpSyncService): IMcpSyncService {
+const MOBILE_SETTINGS_SYNC_ALLOWED_METHODS = new Set<string>([
+  "getClaudeAgentsFileMigrationStatus",
+  "getFirstRunPromptState",
+] satisfies ReadonlyArray<keyof ISettingsSyncService>);
+
+function scopeSyncServiceForMobile<T extends object>(service: T, allowed: ReadonlySet<string>): T {
   const rejectMobileSync = async (): Promise<never> => {
     throw Object.assign(new Error("Remote sync is only available from Desktop"), {
       kind: "feature_disabled" as const,
     });
   };
-  // 用 allowlist 而不是逐个列出同步方法：McpSync 以后新增的方法默认在手机上拒绝。
-  return new Proxy({} as IMcpSyncService, {
+  // 新增同步方法默认在手机上拒绝。
+  return new Proxy({} as T, {
     get: (_target, key) => {
       // 非字符串键、thenable 探测和 on* 事件键不伪装成方法，避免被当作 Promise 或事件订阅。
       if (typeof key !== "string" || key === "then" || /^on[A-Z]/.test(key)) return undefined;
-      if (!MOBILE_MCP_SYNC_ALLOWED_METHODS.has(key)) return rejectMobileSync;
-      const method = service[key as keyof IMcpSyncService] as (...args: unknown[]) => unknown;
+      if (!allowed.has(key)) return rejectMobileSync;
+      const method = service[key as keyof T];
+      if (typeof method !== "function") return rejectMobileSync;
       return (...args: unknown[]) => method.apply(service, args);
     },
   });
@@ -125,9 +132,23 @@ function resolveAttachmentOverrides(
   const mcpSync =
     (overrides?.get(IMcpSyncService.channelName) as IMcpSyncService | undefined) ??
     services.getOptional(IMcpSyncService);
-  if (!mcpSync) return overrides;
+  const settingsSync =
+    (overrides?.get(ISettingsSyncService.channelName) as ISettingsSyncService | undefined) ??
+    services.getOptional(ISettingsSyncService);
+  if (!mcpSync && !settingsSync) return overrides;
   const scoped = new Map(overrides);
-  if (mcpSync) scoped.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
+  if (mcpSync) {
+    scoped.set(
+      IMcpSyncService.channelName,
+      scopeSyncServiceForMobile(mcpSync, MOBILE_MCP_SYNC_ALLOWED_METHODS),
+    );
+  }
+  if (settingsSync) {
+    scoped.set(
+      ISettingsSyncService.channelName,
+      scopeSyncServiceForMobile(settingsSync, MOBILE_SETTINGS_SYNC_ALLOWED_METHODS),
+    );
+  }
   return scoped;
 }
 

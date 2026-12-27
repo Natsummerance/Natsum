@@ -1,5 +1,6 @@
 import {LocalUsagePages} from "./natsum-deeksuck-pages.js";
 import { ExecutorOptions } from "./natsum-executor-options.js";
+import { supportsKernelFeature } from "./natsum-capabilities.js";
 import { NatsumMcpSettings } from "./natsum-mcp.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Input } from "../../ui/src/components/ui/input.js";
@@ -43,6 +44,7 @@ type Rule = {provider: string; model: string; task: string; executor: string};
 
 function Routing({runtime}: {runtime: Runtime}) {
   const {adapter} = runtime.preferences;
+  const preset=useSyncExternalStore(runtime.chat.subscribe,()=>runtime.getView().mode.preset??"standard");
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const rules = (state.values.routeRules ?? []) as Rule[];
   const modelKey=(model:{provider:string;id:string})=>JSON.stringify([model.provider,model.id]);
@@ -66,7 +68,10 @@ function Routing({runtime}: {runtime: Runtime}) {
         </Select>}/>
       {tasks.map(([task, label]) => {
         const matches = (r: Rule) => r.model === model.id && r.provider === model.provider && r.task === task;
-        const value = rules.find(matches)?.executor ?? "auto";
+        const required = task === "plan" ? "planMode" : task === "goal" ? "goals" : task === "workflow" ? "workflow" : undefined;
+        const choices = runtime.info.executors?.filter(row => row.ready && (!required || supportsKernelFeature(row,preset,required)));
+        const prior = rules.find(matches)?.executor;
+        const value = prior === "model" || choices?.some(row => row.id === prior) ? prior : "auto";
         return <SettingsRow key={task} label={label} control={<Select value={value} disabled={busy}
           onValueChange={async executor => {
             const next = rules.filter(r => !matches(r));
@@ -80,7 +85,7 @@ function Routing({runtime}: {runtime: Runtime}) {
           }}>
           <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64" data-testid={"route-" + task}><SelectValue/></SelectTrigger>
           <SelectContent>
-            <ExecutorOptions executors={runtime.info.executors} autoLabel={"默认 · " + (task === "plan" || task === "goal" ? "优先 Pi" : "按模型、任务及记录选择内核")}/>
+            <ExecutorOptions executors={choices} autoLabel="自动路由"/>
           </SelectContent>
         </Select>}/>;
       })}

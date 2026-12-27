@@ -157,7 +157,8 @@ class ModelRelay(http.server.BaseHTTPRequestHandler):
                     {'index': 0, 'id': 'call_write', 'type': 'function',
                      'function': {'name': write, 'arguments': json.dumps({'path': TARGET, 'content': MARKER})}}]},
                     'tool_calls')]
-        usage = {'prompt_tokens': 30, 'completion_tokens': 4, 'total_tokens': 34} if frames[-1]['choices'][0].get('finish_reason') == 'stop' and tools else None
+        usage = {'prompt_tokens': 30, 'completion_tokens': 4, 'total_tokens': 34,
+                 'prompt_tokens_details': {'cached_tokens': 11}} if frames[-1]['choices'][0].get('finish_reason') == 'stop' and tools else None
         if usage:
             frames.append({'choices': [], 'usage': usage})
         return (''.join('data: ' + json.dumps({**base, **item}) + '\n\n' for item in frames) + 'data: [DONE]\n\n').encode()
@@ -237,7 +238,7 @@ class OpenCodeToolSmoke(unittest.TestCase):
         conversation = [body for body in relay.steps if body.get('tools')]
         self.assertEqual(len(conversation), 3, msg='expected exactly the scripted three conversation steps')
         usage_events = [event.get('usage') for event in events if event.get('kind') == 'usage']
-        self.assertEqual(usage_events, [{'prompt_tokens': 30, 'completion_tokens': 4, 'total_tokens': 34}],
+        self.assertEqual(usage_events, [{'prompt_tokens': 30, 'completion_tokens': 4, 'cached_tokens': 11, 'total_tokens': 34}],
                          msg='the runner did not report the turn usage')
 
         state = json.loads((profile / 'session.json').read_text())

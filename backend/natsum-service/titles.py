@@ -24,6 +24,8 @@ class Titles:
 
     def queue(self, session_id, turn, model_bridge=None):
         if self.closed.is_set() or turn.get("state") != "completedSuccess" or not turn.get("text", "").strip(): return
+        step = turn.get("workflowStep")
+        if isinstance(step,dict) and step.get('name') and (step.get('launch') or step.get('actorId')):return
         native=getattr(self.server,'native_services',None)
         if native is not None:
             if native.has_native_title_owner(session_id):

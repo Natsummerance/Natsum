@@ -21,6 +21,36 @@ class NativeProjectionTests(unittest.TestCase):
         self.server=SimpleNamespace(workspace=SimpleNamespace(root=str(workspace)),history=self.history,runs=None,
             native_services=SimpleNamespace(lock=threading.RLock(),sessions=descriptors),modes=SimpleNamespace(lock=threading.RLock(),sessions={}),local_features=None,native_actors=None)
         self.projection=NativeProjection(self.server)
+    def test_tool_text_order_matches_utf16_and_recovers_damaged_offsets(self):
+        turn=self.append()
+        turn.update(answer='先看🔎结果',reasoning='思考复核')
+        turn['tools'][0].update(answerOffset=4,reasoningOffset=2)
+        rows=self.projection._conversation_rows('session',[turn])
+        self.assertEqual([(row['kind'],row.get('text')) for row in rows[2:]],
+            [('reasoning','思考'),('assistantText','先看🔎'),('toolCall',None),('reasoning','复核'),('assistantText','结果')])
+        self.assertNotIn('entityId',rows[3])
+        self.assertEqual(rows[-1]['entityId'],'turn-1')
+        messages=self.projection._messages('session',{},[turn])
+        parts=messages[-1]['parts']
+        self.assertEqual([part['type'] for part in parts],['reasoning','text','tool','reasoning','text'])
+        self.assertEqual(len(set(p['partId'] for p in parts)),5)
+        turn['tools'][0].update(answerOffset=3,reasoningOffset=-1)
+        rows=self.projection._conversation_rows('session',[turn])
+        self.assertEqual([r['kind'] for r in rows[2:]],['reasoning','toolCall','assistantText'])
+        self.assertEqual(rows[-1]['text'],turn['answer'])
+
+    def test_compaction_keeps_native_outcome_and_position(self):
+        turn=self.append()
+        turn['compaction']={'status':'success','origin':'auto','afterToolCount':1}
+        rows=self.projection._conversation_rows('session',[turn])
+        self.assertEqual([r['kind'] for r in rows],
+            ['turnHeader','userInput','reasoning','toolCall','timelineMarker','assistantText'])
+        self.assertEqual([r['rowId'] for r in rows],list(range(1,len(rows)+1)))
+        turn.update(text='/compact',compaction={'status':'noop','origin':'manual'},tools=[],reasoning='',answer='')
+        manual=self.projection._conversation_rows('session',[turn])
+        self.assertEqual(manual[1]['marker']['status'],'noop')
+        self.assertEqual(manual[1]['marker']['origin'],'manual')
+
     def append(self):
         turn={'id':'turn-1','text':'Neutral fixture','answer':'Fixture result','reasoning':'Fixture reasoning','model':'fixture-model','provider':'fixture','executor':'pi','started':1000,'ended':2000,'state':'completedSuccess','usage':{'prompt_tokens':12,'completion_tokens':4,'total_tokens':16},
             'tools':[{'id':'tool-1','name':'read','summary':'fixture.txt','result':'fixture bytes','started':1200,'ended':1300,'state':'succeeded'}]}
@@ -30,6 +60,25 @@ class NativeProjectionTests(unittest.TestCase):
         command="import {validateProjection} from './backend/natsum-core/src/native-projection.mjs';let text='';for await(const chunk of process.stdin)text+=chunk;const value=validateProjection(JSON.parse(text));process.stdout.write(JSON.stringify({valid:true,count:Array.isArray(value)?value.length:1}));"
         result=subprocess.run(['node','--input-type=module','-e',command],cwd=ROOT,input=json.dumps({'kind':kind,'value':value}),text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)
+    def test_native_plan_tracks_latest_update_and_scopes_terminal_cards(self):
+        turn=self.append()
+        turn.update(id='turn-plan',tools=[
+            dict(id='todo',name='TodoWrite',state='succeeded',input={'todos':[{'content':'Read','status':'in_progress'}]},started=1100,ended=1300),
+            dict(id='exit',name='ExitPlanMode',state='succeeded',input={'plan':'Read the file'},started=1400,ended=1500)])
+        self.history.call({'op':'append','sessionId':'session','turn':turn,'expectedTurnCount':1})
+        self.assertEqual(self.projection.activity('session')['plan']['items'][0]['status'],'inProgress')
+        rows=self.projection.conversation_plans('session')
+        self.assertEqual([r['toolCallId'] for r in rows['plans']],['exit'])
+        self.assertIn('atSeq',rows)
+        self.assertEqual(self.projection.conversation_plans('draft')['plans'],[])
+        def packet(t,method,params):
+            return {'occurredAt':t,'data':{'frame':{'method':method,'params':params}}}
+        updates=[packet(2100,'turn/plan/updated',{'plan':[{'step':'Sketch','status':'completed'}]}),
+                 packet(2200,'session/update',{'update':{'sessionUpdate':'plan','entries':[{'content':'Check','status':'pending'}]}})]
+        self.assertEqual(self.projection._plan_state('session',[],updates)['items'][0]['content'],'Check')
+        updates.append(packet(2300,'session.event',{'event':{'type':'todo/write','data':{'todos':[]}}}))
+        self.assertIsNone(self.projection._plan_state('session',[],updates))
+
     def test_draft_does_not_create_or_write_history(self):
         before=self.history.call({'op':'list'})
         snapshot=self.projection.session_snapshot('draft')

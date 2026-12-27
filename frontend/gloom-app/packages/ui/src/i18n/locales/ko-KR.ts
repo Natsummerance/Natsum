@@ -1091,6 +1091,7 @@ const koKR: Record<string, string> = {
     "시스템은 이 콘텐츠를 자동으로 검사하거나 가리지 않습니다. 공유하기 전에 각 항목을 검토하세요.",
   "conversationShare.import.source": "공유에서 가져옴: {title}",
   "conversationShare.import.dividerLabel": "공유에서 가져옴",
+  "conversationShare.import.removeReference": "공유 컨텍스트 제거",
   "conversationShare.import.fallbackRemoteWorkspace":
     "공유에서 가져옴: {title}. 현재 워크스페이스는 원격이며 아직 가져오기를 지원하지 않아 로컬 워크스페이스 {workspacePath}에 세션을 만들었습니다.",
   "conversationShare.import.fallbackDefaultWorkspace":

@@ -149,7 +149,7 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
           // vite 会把端口染色成 `127.0.0.1:\x1b[1m5173`，下方就绪匹配永远失败，worker 无限等待。
           // NO_COLOR 优先于 FORCE_COLOR，保证就绪行是纯文本。
           env: { ...process.env, NO_COLOR: "1" },
-          stdio: ["ignore", "pipe"],
+          stdio: ["ignore", "pipe", "pipe"],
         },
       )
     : undefined;

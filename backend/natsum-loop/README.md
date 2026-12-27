@@ -38,6 +38,15 @@ Streamable HTTP 客户端发现 `mcp__<server>__<工具名>`（如
 Natsum 的中继只投影本次会话的目录，宿主负责文件范围、写入审批和取消。
 独立启动的执行器仍依赖调用方提供系统沙箱。
 
+工作区命令读取 Loop 的 workspace/templates 和 workspace/skills。模板参数由
+原生接口展开，输入 /skill:技能名 可单独激活技能，也可在名称后附本次任务。
+完全访问模式下，本机 /trust on 经明确批准后调用原生 workspace/trust，
+同一入口的 /trust off 可撤销。仅激活技能和修改信任不触发模型请求。
+
+Pocket、计划和降权会话不启动项目 hooks。已授信的纯文本技能和模板仍由
+Loop 原生解析。重新启动的 Runtime 通过 LOOP_CODING_AGENT_SESSION_DIR
+接回同一个 sessions.db。读取菜单不会切换进程或打断正在运行的任务。
+
 `tests/test_loop_tool_smoke.py`（仓库根 tests/）用真实 Loop CLI、模拟模型和
 kernel MCP 端点验证一轮 `write_file`+`read_file`：断言 tool 事件
 （running→succeeded、真实工具名）、文件落盘、usage 与 session.json 上报。

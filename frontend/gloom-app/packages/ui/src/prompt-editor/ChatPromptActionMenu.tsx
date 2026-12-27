@@ -237,6 +237,7 @@ export function ChatPromptActionMenu({
           trigger: "/",
           value: command,
           label: `/${command}`,
+          commandLabel: intl.formatMessage({ id: QUICK_COMMANDS[command].labelId }),
           description: "",
         })
       : mentionItems[sessionIndex - sessionActionCount - quickCommands.length];
@@ -262,7 +263,8 @@ export function ChatPromptActionMenu({
             ...(offered("goal", sessionId === null) ? (["goal"] as const) : []),
             ...(offered(
               "workflow",
-              slashCommands.some((entry) => normalizeSlashCommandValue(entry.name) === "workflow"),
+              !sessionActions?.some((action) => action.id === "workflow") &&
+                slashCommands.some((entry) => normalizeSlashCommandValue(entry.name) === "workflow"),
             )
               ? (["workflow"] as const)
               : []),

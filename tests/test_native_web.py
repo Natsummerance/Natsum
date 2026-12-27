@@ -9,7 +9,7 @@ from test_native_harness import NativeHarness, ROOT
 
 NETWORK_FIXTURE = r"""
 import {appendFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
+import {createRequire,registerHooks} from 'node:module';
 // The DSH HTTP provider imports undici directly. Only that transport gets the same fixture.
 registerHooks({resolve(specifier, context, next){
  if(specifier==='undici' && context.parentURL?.includes('/dsh-web-fetch-http/'))
@@ -27,6 +27,9 @@ const fixtureFetch=async(input,init)=>{
  if(url.hostname==='mcp.exa.ai')return new Response('data: '+JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:'Title: Native fixture search\nURL: https://93.184.216.34/fixture\nHighlights:\nnative-web-search-proof fixture search result'}]}})+'\n\n',{headers:{'content-type':'text/event-stream'}});
  return new Response('fixture unavailable',{status:503});
 };
+// The reader deliberately pairs its validated dispatcher with the same
+// installed undici. Stub both transports, never the search/reader logic.
+createRequire(__WEB_TEST_PACKAGE__)('undici').fetch=fixtureFetch;
 // Pi installs an HTTP dispatcher during startup. Keep the fixture over its global fetch.
 Object.defineProperty(globalThis,'fetch',{configurable:true,get:()=>fixtureFetch,set:()=>{}});
 """
@@ -36,7 +39,8 @@ class NativeWeb(NativeHarness):
     def setUp(self):
         super().setUp()
         preload = self.root / "fixture-network.mjs"
-        preload.write_text(NETWORK_FIXTURE, encoding="utf-8")
+        preload.write_text(NETWORK_FIXTURE.replace('__WEB_TEST_PACKAGE__',json.dumps(
+            str(ROOT/'frontend/gloom-app/package.json'))), encoding="utf-8")
         self.network_log = self.root / "network.jsonl"
         self.web = subprocess.Popen(["node", "--import", str(preload), str(ROOT / "backend/natsum-mcp/pi-web/native-server.mjs")],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

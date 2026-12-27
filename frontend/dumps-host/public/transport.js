@@ -31,6 +31,7 @@
     nativeTransport.dispose()
     for (const finish of nativeWaiting.values()) finish({ok:false,error:{message:'工作台已关闭'}})
     for (const finish of waiting.values()) finish(fail('工作台已关闭'))
+    for (const notify of [...subscriptions]) notify()
     subscriptions.clear()
   }}
   bridge.inspectProviders=new Map()
@@ -99,6 +100,44 @@
   const nativeTransport=window.NatsumNativeRemoteFactory(nativeRequest,listener=>{
     nativeFrames.add(listener);return()=>nativeFrames.delete(listener)
   },{sessionId:()=>view.sessionId,fetch:window.NatsumNativeFetch?((input,init)=>window.NatsumNativeFetch(String(input),init)):undefined})
+  // 原版两个启动时即订阅的插件可独立于其 Host 安装。owner 只表明权限，
+  // 并不表示插件已挂载。按当前网关真实导出订阅，不伪造就绪或恢复事件。
+  let exportsFor
+  const exportKey=()=>view?.nativeRemote?JSON.stringify([view.sessionId,view.settingsRevision,view.disabledPlugins]):null
+  function nativeExports(key) {
+    if (exportsFor?.key!==key) {
+      const value=nativeRequest('describe',{}).then(({methods})=>
+        new Set(methods.map(({namespace,method})=>namespace+'/'+method))
+      ).catch(error=>{if(exportsFor?.value===value)exportsFor=undefined;throw error})
+      exportsFor={key,value}
+    }
+    return exportsFor.value
+  }
+  async function* followOptional(channel,endpoint,payload,signal,uplink){
+    while (!disposed&&!signal?.aborted) {
+      const key=exportKey(),watch=new AbortController()
+      const stop=()=>watch.abort()
+      const refresh=()=>{if(disposed||key!==exportKey())stop()}
+      subscriptions.add(refresh)
+      signal?.addEventListener('abort',stop,{once:true})
+      try {
+        const allowed=key && (await nativeExports(key)).has(endpoint)
+        if(watch.signal.aborted)continue
+        if(!allowed){
+          await new Promise(resolve=>watch.signal.addEventListener('abort',resolve,{once:true}))
+          continue
+        }
+        yield *nativeTransport.rpc.open(channel,endpoint,payload,watch.signal,uplink)
+        if(!watch.signal.aborted)return
+      } catch(error) {
+        if(!watch.signal.aborted)throw error
+      } finally {
+        subscriptions.delete(refresh)
+        signal?.removeEventListener('abort',stop)
+        stop()
+      }
+    }
+  }
   function request(action,args,signal) {
     if (disposed || signal?.aborted) return Promise.resolve(fail('已取消'))
     const id = crypto.randomUUID()
@@ -162,65 +201,99 @@
   // DSH TokenUsage counts are disjoint: inputTokens is uncached input only.
   // Return undefined when nothing is reported so the fold shows — instead of 0.
   function usage(t) {
-    const u = t.usage || {}
-    const input = nonNegative(u.prompt_tokens) ?? nonNegative(u.input_tokens)
-    const out = nonNegative(u.completion_tokens) ?? nonNegative(u.output_tokens)
-    const details = u.prompt_tokens_details
-    const read = nonNegative(details?.cached_tokens) ?? nonNegative(u.cached_tokens) ?? nonNegative(u.cache_read_input_tokens)
-    const write = nonNegative(u.cache_creation_input_tokens)
-    if (input === undefined && out === undefined) return undefined
+    const u=t?.usage || {}
+    const fresh=nonNegative(u.uncachedInputTokens) ?? (u.prompt_tokens===undefined?nonNegative(u.input_tokens):undefined)
+    const input=nonNegative(u.prompt_tokens) ?? fresh ?? nonNegative(u.inputTokens)
+    const out=nonNegative(u.completion_tokens) ?? nonNegative(u.output_tokens) ?? nonNegative(u.outputTokens)
+    const read=nonNegative(u.prompt_tokens_details?.cached_tokens) ?? nonNegative(u.cached_tokens) ?? nonNegative(u.cache_read_input_tokens) ?? nonNegative(u.cacheReadTokens)
+    const write=nonNegative(u.cache_creation_input_tokens) ?? nonNegative(u.cacheWriteTokens)
+    if([input,out,read,write].every(value=>value===undefined))return
+    const split=(read??0)+(write??0)
+    const valid=fresh!==undefined||input===undefined||split<=input
     return {
-      ...(input !== undefined ? { inputTokens: Math.max(0, input - (read ?? 0) - (write ?? 0)) } : {}),
-      ...(out !== undefined ? { outputTokens: out } : {}),
-      ...(read !== undefined ? { cacheReadTokens: read } : {}),
-      ...(write !== undefined ? { cacheWriteTokens: write } : {}),
+      ...(input!==undefined?{inputTokens:fresh??(valid?input-split:input)}:{}),
+      ...(out!==undefined?{outputTokens:out}:{}),
+      ...(valid&&read!==undefined?{cacheReadTokens:read}:{}),
+      ...(valid&&write!==undefined?{cacheWriteTokens:write}:{}),
     }
   }
-  const journals = new WeakMap()
-  const stepNumberOf = tool => Number.isSafeInteger(tool.step) && tool.step > 0 ? tool.step : 0
+  const journals=new WeakMap(),liveSteps=new WeakMap(),recordKeys=new WeakMap()
+  const stepNumberOf=tool=>Number.isSafeInteger(tool.step)&&tool.step>0 ? tool.step : 0
+  function boundary(text,offset,previous){
+    if(!Number.isSafeInteger(offset)||offset<previous||offset>text.length)return previous
+    // Offsets use JS UTF-16 units. Never split a surrogate pair.
+    if(/[\uD800-\uDBFF]/.test(text[offset-1])&&/[\uDC00-\uDFFF]/.test(text[offset]))return previous
+    return offset
+  }
+  function modelSteps(t){
+    const calls=[...new Map((t.modelCalls??[]).filter(c=>c.callId).map(c=>[c.callId,c])).values()]
+      .sort((a,b)=>a.startedAt-b.startedAt)
+    const steps=calls.map(call=>({call,tools:[]}))
+    const exact=new Map(),legacy=new Map()
+    for(const step of steps)for(const id of step.call.toolCallIds??[])exact.set(id,step)
+    for(const tool of t.tools??[]){
+      const n=stepNumberOf(tool)
+      if(!steps.length){
+        if(!legacy.has(n))legacy.set(n,{tools:[]})
+        legacy.get(n).tools.push(tool)
+        continue
+      }
+      let match=exact.get(tool.id)??steps[n-1]
+      if(!match){
+        const time=nonNegative(tool.started)??nonNegative(tool.ended)
+        // The latest completed request before dispatch is the closest
+        // evidence when a kernel reports neither step nor tool-call ID.
+        let latest=-Infinity
+        for(const item of steps){
+          const end=item.call.endedAt
+          if(end<=time && end>latest){latest=end;match=item}
+        }
+        match??=steps.findLast(item=>item.call.startedAt<=time)??steps[0]
+      }
+      match.tools.push(tool)
+    }
+    if(!steps.length){
+      for(const key of [...legacy.keys()].sort((a,b)=>(a||Infinity)-(b||Infinity)))steps.push(legacy.get(key))
+    }
+    let a=0,r=0
+    const body=t.answer??'',thought=t.reasoning??''
+    for(const step of steps){
+      const before=a,reasoningBefore=r
+      for(const tool of step.tools){
+        a=boundary(body,tool.answerOffset,a)
+        r=boundary(thought,tool.reasoningOffset,r)
+      }
+      step.answer=body.slice(before,a)
+      step.reasoning=thought.slice(reasoningBefore,r)
+    }
+    // Older ledgers have no call records. Only add an answer step when
+    // there really is text or reasoning left after the last tool.
+    if(!steps.length || (!calls.length && (a<body.length||r<thought.length)))
+      steps.push({tools:[],answer:'',reasoning:''})
+    steps.at(-1).answer+=body.slice(a)
+    steps.at(-1).reasoning+=thought.slice(r)
+    return steps
+  }
   function journal(v) {
     if (journals.has(v)) return journals.get(v)
-    const records=[]
+    const records=[],keys=[]
+    let turnId
     function push(time,type,data,append=false){
-      // The wire envelope requires an integer millisecond timestamp; Natsum turn
-      // times carry fractional milliseconds and would fail Number.isSafeInteger.
+      // Tool results can arrive after a later step has opened. Their identity
+      // survives that insertion, while a position in a rebuilt array does not.
+      keys.push(JSON.stringify([turnId,type,data.callId??data.subCallId??data.message?.source?.callId??data.step]))
       records.push({type:'event',event:{seq:records.length,time:Math.round(time),type,data,...(append?{surfaceOp:'append'}:{})}})
     }
     let headerReason='initial', lastProvider, lastModel
     v.turns.forEach((t,index)=>{
-      // DSH turn/step numbering is 1-based; a 0-based first turn folds into Turn 1.
-      const turn=index+1
-      const u=t.usage||{}
-      const out=nonNegative(u.completion_tokens)??nonNegative(u.output_tokens)
-      const end=t.ended||t.started
-      // Place the final assistant settlement where DSH would have: generation end,
-      // before the tool batch runs, so model/decode/TPS exclude tool time.
-      const ttftMs=nonNegative(u.time_to_first_token)!==undefined?u.time_to_first_token*1000
-        :(t.firstToken!==undefined?t.firstToken-t.started:undefined)
-      const rate=nonNegative(u.generation_tokens_per_second)
-      const decodeMs=nonNegative(u.generation_duration)!==undefined?u.generation_duration*1000
-        :(rate!==undefined&&out!==undefined?out/rate*1000
-        :(nonNegative(u.total_time)!==undefined&&ttftMs!==undefined?Math.max(0,u.total_time*1000-ttftMs):undefined))
-      const modelEnd=t.firstToken!==undefined&&decodeMs!==undefined?Math.min(end,t.firstToken+decodeMs)
-        :(nonNegative(u.total_time)!==undefined?Math.min(end,t.started+u.total_time*1000):end)
-      // Tools carrying a step number each opened one model call; group them like
-      // dumps-bridge/src/trajectory-projection.ts so steps become real.
-      const groups=new Map()
-      for(const tool of t.tools||[]){
-        const key=stepNumberOf(tool)
-        const list=groups.get(key); if(list)list.push(tool); else groups.set(key,[tool])
-      }
-      const toolSteps=[...groups.keys()].filter(key=>key>0).sort((a,b)=>a-b)
-      // Ordered tool groups: numbered steps in order, else the unnumbered batch as
-      // one tool step; the assistant answer always occupies the final step.
-      const stepToolGroups=toolSteps.length?toolSteps.map(key=>groups.get(key))
-        :((groups.get(0)||[]).length?[groups.get(0)]:[])
-      const finalStep=stepToolGroups.length+1
-      const turnUsage=usage(t)
+      turnId=t.id
+      const turn=index+1,running=t.state==='running'
+      const end=nonNegative(t.ended)??t.started
+      const steps=modelSteps(t)
       const role=t.workflowStep
       const stepRunId=role&&role.runId+'/'+t.id
       push(t.started,'turn/start',{turn})
-      push(t.started,'user/message',{role:'user',id:t.id,source:{kind:'user',...(t.rpcId?{rpcId:t.rpcId}:{})},content:[{type:'text',text:t.text},...(t.files||[]).map(attachment=>({type:'file',attachment}))]},true)
+      if(t.origin!=='backgroundResult')push(t.started,'user/message',{role:'user',id:t.id,source:{kind:'user',...(t.rpcId?{rpcId:t.rpcId}:{})},content:[{type:'text',text:t.text},...(t.files||[]).map(attachment=>({type:'file',attachment}))]},true)
       if(t.provider||t.model){
         if(t.provider!==lastProvider||t.model!==lastModel){lastProvider=t.provider;lastModel=t.model;headerReason='change'}
         push(t.started,'request/header',{header:{config:{provider:t.provider,model:t.model,...(t.effort?{reasoningEffort:t.effort}:{})}},reason:headerReason},false)
@@ -231,54 +304,85 @@
         push(t.started,'tool-workflow/agent-start',{runId:stepRunId,seq:1,label:role.actor,phase:role.stepId,childId:v.sessionId})
       }
       let previousEnd=t.started
-      for(let step=1;step<=finalStep;step++){
-        const isFinal=step===finalStep
-        const tools=isFinal?[]:(stepToolGroups[step-1]||[])
-        push(previousEnd,'step/start',{turn,step})
-        const content=[]
-        if(isFinal){
-          if(t.reasoning)content.push({type:'reasoning',text:t.reasoning})
-          if(t.answer||t.error)content.push({type:'text',text:t.answer||t.error})
+      for(const [position,item] of steps.entries()){
+        const {call,tools,answer,reasoning}=item
+        const step=position+1,isFinal=step===steps.length
+        if(!call&&!tools.length&&!answer&&!reasoning&&!t.error&&!usage(t))break
+        const start=nonNegative(call?.startedAt)??previousEnd
+        const legacy=!call&&steps.length===1?t.usage:undefined
+        const wait=nonNegative(legacy?.time_to_first_token)
+        const first=nonNegative(call?.firstTokenAt)??(!call&&step===1?nonNegative(t.firstToken):undefined)
+          ??(wait===undefined?undefined:start+wait*1000)
+        push(start,'step/start',{turn,step})
+        // A follow connection accepts exactly one opening snapshot. Do not
+        // emit the tool records before their owning durable assistant entry.
+        const declared=call?.toolCallIds
+        const dispatched=declared?.length && declared.every(id=>tools.some(tool=>tool.id===id))
+        if(running&&(call?.state==='running'||(isFinal&&!dispatched))){
+          liveSteps.set(v,{turn,step,answer,first})
+          return
         }
+        const boundaries=tools.map(tool=>nonNegative(tool.started)??nonNegative(tool.ended)).filter(time=>time!==undefined)
+        let modelEnd=nonNegative(call?.endedAt)??(nonNegative(call?.durationMs)!==undefined?start+call.durationMs:undefined)
+        if(legacy){
+          // Older single-call ledgers may only have provider clocks, in seconds.
+          const total=nonNegative(legacy.total_time)
+          const rate=nonNegative(legacy.generation_tokens_per_second)
+          const output=nonNegative(legacy.completion_tokens)??nonNegative(legacy.output_tokens)
+          const decode=nonNegative(legacy.generation_duration)??(rate&&output?output/rate:undefined)
+          if(total!==undefined)modelEnd=Math.min(end,start+total*1000)
+          else if(first!==undefined&&decode!==undefined)modelEnd=Math.min(end,first+decode*1000)
+        }
+        const settle=Math.max(start,modelEnd??(boundaries.length?Math.min(...boundaries):end))
+        const content=[]
+        if(reasoning)content.push({type:'reasoning',text:reasoning})
+        if(answer||isFinal&&t.error)content.push({type:'text',text:answer||t.error})
         for(const tool of tools)content.push({type:'tool-call',id:tool.id,name:tool.name,
           arguments:tool.input!==undefined?JSON.stringify(tool.input):JSON.stringify({summary:tool.summary})})
-        if(t.state!=='running'&&content.length){
-          const settle=isFinal?modelEnd:(tools.length?Math.min(...tools.map(tool=>tool.started)):previousEnd)
+        const reported=usage(call)??(!call&&isFinal?usage(t):undefined)
+        if(content.length||reported||call?.state==='completed'||t.state==='completedSuccess'){
           const stream=[]
-          if(step===1&&t.firstToken){
-            if(t.reasoning)stream.push({type:'chunk',time:t.firstToken,chunk:{type:'reasoning-delta',index:0,text:t.reasoning.slice(0,64)}})
-            if(t.answer)stream.push({type:'chunk',time:t.firstToken,chunk:{type:'text-delta',index:0,text:t.answer.slice(0,1)}})
+          if(first!==undefined&&first>=start&&first<=settle&&content.length){
+            const block=content[0]
+            const chunk=block.type==='tool-call'
+              ?{type:'tool-call-delta',index:0,id:block.id,name:block.name,argumentsDelta:''}
+              :{type:block.type+'-delta',index:0,text:[...block.text.slice(0,2)][0]}
+            stream.push({type:'chunk',time:Math.round(first),chunk})
           }
-          if(isFinal){
-            if(turnUsage)stream.push({type:'chunk',time:settle,chunk:{type:'usage',usage:turnUsage}})
-            stream.push({type:'chunk',time:settle,chunk:{type:'finish',reason:{kind:'stop'}}})
-          }
-          push(settle,'assistant/message',{turn,step,usage:isFinal?turnUsage:undefined,stream,
+          if(reported)stream.push({type:'chunk',time:Math.round(settle),chunk:{type:'usage',usage:reported}})
+          stream.push({type:'chunk',time:Math.round(settle),chunk:{type:'finish',reason:{kind:tools.length?'tool-calls':'stop'}}})
+          push(settle,'assistant/message',{turn,step,...(reported?{usage:reported}:{}),stream,
             message:{role:'assistant',id:t.id+'-reply-'+step,source:{kind:'model',provider:t.provider,model:t.model},content},
-            ...(isFinal&&t.state==='completedInterrupted'?{interrupted:true}:{})},true)
+            ...(call?.state==='cancelled'||isFinal&&t.state==='completedInterrupted'?{interrupted:true}:{})},true)
         }
         // Append tool calls/results in real order; a concurrent agent can finish late.
         const toolEvents=[]
         for(const tool of tools){
           const callId=tool.id
-          toolEvents.push([tool.started,'tool/call',{callId,name:tool.name,
+          const startedAt=nonNegative(tool.started)??nonNegative(tool.ended)??settle
+          const endedAt=nonNegative(tool.ended)??(tool.state==='running'?undefined:startedAt)
+          toolEvents.push([startedAt,'tool/call',{callId,name:tool.name,
             arguments:tool.input!==undefined?JSON.stringify(tool.input):JSON.stringify({summary:tool.summary}),
             turn,step},false])
-          if(tool.ended)toolEvents.push([tool.ended,'tool/result',{turn,step,message:{
+          if(endedAt!==undefined)toolEvents.push([endedAt,'tool/result',{turn,step,message:{
             id:callId+'-result',role:'tool',toolCallId:callId,source:{kind:'tool',callId},
             content:[{type:'text',text:tool.result||tool.state}],isError:tool.state!=='succeeded'
           },...(tool.state!=='succeeded'?{error:{name:tool.name,code:tool.state,reason:tool.result}}:{}),meta:{presentation:'raw'}},true])
           // Subagent/dispatch tree: the only mechanism the trajectory renderer knows.
-          if(tool.parent&&tool.ended){
-            toolEvents.push([tool.ended,'tool/ptc-dispatch',{rootCallId:tool.parent,parentCallId:tool.parent,subCallId:tool.id,
+          if(tool.parent&&endedAt!==undefined){
+            toolEvents.push([endedAt,'tool/ptc-dispatch',{rootCallId:tool.parent,parentCallId:tool.parent,subCallId:tool.id,
               name:tool.name,arguments:tool.input!==undefined?JSON.stringify(tool.input):JSON.stringify({summary:tool.summary}),
               isError:tool.state!=='succeeded',content:[{type:'text',text:tool.result||''}],
               ...(tool.state!=='succeeded'?{error:{name:tool.name,code:tool.state,reason:tool.result}}:{})},false])
           }
         }
         toolEvents.sort((a,b)=>a[0]-b[0]).forEach(args=>push(...args))
-        const stepEnd=tools.length?Math.max(...tools.map(tool=>tool.ended||tool.started)):modelEnd
-        if(t.state!=='running')push(stepEnd,'step/end',{turn,step})
+        // The next observed request is a stable step boundary even when a
+        // parallel tool reports its duration later. Keep its own clocks intact.
+        const boundaryTime=nonNegative(isFinal?t.ended:steps[position+1].call?.startedAt)
+        const stepEnd=Math.max(settle,boundaryTime??toolEvents.at(-1)?.[0]??settle)
+        if(running&&isFinal)return
+        push(stepEnd,'step/end',{turn,step})
         previousEnd=stepEnd
       }
       if(t.state==='running')return
@@ -292,6 +396,7 @@
         :{kind:'error',error:{message:t.error||'failed',code:'UNKNOWN'}}
       push(end,'turn/end',{turn,reason})
     })
+    recordKeys.set(records,keys)
     journals.set(v,records)
     return records
   }
@@ -304,11 +409,12 @@
       const role=child.role||fallbackRole
       const task=child.task||rest.join(' · ')||child.summary||'子任务'
       const succeeded=child.state==='succeeded', running=child.state==='running'
-      let description=task
+      let description=''
       if (!running && child.result) {
         let result
         try {result=JSON.parse(child.result)} catch {}
-        description+='\n'+(result?.answer || result?.error || child.result)
+        const detail=[result?.answer,result?.error?.message,result?.error,child.result].find(value=>typeof value==='string'&&value.trim())
+        if (detail && detail.trim()!==task.trim()) description=detail
       }
       // Dumps has no failed/cancelled task enum. Its blocked, non-ready row preserves the outcome without inflating the completed count.
       const outcome={failed:'失败',cancelled:'已取消',denied:'已拒绝'}[child.state]
@@ -343,42 +449,53 @@
   function *follow(arg,v,prior,live) {
     const id=arg.address?.sessionId||arg.sessionId
     if ((id && id!==v.sessionId) || arg.address?.kind==='subagent') return
-    const records=journal(v)
+    const records=journal(v),keys=recordKeys.get(records)
     const opening=!prior || prior.sessionId!==v.sessionId
     const tail=v.turns.at(-1)
     const frame=data=>({type:'assistant-stream',frame:{...data,attemptId:live.id,revision:++live.revision}})
     const chunk=(data,time)=>frame({type:'chunk',index:live.index++,time,chunk:data})
     if(opening) {
-      Object.assign(live,{id:null,index:0,revision:0,text:''})
+      Object.assign(live,{id:null,index:0,revision:0,text:'',seen:new Set(keys),cursor:records.length-1})
       yield {type:'snapshot',header:{version:3,id:v.sessionId,createdAt:v.turns[0]?.started||opened,
         cwd:v.root,isSeeded:false},cursor:records.length-1,records,hasMore:false,projections:projections(v,records.length-1),
         ...(arg.assistantStream?{assistantStream:{revision:0}}:{})}
     }
-    const appended=opening?[]:records.slice(journal(prior).length)
-    const settlement=appended.find(row=>row.event.type==='assistant/message')
-    if(live.id && (tail?.id!==live.id || !tail.answer.startsWith(live.text) || (tail.state!=='running'&&!settlement))) {
+    const appended=[]
+    if(!opening)records.forEach((record,index)=>{
+      if(live.seen.has(keys[index]))return
+      live.seen.add(keys[index])
+      appended.push({type:'event',event:{...record.event,seq:++live.cursor}})
+    })
+    const active=liveSteps.get(v)
+    const settlement=live.id&&appended.find(({event})=>event.type==='assistant/message'&&
+      event.data.turn===live.turn&&event.data.step===live.step)
+    const text=settlement?settlement.event.data.message.content.filter(block=>block.type==='text').map(block=>block.text).join('')
+      :active?.turn===live.turn&&active?.step===live.step?active?.answer:''
+    if(live.id && (!text?.startsWith(live.text)||(!settlement&&tail?.state!=='running'))) {
       yield frame({type:'end',index:live.index,outcome:{kind:'abandoned'}})
       live.id=null
     }
-    if(live.id && tail.answer.length>live.text.length) {
-      yield chunk({type:'text-delta',index:0,text:tail.answer.slice(live.text.length)},tail.ended||Date.now())
-      live.text=tail.answer
+    if(live.id && text.length>live.text.length) {
+      yield chunk({type:'text-delta',index:0,text:text.slice(live.text.length)},settlement?.event.time??Date.now())
+      live.text=text
     }
     for(const record of appended) {
       if(live.id&&record===settlement) {
         yield chunk({type:'block-end',index:0,block:{type:'text',text:live.text}},record.event.time)
-        if(tail.usage){const settledUsage=usage(tail);if(settledUsage)yield chunk({type:'usage',usage:settledUsage},record.event.time)}
+        // Only the matching settlement carries measured usage. Assigning
+        // the turn total to a transient step would count it twice.
         yield record
         yield frame({type:'end',index:live.index,outcome:{kind:'committed',eventType:'assistant/message',seq:record.event.seq}})
         live.id=null
       } else yield record
     }
-    if(arg.assistantStream && !live.id && tail?.state==='running' && tail.answer) {
-      Object.assign(live,{id:tail.id,index:0,text:tail.answer})
-      yield frame({type:'start',startedAfterSeq:records.length-1,turn:v.turns.length,step:1})
-      const time=tail.firstToken||Date.now()
+    if(arg.assistantStream && !live.id && active?.answer) {
+      const {turn,step,answer,first}=active
+      Object.assign(live,{id:tail.id+'-step-'+step,turn,step,index:0,text:answer})
+      yield frame({type:'start',startedAfterSeq:live.cursor,turn,step})
+      const time=Math.round(first??Date.now())
       yield chunk({type:'block-start',index:0,blockType:'text'},time)
-      yield chunk({type:'text-delta',index:0,text:live.text},time)
+      yield chunk({type:'text-delta',index:0,text:answer},time)
     }
   }
   async function *watchFiles([id,path],signal) {
@@ -474,6 +591,13 @@
       if (window.NatsumLocalMedia && (channel==='/timeline'||endpoint.startsWith('readAloud/')))
         return window.NatsumLocalMedia.call(channel,endpoint,argsOf(payload),signal,payload)
       if(channel!=='/api') return unavailable(channel+'/'+endpoint)
+      // The DSH session sends only its sessionId. Pin the projected host
+      // request before crossing the port, so late clicks cannot stop a new turn.
+      if(endpoint==='session/cancel'){
+        const [target]=argsOf(payload),turn=view?.turns?.at(-1)
+        if(target?.sessionId===view?.sessionId && turn?.state==='running')
+          return request(endpoint,[{...target,requestId:target.requestId??turn.id}],signal)
+      }
       if(nativeCall(endpoint)){
         if(endpoint==='commands/execute'&&argsOf(payload).some(value=>typeof value==='string'&&/^\/permission\s+danger-full-access\s*$/.test(value))){
           if(permissionChoice?.sessionId!==view.sessionId||Date.now()-permissionChoice.at>2000)return fail('请在输入栏的权限菜单中选择完全访问并确认风险。')
@@ -527,9 +651,11 @@
         case 'agentPresets/list':return ok({presets:Object.entries({standard:'标准模式',ptc:'PTC 模式',minimal:'极简模式',cordis:'创造模式'}).map(([id,name])=>({id,name,trust:'system',isDefault:id==='standard'}))})
         case 'session/projections': {
           const id=args[0]?.sessionId
-          if(!id || id===view.sessionId)return ok(projections(view))
+          // SessionManager.refreshProjections expects the tagged read result.
+          // Baseline/control frames keep their original untagged representation.
+          if(!id || id===view.sessionId)return ok({kind:'sequenced',...projections(view)})
           const row=view.sessions?.find(item=>item.id===id)
-          return row?ok({asOfSeq:-1,values:{title:row.title}}):fail('当前工作区找不到该会话')
+          return ok(row?{kind:'sequenced',asOfSeq:-1,values:{title:row.title}}:null)
         }
         case 'models/catalog':return ok(catalog(view))
         case 'goals/get':return ok(view.mode.goal||null)
@@ -550,6 +676,10 @@
         return
       }
       if (channel!=='/api') {unavailable(channel+'/'+endpoint);return}
+      if(endpoint==='speech/follow'||endpoint==='sessionAutoResume/watch'){
+        yield *followOptional(channel,endpoint,payload,signal,uplink)
+        return
+      }
       if(view?.nativeRemote&&!endpoint.startsWith('account/')){
         yield *nativeTransport.rpc.open(channel,endpoint,payload,signal,uplink)
         return

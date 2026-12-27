@@ -22,6 +22,23 @@ class WorkflowLifecycle(unittest.TestCase):
         self.runs.workflows[self.run.key] = self.run
         self.run.save()
 
+    def test_empty_artifact_is_preserved_without_a_client_terminal_override(self):
+        from history import History
+        w = self.run
+        history = History(str(Path(self.runs.workspace) / "history.sqlite"),
+                          str(Path(self.runs.workspace) / "project"), None)
+        self.addCleanup(history.close)
+        w.server = SimpleNamespace(history=history)
+        w.selection = dict(id="workflow-test")
+        w.finish({"status": "completed", "artifact": ""})
+        turn, = history.call(dict(op="load", sessionId=w.sid))["turns"]
+        self.assertEqual(turn["answer"], '""')
+        self.assertEqual(turn["workflowStep"]["runId"], w.key)
+        with self.assertRaises(ModelError) as caught:
+            history.call(dict(op="append", sessionId=w.sid, expectedTurnCount=1,
+                              nativeCompleted=True, turn={**turn, "id": "forged", "answer": ""}))
+        self.assertEqual(caught.exception.code, "invalid_request")
+
     def test_only_matching_session_can_stop_active_actor_once(self):
         w = self.run
         w.current = "first"

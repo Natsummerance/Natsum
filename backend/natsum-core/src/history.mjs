@@ -147,6 +147,17 @@ export class ConversationHistory {
     else db.prepare('INSERT OR REPLACE INTO session_objectives VALUES (?,?,?)').run(workspace,sessionId,JSON.stringify(value))
     return value
   }
+  exitPlanReadOnly({workspace,sessionId,activation,value}) {
+    return this.store.transaction(() => {
+      const saved = this.sessionObjectives({workspace,sessionId})
+      if (!saved?.plan?.active || (saved.planActivation ?? null) !== activation ||
+          value?.plan?.active !== false || value.planActivation !== undefined) {
+        fail('REVISION_CONFLICT','plan was changed before switching kernels')
+      }
+      this.sessionPermission({workspace,sessionId,value:'read-only'})
+      return this.sessionObjectives({workspace,sessionId,value})
+    })
+  }
   sessionPermission({workspace,sessionId,value}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)
     const db=this.store.db
@@ -223,6 +234,21 @@ export class ConversationHistory {
     this.store.db.prepare('UPDATE history_turns SET digest=?,turn_json=? WHERE workspace=? AND session_id=? AND turn_id=?').run(digest,json,workspace,sessionId,turn.id)
     return true
   }
+  replaceTail({workspace,sessionId,target,turn,nativeCompleted}) {
+    // The old job and its events remain immutable. Replace only the materialized
+    // head of this session after confirming its exact id in the same transaction.
+    this.assertSessionActive({workspace,sessionId})
+    const db=this.store.db, json=validateTurn(turn,nativeCompleted)
+    if(Buffer.byteLength(json)>24*1024*1024)fail('TOO_LARGE','turn exceeds 24 MiB')
+    const digest=createHash('sha256').update(json).digest('hex')
+    const changed=db.prepare(`UPDATE history_turns SET turn_id=?, digest=?, turn_json=?
+      WHERE workspace=? AND session_id=? AND turn_id=? AND ordinal=(
+        SELECT turn_count FROM history_sessions WHERE workspace=? AND session_id=?)`)
+      .run(turn.id,digest,json,workspace,sessionId,target,workspace,sessionId)
+    if(changed.changes!==1)fail('REVISION_CONFLICT','session head changed')
+    db.prepare('UPDATE history_sessions SET updated_at=max(updated_at,?) WHERE workspace=? AND session_id=?')
+      .run(turn.ended,workspace,sessionId)
+  }
   append({ workspace, sessionId, turn, expectedTurnCount, nativeCompleted = false }) {
     text(workspace, 'workspace'); text(sessionId, 'sessionId', 256)
     if (!Number.isSafeInteger(expectedTurnCount) || expectedTurnCount < 0) fail('INVALID_INPUT', 'expectedTurnCount is required')
@@ -241,7 +267,9 @@ export class ConversationHistory {
       if (count !== expectedTurnCount) fail('REVISION_CONFLICT', 'session turn count has changed')
       if (!session) {
         const named=db.prepare('SELECT title FROM session_titles WHERE workspace=? AND session_id=?').get(workspace,sessionId)
-        db.prepare('INSERT INTO history_sessions VALUES (?,?,?,?,?,?)').run(workspace, sessionId, named?.title??turn.text.slice(0, 80), turn.started, turn.ended, 0)
+        const step=turn.workflowStep
+        const hint=typeof step?.name==='string' && (step.launch || step.actorId) && step.name.trim() || turn.text
+        db.prepare('INSERT INTO history_sessions VALUES (?,?,?,?,?,?)').run(workspace, sessionId, named?.title??hint.slice(0, 80), turn.started, turn.ended, 0)
       }
       db.prepare('INSERT INTO history_turns VALUES (?,?,?,?,?,?)').run(workspace, sessionId, turn.id, count + 1, digest, json)
       db.prepare('UPDATE history_sessions SET turn_count=?, updated_at=? WHERE workspace=? AND session_id=?')
@@ -274,13 +302,14 @@ export class ConversationHistory {
     return { sessions }
   }
   /** Search only this authorized workspace's stored user and assistant text. */
-  search({ workspace, query = '', limit, offset }) {
+  search({ workspace, query = '', limit, offset, hiddenSessionIds = [] }) {
     text(workspace, 'workspace')
     if (typeof query !== 'string' || query.length > 512) fail('INVALID_INPUT', 'invalid search query')
     const needle = query.trim().toLocaleLowerCase(), [take, skip] = page(limit, offset)
     const rows = this.store.db.prepare(`SELECT s.session_id,s.title,s.created_at,s.updated_at,s.turn_count,t.turn_json
       FROM history_sessions s LEFT JOIN history_turns t ON s.workspace=t.workspace AND s.session_id=t.session_id
-      WHERE s.workspace=? ORDER BY s.updated_at DESC,s.session_id,t.ordinal`).iterate(workspace)
+      WHERE s.workspace=? AND s.session_id NOT IN (SELECT value FROM json_each(?))
+      ORDER BY s.updated_at DESC,s.session_id,t.ordinal`).iterate(workspace, JSON.stringify(hiddenSessionIds))
     const found = []
     let current
     const commit = () => {

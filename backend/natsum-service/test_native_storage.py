@@ -93,6 +93,32 @@ class NativeStorageTests(unittest.TestCase):
         self.assertEqual(result['kept'],[{'sessionId':'session','reason':'referenced'}]);self.assertTrue(path.exists())
         result=self.storage.purge_session_data(self.params(['session','child']))
         self.assertEqual({row['sessionId'] for row in result['deleted']},{'session','child'});self.assertFalse(child.exists())
+    def test_private_zcode_profile_preserves_unrelated_plugins_and_is_idempotent(self):
+        from zcode_home import SITE_PLUGIN, plugin_catalog
+        state=self.data/'native-controls/zcode'
+        config=self.data/'kernel-homes/zcode/.zcode/cli/config.json'
+        config.parent.mkdir(parents=True)
+        settings={'features':{'mcp':True},'preferences':{'mode':'unchanged'},
+                  'plugins':{'suppressedBuiltins':['other@official'],
+                             'enabledPlugins':{'zcode-site@local':True,SITE_PLUGIN:True}}}
+        config.write_text(json.dumps(settings))
+        prepare_zcode_home(self.data,state)
+        settings['plugins']['enabledPlugins'][SITE_PLUGIN]=False
+        settings['plugins']['suppressedBuiltins'].append(SITE_PLUGIN)
+        self.assertEqual(json.loads(config.read_text()),settings)
+        before=config.stat()
+        prepare_zcode_home(self.data,state)
+        self.assertEqual(config.stat().st_ino,before.st_ino)
+        self.assertEqual(config.stat().st_mtime_ns,before.st_mtime_ns)
+        other={'name':'zcode-site','marketplace':'local'}
+        source={'plugins':[other,{'id':SITE_PLUGIN}],'diagnostics':['untouched']}
+        self.assertEqual(plugin_catalog(source),{'plugins':[other],'diagnostics':['untouched']})
+        self.assertEqual(len(source['plugins']),2)
+        config.write_text('not valid json')
+        with self.assertRaises(ModelError):
+            prepare_zcode_home(self.data,state)
+        self.assertEqual(config.read_text(),'not valid json')
+
     def test_shared_zcode_plugin_link_is_not_charged_and_task_plan_tracks_its_identity(self):
         path=self.append();native=path/'zcode/native-state/authority'
         home=Path(prepare_zcode_home(self.data,native));shared=home/'plugins';(shared/'keep.txt').write_text('shared plugin')

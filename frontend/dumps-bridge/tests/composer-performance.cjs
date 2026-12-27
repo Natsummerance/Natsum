@@ -17,7 +17,10 @@ module.exports = async function checkComposerPerformance(page, { expectSpeed = f
   if (expectSpeed) assert.match(await details.innerText(), /TPS/)
   await page.keyboard.press('Escape')
   await details.waitFor({state: 'hidden'})
-  // DSH 分组：用量胶囊是纯文本读数，不再带弹窗；总用量与缓存命中的聚合值
-  // 进入上面的会话统计弹窗（数据缺席时行不渲染，这里只断言无按钮）。
-  assert.equal(await usage.locator('button').count(), 0)
+  await usage.getByRole('button').click()
+  const buckets = page.locator('[data-session-stats-usage]')
+  await buckets.waitFor()
+  assert.match(await buckets.innerText(), /输入|输出/)
+  await page.keyboard.press('Escape')
+  await buckets.waitFor({state:'hidden'})
 }

@@ -30,6 +30,9 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
     def _product_bootstrap(self,browser=False,native_browser=False,app_navigation=False):
         from service import Workspace
         from deeksuck_auth import AuthError
+        if native_browser:
+            before=self.server.preferences.call({},self.server.history)
+            self.server.preferences.call({'expectedRevision':before['revision'],'patch':{'gloom.toolSearchMode':'auto'}},self.server.history)
         server_errors=[]
         responses=[]
         parent_handler=self.server.RequestHandlerClass
@@ -43,6 +46,7 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
         frontend=Path(self.temp.name)/'frontend'
         shutil.copytree(ROOT/'backend/natsum-electron/dist/renderer',frontend/'assets/electron')
         shutil.copytree(ROOT/'frontend/gloom-app/natsum-web-dist/assets/dumps',frontend/'assets/dumps')
+        shutil.copyfile(ROOT/'frontend/gloom-app/natsum-web-dist/favicon.ico',frontend/'favicon.ico')
         (frontend/'assets/browser-probe.html').write_text('<!doctype html><title>Owned Browser fixture</title><body><p>Original browser reverse proof</p></body>')
         self.server.frontend=Workspace(str(frontend));self.addCleanup(self.server.frontend.close)
         def content(_token,params):
@@ -72,10 +76,10 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
                         common={'sessionId':'owned-browser-probe','workspaceKey':str(self.work),'workspacePath':str(self.work),
                                 'clientMode':'desktop-continuous','sessionContext':'live'}
                         serial=0
-                        def dispatch(method,params):
+                        def dispatch(method,params,workspace=None):
                             nonlocal serial
                             serial+=1;params={'requestId':'browser-fixture-'+str(serial),**params}
-                            return broker.dispatch('owned-browser-'+str(serial),method,params,str(self.work),self.bridge,cancelled=cancelled)
+                            return broker.dispatch('owned-browser-'+str(serial),method,params,workspace or str(self.work),self.bridge,cancelled=cancelled)
                         descriptors=dispatch('list',common)
                         target=next(row for row in descriptors if row['type']=='iab')
                         base={**common,'browserId':target['id'],'browserGeneration':target['generation'],'controlScopeId':'owned-browser-scope'}
@@ -84,15 +88,52 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
                             self.assertTrue(value['ok'],value);return value
                         execute({'method':'openScope'})
                         tab=execute({'method':'newTab'})['tab']['tabId']
-                        execute({'method':'navigate','tabId':tab,'url':self.server.origin+'/assets/browser-probe.html'})
+                        target_url=self.server.origin+'/assets/browser-probe.html'
+                        execute({'method':'navigate','tabId':tab,'url':target_url+'?private=1#local'})
                         snapshot=execute({'method':'snapshot','tabId':tab})
                         self.assertIn('Original browser reverse proof',json.dumps(snapshot))
+                        ambient=broker.ambient(common['sessionId'],str(self.work),self.bridge)
+                        self.assertEqual(ambient,{'browser':{'tabCount':1,'currentUrl':target_url}})
+                        self.assertIsNone(broker.ambient('different-session',str(self.work),self.bridge))
+                        if not native_browser and not app_navigation:
+                            from urllib.parse import quote
+                            from workspace_context import WorkspaceContexts
+                            from omlx import ModelError
+                            other=self.work.parent/'browser-project'
+                            other.mkdir()
+                            secondary=str(other.resolve())
+                            project=self.call('project','saveProject',{'roots':[secondary]})
+                            contexts=self.server.workspace_contexts=WorkspaceContexts(self.server)
+                            contexts.select(quote(secondary,safe=''))
+                            scope={**common,'workspacePath':secondary,'workspaceKey':secondary}
+                            target2=next(row for row in dispatch('list',scope,secondary) if row['type']=='iab')
+                            second={**scope,'browserId':target2['id'],'browserGeneration':target2['generation'],
+                                    'controlScopeId':'owned-project-2'}
+                            def execute2(command):
+                                result=dispatch('execute',{**second,'command':command},secondary)
+                                self.assertTrue(result['ok'],result)
+                                return result
+                            self.assertIsNone(broker.ambient(common['sessionId'],secondary,self.bridge))
+                            execute2({'method':'openScope'})
+                            tab2=execute2({'method':'newTab'})['tab']['tabId']
+                            execute2({'method':'navigate','tabId':tab2,'url':'about:blank'})
+                            self.assertEqual(broker.ambient(common['sessionId'],secondary,self.bridge),
+                                             {'browser':{'tabCount':1,'currentUrl':'about:blank'}})
+                            self.assertEqual(broker.ambient(common['sessionId'],str(self.work),self.bridge),ambient)
+                            execute2({'method':'releaseScope','closeTabs':True})
+                            self.call('project','deleteProject',project['id'])
+                            with self.assertRaises(ModelError) as expired:dispatch('list',scope,secondary)
+                            self.assertEqual(expired.exception.code,'browser_host_unavailable')
                         execute({'method':'releaseScope','closeTabs':True})
                         value={'originalBrowserGuest':True,'originalMainEngine':True,'commands':serial,'modelInferenceRequests':0}
                         if app_navigation:
                             scope={'workspacePath':str(self.work),'sessionId':'owned-app-navigation'}
                             self.call('agent','createSession',{**scope,'mode':'yolo','model':{'providerId':'oMLX','modelId':'fixture-model'}},executor='zcode')
-                            end=time.monotonic()+6
+                            # A blank prewarmed session is deliberately absent from the task index.
+                            self.call('agent','sendPrompt',{**scope,'inputId':'navigation-proof',
+                                'content':'Return the fixed native response.',
+                                'modelSelection':{'providerId':'oMLX','modelId':'fixture-model'}},executor='zcode')
+                            end=time.monotonic()+12
                             while time.monotonic()<end:
                                 tree=self.call('project','readTree',{})
                                 if any(row['taskId']==scope['sessionId'] for row in tree['tasks']):break
@@ -131,7 +172,7 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
                                     run=next((row for row in rows if row['requestId']=='actual-browser-main-request'),None)
                                     if run and run['state']!='running':break
                                     time.sleep(.03)
-                            self.assertEqual(phase,['search','browser']);self.assertEqual(run['state'],'completedSuccess',run)
+                            self.assertEqual(phase,['search','browser'],(run and (run['state'],run.get('error')),len(self.model.calls),reverse[-4:]));self.assertEqual(run['state'],'completedSuccess',run)
                             self.assertTrue(any(method=='interaction/browserList' for _,method in reverse),reverse)
                             self.assertTrue(any(method=='interaction/browserExecute' for _,method in reverse),reverse)
                             frames=list(self.server.runs.events('actual-browser-main-request'))
@@ -156,7 +197,9 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
             if browser:self.assertTrue(proof['browserProof']['originalBrowserGuest'])
         self.assertEqual(server_errors,[])
         self.assertFalse([path for path,status in responses if status==404])
-        if not native_browser:self.assertFalse([p for p,_ in self.model.calls if p.endswith(('/chat/completions','/messages','/responses'))])
+        if not native_browser:
+            generations=[p for p,_ in self.model.calls if p.endswith(('/chat/completions','/messages','/responses'))]
+            self.assertEqual(len(generations),1 if app_navigation else 0)
     def test_local_plugin_marketplace(self):
         # This market lives in the isolated test profile. All install and uninstall
         # requests go through the same ZCode control process used by the window.
@@ -226,6 +269,12 @@ class ElectronOriginalOwnerTests(unittest.TestCase):
             self.assertEqual([row['gen'] for row in proof['generations']], [1, 2])
             self.assertTrue(proof['disposed'])
             self.assertEqual([g['mentions'] for g in proof['generations']],[3,3])
+            catalog=json.loads((ROOT/'backend/natsum-electron/dist/service-catalog.json').read_text())
+            ports={'extensions','extensionViews','extensionGrants','genUi','pluginUiBridge','pluginUiSampling','pluginUiAppTools'}
+            exposed={row['service'] for row in catalog if row['service'] in ports}
+            self.assertEqual(exposed,ports)
+            bindings=[row['service']+'.'+key for row in catalog if row['service'] in ports for key in row['members']]
+            self.assertTrue(all(row['members'] for row in catalog if row['service'] in ports))
             for generation in proof['generations']:
-                self.assertGreaterEqual(len(set(generation['hostBindings'])),50)
+                self.assertCountEqual(generation['hostBindings'],bindings)
         self.assertFalse([path for path, _ in self.model.calls if path.endswith(('/chat/completions', '/messages', '/responses'))])

@@ -24,11 +24,16 @@ function jobs(workspace){
 function dispatch(r){
  if(r.op==='readQueue'){
   const row=store.db.prepare('SELECT body FROM natsum_pending_queue WHERE workspace=?').get(r.workspace);
-  return row?JSON.parse(row.body):[];
+  const saved=row?JSON.parse(row.body):[];
+  const state=Array.isArray(saved)?{items:saved,sessions:{}}:saved;
+  return r.withState?state:state.items;
  }
  if(r.op==='writeQueue'){
-  if(!r.items.length)store.db.prepare('DELETE FROM natsum_pending_queue WHERE workspace=?').run(r.workspace);
-  else store.db.prepare('INSERT OR REPLACE INTO natsum_pending_queue(workspace,body) VALUES(?,?)').run(r.workspace,JSON.stringify(r.items));
+  // Commit the order, per-session revisions and command receipts together.
+  // A pre-upgrade ledger contains only an array, still accepted by readQueue.
+  const sessions=r.sessions??{};
+  if(!r.items.length&&!Object.keys(sessions).length)store.db.prepare('DELETE FROM natsum_pending_queue WHERE workspace=?').run(r.workspace);
+  else store.db.prepare('INSERT OR REPLACE INTO natsum_pending_queue(workspace,body) VALUES(?,?)').run(r.workspace,JSON.stringify({items:r.items,sessions}));
   return true;
  }
  if(r.op==='open'){
@@ -53,6 +58,16 @@ function dispatch(r){
   if(r.turn)history.reviseRunProjection({workspace:job.request.workspace,sessionId:job.request.guiSessionId,turn:r.turn});
   return sequence;
  });
+ if(r.op==='rewind')return store.transaction(()=>{
+  return r.updates.map(update=>{
+   const job=store.getJob(update.jobId);
+   if(job.request.workspace!==r.workspace||job.request.guiSessionId!==r.sessionId||job.request.initialTurn.id!==update.turn.id)
+    throw Error('Mismatched file checkpoint owner');
+   const sequence=dispatch({op:'frame',jobId:job.jobId,eventId:uuid(),frame:r.frame});
+   if(!history.reviseRunProjection({workspace:r.workspace,sessionId:r.sessionId,turn:update.turn}))throw Error('Missing original turn');
+   return sequence;
+  });
+ });
  if(r.op==='settle')return store.transaction(()=>{
   const job=store.getJob(r.jobId);
   if(r.state==='cancelled' && job.state!=='cancelling')store.requestCancel({jobId:r.jobId,requestId:'cancel-final:'+r.jobId});
@@ -60,7 +75,11 @@ function dispatch(r){
   if(r.turn){
    let loaded;try{loaded=history.load({workspace:job.request.workspace,sessionId:job.request.guiSessionId});}
    catch(error){if(error.code!=='NOT_FOUND')throw error;loaded={turns:[]};}
-   history.append({workspace:job.request.workspace,sessionId:job.request.guiSessionId,expectedTurnCount:loaded.turns.length,turn:r.turn,nativeCompleted:r.terminalFrame?.kind==='done'&&r.state==='completed'});
+   const projection={workspace:job.request.workspace,sessionId:job.request.guiSessionId,expectedTurnCount:loaded.turns.length,turn:r.turn,nativeCompleted:r.terminalFrame?.kind==='done'&&r.state==='completed'};
+   if(r.turn.replacesTurnId && loaded.turns.at(-1)?.id===r.turn.replacesTurnId)
+    history.replaceTail({...projection,target:r.turn.replacesTurnId});
+   else if(r.turn.replacesTurnId)throw Error('Session head changed while replaying');
+   else history.append(projection);
   }
   return [{kind:'run_end',turn:r.turn},r.terminalFrame||{kind:'done'}].map(frame=>{
    const sequence=dispatch({op:'frame',jobId:r.jobId,eventId:uuid(),frame});return {...frame,sequence,seq:sequence};

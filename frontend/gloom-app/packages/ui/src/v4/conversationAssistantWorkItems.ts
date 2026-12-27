@@ -4,6 +4,8 @@ import * as workflowToolNames from "@/lib/workflowToolNames.js";
 import { isGloomCuaToolName } from "@/lib/cuaPermissionAction.js";
 import { joinFilePath } from "@/lib/path.js";
 import { readRawToolCallFileSummaries } from "@/ToolCallBlocks/fileSummaries.js";
+import { readMcpToolPresentation } from "@/ToolCallBlocks/renderers/mcp.js";
+import { buildReadSummary } from "@/ToolCallBlocks/renderers/read.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import type { ConversationRow, SubagentRow, ToolCallRow } from "@gloom/shared/gloom-protocol-v4";
 import { isShellToolCallAwaitingCommand } from "@/lib/exploreToolCall.js";
@@ -12,16 +14,15 @@ import {
   type ConversationReasoningVisibility,
 } from "@/v4/conversationRowContext.js";
 import type { AssistantWorkRow } from "@/v4/conversationTurnRenderUnits.js";
-import { toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
+import { isAgentToolName, toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
 
 export type ConversationAssistantWorkRenderItem =
   | { kind: "row"; key: string; row: AssistantWorkRow }
   | { kind: "agentToolCall"; key: string; row: ToolCallRow; subagentRow: SubagentRow };
 
-const SUBAGENT_TOOL_NAMES = new Set(["Agent", "Task", "subagent"]);
 const isToolCallRow = (row: AssistantWorkRow): row is ToolCallRow => row.kind === "toolCall";
 const isAgentToolCallRow = (row: AssistantWorkRow): row is ToolCallRow =>
-  isToolCallRow(row) && SUBAGENT_TOOL_NAMES.has(row.toolName);
+  isToolCallRow(row) && isAgentToolName(row.toolName);
 
 function shouldDeferUnclassifiedShellToolCall(row: AssistantWorkRow): boolean {
   if (!isToolCallRow(row) || (row.status !== "inputStreaming" && row.status !== "running")) {
@@ -149,7 +150,11 @@ export function getAssistantSummaryToolCategory(
 }
 
 function resolveAssistantSummaryToolCategory(row: ToolCallRow): AssistantSummaryToolCategory {
-  const tool = toolCallRowToLegacyNode(row).toolCall;
+  const display = row.output?.display ?? row.display;
+  // 插件卡片有自己的交互与固定规则，不能被相邻的普通 MCP 调用收进统计。
+  if (display?.kind === "mcp_tool" && (display.ui || display.unavailable)) return null;
+  const toolCallNode = toolCallRowToLegacyNode(row);
+  const { toolCall: tool } = toolCallNode;
   // 复用专用 renderer 的名字判定，避免 snake_case workflow 被通用 list/search 归类吞掉。
   if (Object.values(workflowToolNames).some((matches) => matches(tool))) return null;
   // 会话工具保留独立类别以维持代表图标优先级，统计时按调用次数合入执行数量。
@@ -163,14 +168,27 @@ function resolveAssistantSummaryToolCategory(row: ToolCallRow): AssistantSummary
   )
     return "run";
   if (family === "file-write") return "change";
-  // MCP 工具（mcp__server__tool）未落入已知 family 时按名称启发归类，
-  // 使其与相邻工作行一起进入折叠组，而不是单独成行不折叠。
-  const mcp = /^mcp__(?:plugin_)?[a-z0-9_]+?__([a-z0-9_]+)$/i.exec(tool.toolName ?? "");
+  // 旧正则丢掉带点号或连字符的服务以及只有 display 的 MCP，导致同一批工具被拆散。
+  // 与原生卡片共用展示身份，仍保留原始调用行和各自的详情。
+  const mcp = readMcpToolPresentation({ toolCallNode });
   if (mcp) {
-    const tokens = (mcp[1] ?? "").split("_").join(" ");
-    return /search|web|fetch|query|browse|crawl/.test(tokens) ? "explore" : "run";
+    return /search|web|fetch|query|browse|crawl/i.test(mcp.toolName) ? "explore" : "run";
+  }
+  if (family === "session-context") return "explore";
+  // 第三方内核的普通调用可能没有 Gloom 工具族。只收纳无专用载荷的执行行，
+  // 问答、切换模式、计划、工作流及智能体仍由各自的交互组件独立呈现。
+  if (family === "unknown" && !display && tool.toolName &&
+      !/^(?:ask|question|request_user_input|enter_?plan_?mode|switch_?mode|plan_?enter)$/i.test(tool.toolName)) {
+    return "run";
   }
   return null;
+}
+
+export function needsToolAttention(row: AssistantWorkRow): boolean {
+  if (row.kind !== "toolCall") return false;
+  const display = row.output?.display ?? row.display;
+  return row.status === "pendingApproval" || row.status === "error" ||
+    (display?.kind === "mcp_tool" && (display.ui?.isError === true || !!display.unavailable));
 }
 
 /** 正文、Workflow、Subagent 与未归类工具是边界；不重新拼接真实工具关系。 */
@@ -232,6 +250,70 @@ function summaryFilePath(path: string, workspacePath?: string): string {
   return root + (root && !root.endsWith("/") && parts.length ? "/" : "") + parts.join("/");
 }
 
+function incompleteAction(row: ToolCallRow, completed: boolean) {
+  if (row.status === "cancelled") return "cancelled";
+  if (row.status !== "pendingApproval" && needsToolAttention(row)) return "failed";
+  if (completed && row.status !== "success") return "unfinished";
+  return undefined;
+}
+
+function actionLabels(intl: IntlInstance, counts: Record<string, number>): string[] {
+  return Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([action, count]) =>
+      intl.formatMessage(
+        { id: `chat.summaryGroup.action.${action}.${count === 1 ? "one" : "other"}` },
+        { count },
+      ),
+    );
+}
+
+/** 外层只描述这个工作段内被收起的操作。路由、文件名、命令和工具输出不参与文案。 */
+export function formatAssistantHistoryActions(
+  rows: readonly AssistantWorkRow[],
+  intl: IntlInstance,
+  workspacePath?: string,
+): string {
+  const counts = {
+    failed: 0, cancelled: 0, unfinished: 0,
+    read: 0, explore: 0, run: 0, edit: 0, call: 0,
+  };
+  const reads = new Set<string>();
+  for (const row of rows) {
+    if (row.kind !== "toolCall") continue;
+    const category = getAssistantSummaryToolCategory(row);
+    if (!category) continue;
+    const status = incompleteAction(row, true);
+    if (status) {
+      counts[status]++;
+      continue;
+    }
+    if (category === "change") {
+      // 同一次补丁可以涉及多个文件。路径缺失时只知道这一次写操作。
+      const paths = changedPaths(row).map((path) => summaryFilePath(path, workspacePath));
+      counts.edit += new Set(paths).size || 1;
+      continue;
+    }
+    const tool = toolCallRowToLegacyNode(row).toolCall;
+    const family = resolveToolCallIdentity(tool).family;
+    if (category === "explore") {
+      const read = family === "file-read" ? buildReadSummary(tool) : null;
+      if (read?.entryType === "file" && read.path) {
+        reads.add(summaryFilePath(read.path, workspacePath));
+      } else {
+        counts.explore++;
+      }
+    } else if (family === "shell") {
+      counts.run++;
+    } else {
+      counts.call++;
+    }
+  }
+  counts.read = reads.size;
+  const text = actionLabels(intl, counts).join(intl.formatMessage({ id: "chat.summaryGroup.separator" }));
+  return text.slice(0, 1).toUpperCase() + text.slice(1);
+}
+
 export function formatAssistantSummaryStatistics(
   items: readonly ConversationAssistantWorkRenderItem[],
   intl: IntlInstance,
@@ -242,9 +324,17 @@ export function formatAssistantSummaryStatistics(
     run = 0,
     unresolved = 0;
   const files = new Set<string>();
+  const incomplete = { failed: 0, cancelled: 0, unfinished: 0 };
   for (const item of items) {
     const category =
       item.kind === "agentToolCall" ? null : getAssistantSummaryToolCategory(item.row);
+    if (category && item.row.kind === "toolCall") {
+      const status = incompleteAction(item.row, completed);
+      if (status) {
+        incomplete[status]++;
+        continue;
+      }
+    }
     if (category === "explore") explore++;
     // 统计工具调用，不统计返回的目标数；同一会话的多次操作也分别计数。
     if (category === "run" || category === "session") run++;
@@ -273,7 +363,7 @@ export function formatAssistantSummaryStatistics(
       ),
     );
   return (
-    parts.join(intl.formatMessage({ id: "chat.summaryGroup.separator" })) ||
+    [...actionLabels(intl, incomplete), ...parts].join(intl.formatMessage({ id: "chat.summaryGroup.separator" })) ||
     intl.formatMessage({ id: "chat.summaryGroup.reasoning" })
   );
 }
@@ -343,6 +433,7 @@ export function getAssistantSummaryChangeFiles(
     const category = getAssistantSummaryToolCategory(item.row);
     if (category && category !== "change") return undefined;
     if (category !== "change" || item.row.kind !== "toolCall") continue;
+    if (incompleteAction(item.row, true)) return undefined;
     const summaries = fileSummaries(item.row);
     if (!summaries.length) unresolved++;
     for (const file of summaries) {

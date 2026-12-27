@@ -1,7 +1,9 @@
+import { builtinPluginId } from "@/lib/pluginStoreNavigation.js";
+
 export const MIN_PREVIEW_PANE_HEAVY_CONTENT_VISIBLE_INLINE_SIZE_PX = 96;
 
 /** 「打开标签页」里内置的 Sites 入口打开的官方插件（只有一个 surface）。 */
-export const SITES_PLUGIN_ID = "gloom-site@gloom-plugins-official";
+export const SITES_PLUGIN_ID = builtinPluginId("gloom-site@gloom-plugins-official");
 
 export type OpenTabLauncherItemId =
   | "sites"

@@ -50,4 +50,48 @@ class NativeHistoryRead(unittest.TestCase):
         self.assertEqual(self.model.calls,[])
 
 
+    def test_native_side_sessions_restore_on_their_parent_without_leaking_to_search(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from uuid import uuid4
+
+        def append(sid,answer):
+            turn=dict(id=uuid4().hex,text='Neutral prompt',answer=answer,reasoning='',model='fixture-model',
+                      provider='oMLX',executor='pi',state='completedSuccess',started=100,ended=200)
+            self.server.history.call(dict(op='append',sessionId=sid,turn=turn,expectedTurnCount=0))
+
+        def side(sid,command):
+            return self.call('agent','sendConversationCommandV4',dict(sessionId=sid,localRow=True,
+                envelope=dict(type='createSelectionSideSession',sessionId=sid,clientId='desktop',
+                              commandId=command,issuedAt=1985227200000,payload={})))
+
+        append('parent','Parent proof')
+        append('unrelated','Unrelated proof')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies=[r.result() for r in (pool.submit(side,'parent','create-side'),pool.submit(side,'parent','create-side'))]
+        self.assertEqual(sorted(r['status'] for r in replies),['accepted','duplicate'])
+        self.assertEqual(replies[0]['result'],replies[1]['result'])
+        child=replies[0]['result']['sessionId']
+        self.assertEqual(self.history(dict(op='load',sessionId=child))['turns'],[])
+        append(child,'side-answer-only')
+        draft=side('parent','separate-draft')['result']['sessionId']
+        for actor in list(self.server.native_actors.actors.values()):actor.close()
+        self.server.native_services.close()
+        self.server.native_services=NativeServices(self.server)
+        self.assertEqual(side('parent','create-side')['result']['sessionId'],child)
+        main=self.history(dict(op='load',sessionId='parent'))
+        self.assertEqual(main['selectionSideSessionIds'],[draft,child])
+        self.assertEqual([item['hasMessages'] for item in main['selectionSideSessions']],[False,True])
+        self.assertNotIn('side-answer-only',json.dumps(main))
+        self.assertNotIn('selectionSideSessionIds',self.history(dict(op='load',sessionId='unrelated')))
+        self.assertEqual(self.history(dict(op='load',sessionId=child))['parentSessionId'],'parent')
+        for op in ('list','search'):
+            visible={self.history(dict(op=op,limit=1,offset=i))['sessions'][0]['id'] for i in range(2)}
+            self.assertEqual(visible,{'parent','unrelated'})
+        self.assertEqual(self.history(dict(op='search',query='side-answer-only'))['total'],0)
+        stored=next(row for row in self.server.history.call(dict(op='list'))['sessions'] if row['id']==child)
+        self.history(dict(op='purge',sessionId=child,expectedTurnCount=stored['turnCount'],expectedUpdatedAt=stored['updatedAt']))
+        self.assertEqual(self.history(dict(op='load',sessionId='parent'))['selectionSideSessionIds'],[draft])
+        self.assertEqual(self.model.calls,[])
+
+
 if __name__=='__main__':unittest.main()

@@ -92,4 +92,54 @@ class NativeUsageTest(unittest.TestCase):
         self.assertIn('prompt_tokens',row['turn']['usageDiagnostics']['incompleteCounters'])
 
 
+    def test_model_steps_keep_exact_tool_ids_timing_and_separate_output(self):
+        row={'turn':{}}
+        deltas=[]
+        def append(event):
+            project_usage(row,event)
+            deltas.append(event['modelCall'])
+        first=UsageObserver('/v1/responses','text/event-stream',append)
+        first.event({'type':'response.output_item.added','item':{
+            'type':'function_call','id':'itemA','call_id':'callA','arguments':'must not leak'}})
+        first.event({'type':'response.function_call_arguments.delta','delta':'private'})
+        first.event({'response':{'usage':{'input_tokens':20,'output_tokens':3}}})
+        first.event({'response':{'usage':{'input_tokens':20,'output_tokens':4}}})
+        first.finish(True)
+        second=UsageObserver('/v1/messages','text/event-stream',append)
+        second.event({'type':'content_block_start','content_block':{'type':'tool_use','id':'toolB'}})
+        second.event({'type':'content_block_delta','delta':{'type':'text_delta','text':'private'}})
+        second.event({'message':{'usage':{'input_tokens':12,'cache_read_input_tokens':30,'output_tokens':9}}})
+        second.finish(True)
+        project_usage(row,{'scope':'turn','usage':{'prompt_tokens':62,'completion_tokens':13,'model_steps':2}})
+        a,b=row['turn']['modelCalls']
+        self.assertEqual(a['toolCallIds'],['itemA','callA'])
+        self.assertEqual(b['toolCallIds'],['toolB'])
+        self.assertEqual([n['usage']['prompt_tokens'] for n in (a,b)],[20,42])
+        self.assertEqual([n['usage']['completion_tokens'] for n in (a,b)],[4,9])
+        self.assertEqual(row['turn']['usage']['completion_tokens'],13)
+        self.assertEqual(row['turn']['usage']['last_prompt_tokens'],42)
+        for call in (a,b):
+            self.assertEqual(call['state'],'completed')
+            self.assertLessEqual(call['startedAt'],call['firstTokenAt'])
+            self.assertLessEqual(call['firstTokenAt'],call['endedAt'])
+        self.assertNotIn('private',json.dumps(deltas))
+        self.assertNotIn('must not leak',json.dumps(deltas))
+        self.assertEqual(deltas[0]['state'],'running')
+        self.assertEqual(deltas[0]['usage'],{})
+
+    def test_overlapping_model_calls_do_not_double_count_or_infer_streaming(self):
+        row={'turn':{}}
+        emit=lambda event:project_usage(row,event)
+        first=UsageObserver('/v1/chat/completions','text/event-stream',emit)
+        second=UsageObserver('/v1/chat/completions','application/json',emit)
+        second.data(b'{"choices":[{"message":{"content":"sensitive"}}],"usage":{"completion_tokens":5}}')
+        second.finish(True)
+        first.event({'choices':[{'delta':{'tool_calls':[{'id':'tool1'},{'id':'tool2'}]}}]})
+        first.finish(False,cancelled=True)
+        a,b=row['turn']['modelCalls']
+        self.assertEqual(a['toolCallIds'],['tool1','tool2'])
+        self.assertEqual([a['state'],b['state']],['cancelled','completed'])
+        self.assertNotIn('firstTokenAt',b)
+        self.assertEqual(row['turn']['usage']['completion_tokens'],5)
+
 if __name__=='__main__':unittest.main()

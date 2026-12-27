@@ -75,17 +75,18 @@ def wire_body(protocol,model,messages,tools,maximum):
     raise ModelError(409,'model_protocol_adapter_missing','此模型协议的工作区文本适配尚未接入')
 
 
-def generate_workspace_text(server,bridge,params):
+def generate_workspace_text(server,bridge,params,*,sampling=None):
     selection=params.get('selection') or server.preferences.call({},server.history)['values'].get('gloom.nativeModelSelection')
     if not isinstance(selection,dict):raise ModelError(409,'model_required','请先选择模型')
     model=next((row for row in bridge.models() if row['provider']==selection.get('providerId') and row['id']==selection.get('modelId')),None)
     if model is None:raise ModelError(404,'model_unavailable','所选模型已不可用')
     messages=copy.deepcopy(params.get('messages') or [{'role':'user','content':params.get('prompt','')}])
     if params.get('prompt') and params.get('messages'):messages.append({'role':'user','content':params['prompt']})
-    if not messages or any(not isinstance(row.get('content'),str) for row in messages) or len(json.dumps(messages,ensure_ascii=False).encode())>4*1024*1024:
+    if not messages or any(not isinstance(row.get('content'),str) for row in messages) or (sampling is None and len(json.dumps(messages,ensure_ascii=False).encode())>4*1024*1024):
         raise ModelError(400,'invalid_text_request','文本消息为空、格式错误或超过容量')
     options=copy.deepcopy(selection.get('options') or {})
     if not isinstance(options,dict):raise ModelError(400,'invalid_model','模型选项格式无效')
+    if sampling is not None:options=sampling.options(model,options)
     maximum=params.get('maxOutputTokens',options.get('maxOutputTokens',model.get('maxOutputTokens')))
     request_id=params.get('requestId') or params.get('operationId') or 'text:'+uuid4().hex
     request={'requestId':request_id,'model':model['id'],'effort':options.get('reasoningLevel',model.get('defaultEffort')),
@@ -99,6 +100,9 @@ def generate_workspace_text(server,bridge,params):
     try:
         protocol=getattr(active,'model_api_type',None) or 'openai-chat-completions'
         path,body=wire_body(protocol,model['id'],messages,params.get('tools') or [],maximum)
+        if sampling is not None:
+            sampling.bind(active,request,payload,bridge)
+            sampling.project(protocol,body)
         frozen=getattr(active,'model_bridge',bridge)
         if hasattr(frozen,'map_payload'):body=frozen.map_payload(body,active)
         elif payload.get('reasoning_effort'):

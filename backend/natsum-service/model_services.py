@@ -45,6 +45,13 @@ class LocalModelServices:
         from pi_config import apply_client_policy
         native=[m for m in result.values() if m.get('service')!='personal']
         return apply_client_policy(native)+[m for m in result.values() if m.get('service')=='personal']
+    def route_bridge(self,model,effort=None):
+        """Use the exact catalog entry, including its account, for model-directed routing."""
+        if model['service']=='personal':return self.personal.select(model['provider'],model['id'],effort)
+        if model['service']=='deeksuck':
+            if self.account_bridge is None:raise ModelError(401,'login_required','请先登录 DeekSuck 账号')
+            return self.account_bridge
+        return self.splash if model['service']=='splash' else self.primary
     def begin(self,params,*,route=None,provider=None):
         request_id=params.get("requestId")
         if not isinstance(request_id,str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}",request_id):
@@ -60,10 +67,7 @@ class LocalModelServices:
             if len(matches)>1:raise ModelError(400,'ambiguous_model','请同时指定模型供应商')
             model=next(iter(matches),None)
             if model is None:raise ModelError(404,"model_unavailable","所选模型已从本地服务移除")
-            bridge=(self.personal.select(model['provider'],model['id'],params.get('effort'))
-                    if model['service']=='personal' else self.account_bridge
-                    if model['service']=='deeksuck' else self.splash
-                    if model['service']=='splash' else self.primary)
+            bridge=self.route_bridge(model,params.get('effort'))
             active,payload=bridge.begin(params,route=route)
             active.provider=model['provider']
             active.model_bridge=bridge

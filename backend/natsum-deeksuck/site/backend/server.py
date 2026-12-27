@@ -35,7 +35,7 @@ COOKIE = 'deeksuck_session'
 MAX_JSON = 16 * 1024 * 1024
 MAX_UPLOAD = 20 * 1024 * 1024
 # Only capabilities already recorded in the workspace's own short acceptance.
-VISION_MODELS = {'qwen-flash-q8', '27b-heretic'}
+VISION_MODELS = {'glimmer15-atomicchat-q8', '27b-heretic'}
 
 
 def units(value, positive=False):
