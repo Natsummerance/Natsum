@@ -8,6 +8,12 @@ from uuid import uuid4
 
 
 def exercise(action,server,post,sid,kernel,model,work,marker):
+    if action=='mode-browser':
+        from live_mode_transitions import exercise_browser
+        return exercise_browser(server,model,work)
+    if action=='mode-matrix':
+        from live_mode_transitions import exercise as verify_modes
+        return verify_modes(server,post,sid,model,work)
     if action in ('scheduled-mode','auto-plan','model-plan'):
         from live_dispatch_modes import exercise as check_dispatch
         return check_dispatch(action,server,post,sid,kernel,model,work,marker)

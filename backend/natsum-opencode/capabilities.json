@@ -15,6 +15,17 @@
   "parallelTools": true,
   "dumpsModes": false,
   "planMode": true,
+  "permissionModes": {
+    "read-only": "build + 只读规则",
+    "workspace-write": "build + 工作区规则",
+    "danger-full-access": "build + allow",
+    "plan": "plan + 只读规则"
+  },
+  "approvalPermissionModes": {
+    "read-only": "build + 只读规则 + ask",
+    "workspace-write": "build + 工作区规则 + ask",
+    "plan": "plan + 只读规则 + ask"
+  },
   "goals": true,
   "runRecords": true,
   "nativePlan": true,

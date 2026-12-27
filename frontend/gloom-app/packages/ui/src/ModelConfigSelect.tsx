@@ -104,6 +104,7 @@ export interface ModelSelectFooterAction {
   /** 悬停气泡：选项名保持简短，行为细节只在悬停或键盘聚焦到该项时给出。 */
   tooltip?: string;
   selected?: boolean;
+  disabled?: boolean;
   onSelect?: () => void;
 }
 
@@ -911,23 +912,45 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
           ) : null}
           {renderedFooterActions.length > 0 ? (
             <div className="sticky bottom-0 z-10 bg-menu after:absolute after:left-0 after:top-full after:h-1 after:w-full after:bg-menu after:content-['']">
-              {hasSelectableModel ? <DropdownMenuSeparator /> : null}
+              {hasSelectableModel && (composerOptions
+                ? <div role="separator" className="-mx-1 my-1 h-px shrink-0 bg-border/50" />
+                : <DropdownMenuSeparator />)}
               {renderedFooterActions.map((action) => {
-                const item = (
-                  <DropdownMenuItem
-                    key={action.key}
-                    className="min-h-8 gap-2 px-2"
-                    data-model-footer-action={action.key}
-                    data-model-footer-action-selected={action.selected ? "true" : undefined}
-                    onSelect={() => {
-                      handlePopoverOpenChange(false);
-                      action.onSelect?.();
-                    }}
-                  >
+                // 输入框菜单已使用 Popover。在它下面直接挂 Radix MenuItem 缺少 Menu 上下文，
+                // 只有支持团队的内核才会在打开模型列表时触发整块会话崩溃。
+                const select = () => {
+                  if (action.disabled) return;
+                  handlePopoverOpenChange(false);
+                  action.onSelect?.();
+                };
+                const props = {
+                  disabled: action.disabled,
+                  "data-model-footer-action": action.key,
+                  "data-model-footer-action-selected": action.selected ? "true" : undefined,
+                };
+                const content = (
+                  <>
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>
                     {action.selected ? (
                       <CheckIcon className="size-4 text-foreground-subtle" />
                     ) : null}
+                  </>
+                );
+                const item = composerOptions ? (
+                  <Button
+                    key={action.key}
+                    type="button"
+                    variant="ghost"
+                    className="min-h-8 w-full justify-start gap-2 px-2 text-left"
+                    aria-pressed={action.selected}
+                    onClick={select}
+                    {...props}
+                  >
+                    {content}
+                  </Button>
+                ) : (
+                  <DropdownMenuItem key={action.key} className="min-h-8 gap-2 px-2" onSelect={select} {...props}>
+                    {content}
                   </DropdownMenuItem>
                 );
                 return action.tooltip ? (

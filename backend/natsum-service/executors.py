@@ -11,6 +11,7 @@ from pathlib import Path
 
 from omlx import ModelError
 import kernel_install
+from kernel_modes import permission_modes
 from routing import KERNELS, task_kind, task_requirements, requests_team, preference, model_choice
 from native import WORKERS, installed
 
@@ -39,7 +40,12 @@ def preset_capabilities(caps, preset):
 
 def _eligible(caps, preset, requirements):
     active = preset_capabilities(caps, preset)
-    return all(active.get(key) is True for key in requirements)
+    # 能力布尔值不能代替原生模式绑定。个人规则、模型决定和最终分派共用此过滤器。
+    bindings = permission_modes(active)
+    if "nativePlan" in requirements and "plan" not in bindings:
+        return False
+    return all((key.removeprefix("permission:") in bindings if key.startswith("permission:") else active.get(key) is True)
+               for key in requirements)
 
 
 def route_task(params, model, task, preferences, messages, bridge, *, modes=None):
@@ -48,6 +54,8 @@ def route_task(params, model, task, preferences, messages, bridge, *, modes=None
     preset = task.get("routingPreset", task.get("preset", "standard"))
     requirements = list(task.get("requirements", ()))
     if task.get("planActive"):requirements.append("nativePlan")
+    if task.get("permission") is not None:
+        requirements.append("permission:" + task["permission"])
     if (params.get("executor", "auto") in ("auto", "model") and task.get("teamEnabled")
             and not task.get("controlOnly") and requests_team(messages)):
         requirements.append("teams")

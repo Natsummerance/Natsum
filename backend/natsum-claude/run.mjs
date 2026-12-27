@@ -1,4 +1,4 @@
-import {sdkPermissions} from './permissions.mjs';
+import {observePermissionMode,sdkPermissions} from './permissions.mjs';
 import {ClaudeToolCalls} from './tool-calls.mjs';
 // Official Claude Agent SDK: native tools, persisted sessions, compaction and approval callbacks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
@@ -54,6 +54,7 @@ try{
   try{const status=await nativeStatus();if(!(status.modelActive>0)&&!background.size&&Date.now()-lastActivity>=600)finishInput();}catch{}finally{checking=false;}
  },100);
  for await(const m of session){
+  observePermissionMode(runtime,m);
   lastActivity=Date.now();
   if(m.type==='system'&&m.subtype==='background_tasks_changed'){
    background.clear();for(const task of m.tasks??[])if(!task.ambient)background.set(task.task_id,task);

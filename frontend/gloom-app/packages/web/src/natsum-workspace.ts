@@ -67,9 +67,25 @@ export async function* readEvents(response: Response) {
   }
 }
 
+// 只有网站挂载的工作区握手和运行快照可以判定整台设备失权。模型、工具或文件拒绝不能退出账户。
+export function checkPocketAccess(status:number, body:unknown) {
+  if (typeof window==="undefined" || !window.__NATSUM_POCKET__ ||
+      !/^\/natsum\/(?:devices\/[a-f0-9]{32}\/)?$/.test(window.__NATSUM_BASE_PATH__??"")) return;
+  const code=(body as {error?:{code?:unknown}}|null)?.error?.code;
+  // 网关与桌面会分别检查设备归属。切换账号时，桌面的拒绝可能先于网关的禁用通知到达。
+  if (typeof code==="string" && (
+    (status===401 && ["unauthorized","device_session_expired"].includes(code)) ||
+    (status===403 && ["forbidden","account_disabled","device_owner_mismatch","remote_owner_mismatch"].includes(code)) ||
+    (status===404 && code==="device_not_found") ||
+    (status===409 && ["device_disabled","device_revoked"].includes(code))
+  )) window.dispatchEvent(new Event("natsum:pocket-access-lost"));
+}
+
 export async function localValue<T>(action: string, params: object): Promise<T> {
   const response = await requestLocal(action, params, AbortSignal.timeout(15000));
   const body = await response.json();
+  if (!response.ok && action==="runs" && "op" in params && params.op==="snapshot")
+    checkPocketAccess(response.status,body);
   if (!response.ok || !body || !("value" in body)) throw serviceError(response.status, body?.error);
   return body.value;
 }

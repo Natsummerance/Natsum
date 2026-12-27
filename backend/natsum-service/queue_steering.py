@@ -56,10 +56,12 @@ def guide(owner, sid, item, principal, remote_client):
             return None, 'guide_requires_plain_text'
         from modes import MODE_PERMISSIONS, limit_permission
         current = getattr(active,'runtime_context',{}) or {}
-        permission = current.get('permission')
+        permission = turn.get('permission', current.get('permission'))
+        plan = turn.get('planActive',bool(current.get('planMode')))
         mode = item.get('mode')
-        if (('planEnabled' in item and item['planEnabled']!=bool(current.get('planMode')))
-                or item.get('mode')=='plan' and not current.get('planMode')
+        if (('planEnabled' in item and item['planEnabled']!=plan)
+                or item.get('mode')=='plan' and not plan
+                or limit_permission(permission,item.get('permissionCeiling')) != permission
                 or limit_permission(permission, mode) != permission
                 or MODE_PERMISSIONS.get(mode)=='danger-full-access' and permission!='danger-full-access'):
             return None,'guide_selection_changed'

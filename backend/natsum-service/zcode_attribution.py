@@ -9,6 +9,7 @@ import threading
 import time
 from uuid import uuid4
 from native_admission import admit
+from native_adoption_mode import prepare_adoption
 from native_actors import authority
 from omlx import ModelError
 
@@ -34,9 +35,15 @@ class ZCodeAttribution:
         if not source or not native_id or not query:
             return actor.lookup(explicit)
         key = (id(actor), native_id, query)
+        check_live = source in ('main_turn', 'workflow_child')
         with self.lock:
             if key in self.bindings:
-                return actor.lookup(self.bindings[key])
+                # ZCode reuses the original queryId across /goal rounds.
+                # Only live model requests for the same turn share its grant.
+                with actor.lock:
+                    prior = actor.requests.get(self.bindings[key])
+                    if not check_live or prior and not prior.get('settled'):
+                        return actor.lookup(self.bindings[key])
             if source == 'subagent':
                 # 子智能体子会话在运行期内不进入 ready 态，session/read 与
                 # session/events 都被生命周期门挡住；spawn/execution 生命周期
@@ -55,7 +62,8 @@ class ZCodeAttribution:
             gui_sid = gui_sids[0] if gui_sids else native_sid
             with actor.lock:
                 matches = [(rid, row) for rid, row in actor.requests.items()
-                           if query_key(rid) == query and getattr(row['active'], 'session_id', None) == gui_sid]
+                           if query_key(rid) == query and getattr(row['active'], 'session_id', None) == gui_sid
+                           and not (check_live and row.get('settled'))]
             if len(matches) > 1:
                 raise ModelError(409, 'native_identity_ambiguous', '原生查询对应多个宿主请求，未猜测运行归属')
             if matches:
@@ -248,7 +256,11 @@ class ZCodeAttribution:
         sequence = snapshot.get('runtime', {}).get('eventSeq', 0)
         result = actor.request('session/events', {'sessionId': sid, 'afterSeq': max(0, sequence - 128), 'limit': 128})
         events,drained = [],[]
+        ended = {e['turnId'] for e in result.get('events', []) if e.get('turnId')
+                 and e.get('type') in ('turn.completed', 'turn.failed')}
         for event in result.get('events', []):
+            if event.get('turnId') in ended:
+                continue
             payload = event.get('payload', {})
             identifiers = (payload.get('queryId'), payload.get('inputId'), payload.get('intent', {}).get('sourceCommandId'))
             if event.get('type') == 'turn.started' and any(isinstance(value, str) and query_key(value) == query for value in identifiers):
@@ -310,8 +322,9 @@ class ZCodeAttribution:
         identifier = identifier or 'zcode-remote:' + uuid4().hex
         cwd = header.get('cwd') or header['workspace']['workspacePath']
         with admit(server, gui_sid, cwd=cwd):
-            _rid, active, payload, _selection = service._prepare({'selection': selection}, gui_sid, bridge, 'zcode',
-                request_id=identifier, operation='adopt', cwd=cwd)
+            child_task = header.get('sessionKind') in ('subagent_child', 'workflow_child', 'nested_workflow_child')
+            active, payload = prepare_adoption(service, actor, gui_sid, bridge, 'zcode', selection,
+                identifier, cwd, child_task=child_task and bool(header.get('parentSessionId')))
             # The relay adopts on a different thread. Inherit the initiating
             # client's scope from the authenticated actor, not a ContextVar.
             for field in ('service_endpoint', 'service_headers', 'model_bridge', 'model_api_type', 'native_model_config', 'remote_client'):

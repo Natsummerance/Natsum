@@ -159,6 +159,12 @@ def start(workspace=None, desktop_pid=None):
     env["NATSUM_DATA_ROOT"] = str(DATA)
     env["NATSUM_SERVICES_CONFIG"] = str(cfg_file)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if MAC:
+        # Keep the bundled interpreter independent of shell/virtualenv settings.
+        # The service needs its script directory, so -I would break local imports.
+        env.pop('PYTHONHOME', None)
+        env.pop('PYTHONPATH', None)
+        env['PYTHONNOUSERSITE'] = '1'
     command = [sys.executable, "-u", str(root/"backend/natsum-service/service.py"),
                "--workspace", str(selected), "--origin", url, "--port", str(port),
                "--frontend-dir", str(root/"frontend/gloom-app/natsum-web-dist"), "--enable-omlx",

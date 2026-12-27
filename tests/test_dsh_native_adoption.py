@@ -26,6 +26,37 @@ class DshNativeAdoption(unittest.TestCase):
             time.sleep(.03)
         self.fail('Native turn did not settle: '+str(self.server.runs.snapshot() if self.server.runs else 'not admitted'))
 
+    def test_gateway_rebinds_permissions_and_plan_in_one_native_ledger(self):
+        sid='adoption-fixture'
+        def change(op='get',**args):
+            return self.server.modes.change(dict(op=op,sessionId=sid,**args))
+        change('permission',value='danger-full-access')
+        catalog=self.remote('describe',{})
+        pids=[]
+        for index,grant in enumerate(('danger-full-access','read-only','workspace-write','plan','workspace-write')):
+            if grant=='plan':
+                state=change('plan',active=True,executor='auto')
+            elif change()['plan']['active']:
+                state=change('plan',active=False)
+            else:
+                state=change('permission',value=grant)
+            result=self.remote('invoke',{'namespace':'session','method':'prompt','requestId':f'wire-mode-{index}',
+                'args':{'request':{'sessionId':catalog['nativeSessionId'],'requestId':f'prompt-mode-{index}',
+                'mode':'queue','content':[{'type':'text','text':f'Native mode check {index}'}]}}})
+            self.assertTrue(result['ok'],result)
+            rows=self.wait_run(index+1)
+            row=max(rows,key=lambda x:x['started'])
+            actor,=[a for a in self.server.native_actors.actors.values() if not a.dead.is_set()]
+            self.assertEqual(actor.native_session_id,catalog['nativeSessionId'])
+            pids.append(actor.resources.process.pid)
+            expected=state['permissions']['effectiveValue']
+            self.assertEqual((actor.resources.context['permission'],actor.resources.context['planMode']),
+                             (expected,grant=='plan'))
+            self.assertEqual((row['permission'],row['planActive'],row['state']),
+                             (expected,grant=='plan','completedSuccess'))
+        self.assertEqual(len(set(pids)),5)
+        self.assertEqual(change()['permissions']['currentValue'],'workspace-write')
+
     def test_original_prompt_two_turns_adopt_once_and_preserve_native_history(self):
         catalog=self.remote('describe',{})
         self.assertIn('sidechat/fork',{row['namespace']+'/'+row['method'] for row in catalog['methods']})

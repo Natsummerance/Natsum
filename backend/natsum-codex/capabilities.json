@@ -15,6 +15,17 @@
   "parallelTools": true,
   "dumpsModes": false,
   "planMode": true,
+  "permissionModes": {
+    "read-only": "read-only",
+    "workspace-write": "workspace-write",
+    "danger-full-access": "danger-full-access",
+    "plan": "plan + read-only"
+  },
+  "approvalPermissionModes": {
+    "read-only": "read-only + on-request",
+    "workspace-write": "workspace-write + on-request",
+    "plan": "plan + read-only + on-request"
+  },
   "goals": true,
   "runRecords": true,
   "nativePlan": true,

@@ -288,6 +288,6 @@ export function sessionRows(session:Session,runs?: readonly WorkflowRunState[]):
   return [...session.nativeRows,...extra.map(row=>({...row,rowId:row.rowId+idOffset,createdAtSeq:row.createdAtSeq+seqOffset}))];
 }
 export {interactionQueue} from "./interactions.js";
-export {guide, reconnectableEvents, syncSessionRuns, syncRunStream, writesFiles, stopRun, type ActiveRun} from "./run-stream.js";
+export {admitRunMode, guide, reconnectableEvents, syncSessionRuns, syncRunStream, writesFiles, stopRun, type ActiveRun} from "./run-stream.js";
 export {sessionActivity} from "./session-activity.js";
 export {workspaceReview} from "./workspace-review.js";

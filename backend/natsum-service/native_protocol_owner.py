@@ -336,7 +336,7 @@ class NativeProtocolOwner:
 
     def _bootstrap(self, params, sid, bridge):
         service = self.services
-        request_id, active, payload, selected = service._prepare(params, sid, bridge, 'zcode', operation='control')
+        request_id, active, payload, selected = service._prepare(params, sid, bridge, 'zcode', operation='control', creating=True)
         try:
             frames = list(native_stream(bridge, request_id, active, payload))
             error = next((item for item in frames if item.get('kind') == 'error'), None)
@@ -639,8 +639,9 @@ class NativeProtocolOwner:
             if (switch_mode or switch_model) and accepted and (method!='v4/command' or result.get('status') in ('accepted','noop')):
                 if switch_mode:
                     plan=command['mode']=='plan'
-                    if current['plan']['active']!=plan:
-                        server.modes.change({'op':'plan','sessionId':sid,'active':plan},preferences)
+                    # 只在内核确认后提交当前会话的选择。旧模式回执不覆盖并发权限变更。
+                    service._apply_mode(sid,{'mode':command['mode']},preferences,'zcode',
+                                        expected_revision=current['revision'])
                 with service.lock:
                     descriptor=service.sessions[sid]
                     if switch_model:

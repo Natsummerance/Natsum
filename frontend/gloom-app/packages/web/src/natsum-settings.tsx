@@ -1,6 +1,7 @@
 import {LocalUsagePages} from "./natsum-deeksuck-pages.js";
 import { ExecutorOptions } from "./natsum-executor-options.js";
-import { supportsKernelFeature } from "./natsum-capabilities.js";
+import { hasSessionFeature, supportsKernelFeature } from "./natsum-capabilities.js";
+import { useYoloModeConfirmation } from "@gloom/ui";
 import { NatsumMcpSettings } from "./natsum-mcp.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Input } from "../../ui/src/components/ui/input.js";
@@ -70,6 +71,7 @@ function Routing({runtime}: {runtime: Runtime}) {
         const matches = (r: Rule) => r.model === model.id && r.provider === model.provider && r.task === task;
         const required = task === "plan" ? "planMode" : task === "goal" ? "goals" : task === "workflow" ? "workflow" : undefined;
         const choices = runtime.info.executors?.filter(row => row.ready && (!required || supportsKernelFeature(row,preset,required)));
+        if(required&&!choices?.length)return null;
         const prior = rules.find(matches)?.executor;
         const value = prior === "model" || choices?.some(row => row.id === prior) ? prior : "auto";
         return <SettingsRow key={task} label={label} control={<Select value={value} disabled={busy}
@@ -164,6 +166,8 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
   const [error, setError] = useState("");
   const limits = runtime.info.agentTools;
   const permission = typeof state.values.defaultPermission === "string" ? state.values.defaultPermission : "read-only";
+  const permissions=permissionPresets.filter(value=>hasSessionFeature(runtime.info,"auto","standard",value));
+  const confirmMode=useYoloModeConfirmation(runtime,permission==="danger-full-access"?"yolo":permission);
   const parallel = typeof state.values.maxParallelToolCalls === "number" ? state.values.maxParallelToolCalls : 10;
   const save = async (patch: Record<string, unknown>) => {
     setError("");
@@ -175,10 +179,13 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
   return <div data-testid="natsum-agent-behavior-settings">
     <SettingsGroupCard>
       <SettingsRow label="默认权限" description="新会话启动时使用的权限级别；会话中仍可按需调整。"
-        control={<Select value={permission} onValueChange={value => { if (value && value !== permission) void save({defaultPermission: value}); }}>
+        control={<Select value={permission} onValueChange={value => {
+          if(value&&value!==permission&&permissions.some(id=>id===value))
+            confirmMode(value==="danger-full-access"?"yolo":value,()=>void save({defaultPermission:value}));
+        }}>
           <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64" data-testid="natsum-default-permission"><SelectValue/></SelectTrigger>
           <SelectContent>
-            {permissionPresets.map(value => <SelectItem key={value} value={value}>
+            {permissions.map(value => <SelectItem key={value} value={value}>
               {value === "read-only" ? "只读" : value === "workspace-write" ? "工作区写入" : "完全访问"}
             </SelectItem>)}
           </SelectContent>

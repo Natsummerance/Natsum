@@ -2,6 +2,7 @@
 """Loopback Natsum service with optional local inference, identity and history."""
 from __future__ import annotations
 import signal
+import gzip
 import hmac
 import hashlib
 import secrets
@@ -11,13 +12,15 @@ import errno
 import json
 import mimetypes
 import os
+import re
 import shutil
 import stat
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit,parse_qs
+from urllib.parse import quote, unquote, urlsplit,parse_qs
+from kernel_modes import turn_mode
 
 def _pin_bundled_runtime():
     # The app-owned service inherits launchd's PATH, which carries no node;
@@ -38,7 +41,7 @@ from mcp_bridge import McpBridge
 from terminal import AVAILABLE, Terminals
 from history import History, LocalWorker
 from omlx import ModelError, OmlxBridge
-from model_services import LocalModelServices
+from model_services import LocalModelServices, known_models, models_for
 from deeksuck_auth import AuthError, DeekSuckBridge, LOCAL_COOKIE, SITE_COOKIE, TTL_SECONDS, get_cookie
 
 MAX_BODY = 32 * 1024
@@ -97,6 +100,15 @@ def _runs_of(server):
     return server.runs
 
 
+def _native_services_of(server):
+    from native_services import NativeServices
+    with server.native_services_lock:
+        if server.native_services is None:
+            server.native_services = NativeServices(server)
+            server.modes.invalidate = server.native_services.dirty.set
+        return server.native_services
+
+
 def _remote_of(server):
     with server.remote_lock:
         if server.remote is None:
@@ -127,6 +139,8 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     if refs:
         from native_shared_context import materialize,attach
         markdown=materialize(getattr(server,'native_services',None),params.get('sessionId'),refs)
+    from raw_mode_commands import protect_literal
+    client_turn = protect_literal(params,client_turn)
     # 与 Handler._feature_call 同口径解析账号上下文；排队操作沿用入队时已验证的账号。
     account = None
     if account_token and server.deeksuck is not None:
@@ -239,7 +253,9 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
         from native_browser import browser_owner
         active.host_context=browser_owner(server).ambient(session_key,server.workspace.root,scoped,active.cancelled)
     route['provider'] = getattr(active, 'provider', route.get('provider') or 'oMLX')
-    if route.get('provider') == 'DeekSuck' and server.deeksuck is not None:
+    # Pocket can use the desktop's model but must not register a device from
+    # a browser login or re-enable a tunnel after a queued phone turn resumes.
+    if not remote_client and route.get('provider') == 'DeekSuck' and server.deeksuck is not None:
         _remote_of(server).ensure(server.deeksuck, account_token)
     elif server.remote is not None and server.remote.owner is not None:
         # Explicit owner selection handles provider changes. A different
@@ -265,6 +281,7 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
         active.runtime_context.update(ownerWorkspace=server.workspace.root,workspace=queue_config['cwd'])
     active.replaces_turn=replaces_turn
     active.plan_revision=task.get("planRevision")
+    active.mode_revision=task.get("modeRevision")
     from executors import capabilities
     active.runtime_context["teamEnabled"]=task.get("teamEnabled",False)
     if native_sid!=task.get("sessionId"):
@@ -278,6 +295,7 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
                               team_guard=lambda: server.modes.team_enabled(task["sessionId"]))
     else:
         stream = dispatch(server.omlx, params["requestId"], active, payload)
+    actual_mode = turn_mode(active)
     if server.history is not None:
         owner = _runs_of(server)
         try:
@@ -286,7 +304,7 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
         except Exception:
             active.cancel(); stream.close(); server.omlx.finish(params['requestId'], active)
             raise
-        return {"owned": True, "requestId": params["requestId"], "executor": active.executor, "task": task["kind"]}
+        return {"owned": True, "requestId": params["requestId"], "executor": active.executor, "task": task["kind"], "mode": actual_mode}
     return {"owned": False, "stream": stream, "active": active, "executor": active.executor, "task": task["kind"]}
 
 
@@ -496,14 +514,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "NatsumLocal/0.1"
 
     def _native_services(self):
-        from native_services import NativeServices
-        with self.server.native_services_lock:
-            if self.server.native_services is None:
-                self.server.native_services = NativeServices(self.server)
-                native_services = self.server.native_services
-                # 模式变更只改 modes 内存态；不作废订阅则对话快照不会重发。
-                self.server.modes.invalidate = native_services.dirty.set
-            return self.server.native_services
+        return _native_services_of(self.server)
 
     def _feature_call(self, params, bridge=None, *, trusted_account=_REQUEST_ACCOUNT):
         if params.get('service') == 'providerRuntime':
@@ -576,6 +587,13 @@ class Handler(BaseHTTPRequestHandler):
             # only the verified local path, never a user-chosen remote identity.
             params={**params,'args':[{k:v for k,v in target.items() if k!='workspaceIdentity'}]}
             return self._native_services().call({**params,'service':'agent','trustedClientMode':mode},bridge=bridge,account=account)
+        if service=='agent' and params.get('method')=='sendConversationCommandV4':
+            from raw_mode_commands import typed_envelope
+            params=typed_envelope(self.server,params)
+        if service in ('agent','tasks') and params.get('method')=='sendPrompt':
+            from raw_mode_commands import native_prompt
+            receipt=native_prompt(self,params,bridge,account,mode=='web-remote-replayable')
+            if receipt is not None:return receipt
         if service in ('agent', 'nativeRemote'):
             return self._native_services().call({**params,'trustedClientMode':mode}, bridge=bridge,account=account)
         if service == 'tasks' and params.get('method') in self._native_services().describe(params.get('executor','auto'))['tasks']:
@@ -617,6 +635,36 @@ class Handler(BaseHTTPRequestHandler):
                 result[name] = list(dict.fromkeys([*result.get(name, []), *members]))
         return result
 
+    def _event_batch(self, params, bridge):
+        # 只合并同一连接的事件传输。先检查整批结构，再沿原始单项入口逐条鉴权和确认。
+        method = {"pollBatch": "poll", "subscribeBatch": "subscribe",
+                  "unsubscribeBatch": "unsubscribe"}[params["method"]]
+        items = params.get("args")
+        def valid(item):
+            if (not isinstance(item,dict) or not isinstance(item.get("service"),str)
+                    or not isinstance(item.get("id"),str) or not 1 <= len(item["id"]) <= 128):
+                return False
+            if method=="poll":
+                return (set(item)=={"id","service","after","limit"}
+                        and type(item["after"]) is int and item["after"]>=0
+                        and type(item["limit"]) is int and 1<=item["limit"]<=1000)
+            if method=="subscribe":
+                return set(item)<={"id","service","event","arg"} and isinstance(item.get("event"),str)
+            return set(item)=={"id","service"}
+        if not isinstance(items,list) or not 1<=len(items)<=32 or not all(map(valid,items)):
+            raise RequestError(400,"invalid_event","事件批次参数无效")
+        if method!="poll" and (not isinstance(params.get("attachmentId"),str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",params["attachmentId"])):
+            raise RequestError(400,"invalid_attachment","服务连接标识无效")
+        replies=[]
+        for item in items:
+            try:
+                value=self._feature_call({**params,"method":method,"args":[item]},bridge=bridge)
+                replies.append({"value":value})
+            except (ModelError,RequestError,AuthError) as error:
+                replies.append({"status":error.status,"error":{"code":error.code,"message":error.message}})
+        return replies
+
     def _runs(self):
         return _runs_of(self.server)
 
@@ -633,12 +681,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.server.remote.authorize(remote_auth[0]) if len(remote_auth)==1 and self.server.remote is not None else None
         return get_cookie(self._header('Cookie'),LOCAL_COOKIE)
 
-    def _run_events(self,events,executor=None,task=None):
+    def _mode_headers(self, facts):
+        if not facts:
+            return
+        self.send_header('X-Natsum-Permission',facts['permission'])
+        self.send_header('X-Natsum-Plan-Active','true' if facts['planActive'] else 'false')
+        if 'modeRevision' in facts:
+            self.send_header('X-Natsum-Mode-Revision',str(facts['modeRevision']))
+        if facts.get('nativeMode'):
+            self.send_header('X-Natsum-Native-Mode',quote(facts['nativeMode'],safe=''))
+
+    def _run_events(self,events,executor=None,task=None,mode=None,*,owned=True):
         self.send_response(200)
         self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
-        self.send_header('X-Natsum-Run-Owner','server')
+        if owned:self.send_header('X-Natsum-Run-Owner','server')
         if executor:self.send_header('X-Natsum-Executor',executor)
         if task:self.send_header('X-Natsum-Task',task)
+        self._mode_headers(mode)
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Access-Control-Allow-Origin',self.server.origin)
@@ -727,9 +786,22 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 size = os.fstat(fd).st_size
                 content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+                # The gateway explicitly negotiates gzip for immutable assets.
+                # Compress before the public device tunnel, never user data or
+                # negotiated range responses. Keep per-request memory bounded.
+                compressed = None
+                if (16*1024 <= size <= 16*1024*1024 and path.startswith("/assets/")
+                        and path.endswith((".js",".mjs",".css",".wasm"))
+                        and self._header("X-Natsum-Client-Mode") == "web-remote-replayable"
+                        and self._header("Accept-Encoding") == "gzip" and not self.headers.get_all("Range")):
+                    with os.fdopen(fd,"rb",closefd=False) as source:
+                        compressed = gzip.compress(source.read(size),compresslevel=4,mtime=0)
                 self.send_response(200)
                 self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(size))
+                if compressed is not None:
+                    self.send_header("Content-Encoding","gzip")
+                    self.send_header("Vary","Accept-Encoding")
+                self.send_header("Content-Length", str(size if compressed is None else len(compressed)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 # Creator's original evaluator executes accepted client halves
@@ -739,8 +811,11 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'")
                 self.end_headers()
-                with os.fdopen(fd, "rb", closefd=False) as source:
-                    shutil.copyfileobj(source, self.wfile)
+                if compressed is not None:
+                    self.wfile.write(compressed)
+                else:
+                    with os.fdopen(fd, "rb", closefd=False) as source:
+                        shutil.copyfileobj(source, self.wfile)
             finally:
                 os.close(fd)
         except RequestError as error:
@@ -1010,21 +1085,9 @@ class Handler(BaseHTTPRequestHandler):
                     bridge=self.server.deeksuck or DeekSuckBridge(8800)
                     data=bridge.feedback(self._account_token(),params)
                 elif self.api_path.endswith("/gloom"):
-                    if params.get("service")=="events" and params.get("method")=="pollBatch":
-                        polls=params.get("args")
-                        if not isinstance(polls,list) or not 1<=len(polls)<=32 or not all(
-                                isinstance(item,dict) and set(item)=={"id","service","after","limit"}
-                                and isinstance(item["service"],str) and isinstance(item["id"],str)
-                                and isinstance(item["after"],int) and item["after"]>=0
-                                and isinstance(item["limit"],int) and 1<=item["limit"]<=1000 for item in polls):
-                            raise RequestError(400,"invalid_event","事件轮询参数无效")
-                        data=[]
-                        for item in polls:
-                            try:
-                                value=self._feature_call({**params,"method":"poll","args":[item]},bridge=scoped)
-                                data.append({"value":value})
-                            except ModelError as error:
-                                data.append({"status":error.status,"error":{"code":error.code,"message":error.message}})
+                    if (params.get("service")=="events"
+                            and params.get("method") in ("pollBatch","subscribeBatch","unsubscribeBatch")):
+                        data=self._event_batch(params,scoped)
                     else:
                         data=self._feature_call(params, bridge=scoped)
                     if params.get("service")=="hooks" and params.get("method")=="loadHooks":
@@ -1194,7 +1257,7 @@ class Handler(BaseHTTPRequestHandler):
                     selection = patch['gloom.nativeModelSelection']
                     if not isinstance(selection, dict):
                         raise RequestError(400, 'invalid_model', '模型选择格式无效')
-                    model = next((item for item in scoped.models()
+                    model = next((item for item in models_for(scoped,selection.get('providerId'),selection.get('modelId'))
                                   if item['provider'] == selection.get('providerId')
                                   and item['id'] == selection.get('modelId')), None) if scoped else None
                     if model is None:
@@ -1215,7 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                     prior = self.server.preferences.call({}, self.server.history)["values"].get("routeRules", [])
                     additions = [rule for rule in rules if rule not in prior]
                     if additions:
-                        known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
+                        known = known_models(scoped, additions)
                         ready = {e["id"]:e["capabilities"] for e in catalog() if e["ready"]}
                         if 'pi' in ready:ready['natsum']=ready['pi']
                         from routing import task_requirements
@@ -1226,13 +1289,15 @@ class Handler(BaseHTTPRequestHandler):
                                     or not any(all(caps.get(key) is True for key in needs) for caps in candidates)):
                                 raise RequestError(400, "invalid_route", "模型或执行器不可用，或不支持此任务")
                 if isinstance(patch, dict) and ("subagentAllowedModels" in patch or "subagentDefaultModel" in patch):
-                    known = {(m["provider"], m["id"]) for m in scoped.models()} if self.server.omlx else set()
                     selections = patch.get("subagentAllowedModels") or []
                     if not isinstance(selections, list):
                         raise RequestError(400, "invalid_model", "模型清单格式无效")
                     selections = selections + ([patch["subagentDefaultModel"]] if patch.get("subagentDefaultModel") else [])
                     if any(not isinstance(m, dict) or not isinstance(m.get("provider"), str) or not isinstance(m.get("model"), str)
-                           or (m["provider"], m["model"]) not in known for m in selections):
+                           for m in selections):
+                        raise RequestError(400, "invalid_model", "子代理模型清单格式无效")
+                    known = known_models(scoped, selections)
+                    if any((m["provider"], m["model"]) not in known for m in selections):
                         raise RequestError(400, "invalid_model", "子代理模型不在本机目录")
                 data = self.server.preferences.call(params, self.server.history,
                                                     validated_gloom_fields=validated_gloom_fields)
@@ -1276,7 +1341,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (params.get("op") == "permission" and params.get("value") == "danger-full-access"
                         and (self._header("X-Natsum-Intent") != "1" or self._header("Sec-Fetch-Site") not in ("same-origin", None))):
                     raise RequestError(403, "intent_required", "请在权限菜单中确认完全权限")
-                data = self.server.modes.change(params, self.server.preferences.call({}, self.server.history)["values"], promote_default=(params.get("op") == "permission" and params.get("value") == "danger-full-access"))
+                data = self.server.modes.change(params, self.server.preferences.call({}, self.server.history)["values"])
             elif self.api_path == '/v1/natsum/remote':
                 if params.get('op','status')!='status' and (self._header('X-Natsum-Client-Mode')=='web-remote-replayable' or self.headers.get_all('X-Natsum-Remote-Auth',[])):
                     raise RequestError(403,'desktop_only','请在电脑上管理 Pocket 绑定')
@@ -1284,7 +1349,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise RequestError(403,'intent_required','远控设置需要在工作台确认')
                 if params.get('op') in ('enable','selection') and params.get('provider')=='DeekSuck':
                     model_id=params.get('model')
-                    if not isinstance(model_id,str) or not any(m['id']==model_id and m['provider']=='DeekSuck' for m in scoped.models()):
+                    if not isinstance(model_id,str) or not any(m['id']==model_id and m['provider']=='DeekSuck' for m in models_for(scoped,'DeekSuck',model_id)):
                         raise RequestError(409,'remote_model_required','请选择当前账号的 DeekSuck 模型')
                 data=self._remote().call(params,self.server.deeksuck,self._account_token())
             elif self.api_path == '/v1/natsum/runs':
@@ -1348,11 +1413,22 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(turn,dict) and turn.get('textAttachments'):
                         self._native_services().attachments.hydrate(params.get('sessionId'),turn)
                     from queue_commands import submit_chat
-                    result = submit_chat(self.server, params, scoped, account_token=self._account_token(),
-                                        remote_client=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
-                                                           self._header('X-Natsum-Client-Mode')=='web-remote-replayable'))
+                    from raw_mode_commands import chat_command
+                    token=self._account_token()
+                    mobile=bool(self.headers.get_all('X-Natsum-Remote-Auth',[]) or
+                                self._header('X-Natsum-Client-Mode')=='web-remote-replayable')
+                    result=chat_command(self,params,scoped,token,mobile)
+                    if result is None:
+                        result=submit_chat(self.server,params,scoped,account_token=token,remote_client=mobile)
+                    elif result.get('control'):
+                        # A mode switch has no model turn or resumable run.
+                        frames=[{'kind':'mode',**result['mode']}]
+                        if result.get('reply'):frames.append({'kind':'text','text':result['reply']})
+                        frames.append({'kind':'done'})
+                        self._run_events((f for f in frames),task=result['task'],mode=result['mode'],owned=False)
+                        return
                     if result["owned"]:
-                        self._run_events(_runs_of(self.server).events(result["requestId"]), result["executor"], result["task"])
+                        self._run_events(_runs_of(self.server).events(result["requestId"]), result["executor"], result["task"], result.get("mode"))
                         return
                     active = result["active"]; stream = result["stream"]
                     try:
@@ -1360,6 +1436,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                         self.send_header("X-Natsum-Executor", active.executor)
                         self.send_header("X-Natsum-Task", result["task"])
+                        self._mode_headers(turn_mode(active))
                         self.send_header("Cache-Control", "no-store")
                         self.send_header("X-Content-Type-Options", "nosniff")
                         self.send_header("Access-Control-Allow-Origin", self.server.origin)

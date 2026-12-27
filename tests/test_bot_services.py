@@ -82,6 +82,9 @@ class BotServices(unittest.TestCase):
         saved=self.server.history.call({'op':'load','sessionId':sid})
         self.assertEqual(saved['turns'][0]['text'],'Neutral Bot fixture request')
         self.assertIn('fixed native response',saved['turns'][0]['answer'])
+        self.assertEqual(saved['turns'][0]['permission'],'read-only')
+        state=self.server.modes.change(dict(op='get',sessionId=sid))
+        self.assertEqual(state['permissions']['currentValue'],'read-only')
         private=Path(self.server.data_root)
         for path in private.rglob('*.json'):
             self.assertNotIn('synthetic-webhook-secret',path.read_text(),str(path))

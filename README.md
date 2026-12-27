@@ -2,7 +2,7 @@
 
 Natsum 是带图形界面的编程 Harness。Gloom 提供主窗口、聊天、导航和设置，Dumps 提供工具时间线、团队、模式和用量组件。Natsum 源码负责工作区、账号、权限、执行器适配、持久运行与远程入口；修改本仓库后重新构建即可更新这些功能。
 
-[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md) · [0.2.15 实测与截图](reports/natsum-0.2.15-integration.md)
+[下载安装包](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 与国内下载](https://ai.iphone5.cn) · [安装和发行说明](packaging/README-public.md) · [0.2.17 Pocket 实测](reports/natsum-0.2.17-pocket.md) · [0.2.16 七核权限实测](reports/natsum-0.2.16-modes.md) · [0.2.15 实测与截图](reports/natsum-0.2.15-integration.md)
 
 ## 从源码启动
 
@@ -30,12 +30,7 @@ python3 scripts/run_local.py --build --workspace /path/to/workspace --port 5197
 - 用 `/goal` 设置会话目标。无匹配规则和实测偏好时优先使用内核原生的目标机制。暂停、继续等操作按当前目标所属内核显示。
 - 工具行按实际动作汇总。展开可看每一项结果，审批和待回答的问题单独保留。桌面与 Pocket 共享同一回答状态。
 
-| 输入框中的权限或模式 | Claude Code 对应方式 | 工作区行为 |
-| --- | --- | --- |
-| 仅可查看 | 手动模式，`default` 配合只读工具 | 浏览、检索，不允许写入项目 |
-| 工作区内修改 | 自动模式，`acceptEdits` | 可编辑当前工作区，遵循用户的审批设置 |
-| 计划模式 | `plan` | 内核可以写入自己的计划草稿，项目保持只读 |
-| 完全权限 | `bypassPermissions` | 允许超出工作区修改，使用前须确认 |
+各内核的[原生权限与计划对照表](reports/natsum-0.2.16-modes.md#各内核的实际配置)列出三档授权、对应工具集和原生模式。工作区修改仍遵循当前审批设置。选择完全权限后，内核可在工作区之外修改文件，请只在信任的项目中使用。
 
 ## 原生内核与共享会话
 
@@ -66,7 +61,9 @@ Natsum 只读取 Pi 的安全模型投影，按模型与端点匹配窗口、输
 
 本机工作台可免登录使用已经加载的本地模型。登录 DeekSuck 后，模型目录和推理请求使用当前会员会话，沿用本站计费，无需另填 API Key。退出账号或禁用远控会断开该设备的远程绑定。
 
-在 Natsum 本机选择 DeekSuck 模型并启用远控后，官方 Chisel 客户端从设备出站连接本站。登录同一个网站账号，在「我的 Natsum」选择自己的设备即可打开 `/natsum/devices/<deviceId>/`；无需公网 IP 或路由器端口配置。设备只对所属账号开放，手机网页登出不会注销仍在电脑上登录的账号。本站管理员 ID 1 的 `/natsum/` 直连本站主机工作区，其他会员不能使用该入口。
+1. 在电脑登录 DeekSuck，选择本站模型。客户端通过内置 Chisel 向网站发起连接。手动关闭过远控时，请先在电脑重新启用。
+2. 在手机用同一账号打开 [Pocket](https://ai.iphone5.cn/natsum/)。普通会员有一台已启用且在线的设备时会直接进入。多台设备或设备离线时，从网站「我的 Natsum」选择设备。本站管理员 ID 1 从同一入口直连站点主机，也可在设备列表打开自己的其他电脑。
+3. 手机上可以继续桌面会话、查看进度和回答待处理的问题。退出手机网页只结束该网页的控制。电脑切回本地模型、退出账号或禁用远控时，同账号的设备隧道会断开。站点主机的管理员直连独立运行。
 
 独立 LAN／直连入口复用 [DSH Pocket 网关源码](backend/natsum-pocket/README.md)，默认端口 7320，沿用设备配对与 PWA；网站同账号设备入口直接连接已绑定的 Natsum 后端。DSH 本身的独立 PWA 使用 [dsh.iphone5.cn](https://dsh.iphone5.cn)，与 Natsum 设备绑定分开。
 
@@ -74,7 +71,7 @@ Natsum 只读取 Pi 的安全模型投影，按模型与端点匹配窗口、输
 
 [固定来源](docs/上游来源.md)、[原生运行时锁](docs/runtime-lock.json)、[Pi 完整 CLI 依赖](docs/pi-runtime-lock.json)、[ZCode 发布运行时](docs/zcode-runtime-lock.json)和 [Chisel 锁](docs/chisel-runtime-lock.json)分别记录来源。Natsum 适配与业务代码直接保存在仓库；部分上游运行时使用固定的官方发布文件。Dumps 目前包含固定的浏览器插件快照及对应源码，普通 `--build` 会重建接入层并使用该快照，不等于从全部 Dumps TypeScript 重新生成所有插件。ZCode 官方发布 CLI 与并行源码快照也不宣称逐字节等同。
 
-本轮自动验证覆盖原生工具协议、会话延续、持久运行、跨页面续订、权限与账号隔离；网站另用真实 Chisel 与真实 Natsum 绑定测试两个合成账号和 NDJSON 流。合成测试不证明所有模型任务、外部插件或三平台运行质量。Linux 原生附加文件已经核对官方完整性及架构，仍需目标系统验收；Windows 使用 WSL 2。旧版本截图与问答记录保留为历史资料。
+[0.2.17 验收记录](reports/natsum-0.2.17-pocket.md)分别列出正式站点、隔离测试站点和安装包的验证范围。macOS 已在 Apple Silicon 上启动和执行模型任务。Windows 和 Linux 已检查安装包内容，仍需在目标系统上安装验收。Windows 要求 WSL 2。
 
 - [服务端接口和权限](backend/natsum-service/README.md) · [工作流范围](backend/natsum-workflow/README.md)
 - [Gloom 源码](frontend/gloom-app/) · [Dumps 对应源码](frontend/references/dumps/) · [Dumps 接入层](frontend/dumps-host/)

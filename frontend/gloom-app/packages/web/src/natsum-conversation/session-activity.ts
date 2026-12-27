@@ -3,7 +3,7 @@ import type {Session} from "./contract.js";
 import type {createModes} from "../natsum-modes.js";
 import type {createNatsumModelService} from "../natsum-model-service.js";
 import type {WorkspaceInfo} from "../natsum-files.js";
-import {hasSessionFeature} from "../natsum-capabilities.js";
+import {effectiveExecutor,hasSessionFeature} from "../natsum-capabilities.js";
 import {localValue} from "../natsum-workspace.js";
 
 type Host={
@@ -11,6 +11,7 @@ type Host={
   readonly generation:number;readonly selectedFile?:string;readonly ready:boolean;readonly busy:boolean;
   saved:ReadonlyMap<string,unknown>;info:WorkspaceInfo;
   models:ReturnType<typeof createNatsumModelService>;modes:ReturnType<typeof createModes>;
+  pluginEnabled(name:string):boolean;
   publish():void;restoreServerRuns():Promise<void>;
 };
 
@@ -76,7 +77,8 @@ export function sessionActivity(host:Host) {
       if(!host.disposed && host.current===owner && ticket===progressTicket)console.warn("[natsum-activity]",error);
     }
   }
-  const feature=(name:string)=>hasSessionFeature(info,host.executor,modes.adapter.getSnapshot().preset??"standard",name);
+  const feature=(name:string)=>host.pluginEnabled(name)&&hasSessionFeature(info,effectiveExecutor(host.executor,host.current.turns.at(-1)),
+    modes.adapter.getSnapshot().preset??"standard",name);
   async function dshGoal(action:string, objective?:string) {
     const selection=models.getSelection();
     if(!selection)throw Error("请先选择模型");
@@ -243,12 +245,18 @@ export function sessionActivity(host:Host) {
     const base=modes.adapter.getSnapshot();
     const visible=activity?.sessionId===current.id?activity:undefined;
     const goal=executor==="dsh"?dshGoals.get(current.id):threadGoals.get(executor+":"+current.id);
-    const supported=modes.canPlan();
-    // Keep the configured permission in the adapter for an explicit exit.
-    // A stale peer plan must not expose controls on an incapable kernel.
+    const tail=current.turns.at(-1);
+    const run=tail?.state==="running"?tail:undefined;
+    const supported=run?.planActive===true||feature("planMode");
+    // 计划审批可能已在另一个窗口完成。较早的回合不能把计划切回来。
+    // 已启动的进程仍受该次授权限制，不能把下轮恢复的授权显示成当前权限。
+    const active=typeof run?.planActive==="boolean"&&(run.modeRevision??base.revision)>=base.revision
+      ?run.planActive:base.plan?.active===true;
+    const permission=active?"read-only":run?.permission??base.permissions?.effectiveValue??base.permissions?.currentValue;
     const mode={...base,...(ownsGoal()?{goal:goal??null}:{}),
-      ...(base.plan?.active?{permissions:{currentValue:"read-only"}}:{}),
-      ...(!supported?{plan:undefined}:{})};
+      ...(permission?{permissions:{currentValue:permission,effectiveValue:permission}}:{}),
+      plan:supported?{active,pending:base.plan?.pending===true}:undefined,
+      locked:base.locked||!!run};
     return {mode,activity:visible?{...visible,goalOwner:ownsGoal()?executor:undefined,
       plan:supported?visible.plan:null,
       nativeGoal:executor==="dsh" && goal!==null?visible.nativeGoal:null}:undefined};

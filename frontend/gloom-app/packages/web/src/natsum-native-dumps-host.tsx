@@ -2,7 +2,7 @@ import { lastContext, projectPerformance } from "@natsum/dumps-performance";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isTeamCall,localValue,natsumPath } from "./natsum-chat.js";
 import { describeTeamCall } from "./natsum-conversation/index.js";
-import {kernelCapability,hasSessionFeature} from "./natsum-capabilities.js";
+import {kernelCapability,kernelCapabilityAny} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
@@ -139,7 +139,7 @@ async function dispatch(runtime: Runtime, msg: Fields, requestIds: Map<string,st
       let error: string | null;
       if (command === "plan" && (!value || value === "on" || value === "off")) {
         error = await runtime.modes.plan(value ? value === "on" : undefined,sessionId,
-          hasSessionFeature(runtime.info,runtime.getView().executor,mode.preset??"standard","planMode"));
+          kernelCapabilityAny(runtime,"planMode"));
       } else if (command === "permission" && value) {
         if (value==="danger-full-access" && args[3]!=="confirmed-by-picker")
           return fail("请在输入栏的权限菜单中选择完全访问，阅读风险提示并确认。");

@@ -25,6 +25,10 @@ def create_unbound(services, params, sid, *, wire=None):
     with admit(server,sid,cwd=server.workspace.root), NativeStorage(server).lock:
         if sid in services.sessions:
             raise ModelError(409,'session_already_exists','此会话已经存在，未覆盖原生账本')
+        prefs=server.preferences.call({},server.history)['values']
+        services._apply_mode(sid,params,prefs,'zcode',creating=True,expected_revision=params.get('modeRevision'))
+        state=server.modes.change({'op':'get','sessionId':sid},prefs)
+        server.modes.bind_permission(sid,state['revision'])
         control=ZCodeControl(server.data_root,server.workspace.root,lambda _frame:None,
                              profile=profile,read_only=True,allow_creation=True)
         try:

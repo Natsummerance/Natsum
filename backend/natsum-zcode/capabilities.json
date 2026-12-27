@@ -19,6 +19,15 @@
   "goals": true,
   "runRecords": true,
   "nativePlan": true,
+  "permissionModes": {
+    "read-only": "build + toolAllowlist",
+    "workspace-write": "guarded",
+    "danger-full-access": "yolo",
+    "plan": "plan"
+  },
+  "approvalPermissionModes": {
+    "workspace-write": "build"
+  },
   "featureScope": "native-runtime",
   "hooks": false,
   "workspaceHooks": true,

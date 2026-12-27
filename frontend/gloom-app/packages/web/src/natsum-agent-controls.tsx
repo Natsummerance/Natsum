@@ -2,48 +2,71 @@ import { ComposerPermission } from "@natsum/dumps-plugins";
 import { useGloomIntl } from "@gloom/ui";
 import { useMemo, useSyncExternalStore } from "react";
 import type { Runtime } from "./natsum-offline.js";
-import { usePlugins } from "./natsum-plugins.js";
+import { activeKernel, hasSessionFeature, nativePermissionMode } from "./natsum-capabilities.js";
 
-// 权限请求与提问的原生 UI 已迁至 SessionPane 的时间线底部 dock
-// （ui/src/v4/NatsumInteractionDock.tsx，复用原生 PermissionDialog/ElicitationDialog），
-// 后台内核任务的确认轮询移入 natsum-chat.ts 的 createChat。本文件只保留
-// composer 权限预设入口。工具/子代理活动概览由原生时间线行与子代理卡片承载，
-// 原生没有聚合芯片，故不再自绘。
+// 继续用 Dumps 的权限菜单和风险确认。授权由 modes 所有，当前轮的生效值由同一个会话投影提供。
+function permissionProjection(runtime:Runtime,english:boolean,approvals:boolean) {
+  const view=runtime.getView(),mode=view.mode,kernel=activeKernel(runtime);
+  const preset=mode.preset??"standard",active=mode.plan?.active===true;
+  const raw=runtime.modes.adapter.getSnapshot();
+  const tail=view.turns.at(-1),run=tail?.state==="running"?tail:undefined;
+  const current=mode.permissions?.currentValue;
+  const executor=kernel?.id??view.executor;
+  const supported=(key:string)=>hasSessionFeature(runtime.info,executor,preset,key);
+  const native=(key:string)=>nativePermissionMode(kernel,preset,key,run?.approvalPrompts??approvals);
+  // 只在相同请求和计划状态下沿用回执，避免旧计划名在审批通过后覆盖实际只读上限。
+  const actual=run?.nativeMode&&run.planActive===active?run.nativeMode:undefined;
+  const nativeMode=actual??native(active?"plan":current??"");
+  const labels:Record<string,string>=english
+    ? {"read-only":"View only","workspace-write":"Workspace edits","danger-full-access":"Full access"}
+    : {"read-only":"仅可查看","workspace-write":"工作区内修改","danger-full-access":"完全权限"};
+  const restore=labels[raw.permissions?.currentValue??""]??"";
+  const catalog=raw.permissionCatalog;
+  const options=catalog?.options.filter(option=>supported(option.value)&&(!active||option.value==="read-only")).map(option=>{
+    const id=option.value,identifier=id===current?nativeMode:native(id);
+    const explanation=active
+      ? english?"Read-only during planning. Exit to restore "+restore:"计划模式下仅可查看，退出后恢复「"+restore+"」"
+      : labels[id];
+    const description=[kernel?.name,identifier,explanation].filter(Boolean).join(" · ");
+    return {...option,description};
+  });
+  const available=options?.some(option=>option.value===current);
+  return {...mode,locked:mode.locked||active,
+    permissions:available?mode.permissions:undefined,
+    permissionCatalog:catalog&&options?{...catalog,options}:undefined,
+    modeRevision:Math.max(mode.revision,run?.modeRevision??0),effectiveExecutor:kernel?.id,nativeMode};
+}
 
-export function AgentPermission({runtime}: {runtime: Runtime}) {
-  const plugins = usePlugins(runtime);
+export function AgentPermission({runtime}: {runtime:Runtime}) {
   const english=useGloomIntl().locale==="en-US";
-  const adapter=runtime.modes.adapter;
-  const executor=useSyncExternalStore(runtime.chat.subscribe,()=>runtime.getView().executor);
-  const planned=useSyncExternalStore(adapter.subscribe,()=>adapter.getSnapshot().plan?.active===true);
+  const preferences=runtime.preferences.adapter;
+  const prefs=useSyncExternalStore(preferences.subscribe,preferences.getSnapshot);
+  const approvals=prefs.values.approvalPrompts!==false;
   const source=useMemo(()=>{
-    const labels:Record<string,string>=english
-      ? {"read-only":"View only","workspace-write":"Workspace edits","danger-full-access":"Full access"}
-      : {"read-only":"仅可查看","workspace-write":"工作区内修改","danger-full-access":"完全权限"};
-    const modes:Record<string,string>=english
-      ? {"read-only":"Manual","workspace-write":"Auto","danger-full-access":"Bypass"}
-      : {"read-only":"手动模式","workspace-write":"自动模式","danger-full-access":"完全访问"};
-    let prior:ReturnType<typeof adapter.getSnapshot>|undefined;
-    let cached:ReturnType<typeof adapter.getSnapshot>;
-    return {...adapter,getSnapshot(){
-      const current=adapter.getSnapshot();
-      if(current===prior)return cached;
-      prior=current;
-      const catalog=current.permissionCatalog,active=current.plan?.active;
-      const restore=labels[current.permissions?.currentValue??""]??"";
-      const options=catalog?.options.map(option=>{
-        if(active&&option.value==="read-only")return {...option,description:english
-          ? "Read-only during planning. Exit to restore "+restore
-          : "计划模式下仅可查看，退出后恢复「"+restore+"」"};
-        if(executor!=="claude"||!modes[option.value])return option;
-        return {...option,description:"Claude Code · "+modes[option.value]+" · "+(english?labels[option.value]:option.description)};
-      });
-      cached={...current,...(active?{permissions:{currentValue:"read-only"},locked:true}:{}),
-        ...(catalog&&options?{permissionCatalog:{...catalog,options}}:{})};
+    let prior:ReturnType<typeof runtime.modes.adapter.getSnapshot>|undefined;
+    let identity:string|undefined;
+    let cached:ReturnType<typeof permissionProjection>;
+    // 选核先于首个 token 或来自另一窗口，不能只订阅权限写入。流式正文变化无需重挂菜单。
+    return {...runtime.modes.adapter,subscribe:runtime.chat.subscribe,getSnapshot(){
+      const view=runtime.getView(),turn=view.turns.at(-1),mode=view.mode;
+      const raw=runtime.modes.adapter.getSnapshot();
+      const next=JSON.stringify([view.sessionId,view.executor,mode.plan?.active,mode.permissions?.currentValue,
+        mode.locked,turn?.state,turn?.executor,turn?.nativeMode,turn?.planActive,turn?.modeRevision,turn?.approvalPrompts]);
+      if(raw!==prior||next!==identity){
+        cached=permissionProjection(runtime,english,approvals);
+        prior=raw;
+        identity=next;
+      }
       return cached;
     }};
-  },[adapter,english,executor]);
-  return <div className="natsum-dumps-theme flex items-center" data-testid="natsum-composer-tools">
-    {plugins["ui-permission-presets"] ? <ComposerPermission key={executor+"/"+planned} adapter={source}/> : <span>{english?"View only":"仅可查看"}</span>}
+  },[runtime,english,approvals]);
+  const mode=useSyncExternalStore(source.subscribe,source.getSnapshot);
+  const active=mode.plan?.active===true;
+  return <div className="natsum-dumps-theme flex items-center" data-testid="natsum-composer-tools"
+    data-effective-executor={mode.effectiveExecutor} data-effective-permission={mode.permissions?.currentValue}
+    data-plan-active={active} data-native-mode={mode.nativeMode} data-mode-revision={mode.modeRevision}>
+    {prefs.values["plugin.ui-permission-presets"]!==false
+      ? <ComposerPermission key={mode.sessionId+"/"+mode.effectiveExecutor+"/"+active} adapter={source}/>
+      : <span>{english?"View only":"仅可查看"}</span>}
   </div>;
 }

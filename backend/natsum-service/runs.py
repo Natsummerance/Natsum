@@ -16,6 +16,7 @@ from native_usage import project_usage, model_observation
 from native_interactions import still_pending
 from native_details import observe_edit
 from modes import MODE_PERMISSIONS
+from kernel_modes import turn_mode
 
 TERMINAL={'completedSuccess','completedInterrupted','failed'}
 # 队列项的对外可见字段（对齐 @gloom/shared 的 queueItemSchema，原生 ConversationQueuePanel 直接消费）。
@@ -219,6 +220,12 @@ class Runs:
         if kind in ('text','reasoning'):
             turn['answer' if kind=='text' else 'reasoning']+=frame.get('text','')
             if kind=='text' and 'firstToken' not in turn:turn['firstToken']=time.time()*1000
+        elif kind=='mode':
+            # 同一序列写入实时状态和持久回放。模式事件只能更新当前执行器的展示字段。
+            rev=frame.get('modeRevision')
+            if (frame.get('executor')==turn.get('executor') and type(rev) is int
+                    and rev>turn.get('modeRevision',-1)):
+                turn.update({k:frame[k] for k in ('permission','planActive','modeRevision','nativeMode','approvalPrompts') if k in frame})
         elif kind=='steer':
             turn.setdefault('guidedInputs',[]).append({key:frame[key] for key in
                 ('inputId','requestId','text','turnId','delivery','timestamp','inputOrigin','afterToolCount') if key in frame})
@@ -270,34 +277,102 @@ class Runs:
             turn.update(settled)
         elif kind=='files_reverted':turn['filesReverted']=True
 
-    def _sync_plan(self,row,frame):
-        active=row.get('active')
-        revision=getattr(active,'plan_revision',None)
-        if revision is None or row.get('done') or frame.get('kind') not in ('tool','native'):return
-        executor=active.executor
-        if frame.get('executor',executor)!=executor:return
+    @staticmethod
+    def _native_plan(executor, frame):
+        """Only the root agent may change the host's plan. Tool requests are not decisions."""
+        if (frame.get('executor',executor)!=executor or frame.get('parentToolUseId')
+                or frame.get('parentAgentId') or frame.get('parent_tool_use_id') or frame.get('agent_id')):
+            return None
+        params=frame.get('params') or {}
+        if (not isinstance(params,dict) or frame.get('origin')=='replay' or params.get('origin')=='replay'
+                or params.get('parentToolUseId') or params.get('parentAgentId')):
+            return None
         if frame.get('kind')=='tool':
-            if (executor not in ('zcode','claude') or frame.get('name')!='ExitPlanMode'
-                    or frame.get('state')!='succeeded' or frame.get('parentToolUseId')
-                    or (executor=='claude' and frame.get('parentAgentId'))):return
-        elif executor=='loop' and frame.get('method')=='session/update':
+            if executor in ('zcode','claude') and frame.get('state')=='succeeded':
+                return {'EnterPlanMode':True,'ExitPlanMode':False}.get(frame.get('name'))
+            return None
+        if frame.get('kind')!='native':
+            return None
+        if executor=='zcode' and frame.get('method')=='session/event' and params.get('type')=='session.updated':
+            event=params.get('payload') or {}
+            if not isinstance(event,dict):return None
+            flag=event.get('planEnabled')
+            if (event.get('source')=='tool' and event.get('toolCallId') and not event.get('parentToolCallId')
+                    and type(flag) is bool and event.get('previousPlanEnabled') is (not flag)):
+                return flag
+        if executor=='loop' and frame.get('method')=='session/update':
             update=(frame.get('params') or {}).get('update') or {}
-            if (update.get('type')!='tool_call_update' or update.get('name')!='exit_plan'
-                    or update.get('status')!='completed'):return
+            if isinstance(update,dict) and update.get('type')=='tool_call_update' and update.get('status')=='completed':
+                return {'enter_plan':True,'exit_plan':False}.get(update.get('name'))
         elif executor=='dsh' and frame.get('method')=='session.event':
             event=(frame.get('params') or {}).get('event') or {}
-            if event.get('type')!='plan/mode' or (event.get('data') or {}).get('active') is not False:return
+            if isinstance(event,dict) and event.get('type')=='plan/mode' and isinstance(event.get('data'),dict):
+                flag=(event.get('data') or {}).get('active')
+                return flag if type(flag) is bool else None
         elif executor=='claude':
             event=frame.get('event') or {}
-            if (event.get('type')!='system' or event.get('subtype')!='status'
-                    or event.get('parent_tool_use_id') or event.get('agent_id')
-                    or event.get('permissionMode') not in ('default','acceptEdits','auto','bypassPermissions','dontAsk')):return
-        else:return
-        self.server.modes.change({'op':'plan','sessionId':row['sessionId'],'active':False},
-            expected_plan_revision=revision)
-        active.plan_revision=None
+            if (isinstance(event,dict) and event.get('type')=='system' and event.get('subtype')=='status'
+                    and not event.get('parent_tool_use_id') and not event.get('agent_id')):
+                mode=event.get('permissionMode')
+                if mode=='plan':return True
+                if mode in ('default','acceptEdits','auto','bypassPermissions','dontAsk'):return False
+        return None
 
-    def _append(self,row,frame):
+    def _sync_plan(self,row,frame):
+        active=row.get('active')
+        if active is None or row.get('done') or (getattr(active,'runtime_context',None) or {}).get('parentWorkflowSession'):
+            return
+        enabled=Runs._native_plan(active.executor,frame)
+        if enabled is None:return
+        if active.executor=='zcode' and frame.get('kind')=='native':
+            owner=getattr(getattr(active,'natsum_actor',None),'native_session_id',None)
+            if not owner or owner!=(frame.get('params') or {}).get('sessionId'):
+                return
+        if enabled:
+            # 已绑定的显式计划及上一轮排队的只读计划不能重新开启新的计划。
+            if getattr(active,'live_plan',(getattr(active,'runtime_context',None) or {}).get('planMode')):return
+            revision=getattr(active,'mode_revision',None)
+        else:
+            revision=getattr(active,'plan_revision',None)
+        if revision is None:
+            # A one-turn queued plan has no right to close the session plan.
+            # It can still report its own approved exit to the running UI.
+            if (not enabled and 'turn' in row and
+                    getattr(active,'live_plan',(getattr(active,'runtime_context',None) or {}).get('planMode'))):
+                active.live_plan=False
+                facts=turn_mode(active)
+                if facts:return {'kind':'mode','executor':active.executor,**facts}
+            return
+        # 同一转换可能先有 SDK status、再有工具完成。只允许当前原生回合的
+        # 当前版本提交一次，重放旧帧、子代理和晚到确认均不能关闭另一个计划。
+        prefs={}
+        if getattr(self.server,'preferences',None):
+            prefs=self.server.preferences.call({},self.server.history)['values']
+        result=self.server.modes.change({'op':'plan','sessionId':row['sessionId'],'active':enabled,
+            **({'executor':active.executor} if enabled else {})},expected_plan_revision=revision,
+            **({'expected_activation':active.plan_activation} if not enabled and getattr(active,'plan_activation',None) else {}),
+            **({'preferences':prefs} if prefs else {}))
+        active.plan_revision=None
+        active.plan_activation=None
+        if result is not None:
+            active.mode_revision=result['revision']
+            if enabled:
+                active.plan_revision=result['revision']
+                active.plan_activation=result.get('planActivation')
+        elif 'turn' not in row:
+            return
+        # A stale session decision does not undo the kernel's real state.
+        # Record the running process independently of any replacement plan.
+        active.live_plan=enabled
+        if 'turn' in row:
+            # 进程启动时已经只读的回合即使原生批准也不能中途扩大文件授权。
+            # 下一次提交才重新按当前会话授权创建进程。
+            facts=turn_mode(active)
+            if facts:return {'kind':'mode','executor':active.executor,**facts}
+
+    def _append(self,row,frame,*,mode_receipt=False):
+        if frame.get('kind')=='mode' and not mode_receipt:
+            return
         with self.lock:
             if (frame.get('kind')=='usage' and frame.get('source')=='model-relay'
                     and frame.get('callState') in ('completed','failed','cancelled')):
@@ -311,9 +386,11 @@ class Runs:
             row['frames'].append(frame);self.lock.notify_all()
         # Only live, admitted turns can transition the plan. Never apply
         # projection replays, and avoid nesting the modes and journal locks.
-        self._sync_plan(row,frame)
+        receipt=self._sync_plan(row,frame)
+        if receipt:
+            self._append(row,receipt,mode_receipt=True)
         service=getattr(self.server,'native_services',None)
-        if service is not None and frame.get('kind') in ('question','question_end','approval','approval_end'):
+        if service is not None and frame.get('kind') in ('question','question_end','approval','approval_end','mode'):
             # 原生运行通知可能先于本次写入。交互落入账本后再唤醒侧栏与 V4 订阅。
             notify=getattr(service,'_observe_runs',None)
             if notify:notify()
@@ -329,6 +406,9 @@ class Runs:
         if getattr(active,'host_input_source',None):turn['source']=copy.deepcopy(active.host_input_source)
         turn.update(id=request_id,text=turn.get('text') or payload['messages'][-1]['content'],answer='',reasoning='',model=payload['model'],
                     provider=provider,executor=active.executor,started=now,state='running')
+        turn.update(turn_mode(active))
+        if getattr(active,'plan_revision',None) is not None and getattr(self.server,'modes',None):
+            _,active.plan_activation=self.server.modes.queue_plan(session_id,expected_revision=active.plan_revision)
         # An autonomous result is a distinct, billable native turn, with no
         # new user message. Only the authenticated kernel admission sets this.
         background=getattr(active,'background_result',None)
@@ -460,8 +540,11 @@ class Runs:
         mode_info={}
         modes=getattr(self.server,'modes',None)
         if watch and session_id and modes is not None and hasattr(modes,'sessions'):
-            with modes.lock:
-                mode_info={'modeRevision':modes.sessions.get(session_id,{}).get('revision',0)}
+            if hasattr(modes,'revision'):
+                mode_info={'modeRevision':modes.revision(session_id)}
+            else:
+                with modes.lock:
+                    mode_info={'modeRevision':modes.sessions.get(session_id,{}).get('revision',0)}
         if (session_id is None or watch) and owner is not None and hasattr(owner,'sessions'):
             from native_history import AUXILIARY_KINDS
             with owner.lock:
@@ -623,18 +706,24 @@ class Runs:
     def enqueue(self,session_id,item,*,account_token=None,remote_client=False,intent=None):
         """turn 运行期间（或恰好赶上空档）收下新消息。空闲时立即派发，忙时排队等待。"""
         request_id=self._validate_queue_item(session_id,item)
+        from raw_mode_commands import queued_command
+        item,intent=queued_command(self,session_id,item,intent)
         modes=getattr(self.server,'modes',None)
-        if modes is not None and hasattr(modes,'queue_plan') and item.get('task','chat')=='chat':
-            # 仅宿主能签发本次计划的标识。内核退出计划后也要保留已排队消息的只读约束。
-            active,activation=modes.queue_plan(session_id,expected_revision=item.get('expectedModeRevision'))
+        if modes is not None and hasattr(modes,'queue_plan'):
+            # 仅宿主能签发计划标识与入队权限上限。切换内核或在另一端升权时，
+            # 先前发送的消息不能悄悄获得更大的权限，收紧权限则立即生效。
+            prefs=self.server.preferences.call({},self.server.history)['values'] if getattr(self.server,'preferences',None) else {}
+            bound=modes.change({'op':'get','sessionId':session_id},prefs)
+            expected=item.get('expectedModeRevision',bound['revision'])
+            if expected!=bound['revision']:
+                raise ModelError(409,'stale_mode','会话权限已变更，请重新确认')
+            active,activation=modes.queue_plan(session_id,expected_revision=expected)
+            item={**item,'permissionCeiling':bound['permissions']['effectiveValue']}
             explicit=item.get('mode')=='plan' or item.get('planEnabled') is True
             if active or explicit:
                 from modes import require_native_plan
                 executor=item.get('executor') or 'auto'
-                if executor in ('dsh','auto','model'):
-                    preset=modes.change({'op':'get','sessionId':session_id})['preset']
-                else:
-                    preset='standard'
+                preset=bound['preset'] if executor in ('dsh','auto','model') else 'standard'
                 require_native_plan(executor,preset)
                 item={**item,'planEnabled':True,'planActivation':activation if active else None,'inheritedPlan':not explicit}
         if 'conversationQuotes' in item:
@@ -692,7 +781,7 @@ class Runs:
                     'textAttachments':copy.deepcopy(item.get('textAttachments') or []),
                     'started':item.get('started') or time.time()*1000}
             queued.update(inputOrigin='mobile' if remote_client else 'desktop',
-                          **{name:copy.deepcopy(item[name]) for name in ('mode','planEnabled','planActivation','inheritedPlan','source','genUiContext','conversationQuotes','sharedContextRefs','toolDisallowlist','backgroundDispatch') if name in item})
+                          **{name:copy.deepcopy(item[name]) for name in ('mode','planEnabled','planActivation','inheritedPlan','permissionCeiling','source','genUiContext','conversationQuotes','sharedContextRefs','toolDisallowlist','backgroundDispatch') if name in item})
             if reason:
                 queued.update(delivery={'requested':'guide','admitted':'queue','fallbackReasonCode':reason},
                               steer={'state':'fellBack','reasonCode':reason})
@@ -850,7 +939,7 @@ class Runs:
         with self.lock:
             self._admissions[item['requestId']]=admission
         try:
-            config.update({key:item[key] for key in ('mode','planEnabled') if key in item})
+            config.update({key:item[key] for key in ('mode','planEnabled','permissionCeiling') if key in item})
             if item.get('textAttachments') or item.get('conversationQuotes'):
                 config['routingText'] = item['text']
             if mode_state.get('plan',{}).get('active') or item.get('mode')=='plan' or item.get('planEnabled'):

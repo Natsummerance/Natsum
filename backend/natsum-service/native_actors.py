@@ -42,15 +42,16 @@ def identity(bridge, active, payload, *, freeze_route=False):
         "workspace": str(Path(context["workspace"]).resolve()),
         "permission": context.get("permission"), "preset": context.get("preset"),
         "planMode": context.get("planMode"), "teamEnabled":context.get("teamEnabled"),
+        # 工作流角色可见的原生工具集和授权与普通会话不同，只复用账本。
+        "workflow": bool(context.get("parentWorkflowSession")),
         **({"branch":context["branch"]} if context.get("branch") else {}),
         # 授权交互策略随常驻进程初始化。更改时重建进程，原生账本归属不变。
         "approvalPrompts": bool(context.get("approvalPrompts")),
     }
-    if active.executor == "loop":
-        # Loop 在启动时读取项目设置和 hooks。Pocket 与本机复用账本，但
-        # 不复用载入了本机可执行配置的进程。菜单查询仍仅读取现有 actor。
+    if active.executor in ("loop", "dsh"):
+        # Loop 读取项目配置，DSH 会自主续跑目标。Pocket 与本机复用账本，
+        # 但常驻进程需要分别绑定实际来访者及其权限。
         config["remoteClient"] = bool(getattr(active, "remote_client", False))
-        config["workflow"] = bool(context.get("parentWorkflowSession"))
     if active.executor in ("claude", "codex") and context.get("dataRoot"):
         # cc-switch 改变的是下次发送的目的地。保留原生账本，切换时重建进程；
         # 加入签名的只有目标摘要，不能把密钥放进可见的 runtime 和事件里。

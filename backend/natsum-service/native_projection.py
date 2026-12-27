@@ -133,7 +133,7 @@ class NativeProjection:
             for row in runs.rows.values():
                 if sid is not None and row['sessionId']!=sid:continue
                 if metadata_only:
-                    turn={key:copy.deepcopy(value) for key,value in row['turn'].items() if key in {'id','model','provider','executor','effort','started','ended','state','backgroundActive','backgroundTasks','usage','usageDiagnostics'}}
+                    turn={key:copy.deepcopy(value) for key,value in row['turn'].items() if key in {'id','model','provider','executor','effort','permission','planActive','modeRevision','started','ended','state','backgroundActive','backgroundTasks','usage','usageDiagnostics'}}
                     if row['turn'].get('answer'):turn['answer']=row['turn']['answer'][:120]
                     if row['turn'].get('text'):turn['text']=row['turn']['text'][:80]
                     frames=[{key:value for key,value in frame.items() if key in {'kind','id','name'}} for frame in row.get('frames',[]) if frame.get('kind') in ('approval','question','approval_end','question_end')]
@@ -154,10 +154,11 @@ class NativeProjection:
             if permission:
                 restored=PERMISSION_MODE.get(permission[0])
         if self._table(db,'session_objectives'):
-            entry=db.execute("SELECT json_extract(state,'$.plan.active') FROM session_objectives WHERE workspace=? AND session_id=?",
+            entry=db.execute("SELECT json_extract(state,'$.plan.active'),json_extract(state,'$.planExecutor') FROM session_objectives WHERE workspace=? AND session_id=?",
                              (self.workspace,sid)).fetchone()
-            if entry and entry[0] and config.get('executor')!='pi':
+            if entry and entry[0] and (entry[1] or config.get('executor')!='pi'):
                 config['mode']='plan'
+                config['planExecutor']=entry[1]
             elif restored or config.get('mode')=='plan':
                 config['mode']=restored or 'build'
 
@@ -240,7 +241,7 @@ class NativeProjection:
                 if isinstance(value,str) and value:return value
         return None
 
-    def _mode(self,sid,config):
+    def _mode(self,sid,config,rows=()):
         modes=getattr(self.server,'modes',None)
         state={}
         if modes is not None:
@@ -250,8 +251,15 @@ class NativeProjection:
         # 只读是文件权限，不能借此推断当前在规划。审批受理后应优先使用 Modes
         # 的同一份状态，其他内核也不能继续沿用旧会话描述符中的 plan。
         active=state['plan']['active'] if 'plan' in state else mode=='plan'
+        # 自动路由时描述符可能仍指向上一轮的 Pi。当前请求的内核和实际授权
+        # 优先；尚未分派时用户新选的计划不能被上一个内核遮住。
+        running=next((row['turn'] for row in reversed(rows) if not row['done']
+                      and row['turn'].get('permission') in PERMISSION_MODE), None)
+        if running:
+            return ('plan' if running.get('planActive') else PERMISSION_MODE[running['permission']]),state
         if active:
-            if config.get('executor')=='pi':return 'build',state
+            selected=state.get('planExecutor') if 'plan' in state else config.get('planExecutor')
+            if (selected or config.get('executor')) in ('pi','natsum'):return 'build',state
             return 'plan',state
         if permission in PERMISSION_MODE:
             return PERMISSION_MODE[permission],state
@@ -930,7 +938,7 @@ class NativeProjection:
         if not isinstance(epoch,str) or not epoch:raise ModelError(400,'invalid_epoch','会话日志代际无效')
         config,meta,turns,rows=self._facts(sid)
         summary=self._summary(sid,config,meta,turns,rows)
-        mode,_=self._mode(sid,config)
+        mode,_=self._mode(sid,config,rows)
         selected=self._selection(config,turns) or {}
         thought=(selected.get('options') or {}).get('reasoningLevel') or ''
         latest=turns[-1] if turns else {}
@@ -1135,7 +1143,7 @@ class NativeProjection:
         config,meta,turns,rows=self._facts(sid,configuration)
         if config.get('nativeImported') or config.get('nativeWorktree'):
             return self._ledger_snapshot(sid,config,meta)
-        summary=self._summary(sid,config,meta,turns,rows);mode,mode_state=self._mode(sid,config)
+        summary=self._summary(sid,config,meta,turns,rows);mode,mode_state=self._mode(sid,config,rows)
         pending=self._pending(rows);selected=self._selection(config,turns);latest=turns[-1] if turns else {}
         status='waiting' if pending else {'draft':'idle','prewarming':'running','running':'running','completedSuccess':'completed','completedInterrupted':'completed','error':'error'}[summary['phase']]
         info={'sessionId':sid,'workspace':{'workspacePath':self.workspace,'workspaceKey':self.workspace},'sessionKind':config.get('sessionKind','interactive'),
@@ -1324,7 +1332,7 @@ class NativeProjection:
             if not only and config.get('sessionKind') in AUXILIARY_KINDS:continue
             prior=organization.get((self.workspace,sid),{})
             if prior.get('deleted'):continue
-            summary=self._summary(sid,config,meta,turns,rows);mode,_=self._mode(sid,config);last=turns[-1] if turns else {}
+            summary=self._summary(sid,config,meta,turns,rows);mode,_=self._mode(sid,config,rows);last=turns[-1] if turns else {}
             # 启动预热产生的空草稿不进侧栏：无标题、无轮次、未置顶/归档。
             if not only and not meta['title'] and not turns and not rows and not prior.get('pinned') \
                and not prior.get('archived') and summary['phase'] in ('draft','prewarming'):continue

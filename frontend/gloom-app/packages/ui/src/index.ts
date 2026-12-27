@@ -80,6 +80,7 @@ export {
 } from "./hooks/index.js";
 
 export { GloomIntlProvider, useGloomIntl, LocaleSwitcher } from "./i18n/index.js";
+export { useYoloModeConfirmation } from "./hooks/useConfirmDialog.js";
 export { ResourceManagerApp } from "./resource-manager/ResourceManagerApp.js";
 export type {
   ResourceManagerAppProps,

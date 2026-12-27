@@ -143,6 +143,74 @@ class RemoteBridge(unittest.IsolatedAsyncioTestCase):
         self.row['user']=self.users[3]
         await self.post('modes',dict(op='get',sessionId=self.sid),status=403)
 
+    async def test_online_check_allows_a_slow_workspace_response(self):
+        row=self.relay.row(self.device_id)
+        async def delayed(reader,writer):
+            try:
+                await reader.readuntil(b'\r\n\r\n')
+                await reader.readexactly(2)
+                await asyncio.sleep(1.7)
+                body=b'{"value":{"root":"test-workspace"}}'
+                writer.write(b'HTTP/1.1 200 OK\r\nContent-Length: '+str(len(body)).encode()+b'\r\nConnection: close\r\n\r\n'+body)
+                await writer.drain()
+            finally:
+                writer.close()
+        async with await asyncio.start_server(delayed,'127.0.0.1',0) as listener:
+            self.assertTrue(await self.relay.probe({**dict(row),'remote_port':listener.sockets[0].getsockname()[1]}))
+
+    async def test_device_static_code_compressed_before_tunnel_and_delivered_once(self):
+        assets=self.work/'assets'
+        assets.mkdir()
+        script=b'export const proof="'+b'transport '*24000+b'";'
+        path='/assets/runtime-testabcde.js'
+        (self.work/path[1:]).write_bytes(script)
+        self.server.frontend=desktop.Workspace(str(self.work))
+        self.addCleanup(self.server.frontend.close)
+        headers={'Accept-Encoding':'gzip','X-Natsum-Client-Mode':'web-remote-replayable'}
+        async with httpx.AsyncClient(base_url=self.server.origin,trust_env=False) as local:
+            first=await local.get(path,headers=headers)
+            self.assertEqual(first.headers.get('content-encoding'),'gzip')
+            self.assertEqual(first.content,script)
+            self.assertLess(int(first.headers['content-length']),len(script)//4)
+            for opt in ({'Range':'bytes=0-100'}, {'Accept-Encoding':'identity'},
+                        {'X-Natsum-Client-Mode':'desktop-continuous'}):
+                self.assertNotIn('content-encoding',(await local.get(path,headers={**headers,**opt})).headers)
+        url='/natsum/devices/'+self.device_id+path
+        reply=await self.client.get(url,headers={**self.headers(),'accept-encoding':'gzip'})
+        self.assertEqual(reply.status_code,200)
+        self.assertEqual(reply.headers.get('content-encoding'),'gzip')
+        self.assertEqual(reply.content,script)
+        self.assertEqual(int(reply.headers['content-length']),int(first.headers['content-length']))
+        denied=await self.client.get(url,headers=self.headers(3))
+        self.assertEqual(denied.status_code,404)
+
+    async def test_plan_receipt_headers_match_the_native_stream_for_both_mounts(self):
+        # No model call. A plain control command is handled by the desktop's
+        # native mode dispatcher and must publish the same result to the phone.
+        state=await self.post('modes',dict(op='permission',sessionId=self.sid,value='workspace-write'))
+        proxy=AdminLocalPocket(self.app,gateway=self.gateway,mount='/natsum',product='Natsum',upstream=self.server.origin)
+        async with httpx.AsyncClient(base_url=ORIGIN,transport=httpx.ASGITransport(app=proxy)) as admin:
+            for client,api,ident in ((self.client,self.api,2),(admin,'/natsum/natsum-files/v1/natsum/',1)):
+                for enabled in (True,False):
+                    text='/plan on' if enabled else '/plan off'
+                    data=dict(requestId=uuid4().hex,sessionId=self.sid,modeRevision=state['revision'],
+                              provider='oMLX',model='fixture-model',executor='codex',
+                              messages=[dict(role='user',content=text)],clientTurn=dict(text=text))
+                    reply=await client.post(api+'chat',headers=self.headers(ident),json=data)
+                    self.assertEqual(reply.status_code,200,reply.content[:200])
+                    frame=json.loads(reply.content.splitlines()[0])
+                    self.assertEqual(frame['kind'],'mode')
+                    self.assertIs(frame['planActive'],enabled)
+                    self.assertNotIn('x-natsum-run-owner',reply.headers)
+                    self.assertEqual(reply.headers.get('x-natsum-task'),'plan')
+                    self.assertEqual(reply.headers.get('x-natsum-permission'),frame['permission'])
+                    self.assertEqual(reply.headers.get('x-natsum-plan-active'),str(enabled).lower())
+                    self.assertEqual(reply.headers.get('x-natsum-mode-revision'),str(frame['modeRevision']))
+                    self.assertNotIn('x-natsum-remote-auth',reply.headers)
+                    state=await self.post('modes',dict(op='get',sessionId=self.sid))
+                    self.assertEqual(frame['modeRevision'],state['revision'])
+                    self.assertEqual(frame['permission'],'read-only' if enabled else 'workspace-write')
+
     async def test_admin_mount_and_device_are_distinct_login_scopes(self):
         proxy=AdminLocalPocket(self.app,self.gateway,mount='/natsum',product='Natsum',upstream=self.server.origin)
         url='/natsum/natsum-files/v1/natsum/gloom'
@@ -209,6 +277,47 @@ class RemoteBridge(unittest.IsolatedAsyncioTestCase):
         current=await self.post('modes',dict(op='get',sessionId=self.sid))
         self.assertEqual(current['goal']['phase'],'active')
         await self.rpc('goalSession',dict(sessionId=self.sid,action='clear'))
+
+    async def test_event_batches_preserve_individual_receipts_and_owner(self):
+        async def batch(method, rows, attachment='owned-phone', status=200, ident=2):
+            return await self.post('gloom', dict(service='events',method=method,args=rows,executor='pi',
+                attachmentId=attachment), status=status, ident=ident)
+        await self.rpc('helloConversationV4',{})
+        keys=[dict(id='event-'+str(i),service='agent') for i in range(3)]
+        enabled=[dict(key,event='onDynamicConversationFrame',arg={'sessionId':self.sid}) for key in keys]
+        active=self.server.native_services.listeners
+        initial=set(active)
+        # 校验整批结构后再登记。子项不能伪造所属窗口、方法、内核或客户端模式。
+        for rows in [[],enabled*11,[enabled[0],dict(enabled[1],attachmentId='other')],
+                     [enabled[0],dict(enabled[1],method='sendConversationCommandV4')],
+                     [enabled[0],dict(enabled[1],executor='claude')],
+                     [enabled[0],dict(enabled[1],trustedClientMode='desktop-continuous')]]:
+            await batch('subscribeBatch',rows,status=400)
+        await batch('subscribeBatch',enabled,status=404,ident=3)
+        self.assertEqual(set(active),initial)
+        partial=await batch('subscribeBatch',[enabled[0],dict(enabled[1],event='onMissingEvent'),enabled[2]])
+        self.assertEqual(partial[1]['status'],409)
+        self.assertEqual(partial[1]['error']['code'],'native_capability_unavailable')
+        self.assertEqual([partial[i]['value']['id'] for i in (0,2)],['event-0','event-2'])
+        self.assertEqual(set(active)-initial,{'event-0','event-2'})
+        for k in set(active)-initial:
+            row=active[k]
+            self.assertTrue(row['mobile'])
+            self.assertEqual(row['attachment'],'owned-phone')
+        # 同一标识重发只确认一次。不同窗口不能领取游标或退订。
+        ack=await batch('subscribeBatch',enabled)
+        self.assertEqual([a['value']['id'] for a in ack],[a['id'] for a in keys])
+        self.assertEqual(len(set(active)-initial),3)
+        reads=[dict(key,after=0,limit=100) for key in keys]
+        for method, rows in [('pollBatch',reads),('subscribeBatch',enabled),('unsubscribeBatch',keys)]:
+            failed=await batch(method,rows,attachment='other-phone')
+            self.assertEqual([r['status'] for r in failed],[409]*3)
+        self.assertEqual(len(set(active)-initial),3)
+        reports=await batch('pollBatch',reads)
+        self.assertEqual([r['value']['closed'] for r in reports],[False]*3)
+        closed=await batch('unsubscribeBatch',keys)
+        self.assertEqual([r['value']['closed'] for r in closed],[True]*3)
+        self.assertEqual(set(active),initial)
 
     async def test_snapshot_subscriptions_follow_their_remote_attachment(self):
         await self.rpc('createSession',dict(sessionId=self.sid,workspacePath=str(self.work),

@@ -106,7 +106,7 @@ try{
    if(!goalDriver&&inTurn&&p.threadId===threadId&&(!turnId||turnId===p.turn?.id||reviewing&&reviewExited)){if(p.turn?.status==='completed')finish();else fail(Error(p.turn?.error?.message??'Native turn '+p.turn?.status));}
   }else if(root&&inTurn&&method==='error'&&!p.willRetry)fail(Error(p.error?.message??'Native error'));
   emit({kind:'native',executor:'codex',method,params:p});
- },codexRequest);
+ },(method,p)=>codexRequest(method,p,runtime));
  agents=codexAgents(rpc,()=>threadId,(agent,state,result,stopControl)=>{
   const {taskId,id,name,summary,input}=agent;
   tool(id,name,state,result,{summary,input,childSessionId:taskId,...(stopControl?{stopControl}:{})});
@@ -132,6 +132,9 @@ try{
   if(method==='natsum/goal/show')return rpc.call('thread/goal/get',{threadId});
   if(method==='natsum/goal/pause')return rpc.call('thread/goal/set',{threadId,origin:'user',status:'paused'});
   if(method==='natsum/goal/clear')return rpc.call('thread/goal/clear',{threadId,origin:'user'});
+  if(method==='thread/settings/update'&&['approvalPolicy','approvalsReviewer','sandboxPolicy','permissions',
+    'collaborationMode','cwd','environments'].some(key=>params[key]!=null))
+   throw Error('请通过会话权限和计划开关切换 Codex 模式');
   if(['turn/start','turn/steer','thread/start','thread/resume','thread/compact/start','thread/goal/set','thread/goal/clear','review/start'].includes(method))throw Error('Use the owned native turn API for this operation');
   return rpc.call(method,params);
  }});

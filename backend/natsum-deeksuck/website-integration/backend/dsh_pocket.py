@@ -30,6 +30,8 @@ MUX = '/api/remote.mux'
 EVENT_RESULT = '/api/$events/result'
 PLUGIN_EVENTS = '/plugins/events'
 EVENT_HEARTBEAT = 20
+EVENT_HEADERS_TIMEOUT = 15
+NATSUM_HEADERS_TIMEOUT = 75
 LOG = logging.getLogger(__name__)
 DOCUMENTS = {'/', '/index.html', '/pair'}
 STATIC = {'/manifest.webmanifest', '/apple-touch-icon.png', '/favicon-dark.svg', '/favicon.svg',
@@ -71,6 +73,13 @@ def versioned_code_tag(path, query, headers):
         key = hashlib.sha256(f'{path}?{query}'.encode('ascii')).hexdigest()
         return f'W/"{key}"'
     return None
+
+
+def code_cache(request, tag, source='versioned-component'):
+    headers = {'ETag': tag, 'Cache-Control': CACHE_POLICY, 'Vary': 'Accept-Encoding',
+               'X-Pocket-Cache': source}
+    seen = (value.strip().removeprefix('W/') for value in request.headers.get('if-none-match', '').split(','))
+    return headers, tag.removeprefix('W/') in seen
 
 
 def target_path(scope, mount=MOUNT):
@@ -192,6 +201,12 @@ class PocketMount:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.bind((urlsplit(self.upstream).hostname, 0))
 
+    async def remember_document(self, payload):
+        pass
+
+    async def matched_asset(self, request, path):
+        return None
+
     async def authorize_public_content(self,request):
         # The native owner validates the original random active lease. Only
         # already-published public bundles use this cookie-free sandbox path.
@@ -297,6 +312,11 @@ class PocketMount:
         asset = private_asset(path, mount=self.mount)
         if asset is not None:
             return asset
+        if (self.product == 'Natsum' and request.method == 'GET' and not query
+                and 'range' not in request.headers and BUILD_ASSET.fullmatch(path)):
+            response = await self.matched_asset(request, path)
+            if response is not None:
+                return response
         if path == '/open-in-app/apps':
             # Pocket previews files in the browser. Desktop application launchers
             # are deliberately unavailable in a remote session.
@@ -330,6 +350,12 @@ class PocketMount:
                 headers['content-length'] = declared
         headers.update(cookie=pocket_cookies(request), origin=self.native_origin,
                        host=urlsplit(self.native_origin).netloc, **{'accept-encoding': 'identity'})
+        # Ask the desktop to compress static modules *before* the device
+        # tunnel. Older desktops can still send identity for the gateway to gzip.
+        if (self.product == 'Natsum' and request.method == 'GET' and 'range' not in headers
+                and path.startswith('/assets/') and path.endswith(('.js','.mjs','.css','.wasm'))
+                and 'gzip' in {part.strip().lower() for part in request.headers.get('accept-encoding','').split(',')}):
+            headers['accept-encoding'] = 'gzip'
         headers.update(self.native_headers(request))
         if path in DOCUMENTS and request.method in READ:
             headers['accept'] = 'text/html'
@@ -364,16 +390,28 @@ class PocketMount:
             outgoing = httpx.Request(request.method, self.upstream + path + ('?' + query if query else ''),
                                     headers=headers, content=payload if native_fetch else bytes(payload) if payload is not None else None)
             if events:
-                # The native plugin stream is quiet while its graph is unchanged.
-                # Bound the wait for headers, then keep the response open.
-                async with asyncio.timeout(15):
-                    result = await client.send(outgoing, stream=True)
+                # 冷启动时桌面准入和网络隧道都可能在首帧前等待。手机从快照核对回合，不能自动重发提交。
+                native_run = self.product == 'Natsum' and path != PLUGIN_EVENTS
+                began = asyncio.get_running_loop().time()
+                try:
+                    async with asyncio.timeout(NATSUM_HEADERS_TIMEOUT if native_run else EVENT_HEADERS_TIMEOUT):
+                        result = await client.send(outgoing, stream=True)
+                except TimeoutError:
+                    if not native_run:
+                        raise
+                    await client.aclose()
+                    return JSONResponse({'error': {'code': 'natsum_admission_timeout',
+                        'message': '等待电脑确认超时，请先刷新会话查看原任务进度。'}}, 504)
+                if native_run and asyncio.get_running_loop().time() - began >= self.recheck:
+                    await self.authorize(request)
             else:
                 result = await client.send(outgoing, stream=True)
             kept = {k: v for k, v in result.headers.items() if k in RESPONSE_HEADERS}
             if self.product=='Natsum' and events:
-                # 保留后台任务所有权与实际执行器，手机断线后按原请求和游标重连。
-                for key in ('x-natsum-run-owner','x-natsum-executor','x-natsum-task'):
+                # 手机首帧和桌面使用同一份运行回执。只放行公开状态，设备凭证留在网关。
+                for key in ('x-natsum-run-owner', 'x-natsum-executor', 'x-natsum-task',
+                            'x-natsum-permission', 'x-natsum-plan-active',
+                            'x-natsum-mode-revision', 'x-natsum-native-mode'):
                     if key in result.headers:kept[key]=result.headers[key]
                 kept['x-accel-buffering']='no'
             if self.product=='Natsum' and public_content_route(path,request.method):
@@ -382,11 +420,8 @@ class PocketMount:
             if result.status_code == 200 and request.method in READ and 'range' not in request.headers:
                 tag = versioned_code_tag(path, query, result.headers)
                 if tag:
-                    cache = {'ETag': tag, 'Cache-Control': CACHE_POLICY, 'Vary': 'Accept-Encoding',
-                             'X-Pocket-Cache': 'versioned-component'}
-                    client_tags = [value.strip().removeprefix('W/')
-                                   for value in request.headers.get('if-none-match', '').split(',')]
-                    if tag.removeprefix('W/') in client_tags:
+                    cache, unchanged = code_cache(request, tag)
+                    if unchanged:
                         await client.aclose()
                         return Response(status_code=304, headers=cache)
                     kept.update(cache)
@@ -396,6 +431,7 @@ class PocketMount:
                 payload = await result.aread()
                 await client.aclose()
                 if self.product=='Natsum':
+                    await self.remember_document(payload)
                     # Older desktop builds serve root-relative Vite entry tags. Keep
                     # them under the authenticated mount, including modulepreload.
                     payload=re.sub(rb"""(<(?:script|link)\b[^>]*?\b(?:src|href)=["'])/(assets/)""",

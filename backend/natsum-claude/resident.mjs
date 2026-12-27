@@ -1,4 +1,4 @@
-import {sdkPermissions} from './permissions.mjs';
+import {observePermissionMode,sdkPermissions} from './permissions.mjs';
 import {ClaudeToolCalls} from './tool-calls.mjs';
 import {claudeGoal} from './goal.mjs';
 // One official streaming Query per Natsum actor; open input retains native tasks.
@@ -83,6 +83,7 @@ try{
     }});
     void(async()=>{
      try{for await(const m of session){
+      observePermissionMode(runtime,m);
       goal.observe(m,pending);
       if(m.session_id&&m.session_id!==previous.sessionId){previous.sessionId=m.session_id;await saveState(runtime,{sessionId:m.session_id});}
       if(!m.parent_tool_use_id&&m.type==='stream_event'&&m.event?.type==='content_block_delta'){

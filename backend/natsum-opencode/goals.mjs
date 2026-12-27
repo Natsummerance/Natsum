@@ -1,6 +1,8 @@
 import {createServer} from 'node:net';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
 import {emit,rpcProcess,question,choosePermission,elicit,workspacePath} from '../native-runtime.mjs';
 
 // ACP and the native goal plugin both need the resolved file, including
@@ -10,6 +12,26 @@ export async function workspaceEdit(root,input,locations=[]){
  if(!paths.size)return false;
  for(const path of paths)if(!await workspacePath(root,path))return false;
  return true;
+}
+
+// OpenCode's Plan agent can edit only its own private documents. Its
+// external_directory and edit checks are separate prompts for the same file.
+// Grant the private directory only; the actual edit still checks every path.
+export async function planDirectory(runtime){
+ if(!runtime.planMode)return;
+ const root=join(runtime.profile,'.opencode','plan');
+ if(!await workspacePath(runtime.profile,root))throw Error('OpenCode 计划目录超出当前配置目录');
+ await mkdir(root,{recursive:true,mode:0o700});
+ return root;
+}
+
+export async function permittedEdit(runtime,input,locations){
+ if(!runtime.planMode&&runtime.permission==='danger-full-access')return true;
+ const root=runtime.planMode?join(runtime.profile,'.opencode','plan'):
+  runtime.permission==='workspace-write'?runtime.workspace:null;
+ if(!root)return false;
+ if(runtime.planMode&&!await workspacePath(runtime.profile,root))return false;
+ return workspaceEdit(root,input,locations);
 }
 
 // /goal 运行时 OpenCode 的插件表单是原始 Form.Info，尚未经过 ACP 的
@@ -128,8 +150,9 @@ export async function createGoalBridge(runtime,localRead,update){
   if(method==='form.created')return formAnswer(p);
   if(method!=='permission.asked')throw Error('未知的 OpenCode 权限请求');
   const tool=tools.get(p.source?.id),input=tool?.input??p.metadata;
-  const edit=runtime.permission==='workspace-write'&&p.action==='edit';
-  if(edit&&!await workspaceEdit(runtime.workspace,input,p.resources)){
+  const edit=p.action==='edit';
+  if((edit&&!await permittedEdit(runtime,input,p.resources))||
+      (runtime.permission==='read-only'&&p.action==='shell')){
    if(tool)tool.denied=true;
    return 'reject';
   }
@@ -137,7 +160,7 @@ export async function createGoalBridge(runtime,localRead,update){
    if(edit)return 'once';
    if(runtime.permission==='danger-full-access')return 'once';
    if(p.action!=='read')return 'reject';
-   return localRead({name:'read',kind:'read',rawInput:input,locations:p.resources?.map(path=>({path}))},runtime.workspace)?'once':'reject';
+   return localRead({name:'read',kind:'read',rawInput:input,locations:p.resources?.map(path=>({path}))})?'once':'reject';
   }
   const options=[{id:'once',label:'允许一次'},...(!edit&&p.save?.length?[{id:'always',label:'始终允许'}]:[]),{id:'reject',label:'拒绝'}];
   const decision=await choosePermission({id:p.source?.id??p.id,name:p.action,summary:p.message||p.resources?.join(', '),preview:{input,resources:p.resources},options})??'reject';

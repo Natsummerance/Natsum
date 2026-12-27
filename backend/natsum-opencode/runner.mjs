@@ -1,20 +1,23 @@
 // Native ACP client. OpenCode retains tools, permission prompts and persisted sessions.
 import {spawn} from 'node:child_process';
-import {createGoalBridge,workspaceEdit} from './goals.mjs';
+import {createGoalBridge,permittedEdit,planDirectory} from './goals.mjs';
 import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,resolve,sep} from 'node:path';
 
 // ACP distinguishes an ordinary workspace read from an unrestricted permission.
 // Never infer permission from a display title or persist an "always" grant.
-function localRead(call,workspace){
+function localRead(call,workspace,plans){
  if(call?.name!=='read'||call.kind!=='read')return false;
  const target=call.rawInput?.filePath??call.rawInput?.path;
  if(typeof target!=='string'||!target)return false;
  try{
-  const root=realpathSync(workspace);
-  return [target,...(call.locations??[]).map(l=>l.path)].every(path=>{
-   const rel=relative(root,realpathSync(resolve(workspace,path)));
-   return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
+  const paths=[target,...(call.locations??[]).map(l=>l.path)].map(path=>realpathSync(resolve(workspace,path)));
+  return [workspace,plans].filter(Boolean).some(folder=>{
+   const root=realpathSync(folder);
+   return paths.every(path=>{
+    const rel=relative(root,path);
+    return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
+   });
   });
  }catch{return false;}
 }
@@ -72,6 +75,8 @@ try{
  const restrict=(action,effect='deny')=>config.permissions.push({action,resource:'*',effect});
  // 问答本身已由原生表单交给用户，不能在只读时被工具审批提前拒绝。
  restrict('question','allow');
+ const plans=await planDirectory(runtime);
+ const readable=call=>localRead(call,runtime.workspace,plans);
  if(runtime.teamEnabled===false){restrict('task');restrict('subagent');}
  if(runtime.permission==='workspace-write'){
   restrict('external_directory');
@@ -81,11 +86,15 @@ try{
  }
  if(runtime.permission==='read-only'){
   restrict('shell');
-  if(!runtime.planMode)restrict('edit');
+  restrict('edit');
   if(!runtime.approvalPrompts){
    for(const action of ['grep','glob','webfetch','websearch','natsum_web_*'])restrict(action,'allow');
    if(runtime.teamEnabled!==false)restrict('subagent','allow');
    restrict('external_directory');
+  }
+  if(plans){
+   config.permissions.push({action:'external_directory',resource:plans+'/*',effect:'allow'},
+    {action:'edit',resource:plans+'/*',effect:'ask'});
   }
  }
  if(process.env.NATSUM_AUX_MODEL){
@@ -112,7 +121,7 @@ try{
  }
  if(endpoints.length)config.mcp={servers:Object.fromEntries(endpoints.map(([name,server])=>[name,{type:'remote',url:server.url,oauth:false,codemode:false,protocol:'legacy',timeout:{startup:12000,execution:180000}}]))};
  const binary=process.env.NATSUM_OPENCODE_BINARY??fileURLToPath(new URL('../../runtime/deps/opencode/opencode',import.meta.url));
- goals=await createGoalBridge(runtime,localRead,(method,p)=>update(method,p));
+ goals=await createGoalBridge(runtime,readable,(method,p)=>update(method,p));
  config.plugins=[goals.plugin];
  child=spawn(binary,['acp'],{cwd:runtime.workspace,env:{...process.env,HOME:runtime.profile,XDG_CONFIG_HOME:runtime.profile+'/config',XDG_DATA_HOME:runtime.profile+'/data',XDG_STATE_HOME:runtime.profile+'/state',XDG_CACHE_HOME:runtime.profile+'/cache',OPENCODE_CONFIG_CONTENT:JSON.stringify(config),OPENCODE_DISABLE_AUTOUPDATE:'1',OPENCODE_DISABLE_MODELS_FETCH:'1',OPENCODE_DISABLE_FREE_MODELS:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
  let replaying=true,lastActivity=Date.now();
@@ -195,13 +204,14 @@ try{
  rpc=rpcProcess(child,update,async(method,p)=>{
   if(method==='session/request_permission'){
    const call=p.toolCall;
-   const edit=runtime.permission==='workspace-write'&&(call?.kind==='edit'||['write','edit','apply_patch'].includes(call?.name));
-   const blocked=edit&&!await workspaceEdit(runtime.workspace,call.rawInput,
-    [...(call.locations??[]).map(l=>l.path),...(call.content??[]).filter(c=>c.type==='diff').map(c=>c.path)]);
+   const edit=call?.kind==='edit'||['write','edit','patch','apply_patch'].includes(call?.name);
+   const blocked=(edit&&!await permittedEdit(runtime,call.rawInput,
+    [...(call.locations??[]).map(l=>l.path),...(call.content??[]).filter(c=>c.type==='diff').map(c=>c.path)]))||
+    (runtime.permission==='read-only'&&(call?.kind==='execute'||call?.name==='shell'));
    const opts=(p.options??[]).filter(o=>!edit||o.kind!=='allow_always').map(o=>({id:o.optionId,label:o.name,kind:o.kind}));
    // DSH-style: without the approvalPrompts preference the permission mode is the
    // policy, so an in-policy request is answered silently instead of popping a dialog.
-   const decision=blocked||runtime.permission==='read-only'&&!localRead(p.toolCall,runtime.workspace)?'reject_once':'allow_once';
+   const decision=blocked||runtime.permission==='read-only'&&!edit&&!readable(call)?'reject_once':'allow_once';
    const selected=blocked||!runtime.approvalPrompts
      ?p.options?.find(o=>o.kind===decision)?.optionId
      :await choosePermission({intent:{kind:'acp-permission'},id:p.toolCall?.toolCallId,name:p.toolCall?.name??p.toolCall?.title??'native_tool',summary:p.toolCall?.title,preview:p.toolCall,options:opts});
@@ -247,6 +257,9 @@ try{
    throw Error('OpenCode 未确认引导结果');
   }
   if(method==='natsum/availableCommands')return availableCommands;
+  if(method==='session/set_mode'||(method==='session/set_config_option'&&params.configId==='mode'&&
+     (params.sessionId!==sessionId||params.value!==(runtime.planMode?'plan':'build'))))
+   throw Error('请通过会话计划开关切换 OpenCode 模式');
   if(['initialize','session/new','session/load','session/prompt'].includes(method))throw Error('Use the owned native turn API for this operation');
   return rpc.call(method,params);
  }});

@@ -13,12 +13,13 @@ from uuid import uuid4
 
 import httpx
 from fastapi import Request, WebSocket
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse, Response
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 from starlette.websockets import WebSocketDisconnect
 
 from .core import CoreError
+from .dsh_pocket import code_cache, versioned_code_tag
 from .dsh_pocket import pocket_user, PocketMount, SITE_COOKIE, ORIGIN, HOST, COOKIE_VALUE, mounted_cookie
 
 DEVICE = re.compile(r'[a-f0-9]{32}\Z')
@@ -41,6 +42,8 @@ class DeviceRelay:
         platform='darwin-arm64' if sys.platform=='darwin' else 'linux-x64'
         self.binary=Path(binary or os.environ.get('DEEKSUCK_CHISEL_BINARY') or
                          root/'projects/Natsum/runtime/deps/chisel'/platform/'chisel')
+        self.frontend=Path(os.environ.get('DEEKSUCK_NATSUM_WEB_DIST') or
+                           root/'projects/Natsum/frontend/gloom-app/natsum-web-dist')
         self.channels={}
         self.public_origin=os.environ.get('DEEKSUCK_PUBLIC_ORIGIN',ORIGIN).rstrip('/')
         self.lock=asyncio.Lock()
@@ -178,7 +181,9 @@ class DeviceRelay:
     async def probe(self,row):
         try:
             origin='http://127.0.0.1:'+str(row['local_port'])
-            async with httpx.AsyncClient(timeout=1.5,trust_env=False) as client:
+            # A loopback connect is cheap, but the workspace response crosses
+            # the member's public tunnel. Stay below the portal's 9s deadline.
+            async with httpx.AsyncClient(timeout=httpx.Timeout(4.0,connect=1.5),trust_env=False) as client:
                 response=await client.post('http://127.0.0.1:'+str(row['remote_port'])+'/natsum-files/v1/workspace/info',
                     json={},headers={'Host':origin[7:],'Origin':origin,'X-Natsum-Remote-Auth':self.auth(row)})
                 return response.is_success and isinstance(response.json().get('value',{}).get('root'),str)
@@ -232,6 +237,40 @@ class DeviceRelay:
             except (WebSocketDisconnect,RuntimeError,OSError):pass
 
 
+def _build_stamp(frontend):
+    entry=frontend/'natsum.html'
+    stat=entry.stat()
+    return stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns
+
+
+def _matching_modules(frontend, payload):
+    # 只复用站点自己构建的公开脚本和样式。设备的 HTML 不写入缓存，也不能指定站点文件路径。
+    try:
+        stamp=_build_stamp(frontend)
+        if stamp[2]!=len(payload) or stamp[2]>1024*1024:return None
+        entry=(frontend/'natsum.html').read_bytes()
+        if entry!=payload or _build_stamp(frontend)!=stamp:return None
+        urls=re.findall(rb"""(?:src|href)=["']\.?(/assets/[A-Za-z0-9_.-]+\.(?:js|css))["']""",entry)
+        return stamp,frozenset(url.decode('ascii') for url in urls)
+    except OSError:return None
+
+
+def _release_module(frontend, stamp, path):
+    if not re.fullmatch(r'/assets/[A-Za-z0-9_.-]+\.(?:js|css)',path):return None
+    try:
+        if _build_stamp(frontend)!=stamp:return None
+        parent=os.open(frontend/'assets',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        try:
+            fd=os.open(path[8:],os.O_RDONLY|os.O_NOFOLLOW,dir_fd=parent)
+            with os.fdopen(fd,'rb') as stream:
+                if os.fstat(fd).st_size>32*1024*1024:return None
+                data=stream.read()
+        finally:os.close(parent)
+        if _build_stamp(frontend)==stamp:return data
+    except OSError:pass
+    return None
+
+
 class OwnedDevicePocket(PocketMount):
     def __init__(self,app,gateway,relay,device):
         self.relay,self.device=relay,device
@@ -241,6 +280,26 @@ class OwnedDevicePocket(PocketMount):
 
     async def authorize(self,request):
         self.device=await self.relay.owned(request,self.device['id'])
+
+    async def remember_document(self,payload):
+        channel=self.relay.channels.get(self.device['id'])
+        if channel is not None:
+            channel['frontend']=await asyncio.to_thread(_matching_modules,self.relay.frontend,payload)
+
+    async def matched_asset(self,request,path):
+        # 先做当前网站登录、设备归属和桌面登录校验。只对本次隧道且入口字节完全一致的版本生效。
+        channel=self.relay.channels.get(self.device['id'])
+        matched=channel and channel.get('frontend')
+        if not matched or path not in matched[1]:return None
+        self.relay.auth(self.device)
+        data=await asyncio.to_thread(_release_module,self.relay.frontend,matched[0],path)
+        if data is None or self.relay.channels.get(self.device['id']) is not channel:return None
+        mime='text/css' if path.endswith('.css') else 'text/javascript'
+        tag=versioned_code_tag(path,'',{'content-type':mime})
+        if not tag:return None
+        headers,unchanged=code_cache(request,tag,'matched-frontend')
+        if unchanged:return Response(status_code=304,headers=headers)
+        return Response(data,media_type=mime,headers=headers)
 
     async def authorize_public_content(self,request):
         # Keep the URL's exact device binding for opaque sandbox subresources.

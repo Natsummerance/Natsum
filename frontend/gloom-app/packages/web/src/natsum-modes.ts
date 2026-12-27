@@ -7,7 +7,7 @@ type ModeState = {
   presetLocked?:boolean; presetLockValue?:"standard"|"ptc"|"minimal"|"cordis";
   plan?: { active: boolean; pending: boolean };
   goal?: (GoalRef & { objective: string; phase: "active" | "paused" | "blocked" | "complete"; maxGoalRounds: number }) | null;
-  permissions?: { currentValue: string };
+  permissions?: { currentValue: string; effectiveValue?: string };
   permissionCatalog?: {
     options: {value:string; name:string; description?:string}[];
     defaultOptions: {value:string; name:string}[];
@@ -26,7 +26,7 @@ export function parsePlanCommand(text: string) {
 
 type ModePolicy = {
   executor: () => string;
-  canPlan: (executor:string, preset:string) => boolean;
+  supports: (executor:string, preset:string, feature:string) => boolean;
 };
 
 export function createModes(call: <T>(action: string, params: object) => Promise<T>, changed: () => void, policy?: ModePolicy) {
@@ -40,7 +40,7 @@ export function createModes(call: <T>(action: string, params: object) => Promise
     changed();
   }
   function canPlan(executor=policy?.executor(),preset:string=state.preset??"standard") {
-    return !policy||Boolean(executor&&policy.canPlan(executor,preset));
+    return !policy||Boolean(executor&&policy.supports(executor,preset,"planMode"));
   }
   async function exitPlanReadOnly(sessionId:string): Promise<string|null> {
     if(!state.plan?.active)return null;
@@ -64,6 +64,9 @@ export function createModes(call: <T>(action: string, params: object) => Promise
     const enabling=op==="plan"&&"active" in args&&args.active===true;
     if(enabling&&!canPlan())return "此内核或预设不支持计划模式";
     if(op==="permission"&&state.plan?.active)return "计划模式下仅可查看，请先退出计划模式";
+    if(op==="permission"&&policy&&(!("value" in args)||typeof args.value!=="string"
+      ||!state.permissionCatalog?.options.some(option=>option.value===args.value)
+      ||!policy.supports(policy.executor(),state.preset??"standard",args.value)))return "此内核或预设不支持所选权限";
     if(op==="preset"&&"value" in args&&typeof args.value==="string"&&state.plan?.active&&!canPlan(policy?.executor(),args.value)){
       if(state.presetLocked)return "当前预设已锁定";
       const from=policy?.executor();
@@ -76,7 +79,7 @@ export function createModes(call: <T>(action: string, params: object) => Promise
     try {
       const expected = op === "plan" || op === "exitPlanReadOnly" || op === "permission" ? {
         expectedRevision: state.revision,
-        ...(enabling&&policy?{executor:policy.executor()}:{})
+        ...((enabling||op==="permission")&&policy?{executor:policy.executor()}:{})
       } : {};
       const next = await call<ModeState>("modes", { op, sessionId, ...args, ...expected });
       if (version !== generation || next.sessionId !== sessionId) return "会话已切换";
@@ -110,7 +113,7 @@ export function createModes(call: <T>(action: string, params: object) => Promise
   }
   const adapter = {
     getSnapshot: () => state,
-    subscribe(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); },
+    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     exitPlan: (id: string) => change("plan", {active: false}, id),
     selectTeamMode: (id:string, enabled:boolean) => change("team",{enabled},id),
     selectPermission: async (id: string, value: string) => !(await change("permission", {value}, id)),
@@ -120,6 +123,10 @@ export function createModes(call: <T>(action: string, params: object) => Promise
     },
   };
   return { adapter, change, plan, canPlan, exitPlanReadOnly, refresh,
+    // 普通排队同样绑定授权版本。上传附件后若其他窗口改权，服务端会拒绝旧草稿。
+    queuedMode:()=>({expectedModeRevision:state.revision,...(canPlan()&&state.plan?.active?{planEnabled:true}:{})}),
+    refreshAfter:(turn:{executor?:string;planActive?:boolean;modeRevision?:number})=>
+      turn.executor==="dsh"||turn.planActive===true||state.plan?.active===true||(turn.modeRevision??0)>state.revision,
     permissionWrite: (id:string)=>state.sessionId===id&&state.permissionPending?pendingPermission:undefined,
     bind: (id: string) => change("get", {}, id),
     lock(value: boolean) { running = value; publish({ ...state, locked: running, running }); },

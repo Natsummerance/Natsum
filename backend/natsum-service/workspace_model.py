@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
 from omlx import ModelError
+from model_services import models_for
 from tool_wire import Round,request_stream,CHAT,RESPONSES,MESSAGES
 from native_usage import normalize
 
@@ -78,7 +79,7 @@ def wire_body(protocol,model,messages,tools,maximum):
 def generate_workspace_text(server,bridge,params,*,sampling=None):
     selection=params.get('selection') or server.preferences.call({},server.history)['values'].get('gloom.nativeModelSelection')
     if not isinstance(selection,dict):raise ModelError(409,'model_required','请先选择模型')
-    model=next((row for row in bridge.models() if row['provider']==selection.get('providerId') and row['id']==selection.get('modelId')),None)
+    model=next((row for row in models_for(bridge,selection.get('providerId'),selection.get('modelId')) if row['provider']==selection.get('providerId') and row['id']==selection.get('modelId')),None)
     if model is None:raise ModelError(404,'model_unavailable','所选模型已不可用')
     messages=copy.deepcopy(params.get('messages') or [{'role':'user','content':params.get('prompt','')}])
     if params.get('prompt') and params.get('messages'):messages.append({'role':'user','content':params['prompt']})

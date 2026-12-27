@@ -1,40 +1,76 @@
 import type {GloomSlashCommand} from "@gloom/shared";
 import type {WorkspaceInfo} from "./natsum-files.js";
+import type {createPreferences} from "./natsum-preferences.js";
 import type {Runtime} from "./natsum-offline.js";
 import {localValue} from "./natsum-workspace.js";
 
 type Kernel=NonNullable<WorkspaceInfo["executors"]>[number];
 const automatic=(id:string)=>id==="auto"||id==="model";
+type ModeMap=Record<string,unknown>;
+function override(kernel:Kernel,preset:string) {
+  const presets=kernel.capabilities?.presetCapabilities as Record<string,ModeMap>|undefined;
+  return presets?.[preset];
+}
+/** 预设覆盖的是整张授权表。审批只改变已有权限的实现，不得新增授权。 */
+export function nativePermissionMode(kernel:Kernel|undefined,preset:string,key:string,approvals:boolean) {
+  if(!kernel?.ready)return;
+  const caps=kernel.capabilities,selected=override(kernel,preset);
+  const modes=(selected?.permissionModes??caps?.permissionModes) as ModeMap|undefined;
+  const value=modes?.[key];
+  if(typeof value!=="string"||!value.trim())return;
+  const prompts=(selected?.approvalPermissionModes??caps?.approvalPermissionModes) as ModeMap|undefined;
+  const approval=approvals&&prompts?.[key];
+  return typeof approval==="string"&&approval.trim()?approval:value;
+}
 export function supportsKernelFeature(kernel:Kernel,preset:string,feature:string){
+  if(!kernel.ready)return false;
   const caps=kernel.capabilities;
-  const overrides=caps?.presetCapabilities as Record<string,Record<string,boolean>>|undefined;
-  const enabled=(key:string)=>(overrides?.[preset]?.[key]??caps?.[key])===true;
-  // Legacy adapters can report plan events without providing a native planning mode.
-  if(feature==="nativePlan"||feature==="planMode")return kernel.ready&&enabled("planMode")&&enabled("nativePlan");
+  const selected=override(kernel,preset);
+  const enabled=(key:string)=>(selected?.[key]??caps?.[key])===true;
+  if(feature==="nativePlan"||feature==="planMode")return enabled("planMode")&&enabled("nativePlan")
+    &&!!nativePermissionMode(kernel,preset,"plan",false)&&!!nativePermissionMode(kernel,preset,"read-only",false);
+  if(feature==="read-only"||feature==="workspace-write"||feature==="danger-full-access")
+    return !!nativePermissionMode(kernel,preset,feature,false);
   return enabled(feature);
 }
 function candidates(info:WorkspaceInfo,executor:string){
   return (info.executors??[]).filter(k=>automatic(executor)?k.ready:k.id===executor);
 }
+// 另一窗口发起、排队或恢复的运行都可能与本地选择不同。只在运行期间使用宿主实际选核。
+export function effectiveExecutor(selected:string,turn?:{state:string;executor?:string}) {
+  return turn?.state==="running"&&turn.executor&&!automatic(turn.executor)?turn.executor:selected;
+}
 export function activeKernel(runtime:Runtime) {
-  const view=runtime.getView(),kernels=runtime.info.executors ?? [];
-  if(!automatic(view.executor))return kernels.find(kernel=>kernel.id===view.executor);
-  const turn=view.turns.at(-1);
-  // 自动路由的历史结果不能决定下一次任务。只有正在运行的轮次有已确认的执行器。
-  return turn?.state==="running" && turn.requestedExecutor===view.executor && turn.executor
-    ? kernels.find(kernel=>kernel.id===turn.executor) : undefined;
+  const view=runtime.getView();
+  const executor=effectiveExecutor(view.executor,view.turns.at(-1));
+  return runtime.info.executors?.find(kernel=>kernel.id===executor);
 }
 function available(runtime:Runtime,feature:string,any:boolean) {
   const view=runtime.getView(),selected=activeKernel(runtime);
   const test=(k:Kernel)=>supportsKernelFeature(k,view.mode.preset??"standard",feature);
   if(selected)return test(selected);
-  const choices=candidates(runtime.info,view.executor);
+  const choices=candidates(runtime.info,effectiveExecutor(view.executor,view.turns.at(-1)));
   return choices.length>0 && (any?choices.some(test):choices.every(test));
 }
 export const kernelCapability=(runtime:Runtime,feature:string)=>available(runtime,feature,false);
 export const kernelCapabilityAny=(runtime:Runtime,feature:string)=>available(runtime,feature,true);
 export function hasSessionFeature(info:WorkspaceInfo,executor:string,preset:string,name:string) {
   return candidates(info,executor).some(kernel=>supportsKernelFeature(kernel,preset,name));
+}
+
+// 插件挂载也会发送偏好通知。只有相关开关改变时，才刷新主对话及辅助对话的操作目录。
+export function watchCommandPlugins(preferences:ReturnType<typeof createPreferences>["adapter"]|undefined,changed:()=>void){
+  const enabled=(name:string)=>{
+    const key=name==="planMode"?"plugin.ui-plan":name==="goals"?"plugin.ui-goal":undefined;
+    return !key||preferences?.getSnapshot().values[key]!==false;
+  };
+  const current=()=>[enabled("planMode"),enabled("goals")].join("/");
+  let prior=current();
+  const dispose=preferences?.subscribe(()=>{
+    const next=current();
+    if(prior!==next){prior=next;changed();}
+  });
+  return {enabled,dispose};
 }
 
 const controls=[
@@ -62,12 +98,12 @@ export function slashCatalog(info:WorkspaceInfo,changed:()=>void) {
   let key="",loading=false,items:GloomSlashCommand[]=[];
   let generation=0;
   let scope:{sessionId:string;executor:string;selection?:{id:string;provider:string;effort?:string}};
-  function commands(sessionId:string,executor:string,preset:string,selection:typeof scope.selection|null){
-    const next=JSON.stringify([sessionId,executor,preset,selection?.provider,selection?.id,selection?.effort]);
+  function commands(sessionId:string,executor:string,preset:string,selection:typeof scope.selection|null,actual:string,supports:(name:string)=>boolean){
+    const visible=controls.filter(([,feature])=>supports(feature));
+    const next=JSON.stringify([sessionId,executor,actual,preset,selection?.provider,selection?.id,selection?.effort,visible.map(([name])=>name)]);
     if(next!==key){
       key=next;generation++;loading=false;scope={sessionId,executor,selection:selection??undefined};
-      items=controls.filter(([,feature])=>hasSessionFeature(info,executor,preset,feature))
-        .map(([name,,description])=>({name,description,source:"builtin"}));
+      items=visible.map(([name,,description])=>({name,description,source:"builtin"}));
       if(executor==="codex")items.push({name:"review",description:"审查工作区改动、分支或提交",source:"builtin"});
       if(executor==="dsh")items.push({name:"export",description:"导出会话为 ZIP 或 Markdown",source:"builtin"});
     }

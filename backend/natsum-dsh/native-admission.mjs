@@ -16,7 +16,16 @@ export async function dshQuestion(params,context){
  })};
 }
 
-export async function dshApproval(params,context){
+// 只拦截超过本轮上限的沙箱提权。SDK 和 Cordis 的 approval/request
+// 都携带原生 approveEscalation 生成的审计原因，无需猜测第三方工具参数。
+function exceedsPermission(reason,permission){
+ const requested=/^escalate sandbox to ([^ :]+)(?:: | on )/.exec(reason??'')?.[1];
+ return requested!==undefined&&permission!=='danger-full-access'&&
+  !(permission==='workspace-write'&&requested==='workspace-write');
+}
+
+export async function dshApproval(params,context,permission=process.env.DSH_PERMISSION_MODE){
+ if(exceedsPermission(params.reason,permission))return {outcome:'rejected'};
  const selected=await choosePermission({id:params.callId,name:params.toolName,summary:params.reason||params.toolName,
   detail:params.detail,preview:params,options:[{id:'allowed-once',label:'允许本次'},{id:'rejected',label:'拒绝'},{id:'cancelled',label:'取消'}]},context);
  return {outcome:selected??'cancelled'};
@@ -77,6 +86,7 @@ export function installNativeAdmission(ctx){
   return result;
  });
  const offApproval=ctx.on('approval/request',async(request,next)=>{
+  if(exceedsPermission(request.reason,process.env.DSH_PERMISSION_MODE))return 'rejected';
   const requestId=owner(request);
   if(!requestId)return next();
   const {callId,toolName,reason,signal}=request;

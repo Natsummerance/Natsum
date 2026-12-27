@@ -17,6 +17,12 @@
   "goals": true,
   "runRecords": true,
   "nativePlan": true,
+  "permissionModes": {
+    "read-only": "read-only",
+    "workspace-write": "workspace-write",
+    "danger-full-access": "danger-full-access",
+    "plan": "planMode"
+  },
   "featureScope": "native-runtime",
   "hooks": false,
   "nativeTools": true,
@@ -53,6 +59,12 @@
     },
     "minimal": {
       "planMode": false,
+      "nativePlan": false,
+      "permissionModes": {
+        "read-only": "read-only",
+        "workspace-write": "workspace-write",
+        "danger-full-access": "danger-full-access"
+      },
       "goals": false,
       "teams": false,
       "workflow": false,

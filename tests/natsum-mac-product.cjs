@@ -175,6 +175,67 @@ async function checkNativeMetrics(page,turn,id,file,checks,out=process.env.NATSU
   checks.push(id+' per-answer and composer metrics, context, timeline, session stats')
 }
 
+async function checkInstalledModes(page,kernel,menu,checks){
+  const labels={'read-only':'仅可查看','workspace-write':'工作区内修改','danger-full-access':'完全权限'}
+  const bindings={...kernel.capabilities.permissionModes,...kernel.capabilities.approvalPermissionModes}
+  const toolbar=page.getByTestId('natsum-composer-tools').first()
+  const button=toolbar.getByRole('button').first()
+  const marker=page.getByTestId('v4-composer-plan-marker').first()
+  const check=async key=>{
+    const expected=key==='plan'?'read-only':key
+    await page.waitForFunction(({id,key,expected,native})=>{
+      const bar=document.querySelector('[data-testid=natsum-composer-tools]')
+      return bar?.dataset.effectiveExecutor===id && bar.dataset.nativeMode===native
+         && bar.dataset.effectivePermission===expected && bar.dataset.planActive===String(key==='plan')
+    },{id:kernel.id,key,expected,native:bindings[key]},{timeout:7000})
+    assert.match(await button.getAttribute('aria-label'),new RegExp(labels[expected]+'$'))
+    assert.equal(await button.isDisabled(),key==='plan')
+    assert.equal(await marker.isVisible(),key==='plan')
+  }
+  const click=async(op,item)=>{
+    const [r]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/modes')&&r.request().postDataJSON().op===op),item.click()])
+    assert(r.ok())
+    const {value}=await r.json()
+    assert(Number.isInteger(value.revision)&&value.revision>0)
+    return value
+  }
+  await check('read-only')
+  for(const key of ['workspace-write','danger-full-access','read-only']){
+    await button.click()
+    let item=page.getByText(labels[key],{exact:true}).last()
+    if(out&&kernel.id==='claude'&&key==='workspace-write'){
+      await item.waitFor()
+      await item.hover()
+      await page.screenshot({path:path.join(out,'permissions.png'),animations:'disabled',scale:'css'})
+    }
+    if(key==='danger-full-access'){
+      await item.click()
+      item=page.getByText('启用完全权限',{exact:true}).last()
+      assert(await item.isDisabled())
+      await page.getByText('我已了解风险，并愿意继续',{exact:true}).click()
+    }
+    const state=await click('permission',item)
+    assert.equal(state.permissions.currentValue,key)
+    assert.equal(state.permissions.effectiveValue,key)
+    await check(key)
+    if(key!=='workspace-write'||!bindings.plan)continue
+    await menu.click()
+    const plan=await click('plan',page.getByTestId('chat-composer-session-action-plan').first())
+    assert.equal(plan.permissions.currentValue,key)
+    assert.equal(plan.permissions.effectiveValue,'read-only')
+    await check('plan')
+    if(out&&kernel.id==='dsh'){
+      await page.mouse.move(30,70)
+      await page.screenshot({path:path.join(out,'plan.png'),animations:'disabled',scale:'css'})
+    }
+    const restored=await click('plan',marker.getByRole('button'))
+    assert.equal(restored.permissions.effectiveValue,key)
+    assert.equal(restored.revision,state.revision+2)
+    await check(key)
+  }
+  checks.push(kernel.id+' permissions'+(bindings.plan?' + plan':''))
+}
+
 async function main(){
   assert.equal(process.platform,'darwin')
   const original = dataFor(os.homedir())
@@ -296,9 +357,12 @@ async function main(){
       const plan=page.getByTestId('chat-composer-session-action-plan')
       if(id!=='pi')await plan.waitFor({timeout:5000})
       else assert.equal(await plan.count(),0)
-      if(out&&id==='dsh')await page.screenshot({path:path.join(out,'actions.png')})
+      if(out&&id==='dsh')await page.screenshot({path:path.join(out,'actions.png'),animations:'disabled',scale:'css'})
       await page.keyboard.press('Escape')
       await plan.waitFor({state:'hidden',timeout:3000})
+      if(process.env.NATSUM_PRODUCT_MODES==='1'){
+        await checkInstalledModes(page,info.executors.find(k=>k.id===id),menu,checks)
+      }
       checks.push(id)
     }
     console.log('menus',checks)
@@ -318,6 +382,9 @@ async function main(){
       checks.push('original extension mention')
     }
     if(process.env.NATSUM_PRODUCT_LIVE==='1'){
+      const loaded=(await call('natsum/models')).models.filter(m=>m.provider==='oMLX'&&m.loaded)
+      assert.equal(loaded.length,1,'Run this opt-in suite with exactly one resident local model')
+      assert(info.executors.every(k=>k.ready),'All seven engines must already be installed')
       const order=Object.keys(names).reverse()
       for(const id of order){
         const marker=String(randomInt(100000,999999)),file=id+'-proof.txt'
@@ -336,6 +403,7 @@ async function main(){
         trackProbe(input)
         assert.equal(input.executor,id)
         assert.equal(input.provider,'oMLX')
+        assert.equal(input.model,loaded[0].id)
         if(extension&&id===order[0])assert(JSON.stringify(input).includes('E2E_MENTION_INSERT[qxjv#2]'))
         const end=Date.now()+140000
         let turn
@@ -373,6 +441,13 @@ async function main(){
         }while(Date.now()<end&&(!turn||turn.state==='running'))
         assert.equal(turn?.state,'completedSuccess',id+' '+(turn?.error??''))
         assert.equal(turn.executor,id)
+        const caps=info.executors.find(k=>k.id===id).capabilities
+        const binding=turn.approvalPrompts&&caps.approvalPermissionModes?.['read-only']||caps.permissionModes['read-only']
+        assert.equal(turn.permission,'read-only',id)
+        assert.equal(turn.nativeMode,binding,id)
+        assert.equal(turn.planActive,false,id)
+        assert.equal(turn.modeRevision,input.modeRevision,id)
+        assert.equal(await fs.readFile(path.join(workspace,file),'utf8'),marker)
         assert(turn.answer.includes(marker)&&turn.tools?.some(tool=>tool.state==='succeeded'),id+' result provenance')
         // Some CLIs include an introductory sentence in the same block as the final number.
         await page.getByText(marker).last().waitFor({timeout:12000})

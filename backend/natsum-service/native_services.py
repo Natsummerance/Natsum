@@ -23,7 +23,7 @@ from uuid import uuid4
 from omlx import ModelError
 from native import native_stream, runtime_context
 from native_actors import identity, authority
-from native_projection import NativeProjection
+from native_projection import NativeProjection, PERMISSION_MODE
 from native_attachments import Attachments, METHODS as ATTACHMENTS
 from executors import catalog, route_task, capabilities
 
@@ -208,30 +208,42 @@ class NativeServices:
             raise ModelError(409,'model_selection_required','请先选择模型与供应商')
         return copy.deepcopy(selected)
 
-    def _apply_mode(self,sid,params,preferences,executor):
-        from modes import MODE_PERMISSIONS, require_native_plan
-        # 计划是临时只读约束，真正的执行权限由 Modes.apply 收窄。不能把计划
-        # 写成永久只读，也不能让“退出计划”把普通只读会话升级为工作区写入。
+    def _apply_mode(self,sid,params,preferences,executor,*,creating=False,expected_revision=None):
+        from modes import MODE_PERMISSIONS
         mode=params.get('mode')
-        if mode=='plan' or params.get('planEnabled') is True:
-            current=self.server.modes.change({'op':'get','sessionId':sid},preferences)
-            require_native_plan(executor,current['preset'])
-        if mode is None:
-            if 'planEnabled' in params:
-                self.server.modes.change({'op':'plan','sessionId':sid,'active':params['planEnabled']},preferences)
+        if mode is None and 'planEnabled' not in params:
             return
-        if not isinstance(mode,str) or mode not in MODE_PERMISSIONS:
+        if ((mode is not None and (not isinstance(mode,str) or mode not in MODE_PERMISSIONS))
+                or ('planEnabled' in params and type(params['planEnabled']) is not bool)):
             raise ModelError(400,'invalid_mode','会话模式无效')
-        active=mode=='plan' or params.get('planEnabled') is True
         current=self.server.modes.change({'op':'get','sessionId':sid},preferences)
-        exiting=current['plan']['active'] or self.sessions.get(sid,{}).get('mode')=='plan'
-        preserve=exiting and mode=='guarded' and current['permissions']['currentValue']!='danger-full-access'
-        if not active and not preserve and current['permissions']['currentValue']!=MODE_PERMISSIONS[mode]:
-            self.server.modes.change({'op':'permission','sessionId':sid,'value':MODE_PERMISSIONS[mode]},preferences)
-        if current['plan']['active']!=active:
-            self.server.modes.change({'op':'plan','sessionId':sid,'active':active},preferences)
+        revision=current['revision']
+        if expected_revision is not None and (type(expected_revision) is not int or revision != expected_revision):
+            raise ModelError(409,'stale_mode','会话权限已更新，请重新选择')
+        permission=current['permissions']['currentValue']
+        active=mode=='plan' or params.get('planEnabled') is True
+        request=dict(sessionId=sid,executor=executor,expectedRevision=revision)
+        if active:
+            self.server.modes.change(dict(request,op='plan',active=True),preferences)
+            return
+        target=MODE_PERMISSIONS.get(mode)
+        if (creating and (current['plan']['active'] or target and target!=permission)
+                and (self.sessions.get(sid) or self.server.modes.permission_bound(sid))):
+            raise ModelError(409,'stale_mode','已有会话不能通过创建请求重置权限，请恢复会话')
+        if target=='danger-full-access' and permission!=target:
+            # 原生显式创建新会话保留 Gloom 语义。恢复、常驻命令和远程请求
+            # 不能凭旧描述符或 yolo 别名提升权限，须先经权限菜单授权。
+            if not creating or revision or _remote_client.get() or self.sessions.get(sid):
+                raise ModelError(403,'native_mode_requires_permission','请先为当前会话授予完全访问权限')
+        if current['plan']['active']:
+            # 各原生客户端用 Build / guarded 表示关闭计划。只恢复入场授权，
+            # 不根据退出动作改写已授予的文件权限。
+            narrow=None if mode in (None,'build','guarded') else target
+            self.server.modes.change(dict(request,op='plan',active=False),preferences,exit_permission=narrow)
+        elif target is not None and permission!=target:
+            self.server.modes.change(dict(request,op='permission',value=target),preferences)
 
-    def _prepare(self, params, sid, bridge, executor, *, request_id=None, operation="initialize", cwd=None):
+    def _prepare(self, params, sid, bridge, executor, *, request_id=None, operation="initialize", cwd=None, creating=False):
         if self.sessions.get(sid,{}).get('nativeDeleted'):raise ModelError(404,'native_session_deleted','原生会话已由官方永久删除，未重建会话')
         if bridge is None:raise ModelError(503,'backend_unavailable','模型服务未连接')
         imported=self._local('nativeProtocol','validateImport',[params['importedHistory']]) if 'importedHistory' in params else None
@@ -247,8 +259,14 @@ class NativeServices:
         if params.get('mcpServers'):raise ModelError(409,'native_mcp_override_unavailable','MCP定义须先通过现有登记与信任流程')
         selected = self._selection(params,sid)
         preferences = self.server.preferences.call({},self.server.history)['values']
-        self._apply_mode(sid,params,preferences,executor)
+        expected=params.get('modeRevision')
+        if 'modeRevision' in params and (type(expected) is not int or expected < 0):
+            raise ModelError(400,'invalid_mode','模式版本无效')
+        if creating:
+            self._apply_mode(sid,params,preferences,executor,creating=True,expected_revision=expected)
         state = self.server.modes.change({'op':'get','sessionId':sid},preferences)
+        if not creating and expected is not None and expected!=state['revision']:
+            raise ModelError(409,'stale_mode','会话权限已更新，请重新确认后发送')
         options = selected.get('options',{})
         effort = params.get('thoughtLevel') or options.get('reasoningLevel') or options.get('reasoningEffort')
         request_id = request_id or 'native-init:'+uuid4().hex
@@ -261,7 +279,13 @@ class NativeServices:
         task={'kind':'chat','controlOnly':operation in ('initialize','control')}
         runs=getattr(self.server,'runs',None)
         goal=getattr(runs,'_adopting_goals',{}).get(sid)
-        policy={'mode':goal['mode']} if goal and executor==goal['executor'] else None
+        # Only explicit creation or setMode may grant permission or exit a plan.
+        # A replayed descriptor, reconnect or individual message can only narrow it.
+        policy={} if creating else {k:params[k] for k in ('mode','planEnabled') if k in params}
+        if 'planEnabled' in policy and type(policy['planEnabled']) is not bool:
+            raise ModelError(400,'invalid_mode','计划状态无效')
+        if goal and executor==goal['executor']:
+            policy['permissionCeiling']=goal['mode']
         body=self.server.modes.apply(body,self.server.workspace,preferences,task=task,
                                      **({'queue_config':policy} if policy else {}))
         route={key:body.pop(key) for key in ('provider','executor')}
@@ -283,6 +307,7 @@ class NativeServices:
             if imported is not None and active.executor!='zcode':raise ModelError(409,'native_import_adapter_incomplete','所选内核尚未提供此导入合同；原数据未丢弃，请使用 ZCode 原生导入')
             active.runtime_context=runtime_context(self.server,sid,task.get('permission','read-only'),preset=task.get('preset','standard'),plan=task.get('planActive',task['kind']=='plan'),executor=active.executor,prompts=preferences.get("approvalPrompts", True) is True)
             active.plan_revision=task.get('planRevision')
+            active.mode_revision=task.get('modeRevision')
             active.runtime_context['operation']=operation
             active.runtime_context['teamEnabled']=task.get('teamEnabled',False)
             if 'projectId' in params:active.runtime_context['projectId']=params['projectId']
@@ -297,13 +322,13 @@ class NativeServices:
             raise
         return request_id,active,payload,selected
 
-    def _initialize(self, params, sid, bridge, executor, *, cwd=None, admitted=False):
+    def _initialize(self, params, sid, bridge, executor, *, cwd=None, admitted=False, creating=False):
         effective_cwd=cwd or self.sessions.get(sid,{}).get('cwd') or self.server.workspace.root
         with (nullcontext() if admitted else admit(self.server,sid,cwd=effective_cwd)), registering(self.server,sid):
-            return self._initialize_owned(params,sid,bridge,executor,cwd=cwd)
+            return self._initialize_owned(params,sid,bridge,executor,cwd=cwd,creating=creating)
 
-    def _initialize_owned(self, params, sid, bridge, executor, *, cwd=None):
-        request_id,active,payload,selection=self._prepare(params,sid,bridge,executor,cwd=cwd)
+    def _initialize_owned(self, params, sid, bridge, executor, *, cwd=None, creating=False):
+        request_id,active,payload,selection=self._prepare(params,sid,bridge,executor,cwd=cwd,creating=creating)
         created=int(time.time()*1000)
         models=self._model_catalog(bridge)
         selected_model=next((row for row in models if row['ref']['providerId']==selection['providerId'] and row['ref']['modelId']==selection['modelId']),{})
@@ -312,7 +337,7 @@ class NativeServices:
             self.sessions[sid]={**previous,'executor':active.executor,'selection':selection,
                                'createdAt':previous.get('createdAt',created),'closed':False,'persistence':params.get('persistence',previous.get('persistence','immediate')),'limits':copy.deepcopy(active.model_limits),
                                'models':models,'thoughtLevels':selected_model.get('reasoning',{}).get('levels',[]),
-                               **({'mode':params['mode']} if params.get('mode') else {}),
+                               'mode':'plan' if active.runtime_context.get('planMode') else PERMISSION_MODE[active.runtime_context['permission']],
                                'workspacePath':self.server.workspace.root,'cwd':active.runtime_context['workspace'],
                                **({'projectId':params['projectId']} if 'projectId' in params else {}),
                                **({'parentSessionId':params['parentSessionId']} if params.get('parentSessionId') else {})}
@@ -1125,12 +1150,12 @@ class NativeServices:
                     from native_drafts import create_unbound
                     create_unbound(self,params,sid)
                     return self.projection.task_meta(sid) if method=='createTask' else self.projection.session_snapshot(sid)
-            self._initialize(params,sid,bridge,executor)
+            self._initialize(params,sid,bridge,executor,creating=True)
             return self.projection.task_meta(sid) if method=='createTask' else self.projection.session_snapshot(sid)
         sid=self._sid(params)
         if method in ('resumeSession','resumeTask','ensureSessionReady','restartSessionRuntime'):
             actors=self._actors(sid,executor)
-            if method!='restartSessionRuntime' and actors and not any(params.get(key) for key in ('model','selection','modelSelection','thoughtLevel','mode')):
+            if method!='restartSessionRuntime' and actors and not any(key in params for key in ('model','selection','modelSelection','thoughtLevel','mode','planEnabled','modeRevision')):
                 return self.projection.session_snapshot(sid) if method=='resumeSession' else None if method=='ensureSessionReady' else next(row for row in self.projection.task_metas() if row['taskId']==sid)
             if method=='restartSessionRuntime':
                 for actor in self._actors(sid,executor):actor.close()
@@ -1368,7 +1393,7 @@ class NativeServices:
                 # permission and account bindings before the first V4 input.
                 actor=self._initialize(target,sid,bridge,'zcode')
             else:
-                actor=self._authorized_actor(target,bridge,'zcode')
+                actor=self._authorized_actor(target,bridge,'zcode',manage_existing=True)
             native=self.sessions[sid].get('nativeSessionId') or sid
             def read():
                 raw=actor.request('session/read',{'sessionId':native})
@@ -1463,13 +1488,13 @@ class NativeServices:
             mode=params.get('mode')
             if mode is None:raise ModelError(400,'invalid_mode','会话模式无效')
             preferences=self.server.preferences.call({},self.server.history)['values']
-            self._apply_mode(sid,params,preferences,executor)
+            self._apply_mode(sid,params,preferences,executor,expected_revision=params.get('modeRevision'))
             with self.lock:self.sessions.setdefault(sid,{})['mode']=mode
         else:
             with self.lock:self.sessions.setdefault(sid,{})['selection']=selected
         if actors:
             # 模式在上面已经提交。重连原内核时不再把同一切换当成第二次写权限请求。
-            initialize={k:v for k,v in params.items() if k not in ('mode','planEnabled')}
+            initialize={k:v for k,v in params.items() if k not in ('mode','planEnabled','modeRevision')}
             self._initialize({**initialize,'selection':selected},sid,bridge,executor)
         with self.lock:
             self.sessions[sid]['revision']=snapshot['runtime']['stateRevision']+1
@@ -1546,7 +1571,7 @@ class NativeServices:
                     'compact':{'state':'accepted','inputId':request_id}}
         return {'commandId':request_id,'status':'accepted','revisionAtDecision':self.sequence}
 
-    def _authorized_actor(self,params,bridge,executor,*,register_model=False,bind_input=False):
+    def _authorized_actor(self,params,bridge,executor,*,register_model=False,bind_input=False,manage_existing=False):
         sid=self._sid(params)
         with admit(self.server,sid,cwd=self.sessions.get(sid,{}).get('cwd') or self.server.workspace.root), registering(self.server,sid):
             request_id,active,payload,_selection=self._prepare(params,sid,bridge,executor)
@@ -1554,14 +1579,21 @@ class NativeServices:
                 digest=authority(bridge,active)
                 for actor in self._actors(sid,executor):
                     if getattr(actor,'authority',None)!=digest:continue
-                    if executor=='zcode':
-                        # The CLI fixes its allowed tools at session/create or
-                        # session/resume. A live fork can share the parent's
-                        # process only while its host permissions still match.
-                        context=actor.resources.context
-                        if any(context.get(key)!=active.runtime_context.get(key)
-                               for key in ('permission','planMode','teamEnabled','approvalPrompts')):
+                    # Inspection and stopping a goal must reach its owning
+                    # process, even after the user has narrowed the next turn.
+                    if manage_existing:
+                        return actor
+                    # DSH Gateway and ZCode both bind permissions at process
+                    # creation. A matching account alone cannot authorize reuse.
+                    context=actor.resources.context
+                    if any(context.get(key)!=active.runtime_context.get(key)
+                           for key in ('permission','planMode','preset','teamEnabled','approvalPrompts')):
+                        continue
+                    if executor=='dsh':
+                        source,_=actor.lookup()
+                        if bool(getattr(source,'remote_client',False))!=bool(active.remote_client):
                             continue
+                    if executor=='zcode':
                         if register_model or bind_input:
                             prior,policy=actor.lookup()
                             if register_model and policy.get('model')!=payload.get('model'):
@@ -1606,7 +1638,10 @@ class NativeServices:
             # different desktop/Pocket authority. Bind this caller anew.
             target={'sessionId':sid,**{key:params[key] for key in ('selection','modelSelection') if key in params}}
             actor=self._initialize(target,sid,bridge,'dsh')
-        else:actor=self._authorized_actor(params,bridge,'dsh')
+        else:
+            manage=method=='describe' or (method=='invoke' and params.get('namespace')=='goals'
+                                          and params.get('method') in ('get','pause','clear'))
+            actor=self._authorized_actor(params,bridge,'dsh',manage_existing=manage)
         if method=='stream/open':
             with self.lock:
                 if not bound and len(self.remote_streams)>=512:raise ModelError(409,'native_stream_capacity','原生流已达容量')
@@ -2046,7 +2081,7 @@ class NativeServices:
                 if first.get('modelSelection'):initial['selection']=first['modelSelection']
                 initial.update({key:first[key] for key in ('mode','planEnabled') if key in first})
             with admit(self.server,sid,cwd=self.server.workspace.root):
-                self._initialize(initial,sid,bridge,executor,admitted=True)
+                self._initialize(initial,sid,bridge,executor,admitted=True,creating=True)
                 if first:
                     sent=self._send('sendPrompt',{'taskId':sid,'queryId':identifier,'content':first['text'],
                         'attachments':first.get('attachments')},sid,bridge,executor,admitted=True,host_source=host_source)
@@ -2213,7 +2248,7 @@ class NativeServices:
         selected=first.get('modelSelection') or config.get('modelSelection')
         request={'sessionId':sid,**({'selection':selected} if selected else {}),**({'mode':config['mode']} if config.get('mode') else {})}
         executor=params.get('executor','auto')
-        self._initialize(request,sid,bridge,executor,cwd=cwd,admitted=True)
+        self._initialize(request,sid,bridge,executor,cwd=cwd,admitted=True,creating=True)
         # Native creation was acknowledged and its exact native id is persisted.
         # Receipt metadata contains no messages and never claims a foreign CLI
         # implements Gloom's command namespace.
@@ -2282,7 +2317,9 @@ class NativeServices:
         request_id='dsh-remote:'+uuid4().hex
         cwd=params.get('cwd') or self.server.workspace.root
         with admit(self.server,gui_sid,cwd=cwd):
-            _rid,active,payload,_selection=self._prepare({'selection':selected},gui_sid,bridge,'dsh',request_id=request_id,operation='adopt',cwd=cwd)
+            from native_adoption_mode import prepare_adoption
+            active,payload=prepare_adoption(self,actor,gui_sid,bridge,'dsh',selected,request_id,cwd,
+                child_task=params.get('sessionOrigin')=='subagent' and bool(params.get('parentSessionId')))
             # Native children inherit the exact admitted parent's authority,
             # even if a later settings edit changes a provider definition.
             for field in ('service_endpoint','service_headers','model_bridge','model_api_type','native_model_config','remote_client'):

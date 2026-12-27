@@ -59,15 +59,50 @@ export function writesFiles(name:string) {
   return ["write_file","edit_file","make_directory","write","edit","multiedit","apply_patch","applypatch"].includes(name.toLowerCase());
 }
 
+// /chat 的响应头先于正文到达。只接收宿主确认的模式，不推测自动路由的落点。
+export function admitRunMode(turn:LocalTurn,headers:Headers) {
+  const rawRevision=headers.get("X-Natsum-Mode-Revision");
+  const revision=rawRevision&&/^\d+$/.test(rawRevision)?Number(rawRevision):undefined;
+  if(turn.modeRevision!==undefined&&(revision===undefined||revision<turn.modeRevision))return;
+  if(revision!==undefined)turn.modeRevision=revision;
+  const executor=headers.get("X-Natsum-Executor");
+  if(executor)turn.executor=executor;
+  const permission=headers.get("X-Natsum-Permission");
+  if(permission)turn.permission=permission;
+  const active=headers.get("X-Natsum-Plan-Active");
+  if(active==="true"||active==="false")turn.planActive=active==="true";
+  const mode=headers.get("X-Natsum-Native-Mode");
+  if(mode){
+    try{turn.nativeMode=decodeURIComponent(mode);}catch{/* 部分代理会改写头，之后以运行快照恢复。 */}
+  }
+}
+
+const modeFields=["executor","permission","planActive","modeRevision","nativeMode","approvalPrompts"] as const;
+function applyModeFrame(turn:LocalTurn,frame:Partial<LocalTurn>) {
+  if(turn.executor&&frame.executor!==turn.executor)return false;
+  if(!Number.isSafeInteger(frame.modeRevision)||(frame.modeRevision??-1)<(turn.modeRevision??0))return false;
+  if(frame.modeRevision===turn.modeRevision&&turn.planActive!==undefined&&turn.permission)return false;
+  for(const field of modeFields)if(frame[field]!==undefined)Object.assign(turn,{[field]:frame[field]});
+  return true;
+}
+
 // 页面可能还保持着连接，但增量已在代理或浏览器里积压。快照与流共用同一请求游标，
 // 快照追上后，旧事件不会重放问题、追加重复文本或把已完成工具改回运行中。
 export function syncRunStream(turn:LocalTurn,remote:ServerRun,cursors:Map<string,number>,progress:Progress){
   if(remote.requestId!==turn.id || turn.state!=="running")return false;
   const prior=cursors.get(turn.id)??-1;
-  if(remote.sequence<prior || (remote.sequence===prior && remote.state==="running"))return false;
+  if(remote.sequence<prior)return false;
+  if(remote.sequence===prior && remote.state==="running"){
+    // 跨窗口审批和原生退出计划可能不产生新的正文增量，同一游标只补模式字段。
+    return applyModeFrame(turn,remote);
+  }
   const filesChanged=remote.tools?.some(t=>t.state==="succeeded" && writesFiles(t.name) &&
     !turn.tools?.some(old=>old.id===t.id && old.state==="succeeded"));
-  Object.assign(turn,remote,{id:turn.id});
+  if((remote.modeRevision??-1)<(turn.modeRevision??-1)){
+    const receipt={...remote};
+    for(const field of modeFields)delete receipt[field];
+    Object.assign(turn,receipt,{id:turn.id});
+  }else Object.assign(turn,remote,{id:turn.id});
   cursors.set(turn.id,remote.sequence);
   progress(turn,Boolean(filesChanged));
   return true;
@@ -120,6 +155,8 @@ export async function* reconnectableEvents<T extends Snapshot>(
           if(controller.signal.aborted||host.disposed)return;
           const next=Number(event.sequence??event.seq);
           if(Number.isSafeInteger(next)&&next>0){if(next<=cursor())continue;runSequences.set(turn.id,next);}
+          // 计划工具调用只是请求。会话授权和标签只使用宿主完成原生审批后发出的事实。
+          if(event.kind==="mode"&&!applyModeFrame(turn,event))continue;
           yield event;
           // Runs commits the terminal turn and its done/error receipt together.
           // Once the UI has applied the final state, do not wait for another

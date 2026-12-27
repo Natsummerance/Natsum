@@ -40,7 +40,7 @@ export function createNatsumBotsServices({profile,workspace,projectService,remot
   if(preferred)view.modelSelectionService.applyNatsumSelection(preferred);
   return view.modelSelectionService.getView(input);
  }};
- const bots=createBotsService({repo:new BotsRepo(),projectService,remoteProjectService,ownerHostId:'local',credentialService,
+ const bots=createBotsService({hostManagesTaskMode:true,repo:new BotsRepo(),projectService,remoteProjectService,ownerHostId:'local',credentialService,
   gloomTaskService:bridge.service('tasks'),broadcastService,settingService,modelSelectionService:models,remoteWorkspaceService,runStartupBackgroundTasks});
  return {services:{bots},async dispose(){await bots.disposeAllAndWait();bridge.dispose();taskWorkspaces.clear();eventWorkspaces.clear();}};
 }

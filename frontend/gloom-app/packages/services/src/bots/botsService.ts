@@ -329,6 +329,7 @@ interface BotsServiceDeps {
   // 修复原因：desktop-attached 远端启动阶段不应抢跑 bot 轮询、runtime lock 和模型候选缓存；
   // 这些后台任务属于本地桌面 host，不属于 SSH/Docker 远端首屏连接路径。
   runStartupBackgroundTasks?: boolean;
+  hostManagesTaskMode?: boolean;
 }
 
 type BotRemoteWorkspaceReconnectResult = Awaited<
@@ -732,7 +733,7 @@ function delay(ms: number): Promise<void> {
 }
 
 const DEFAULT_BOT_GLOOM_PROVIDER: GloomProvider = GLOOM_AGENT_PROVIDER;
-// Bot 模式硬锁 yolo：所有 bot task 一律免交互权限，且禁止通过 /mode 切换运行模式。
+// 仅在宿主未接管权限时沿用原有机器人默认值。
 const BOT_FORCED_MODE = "yolo";
 const BOT_TYPING_INTERVAL_MS = 4_000;
 const BOT_TASK_META_RETRY_DELAYS_MS = [80, 160, 320] as const;
@@ -2584,7 +2585,9 @@ export function createBotsService(
     const resolvedProvider = requestedProvider;
     return {
       provider: resolvedProvider,
-      mode: "group" in context && context.group ? "default" : BOT_FORCED_MODE,
+      ...(deps.hostManagesTaskMode
+        ? {}
+        : { mode: "group" in context && context.group ? "default" : BOT_FORCED_MODE }),
     };
   }
 
@@ -2599,12 +2602,13 @@ export function createBotsService(
       () => [],
     );
     const resolvedProvider = normalizeAgentProviderToGloomAgent(activeTask.provider);
-    // Bot 硬锁 yolo：继承当前 task 时也强制 yolo，不沿用原 task 的 mode。
-    const forcedMode = resolveSupportedDraftMode(
-      configOptions,
-      "group" in context && context.group ? "default" : BOT_FORCED_MODE,
-      resolvedProvider,
-    );
+    const forcedMode = deps.hostManagesTaskMode
+      ? undefined
+      : resolveSupportedDraftMode(
+          configOptions,
+          "group" in context && context.group ? "default" : BOT_FORCED_MODE,
+          resolvedProvider,
+        );
     // 继承的是领域选择，不是菜单显示值；显示值中的 $max 曾被误存为 modelId。
     // 由同一工作区的任务服务读取真实选择，保留 Provider、模型和显式思考等级。
     const taskService = await resolveGloomTaskServiceForContext(context);
@@ -2694,9 +2698,8 @@ export function createBotsService(
     traceId: string,
   ): Promise<void> {
     const draftOptions = context.draftOptions;
-    if (!draftOptions) {
-      return;
-    }
+    // 模型与思考级别已随草稿发出。宿主管理权限时不再追加隐式 setMode。
+    if (!draftOptions || deps.hostManagesTaskMode) return;
     // Bugfix: workspace configOptions 描述的是切换前的工作区模型，不能用来校验新 task 的配置。
     // 例如 Gloom 的 enabled 会被误下发给刚切换到的其他 provider 模型，导致首条微信消息回调失败。
     const configOptions = await listActiveTaskConfigOptions(context, taskId);
@@ -9356,9 +9359,9 @@ export function createBotsService(
             const commandName = command.type === "mode.list" ? "mode" : "thoughtLevel";
             const auth = await withAuthorizedContext(message, commandName);
             if (!auth.ok) return auth.reply;
-            if (command.type === "mode.list" && !auth.context.group) {
-              // Bot 硬锁 yolo：不提供模式选择。
-              return [createOutbound(message.actor, msg(auth.locale, "modeLocked"))];
+            if (command.type === "mode.list" && (deps.hostManagesTaskMode || !auth.context.group)) {
+              const key = deps.hostManagesTaskMode ? "modeManagedByHost" : "modeLocked";
+              return [createOutbound(message.actor, msg(auth.locale, key))];
             }
             const blockReason = await getContextTaskBlockReason(auth.context);
             if (blockReason) {
@@ -9472,9 +9475,9 @@ export function createBotsService(
             const commandName = command.type === "mode.set" ? "mode" : "thoughtLevel";
             const auth = await withAuthorizedContext(message, commandName);
             if (!auth.ok) return auth.reply;
-            if (command.type === "mode.set" && !auth.context.group) {
-              // Bot 硬锁 yolo：拒绝任何模式切换请求。
-              return [createOutbound(message.actor, msg(auth.locale, "modeLocked"))];
+            if (command.type === "mode.set" && (deps.hostManagesTaskMode || !auth.context.group)) {
+              const key = deps.hostManagesTaskMode ? "modeManagedByHost" : "modeLocked";
+              return [createOutbound(message.actor, msg(auth.locale, key))];
             }
             const blockReason = await getContextTaskBlockReason(auth.context);
             if (blockReason) {

@@ -9,6 +9,7 @@ from pathlib import Path
 from deeksuck_auth import LOCAL_COOKIE, get_cookie
 from history import LocalWorker
 from omlx import ModelError
+from model_services import models_for
 from saved_workflows import (SavedRun, cancel_workflow, clock, directory, inspect, journal,
                              recoverable, require, exchange)
 
@@ -105,7 +106,7 @@ def validated_model(value,bridge,selection):
     if not value.startswith(('oMLX/','DeekSuck/')):
         raise Rejected('model_unavailable','请选择已接入的模型')
     requested=actor_selection(selection,value)
-    found=next((m for m in bridge.models() if (m.get('provider') or 'oMLX')==requested['provider']
+    found=next((m for m in models_for(bridge,requested['provider'],requested['id']) if (m.get('provider') or 'oMLX')==requested['provider']
                 and m['id']==requested['id'] and m.get('loaded',True)),None)
     if not found or ('effort' in requested and requested['effort'] not in (found.get('efforts') or [])):
         raise Rejected('model_unavailable','模型或思考档位不可用')

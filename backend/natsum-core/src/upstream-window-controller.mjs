@@ -18,9 +18,9 @@ function once(fn) {
     }
   };
 }
-var Event;
-((Event6) => {
-  Event6.None = () => ({ dispose() {
+var Event2;
+((Event7) => {
+  Event7.None = () => ({ dispose() {
   } });
   function once2(event) {
     return (listener) => {
@@ -35,11 +35,11 @@ var Event;
       return disposable;
     };
   }
-  Event6.once = once2;
+  Event7.once = once2;
   function toPromise(event) {
     return new Promise((resolve3) => once2(event)(resolve3));
   }
-  Event6.toPromise = toPromise;
+  Event7.toPromise = toPromise;
   function filter(event, fn) {
     return (listener) => event((e) => {
       if (fn(e)) {
@@ -47,12 +47,12 @@ var Event;
       }
     });
   }
-  Event6.filter = filter;
+  Event7.filter = filter;
   function map2(event, fn) {
     return (listener) => event((e) => listener(fn(e)));
   }
-  Event6.map = map2;
-})(Event || (Event = {}));
+  Event7.map = map2;
+})(Event2 || (Event2 = {}));
 var Emitter = class {
   listeners = /* @__PURE__ */ new Set();
   disposed = false;
@@ -96,7 +96,7 @@ var CancellationToken;
 ((CancellationToken3) => {
   CancellationToken3.None = {
     isCancellationRequested: false,
-    onCancellationRequested: Event.None
+    onCancellationRequested: Event2.None
   };
 })(CancellationToken || (CancellationToken = {}));
 
@@ -40642,7 +40642,7 @@ function createWindowHostControllerRuntime(options2) {
         return frameEmitter.event;
       },
       onDynamicTaskUnreadSignal() {
-        return ownsUnreadSignals ? unreadEmitter.event : Event.None;
+        return ownsUnreadSignals ? unreadEmitter.event : Event2.None;
       },
       onDynamicTasksRemovedSignal() {
         return (listener) => {
@@ -40846,6 +40846,44 @@ function createNatsumServiceBridge(options2 = {}) {
     if (!response2.ok || !body || !("value" in body)) throw serviceError(response2.status, body?.error);
     return decodeServiceValue(body.value);
   };
+  async function submitBatch(method2, route, rows) {
+    try {
+      if (method2 !== "poll" && rows.length === 1) {
+        rows[0].resolve(await call("events", method2, [rows[0].input], void 0, route));
+        return;
+      }
+      const replies = await call("events", method2 + "Batch", rows.map((row) => row.input), void 0, route);
+      if (!Array.isArray(replies) || replies.length !== rows.length) throw new Error("\u4E8B\u4EF6\u56DE\u6267\u6570\u91CF\u4E0D\u4E00\u81F4");
+      rows.forEach((row, i) => {
+        const reply = replies[i];
+        if (!reply || typeof reply !== "object") row.reject(new Error("\u7F3A\u5C11\u4E8B\u4EF6\u56DE\u6267"));
+        else if ("error" in reply) row.reject(serviceError(reply.status, reply.error));
+        else if ("value" in reply) row.resolve(reply.value);
+        else row.reject(new Error("\u65E0\u6548\u7684\u4E8B\u4EF6\u56DE\u6267"));
+      });
+    } catch (error62) {
+      rows.forEach((row) => row.reject(error62));
+    }
+  }
+  const controls = /* @__PURE__ */ new Map();
+  function enqueueControl(method2, name, route, input2) {
+    const routed = scoped.has(name), executor = routed ? route ?? "" : "";
+    const key = JSON.stringify([method2, routed, executor]);
+    return new Promise((resolve3, reject) => {
+      const item2 = { input: input2, resolve: resolve3, reject };
+      const active = controls.get(key);
+      if (active && active.length < 32) {
+        active.push(item2);
+        return;
+      }
+      const group = [item2];
+      controls.set(key, group);
+      queueMicrotask(() => {
+        if (controls.get(key) === group) controls.delete(key);
+        void submitBatch(method2, executor, group);
+      });
+    });
+  }
   const queues = /* @__PURE__ */ new Map();
   function batchPoll(route, input2, signal) {
     return new Promise((resolve3, reject) => {
@@ -40865,18 +40903,7 @@ function createNatsumServiceBridge(options2 = {}) {
           return false;
         });
         if (!rows.length) return;
-        try {
-          const replies = await call("events", "pollBatch", rows.map((row) => row.input), void 0, route);
-          if (!Array.isArray(replies) || replies.length !== rows.length) throw new Error("\u4E8B\u4EF6\u8F6E\u8BE2\u6570\u91CF\u4E0D\u4E00\u81F4");
-          rows.forEach((row, i) => {
-            const reply = replies[i];
-            if (!reply) row.reject(new Error("\u7F3A\u5C11\u4E8B\u4EF6\u8F6E\u8BE2\u7ED3\u679C"));
-            else if ("error" in reply) row.reject(serviceError(reply.status, reply.error));
-            else row.resolve(reply.value);
-          });
-        } catch (error62) {
-          rows.forEach((row) => row.reject(error62));
-        }
+        await submitBatch("poll", route, rows);
       }, 32);
     });
   }
@@ -40923,7 +40950,12 @@ function createNatsumServiceBridge(options2 = {}) {
             };
             const subscribe = () => {
               const id3 = crypto.randomUUID(), route = executor;
-              const send = (method2, params, signal) => call("events", method2, [{ id: id3, service: name, ...params }], signal, route);
+              const send = (method2, params, signal) => {
+                const input2 = { id: id3, service: name, ...params };
+                if (options2.batchEvents === "web-remote-replayable" && method2 !== "poll")
+                  return enqueueControl(method2, name, route, input2);
+                return call("events", method2, [input2], signal, route);
+              };
               let acknowledge = () => {
               };
               const ready = new Promise((resolve3) => {

@@ -1,0 +1,138 @@
+{
+  "version": "0.2.17",
+  "build": 29,
+  "date_utc": "2026-12-27",
+  "macOS_arm64": {
+    "runtime": "2cd187a650566802649cc9ad5691a74bae177e04ffa91d6d5196250fbf8220ac",
+    "live": [
+      "dsh",
+      "claude",
+      "loop",
+      "zcode",
+      "pi",
+      "opencode",
+      "codex",
+      "quit during task, resume original owner, inspect result after reopening"
+    ],
+    "installed_menus": [
+      "dsh permissions + plan",
+      "dsh",
+      "claude permissions + plan",
+      "claude",
+      "loop permissions + plan",
+      "loop",
+      "zcode permissions + plan",
+      "zcode",
+      "pi permissions",
+      "pi",
+      "opencode permissions + plan",
+      "opencode",
+      "codex permissions + plan",
+      "codex"
+    ],
+    "installed_plugin_fixtures": [
+      "original extension mention",
+      "composer.status extension lists original projects"
+    ],
+    "ready_kernels": 7,
+    "desktop_grants": 21,
+    "plan_entries": 6,
+    "signed": "ad-hoc",
+    "dmg_mounted": true,
+    "notarized": false,
+    "bundled_python": "3.13.18"
+  },
+  "checks": {
+    "service": 211,
+    "site": 81,
+    "pocket": 21,
+    "portable_and_updater": 13,
+    "ui_and_interaction": 15
+  },
+  "frontend": {
+    "architecture_tests": 61,
+    "architecture_violations": 0,
+    "lint_errors": 0,
+    "lint_warnings": 513,
+    "sqlite_compatibility": [
+      "app",
+      "cli"
+    ],
+    "model_history_orderings": 4,
+    "transient_then_access_lost": 9
+  },
+  "isolated_member": {
+    "scope": "disposable New API and gateway, real Chisel, local oMLX",
+    "account_redirect": true,
+    "host_forbidden": true,
+    "file_read": "pi",
+    "reload": true,
+    "revocation": true,
+    "project_create_and_remove": true
+  },
+  "distribution": {
+    "macOS": {
+      "file": "Natsum-0.2.17-macOS-arm64.dmg",
+      "bytes": 887873497,
+      "sha256": "f3e0498819703f986324f0896937f60707cf96971aad3907d1104558934d5dab",
+      "run_on_target": true
+    },
+    "Windows": {
+      "file": "Natsum-0.2.17-Windows-x64-Setup.exe",
+      "bytes": 887908864,
+      "sha256": "dee6e8b84d7a5e314b8ff4f194e2f4e09392f3f186e3c25a2872bbc205d651aa",
+      "run_on_target": false
+    },
+    "Linux": {
+      "file": "Natsum-0.2.17-linux-amd64.deb",
+      "bytes": 884874450,
+      "sha256": "76c0444b688e077b7d4d7a3e520589caa72d63543da7491290240871bc0bbc5e",
+      "run_on_target": false
+    }
+  },
+  "public": {
+    "site": "https://ai.iphone5.cn/natsum/",
+    "browser": "Chromium, 390 × 844 touch emulation",
+    "physical_iPhone": false,
+    "tested_account_roles": [
+      "admin"
+    ],
+    "model_inference": "resident oMLX",
+    "admin_host": {
+      "seven_kernels_ready": true,
+      "project_create_and_remove": true,
+      "file_read": "pi",
+      "question_answer": "zcode",
+      "mode_headers_match": true
+    },
+    "owned_device": {
+      "separate_logins": true,
+      "catalog": "DeekSuck",
+      "tunnel": "Chisel over WSS",
+      "plan_exit_restores_workspace": true,
+      "file_read": "pi",
+      "read_only": true,
+      "reload_model_and_turn": true,
+      "device_deactivation": true,
+      "same_installation_reconnected": true,
+      "test_registration_removed": true,
+      "initial_dom_ms": 12397,
+      "composer_proof_ms": 17642,
+      "successful_runs": 2,
+      "cold_dom_ms": [
+        10318,
+        12397
+      ],
+      "received_before_chat": [
+        195,
+        187
+      ],
+      "active_http_errors": 0,
+      "active_javascript_errors": 0,
+      "detached_in_flight_statuses": [
+        409,
+        502
+      ]
+    }
+  }
+}

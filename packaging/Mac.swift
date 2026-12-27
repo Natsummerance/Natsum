@@ -83,7 +83,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             do {
                 let child=Process(), pipe=Pipe(), errors=Pipe()
                 child.executableURL=assets.appendingPathComponent("python/bin/python3.13")
-                child.arguments=["-I",assets.appendingPathComponent("desktop.py").path,"--json"]
+                child.arguments=["-I","-B",assets.appendingPathComponent("desktop.py").path,"--json"]
                 child.standardOutput=pipe; child.standardError=errors
                 try child.run(); child.waitUntilExit()
                 guard child.terminationStatus == 0 else {

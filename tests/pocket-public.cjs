@@ -36,12 +36,24 @@ async function main(){
    const r=await fetch('/natsum/natsum-files/v1/'+route,{method:'POST',redirect:'error',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(95000)})
    if(!r.ok)return {status:r.status}
    if(route!=='natsum/chat')return {status:r.status,data:(await r.json()).value}
+   const header=name=>r.headers.get('X-Natsum-'+name)
+   const received={executor:header('Executor'),permission:header('Permission'),active:header('Plan-Active'),
+    revision:header('Mode-Revision'),native:decodeURIComponent(header('Native-Mode')||'')}
    const frames=(await r.text()).trim().split('\n').map(line=>JSON.parse(line))
    const ended=frames.find(f=>f.kind==='run_end')?.turn
-   return {status:r.status,data:{success:ended?.state==='completedSuccess',read:frames.some(f=>f.kind==='tool'&&f.state==='succeeded'&&f.name?.toLowerCase()==='read'),output:ended?.answer,id:ended?.id}}
+   return {status:r.status,data:{received,success:ended?.state==='completedSuccess',read:frames.some(f=>f.kind==='tool'&&f.state==='succeeded'&&f.name?.toLowerCase()==='read'),output:ended?.answer,id:ended?.id}}
   },{route,payload,headers:headers(scope)})
   verify(reply.status===200,'remote '+route+' '+(payload.method||payload.op||'')+' '+reply.status)
   return reply.data
+ }
+ function verifyReceipt(reply,turn,mode) {
+  const {executor,permission,active,revision,native}=reply.received
+  verify(executor===turn.executor,'public executor header')
+  verify(permission==='read-only'&&permission===turn.permission,'public permission header')
+  verify(active===String(turn.planActive)&&active==='false','public plan header')
+  verify(revision===String(mode.revision)&&revision===String(turn.modeRevision),'public revision header')
+  verify(native&&native===turn.nativeMode,'public native mode header')
+  pass('public mode headers match Mac turn')
  }
  const projectOp=(method,...args)=>remote('natsum/gloom',{service:'project',method,args})
  async function questionThroughMobile(model) {
@@ -97,6 +109,7 @@ async function main(){
    verify(end.value.success&&end.value.id===rid&&end.value.output?.includes('ChoiceA'),'model final choice')
    const stored=await local('natsum/history',{op:'load',sessionId:sid},dir)
    verify(stored.turns.length===1&&stored.turns[0].id===rid&&stored.turns[0].answer.includes('ChoiceA'),'same Mac result')
+   verifyReceipt(end.value,stored.turns[0],mode)
    await mobile.getByTestId('v4-stop').filter({visible:true}).last().waitFor({state:'hidden',timeout:13000})
    await mobile.getByText('等待确认',{exact:true}).filter({visible:true}).first().waitFor({state:'hidden',timeout:13000})
    verify(await cards.count()===0&&(await snapshot()).pendingQuestions.length===0,'no stale prompt')
@@ -180,6 +193,7 @@ async function main(){
    const stored=await local('natsum/history',{op:'load',sessionId:sid},dir)
    verify(stored.turns?.length===1&&stored.turns[0].id===rid&&stored.turns[0].answer?.includes(marker),'verify desktop turn')
    pass('Pi read via public Pocket and desktop history match')
+   verifyReceipt(reply,stored.turns[0],mode)
    if(process.env.NATSUM_POCKET_QUESTION==='1')await questionThroughMobile(m[0])
   }
  } finally {

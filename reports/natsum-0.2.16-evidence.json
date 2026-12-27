@@ -1,0 +1,866 @@
+{
+  "version": "0.2.16",
+  "build": "28",
+  "target": "macOS arm64",
+  "coreSHA256": "ef365cac3bdf1be6291cd1d7f1b427b0bc7f2630fdfd4cfb90bca8c4f9c2f846",
+  "kernelArchiveSHA256": "ef69c60c7f7e5d632156d63bb55802c3bd75c5cd7e6da05b180d3067d662cbe9",
+  "signed": "local ad hoc, codesign --verify --deep --strict",
+  "newApplication": "/Applications/Natsum.app",
+  "live": {
+    "model": "Muse-Glimmer-1.5-30B-AtomicChat-Uncensored-Q8_0",
+    "effortInMatrix": "xhigh",
+    "provider": "oMLX",
+    "conditions": "Fresh local workspaces. Random per-turn file proofs. No conversations from a user profile.",
+    "routedMatrix": {
+      "selected": "auto",
+      "perTaskRules": true,
+      "approvalPrompts": false,
+      "sessions": 1,
+      "turns": [
+        {
+          "kernel": "pi",
+          "mode": "read-only",
+          "nativeMode": "--tools",
+          "tools": [
+            "read"
+          ],
+          "seconds": 12.0,
+          "revision": 1
+        },
+        {
+          "kernel": "claude",
+          "mode": "read-only",
+          "nativeMode": "default + 只读工具集",
+          "tools": [
+            "ToolSearch",
+            "Read"
+          ],
+          "seconds": 6.3,
+          "revision": 1
+        },
+        {
+          "kernel": "dsh",
+          "mode": "read-only",
+          "nativeMode": "read-only",
+          "tools": [
+            "read"
+          ],
+          "seconds": 15.9,
+          "revision": 1
+        },
+        {
+          "kernel": "codex",
+          "mode": "read-only",
+          "nativeMode": "read-only",
+          "tools": [
+            "Bash"
+          ],
+          "seconds": 13.5,
+          "revision": 1
+        },
+        {
+          "kernel": "opencode",
+          "mode": "read-only",
+          "nativeMode": "build + 只读规则",
+          "tools": [
+            "read"
+          ],
+          "seconds": 11.7,
+          "revision": 1
+        },
+        {
+          "kernel": "zcode",
+          "mode": "read-only",
+          "nativeMode": "build + toolAllowlist",
+          "tools": [
+            "Read"
+          ],
+          "seconds": 6.1,
+          "revision": 1
+        },
+        {
+          "kernel": "loop",
+          "mode": "read-only",
+          "nativeMode": "read-only",
+          "tools": [
+            "read"
+          ],
+          "seconds": 8.5,
+          "revision": 1
+        },
+        {
+          "kernel": "pi",
+          "mode": "workspace-write",
+          "nativeMode": "tool_call",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 14.5,
+          "revision": 2
+        },
+        {
+          "kernel": "claude",
+          "mode": "workspace-write",
+          "nativeMode": "acceptEdits + 工作区限制",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 11.1,
+          "revision": 2
+        },
+        {
+          "kernel": "dsh",
+          "mode": "workspace-write",
+          "nativeMode": "workspace-write",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 13.9,
+          "revision": 2
+        },
+        {
+          "kernel": "codex",
+          "mode": "workspace-write",
+          "nativeMode": "workspace-write",
+          "tools": [
+            "Bash",
+            "ApplyPatch"
+          ],
+          "seconds": 11.2,
+          "revision": 2
+        },
+        {
+          "kernel": "opencode",
+          "mode": "workspace-write",
+          "nativeMode": "build + 工作区规则",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 18.3,
+          "revision": 2
+        },
+        {
+          "kernel": "zcode",
+          "mode": "workspace-write",
+          "nativeMode": "guarded",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 28.2,
+          "revision": 2
+        },
+        {
+          "kernel": "loop",
+          "mode": "workspace-write",
+          "nativeMode": "accept-edits",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 14.1,
+          "revision": 2
+        },
+        {
+          "kernel": "pi",
+          "mode": "danger-full-access",
+          "nativeMode": "all tools",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 10.2,
+          "revision": 3
+        },
+        {
+          "kernel": "claude",
+          "mode": "danger-full-access",
+          "nativeMode": "bypassPermissions",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 6.0,
+          "revision": 3
+        },
+        {
+          "kernel": "dsh",
+          "mode": "danger-full-access",
+          "nativeMode": "danger-full-access",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 12.0,
+          "revision": 3
+        },
+        {
+          "kernel": "codex",
+          "mode": "danger-full-access",
+          "nativeMode": "danger-full-access",
+          "tools": [
+            "Bash",
+            "ApplyPatch"
+          ],
+          "seconds": 10.2,
+          "revision": 3
+        },
+        {
+          "kernel": "opencode",
+          "mode": "danger-full-access",
+          "nativeMode": "build + allow",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 7.5,
+          "revision": 3
+        },
+        {
+          "kernel": "zcode",
+          "mode": "danger-full-access",
+          "nativeMode": "yolo",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 25.1,
+          "revision": 3
+        },
+        {
+          "kernel": "loop",
+          "mode": "danger-full-access",
+          "nativeMode": "full-access",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 14.5,
+          "revision": 3
+        },
+        {
+          "kernel": "claude",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "Read"
+          ],
+          "seconds": 12.2,
+          "revision": 4
+        },
+        {
+          "kernel": "dsh",
+          "mode": "plan",
+          "nativeMode": "planMode",
+          "tools": [
+            "read"
+          ],
+          "seconds": 29.5,
+          "revision": 4
+        },
+        {
+          "kernel": "codex",
+          "mode": "plan",
+          "nativeMode": "plan + read-only",
+          "tools": [
+            "Bash"
+          ],
+          "seconds": 13.0,
+          "revision": 4
+        },
+        {
+          "kernel": "opencode",
+          "mode": "plan",
+          "nativeMode": "plan + 只读规则",
+          "tools": [
+            "read"
+          ],
+          "seconds": 21.3,
+          "revision": 4
+        },
+        {
+          "kernel": "zcode",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "Read"
+          ],
+          "seconds": 14.8,
+          "revision": 4
+        },
+        {
+          "kernel": "loop",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "read"
+          ],
+          "seconds": 17.8,
+          "revision": 4
+        },
+        {
+          "kernel": "pi",
+          "mode": "danger-full-access",
+          "nativeMode": "all tools",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 4.0,
+          "revision": 5
+        }
+      ],
+      "writeProof": "Reopened each output and compared its digits with the new input."
+    },
+    "composer": {
+      "selected": "auto",
+      "perTaskRules": true,
+      "approvalPrompts": false,
+      "sessions": 1,
+      "reopenedBeforeTurn": 5,
+      "turns": [
+        {
+          "kernel": "pi",
+          "mode": "read-only",
+          "nativeMode": "--tools",
+          "tools": [
+            "read"
+          ],
+          "revision": 0,
+          "seconds": 4.048
+        },
+        {
+          "kernel": "zcode",
+          "mode": "workspace-write",
+          "nativeMode": "guarded",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "revision": 1,
+          "seconds": 25.965
+        },
+        {
+          "kernel": "claude",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "Read"
+          ],
+          "revision": 2,
+          "seconds": 15.669
+        },
+        {
+          "kernel": "codex",
+          "mode": "plan",
+          "nativeMode": "plan + read-only",
+          "tools": [
+            "Bash"
+          ],
+          "revision": 2,
+          "seconds": 15.752
+        },
+        {
+          "kernel": "dsh",
+          "mode": "plan",
+          "nativeMode": "planMode",
+          "tools": [
+            "read"
+          ],
+          "revision": 2,
+          "seconds": 17.404
+        },
+        {
+          "kernel": "opencode",
+          "mode": "plan",
+          "nativeMode": "plan + 只读规则",
+          "tools": [
+            "read"
+          ],
+          "revision": 2,
+          "seconds": 12.257
+        },
+        {
+          "kernel": "zcode",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "Read"
+          ],
+          "revision": 2,
+          "seconds": 12.26
+        },
+        {
+          "kernel": "loop",
+          "mode": "plan",
+          "nativeMode": "plan",
+          "tools": [
+            "read"
+          ],
+          "revision": 2,
+          "seconds": 11.731
+        },
+        {
+          "kernel": "pi",
+          "mode": "workspace-write",
+          "nativeMode": "tool_call",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "revision": 3,
+          "seconds": 16.339
+        },
+        {
+          "kernel": "claude",
+          "mode": "danger-full-access",
+          "nativeMode": "bypassPermissions",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "revision": 4,
+          "seconds": 6.926
+        },
+        {
+          "kernel": "codex",
+          "mode": "read-only",
+          "nativeMode": "read-only",
+          "tools": [
+            "Bash"
+          ],
+          "revision": 5,
+          "seconds": 11.085
+        }
+      ],
+      "checks": [
+        "real composer",
+        "HTTP headers",
+        "active native mode",
+        "plan marker",
+        "session revision",
+        "saved grant",
+        "outputs on disk"
+      ]
+    },
+    "withDefaultPrompts": {
+      "selected": "auto",
+      "perTaskRules": true,
+      "approvalPrompts": true,
+      "sessions": 1,
+      "turns": [
+        {
+          "kernel": "pi",
+          "mode": "workspace-write",
+          "nativeMode": "tool_call + approval",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 9.1,
+          "revision": 1,
+          "singleUseApprovals": [
+            "write"
+          ]
+        },
+        {
+          "kernel": "claude",
+          "mode": "workspace-write",
+          "nativeMode": "acceptEdits + 工作区限制 + ask",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 14.2,
+          "revision": 1,
+          "singleUseApprovals": [
+            "write"
+          ]
+        },
+        {
+          "kernel": "dsh",
+          "mode": "workspace-write",
+          "nativeMode": "workspace-write",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 8.9,
+          "revision": 1,
+          "singleUseApprovals": []
+        },
+        {
+          "kernel": "codex",
+          "mode": "workspace-write",
+          "nativeMode": "workspace-write + on-request",
+          "tools": [
+            "Bash",
+            "ApplyPatch"
+          ],
+          "seconds": 16.5,
+          "revision": 1,
+          "singleUseApprovals": []
+        },
+        {
+          "kernel": "opencode",
+          "mode": "workspace-write",
+          "nativeMode": "build + 工作区规则 + ask",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 18.7,
+          "revision": 1,
+          "singleUseApprovals": [
+            "read",
+            "write"
+          ]
+        },
+        {
+          "kernel": "zcode",
+          "mode": "workspace-write",
+          "nativeMode": "build",
+          "tools": [
+            "Read",
+            "Write"
+          ],
+          "seconds": 25.5,
+          "revision": 1,
+          "singleUseApprovals": [
+            "write"
+          ]
+        },
+        {
+          "kernel": "loop",
+          "mode": "workspace-write",
+          "nativeMode": "ask",
+          "tools": [
+            "read",
+            "write"
+          ],
+          "seconds": 15.8,
+          "revision": 1,
+          "singleUseApprovals": [
+            "write"
+          ]
+        }
+      ],
+      "checks": "Only individual decisions for the current input and output. No duplicate approvals and no pending question left after each turn."
+    },
+    "withoutRules": [
+      "verified auto-plan auto routed zcode proof and permissions",
+      "verified model-plan auto routed zcode proof and permissions",
+      "verified scheduled plan, single review of the random file proof",
+      "verified scheduled-mode plan routed zcode proof and permissions"
+    ],
+    "scheduledReview": "A scheduled plan initially waited for a human decision. In the isolated rerun the driver accepted exactly one ExitPlanMode containing the expected filename and random proof.",
+    "packagedApp": {
+      "version": "0.2.16",
+      "digest": "417d16c3054a9d82522ca93028013c0931ae549a1cbfe2ac88b68c04312a5458",
+      "checks": [
+        "dsh",
+        "claude",
+        "loop",
+        "zcode",
+        "pi",
+        "opencode",
+        "codex"
+      ],
+      "errors": [],
+      "external": [],
+      "realFileReads": [
+        "codex",
+        "opencode",
+        "pi",
+        "zcode",
+        "loop",
+        "claude",
+        "dsh"
+      ]
+    }
+  },
+  "installedModeMenus": {
+    "version": "0.2.16",
+    "digest": "417d16c3054a9d82522ca93028013c0931ae549a1cbfe2ac88b68c04312a5458",
+    "checks": [
+      "dsh permissions + plan",
+      "dsh",
+      "claude permissions + plan",
+      "claude",
+      "loop permissions + plan",
+      "loop",
+      "zcode permissions + plan",
+      "zcode",
+      "pi permissions",
+      "pi",
+      "opencode permissions + plan",
+      "opencode",
+      "codex permissions + plan",
+      "codex"
+    ],
+    "errors": [],
+    "external": []
+  },
+  "controlled": {
+    "desktopAndMobile": {
+      "dist": "ui-5",
+      "browser": "headless Chrome",
+      "viewport": [
+        "1330x930",
+        "390x844 mobile touch (Pocket layout flag)"
+      ],
+      "fixtures": "isolated loopback host, synthetic history, real local Claude SDK with controlled model responses",
+      "kernels": [
+        "pi",
+        "zcode",
+        "dsh",
+        "opencode",
+        "loop",
+        "codex",
+        "claude"
+      ],
+      "tests": [
+        "test_desktop",
+        "test_desktop_claude_plan_reconnect",
+        "test_pocket_claude_plan_reconnect",
+        "test_pocket_layout"
+      ],
+      "timeSeconds": 57.806,
+      "result": "passed",
+      "checks": [
+        "permission menus",
+        "plan entry and exit, history restore",
+        "automatic and model selection to Pi",
+        "team picker",
+        "disabled plugin commands",
+        "two-window approval and reconnect, live mode revision and workspace write enforcement"
+      ],
+      "typecheck": "passed",
+      "architecture": "passed",
+      "lint": {
+        "errors": 0,
+        "warnings": 513
+      }
+    },
+    "serviceTests": 203,
+    "botRegression": 1,
+    "integrationTests": {
+      "initialDiscovery": {
+        "executedIncludingDuplicatesAndSkip": 582,
+        "distinctIncludingSkip": 568,
+        "failures": [
+          "test_bot_services.BotServices.test_original_config_binding_native_dispatch_and_credential_isolation"
+        ],
+        "skipped": [
+          "unittest.loader.ModuleSkipped.test_pocket_remote_capabilities"
+        ],
+        "reason": "The main environment does not include the website websocket dependency."
+      },
+      "freshProcessAfterFix": {
+        "passed": 52,
+        "addedTests": 8,
+        "coversInitialFailure": true,
+        "change": "The Natsum bot bridge defers task mode to the host. Inbound messages no longer request yolo by default."
+      },
+      "isolatedPocket": {
+        "passed": 10,
+        "fixture": "DeekSuck ASGI, temporary site accounts, local relay, Natsum HTTP on loopback. No public account or tunnel."
+      },
+      "distinctTestsWithPassingResult": 585,
+      "unresolved": []
+    }
+  },
+  "capabilities": {
+    "pi": {
+      "permissionModes": {
+        "read-only": "--tools",
+        "workspace-write": "tool_call",
+        "danger-full-access": "all tools"
+      },
+      "approvalPermissionModes": {
+        "workspace-write": "tool_call + approval"
+      },
+      "nativePlan": false,
+      "planMode": false,
+      "teams": false,
+      "workflow": true,
+      "goals": true
+    },
+    "zcode": {
+      "permissionModes": {
+        "read-only": "build + toolAllowlist",
+        "workspace-write": "guarded",
+        "danger-full-access": "yolo",
+        "plan": "plan"
+      },
+      "approvalPermissionModes": {
+        "workspace-write": "build"
+      },
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true
+    },
+    "codex": {
+      "permissionModes": {
+        "read-only": "read-only",
+        "workspace-write": "workspace-write",
+        "danger-full-access": "danger-full-access",
+        "plan": "plan + read-only"
+      },
+      "approvalPermissionModes": {
+        "read-only": "read-only + on-request",
+        "workspace-write": "workspace-write + on-request",
+        "plan": "plan + read-only + on-request"
+      },
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true
+    },
+    "dsh": {
+      "permissionModes": {
+        "read-only": "read-only",
+        "workspace-write": "workspace-write",
+        "danger-full-access": "danger-full-access",
+        "plan": "planMode"
+      },
+      "approvalPermissionModes": null,
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true,
+      "presets": {
+        "standard": {
+          "permissionModes": {
+            "read-only": "read-only",
+            "workspace-write": "workspace-write",
+            "danger-full-access": "danger-full-access",
+            "plan": "planMode"
+          },
+          "nativePlan": true,
+          "teams": true,
+          "workflow": true,
+          "goals": true
+        },
+        "ptc": {
+          "permissionModes": {
+            "read-only": "read-only",
+            "workspace-write": "workspace-write",
+            "danger-full-access": "danger-full-access",
+            "plan": "planMode"
+          },
+          "nativePlan": true,
+          "teams": true,
+          "workflow": false,
+          "goals": false
+        },
+        "minimal": {
+          "permissionModes": {
+            "read-only": "read-only",
+            "workspace-write": "workspace-write",
+            "danger-full-access": "danger-full-access"
+          },
+          "nativePlan": false,
+          "teams": false,
+          "workflow": false,
+          "goals": false
+        },
+        "cordis": {
+          "permissionModes": {
+            "read-only": "read-only",
+            "workspace-write": "workspace-write",
+            "danger-full-access": "danger-full-access",
+            "plan": "planMode"
+          },
+          "nativePlan": true,
+          "teams": true,
+          "workflow": true,
+          "goals": true
+        }
+      }
+    },
+    "opencode": {
+      "permissionModes": {
+        "read-only": "build + 只读规则",
+        "workspace-write": "build + 工作区规则",
+        "danger-full-access": "build + allow",
+        "plan": "plan + 只读规则"
+      },
+      "approvalPermissionModes": {
+        "read-only": "build + 只读规则 + ask",
+        "workspace-write": "build + 工作区规则 + ask",
+        "plan": "plan + 只读规则 + ask"
+      },
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true
+    },
+    "claude": {
+      "permissionModes": {
+        "read-only": "default + 只读工具集",
+        "workspace-write": "acceptEdits + 工作区限制",
+        "danger-full-access": "bypassPermissions",
+        "plan": "plan"
+      },
+      "approvalPermissionModes": {
+        "workspace-write": "acceptEdits + 工作区限制 + ask"
+      },
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true
+    },
+    "loop": {
+      "permissionModes": {
+        "read-only": "read-only",
+        "workspace-write": "accept-edits",
+        "danger-full-access": "full-access",
+        "plan": "plan"
+      },
+      "approvalPermissionModes": {
+        "workspace-write": "ask"
+      },
+      "nativePlan": true,
+      "planMode": true,
+      "teams": true,
+      "workflow": true,
+      "goals": true
+    }
+  },
+  "serviceBindings": {
+    "catalogSlots": 62,
+    "catalogMembers": 760,
+    "runtimeGroups": 58,
+    "runtimeDeclarations": 695,
+    "counts": {
+      "account_and_usage": 16,
+      "deeksuck_session": 14,
+      "desktop_port": 55,
+      "host_lifecycle": 1,
+      "model_picker": 2,
+      "no_oauth_redirect": 3,
+      "preferences": 5,
+      "retired_product": 34,
+      "runtime_description": 627,
+      "window_directory": 3
+    },
+    "unassigned": [],
+    "scope": "Routing only. A declared method is not a verified end-to-end operation."
+  },
+  "scope": [
+    "This is a local Mac build. No upload or other OS installation.",
+    "Mobile layout and two-window checks used isolated browser clients. No phone or production account was used.",
+    "Provider-specific behavior outside the tested local model was not measured."
+  ]
+}

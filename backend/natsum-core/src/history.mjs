@@ -69,6 +69,10 @@ export class ConversationHistory {
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, state TEXT NOT NULL,
         PRIMARY KEY (workspace, session_id)
       );
+      CREATE TABLE IF NOT EXISTS session_mode_revisions (
+        workspace TEXT NOT NULL, session_id TEXT NOT NULL, revision INTEGER NOT NULL,
+        PRIMARY KEY (workspace, session_id)
+      );
       CREATE TABLE IF NOT EXISTS session_permissions (
         workspace TEXT NOT NULL, session_id TEXT NOT NULL, permission TEXT NOT NULL,
         PRIMARY KEY (workspace, session_id)
@@ -117,11 +121,15 @@ export class ConversationHistory {
   }
   sessionPresetLock({workspace,sessionId,value}) {
     text(workspace,'workspace');text(sessionId,'sessionId',100)
+    const db=this.store.db
+    const read=()=>db.prepare('SELECT preset FROM native_preset_locks WHERE workspace=? AND session_id=?').get(workspace,sessionId)?.preset??null
+    if(value===undefined)return read()
     return this.store.transaction(()=>{
-      const db=this.store.db,prior=db.prepare('SELECT preset FROM native_preset_locks WHERE workspace=? AND session_id=?').get(workspace,sessionId)?.preset??null
-      if(value===undefined)return prior
+      const prior=read()
       if(!['standard','ptc','minimal','cordis'].includes(value))fail('INVALID_INPUT','invalid native preset')
       if(prior!==null&&prior!==value)fail('PRESET_LOCK_CONFLICT','native session preset is locked')
+      const selected=db.prepare('SELECT preset FROM session_presets WHERE workspace=? AND session_id=?').get(workspace,sessionId)
+      if (prior===null && selected && selected.preset!==value) return null
       db.prepare('INSERT OR IGNORE INTO native_preset_locks VALUES (?,?,?)').run(workspace,sessionId,value)
       db.prepare('INSERT OR REPLACE INTO session_presets VALUES (?,?,?)').run(workspace,sessionId,value)
       return value
@@ -147,16 +155,59 @@ export class ConversationHistory {
     else db.prepare('INSERT OR REPLACE INTO session_objectives VALUES (?,?,?)').run(workspace,sessionId,JSON.stringify(value))
     return value
   }
-  exitPlanReadOnly({workspace,sessionId,activation,value}) {
+  // 旧库的版本只跟随计划或目标，清空最后一个目标时会回到 0。用独立版本
+  // 保护权限、预设和计划，避免冷启动后接纳旧窗口的授权。一次查询取得同一快照。
+  sessionModeState({workspace,sessionId}) {
+    text(workspace,'workspace'); text(sessionId,'sessionId',100)
+    const row=this.store.db.prepare(`
+      SELECT o.state, r.revision, p.permission, l.preset AS presetLock, s.preset,
+             t.session_id IS NULL AS teamEnabled, h.session_id IS NOT NULL AS hasHistory
+      FROM (SELECT ? AS workspace, ? AS session_id)
+      LEFT JOIN session_objectives o USING (workspace,session_id)
+      LEFT JOIN session_mode_revisions r USING (workspace,session_id)
+      LEFT JOIN session_permissions p USING (workspace,session_id)
+      LEFT JOIN native_preset_locks l USING (workspace,session_id)
+      LEFT JOIN session_presets s USING (workspace,session_id)
+      LEFT JOIN history_sessions h USING (workspace,session_id)
+      LEFT JOIN disabled_session_teams t USING (workspace,session_id)`).get(workspace,sessionId)
+    const objective = row.state ? JSON.parse(row.state) : null
+    return {objective, revision:row.revision ?? objective?.revision ?? 0, permission:row.permission ?? (row.hasHistory ? 'read-only' : null),
+            presetLock:row.presetLock, preset:row.preset ?? 'standard', teamEnabled:!!row.teamEnabled}
+  }
+  // A menu lookup does not create a grant. Freeze a new session's initial
+  // permission on admission, without manufacturing a UI revision change.
+  bindSessionPermission({workspace,sessionId,revision,permission}) {
     return this.store.transaction(() => {
-      const saved = this.sessionObjectives({workspace,sessionId})
-      if (!saved?.plan?.active || (saved.planActivation ?? null) !== activation ||
-          value?.plan?.active !== false || value.planActivation !== undefined) {
-        fail('REVISION_CONFLICT','plan was changed before switching kernels')
-      }
-      this.sessionPermission({workspace,sessionId,value:'read-only'})
-      return this.sessionObjectives({workspace,sessionId,value})
+      const key={workspace,sessionId}
+      const saved=this.sessionModeState(key)
+      if (revision !== saved.revision || (saved.permission && permission !== saved.permission))
+        fail('REVISION_CONFLICT','session permission already changed')
+      if (!saved.permission) this.sessionPermission({...key,value:permission})
+      return permission
     })
+  }
+  saveModeState({workspace,sessionId,value,changes={},activation}, exiting=false) {
+    return this.store.transaction(() => {
+      const previous=this.sessionModeState({workspace,sessionId})
+      if (!Number.isSafeInteger(value?.revision) || value.revision !== previous.revision+1)
+        fail('REVISION_CONFLICT','session mode already changed')
+      if (exiting && (!previous.objective?.plan?.active ||
+          (previous.objective.planActivation ?? null) !== activation ||
+          value.plan?.active !== false || value.planActivation !== undefined))
+        fail('REVISION_CONFLICT','plan was changed before switching kernels')
+      const key={workspace,sessionId}
+      if (exiting || changes.permission !== undefined)
+        this.sessionPermission({...key,value:exiting ? 'read-only' : changes.permission})
+      if (changes.preset !== undefined) this.sessionPreset({...key,value:changes.preset})
+      if (changes.teamEnabled !== undefined) this.sessionTeam({...key,enabled:changes.teamEnabled})
+      this.sessionObjectives({...key,value})
+      this.store.db.prepare('INSERT OR REPLACE INTO session_mode_revisions VALUES (?,?,?)')
+        .run(workspace,sessionId,value.revision)
+      return value
+    })
+  }
+  exitPlanReadOnly(request) {
+    return this.saveModeState(request,true)
   }
   sessionPermission({workspace,sessionId,value}) {
     text(workspace,'workspace'); text(sessionId,'sessionId',100)
@@ -219,7 +270,7 @@ export class ConversationHistory {
         db.prepare('DELETE FROM requests WHERE target_id=?').run(nativeSession)
         db.prepare('DELETE FROM sessions WHERE session_id=?').run(nativeSession)
       }
-      for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','session_objectives','session_permissions','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
+      for(const table of ['history_turns','session_presets','native_preset_locks','session_titles','disabled_session_teams','session_objectives','session_mode_revisions','session_permissions','history_sessions'])db.prepare(`DELETE FROM ${table} WHERE workspace=? AND session_id=?`).run(workspace,sessionId)
       return {deleted:true,removedRunIds,...(ownedBytes!==undefined?{ownedBytes}:{})}
     })
   }

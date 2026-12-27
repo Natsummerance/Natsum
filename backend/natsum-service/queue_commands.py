@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import time
 from omlx import ModelError
+from model_services import models_for
 
 
 QUEUE_COMMANDS = frozenset({
@@ -375,14 +376,15 @@ def _goal_route(service,item,bridge,objective,preferences,state):
         if not bound or bound in ('auto','model') or executor not in ('auto','model',bound):
             raise ModelError(409,'session_mismatch','目标必须使用原生会话绑定的内核')
         executor=bound
-    matches=[m for m in bridge.models() if (m.get('provider'),m.get('id'))==key]
+    matches=[m for m in models_for(bridge,*key) if (m.get('provider'),m.get('id'))==key]
     if len(matches)!=1:raise ModelError(404,'model_unavailable','所选供应商的模型不可用')
     model=matches[0]
     options=selected.get('options') or {}
     effort=item.get('effort') or options.get('reasoningLevel') or options.get('reasoningEffort')
     route={'executor':executor,'provider':key[0],'effort':effort}
+    from modes import queued_permission
     task={'kind':'goal','requirements':['goals'],'routingPreset':state['preset'],
-          'teamEnabled':state.get('teamEnabled',False)}
+          'permission':queued_permission(state,item),'teamEnabled':state.get('teamEnabled',False)}
     return route_task(route,model,task,preferences,[{'role':'user','content':objective}],bridge)
 
 
@@ -411,9 +413,10 @@ def dispatch_goal(owner,item,bridge,token):
         if current['revision']!=state['revision']:raise ModelError(409,'stale_mode','会话模式已变化，请重新确认目标')
         if item.get('principal') and owner._principal(token)!=item['principal']:
             raise ModelError(403,'queue_owner_mismatch','请使用排队时的 DeekSuck 账号继续')
+        from modes import queued_permission
         with owner.lock:
             owner._adopting_goals[sid]=dict(requestId=rid,executor=executor,requested=item['executor'],
-                objective=objective,mode=item.get('mode'))
+                objective=objective,mode=queued_permission(current,item))
         try:
             if executor in ('codex','claude','opencode'):
                 from thread_goals import call

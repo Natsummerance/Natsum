@@ -1,4 +1,4 @@
-"""Optional server-side association with one fixed loopback DeekSuck site."""
+"""Associate this desktop with its configured DeekSuck account service."""
 from __future__ import annotations
 
 import hashlib
@@ -216,7 +216,6 @@ class DeekSuckBridge:
         allowed_site=allowed_site or feedback_route(method,site_path)
         if not allowed_site and (method, path) not in {("GET", "/api/session"), ("POST", "/api/login"), ("POST", "/api/register"), ("POST", "/api/logout")}:
             raise AuthError(400, "unsupported", "账号操作不可用")
-        from local_services import endpoint,connection
         target=self.target()
         host=urlsplit(target["url"]).netloc
         headers = {"Origin": f'{target["scheme"]}://{host}', "Accept": "application/json"}
@@ -229,7 +228,30 @@ class DeekSuckBridge:
         if payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        conn = connection(target,timeout=75 if site_path=='/api/harness/auxiliary/title' else 10)
+        public = target['scheme']=='https' and target['host'] not in ('localhost','127.0.0.1','::1')
+        metadata = public and method=='GET' and site_path in ('/api/session','/api/harness/models')
+        # A mobile link may take more than ten seconds to return a login or
+        # registration. Never replay those writes. Only retry a failed metadata
+        # read, using the same verified endpoint and a fresh TLS connection.
+        timeout = 75 if site_path=='/api/harness/auxiliary/title' else 10
+        if metadata:
+            timeout = 7 if site_path=='/api/harness/models' else 8
+        elif public and method=='POST' and site_path in ('/api/login','/api/register','/api/harness/devices/register'):
+            timeout = 24
+        for attempt in range(2):
+            try:
+                return self._exchange(target,method,path,headers,body,timeout,allowed_site)
+            except (OSError,http.client.HTTPException) as exc:
+                if metadata and attempt==0 and isinstance(exc,(TimeoutError,ConnectionError,http.client.IncompleteRead)):
+                    continue
+                if path=='/api/register':
+                    raise AuthError(503,'registration_unknown','注册结果尚未确认，请勿重复提交') from exc
+                message = '无法连接 DeekSuck 账号服务' if public else '无法连接本机账号服务'
+                raise AuthError(503,'account_unavailable',message) from exc
+
+    def _exchange(self,target,method,path,headers,body,timeout,allowed_site):
+        from local_services import connection
+        conn = connection(target,timeout=timeout)
         try:
             try:conn.connect()
             except ConnectionRefusedError:
@@ -251,7 +273,11 @@ class DeekSuckBridge:
             try:
                 result = json.loads(raw)
             except (ValueError, UnicodeDecodeError) as exc:
-                raise AuthError(502, "invalid_response", "本机账号服务响应无效") from exc
+                if response.status == 429:
+                    raise AuthError(429, "account_rate_limited", "账号请求过于频繁，请稍后再试") from exc
+                if response.status in (502,503,504):
+                    raise AuthError(response.status, "account_unavailable", "DeekSuck 账号服务暂时不可用，请稍后再试") from exc
+                raise AuthError(502, "invalid_response", "DeekSuck 账号服务响应无效") from exc
             if not isinstance(result, dict):
                 raise AuthError(502, "invalid_response", "本机账号服务响应无效")
             if response.status < 200 or response.status >= 300:
@@ -280,10 +306,6 @@ class DeekSuckBridge:
                             raise AuthError(502, "invalid_response", "账号会话响应不唯一")
                         cookie = candidate
             return result, cookie
-        except (OSError, http.client.HTTPException) as exc:
-            code = "registration_unknown" if path == "/api/register" else "account_unavailable"
-            message = "注册结果尚未确认，请勿重复提交" if path == "/api/register" else "无法连接本机账号服务"
-            raise AuthError(503, code, message) from exc
         finally:
             conn.close()
 

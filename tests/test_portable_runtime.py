@@ -1,0 +1,73 @@
+"""The macOS launcher and its standard library must travel together."""
+from pathlib import Path
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / 'packaging/portable_python.py'
+helpers = runpy.run_path(str(TOOL))
+
+
+class PortableRuntime(unittest.TestCase):
+    def test_rejects_framework_launcher_without_bundled_stdlib(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'source'
+            binary = src / 'bin/python3.13'
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            final = Path(tmp) / 'target'
+            with self.assertRaisesRegex(ValueError, 'standalone'):
+                helpers['stage_python'](src, final)
+            self.assertFalse(final.exists())
+
+    def test_never_overwrites_an_existing_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'existing'
+            target.mkdir()
+            with self.assertRaises(FileExistsError):
+                helpers['stage_python'](Path(sys.prefix), target)
+            self.assertTrue(target.is_dir())
+
+    def test_config_uses_the_current_interpreter_after_moving(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / 'build source'
+            stdlib = Path(tmp) / 'moved copy'
+            stdlib.mkdir()
+            config = stdlib / '_sysconfigdata__darwin_darwin.py'
+            config.write_text('build_time_vars = ' + repr({'BINDIR': str(prefix / 'bin'), 'N': 3}))
+            helpers['relocate_config'](stdlib, prefix)
+            self.assertNotIn(str(prefix), config.read_text())
+            self.assertEqual(runpy.run_path(str(config))['build_time_vars'],
+                             {'BINDIR': str(Path(sys.base_prefix) / 'bin'), 'N': 3})
+
+    @unittest.skipUnless(sys.platform == 'darwin' and os.getenv('NATSUM_TEST_PORTABLE_RESOURCES'),
+                         'Set NATSUM_TEST_PORTABLE_RESOURCES to a staged Mac Resources directory')
+    def test_isolated_python_survives_moving_and_does_not_need_homebrew(self):
+        resources = Path(os.environ['NATSUM_TEST_PORTABLE_RESOURCES']).resolve(strict=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / '移动后的应用目录' / 'Contents' / 'Resources' / 'python'
+            shutil.copytree(resources / 'python', root, symlinks=True)
+            command = [root / 'bin/python3.13', '-I', '-B', TOOL, '--check']
+            env = {'HOME': tmp, 'PATH': '/usr/bin:/bin', 'PYTHONHOME': '/nonexistent',
+                   'PYTHONPATH': '/nonexistent'}
+            valid = subprocess.run([*command, root], cwd=tmp, env=env, check=True,
+                                   capture_output=True, timeout=20)
+            self.assertTrue(json.loads(valid.stdout)['python'].startswith('3.13.'))
+            wrong = subprocess.run([*command, resources / 'python'], cwd=tmp, env=env,
+                                   capture_output=True, timeout=20)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertIn(b'different installation', wrong.stderr)
+            alias = root / 'bin/python3'
+            alias.unlink()
+            alias.symlink_to(resources / 'python/bin/python3.13')
+            stale = subprocess.run([*command, root], cwd=tmp, env=env,
+                                   capture_output=True, timeout=20)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn(b'relative interpreter link', stale.stderr)
+            self.assertFalse(list(root.rglob('__pycache__')))

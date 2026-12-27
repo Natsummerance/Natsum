@@ -1,6 +1,6 @@
 import { createNatsumClient, createGloomFileAdapter } from "@natsum/frontend-protocol";
 import {natsumPath} from "./natsum-chat.js";
-import {workspaceHeaders} from "./natsum-workspace.js";
+import {checkPocketAccess,workspaceHeaders} from "./natsum-workspace.js";
 
 export interface WorkspaceEntry { name: string; path: string; type: "file" | "directory"; isSymbolicLink?: boolean }
 export interface TextSlice { path: string; content: string; offset: number; bytesRead: number; totalBytes: number; truncated: boolean; isBinary: boolean }
@@ -37,6 +37,7 @@ const client = createNatsumClient({
     let body: unknown;
     try { body = await response.json(); } catch { return disconnected(); }
     if (!response.ok) {
+      if (operation==="workspace.info") checkPocketAccess(response.status,body);
       const message = typeof body === "object" && body !== null && "error" in body
         && typeof body.error === "object" && body.error !== null && "message" in body.error
         && typeof body.error.message === "string" ? body.error.message : `HTTP ${response.status}`;

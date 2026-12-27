@@ -9,6 +9,7 @@ import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn
 const cli=process.env.NATSUM_ZCODE_CLI??fileURLToPath(new URL('../../runtime/deps/zcode/zcode.cjs',import.meta.url));
 let child,rpc,configFile,sessionId,finish,fail,answered=false,backgroundTimer,compactRequested=false,importedSession=false,ledgerSession=false;
 let ownedRequestId;
+let actorPermission;
 let forwardHostRequests=false;
 let draft;
 const hostRequests=new Map();
@@ -66,6 +67,34 @@ const readOnlyTools=['Read','Glob','Grep','WebSearch','WebFetch','TodoRead','Tod
 function allowedTools(runtime){
  return runtime.planMode?[...readOnlyTools,'ExitPlanMode']:readOnlyTools;
 }
+function permissionMode(runtime,requested){
+ if(runtime.planMode||runtime.permission==='read-only')return 'build';
+ if(runtime.permission==='danger-full-access')return ['build','edit','guarded'].includes(requested)?requested:'yolo';
+ // Guarded 可在宿主询问前直接写入。无文件沙箱时由 build 逐次检查路径。
+ if(runtime.approvalPrompts||process.env.NATSUM_WORKSPACE_SANDBOX!=='1')return 'build';
+ return ['build','edit'].includes(requested)?requested:'guarded';
+}
+function restrictV4(message,runtime){
+ const {type,payload}=message;
+ // 这两个原生应答会持久切换模式，并非普通的单次审批。
+ if(type==='resolveInteraction'){
+  const id=payload?.answer?.optionId,mode=permissionMode(runtime);
+  if(id==='fullAccess'&&mode!=='yolo'||id==='allowAndSwitchGuarded'&&mode==='build')
+   throw Error('请先在会话权限菜单中授权此模式');
+ }
+ if(!['sendText','sendGoalCommand','editUserQuery','editQueueItem','applyQueueItemsConfig'].includes(type))return;
+ if(payload?.mode==='yolo'&&runtime.permission!=='danger-full-access'||
+    runtime.planMode&&payload?.planEnabled===false)throw Error('输入模式与当前会话权限不符');
+ if(['guarded','edit'].includes(payload?.mode)){
+  message.payload={...payload,mode:permissionMode(runtime,payload.mode)};
+ }
+}
+async function restoreMode(id,runtime){
+ // ZCode 把 plan 单独存为 planEnabled。直接 setMode(plan) 会继承
+ // 上次会话的 yolo，退出时也会恢复它。先收紧原生基础权限再开启计划。
+ await rpc.call('session/setMode',{sessionId:id,mode:permissionMode(runtime)});
+ if(runtime.planMode)await rpc.call('session/setMode',{sessionId:id,mode:'plan'});
+}
 function restrictTools(message,runtime){
  if(runtime.permission==='read-only'){
   const allowed=allowedTools(runtime);
@@ -81,7 +110,7 @@ function restrictTools(message,runtime){
 async function createRestrictedSession(message,runtime,workspace,attach,model){
  const p=message.payload,config=p.config??{},first=p.firstInput;
  if(p.permissionScope||p.cwd||p.worktreeCreation)throw Error('Restricted creation requires an ordinary workspace');
- const create={workspace,sessionId:p.sessionId,persistence:'deferred',mode:runtime.planMode?'plan':'guarded',
+ const create={workspace,sessionId:p.sessionId,persistence:'deferred',mode:'build',
   model:first?.modelSelection??config.modelSelection??model,titleGenerationEnabled:false};
  for(const name of ['additionalDirectories','offPeakToolEnabled','dynamicWorkflowEnabled','dynamicWorkflowMode']){
   if(p[name]!==undefined)create[name]=p[name];
@@ -90,6 +119,7 @@ async function createRestrictedSession(message,runtime,workspace,attach,model){
  attach(create);
  const snapshot=await rpc.call('session/create',restrictTools(create,runtime));
  const sid=snapshot.session.sessionId;
+ if(runtime.planMode)await rpc.call('session/setMode',{sessionId:sid,mode:'plan'});
  if(config.followupMode){
   const ack=await rpc.call('v4/command',{...message,commandId:randomUUID(),sessionId:sid,type:'setFollowupMode',
    baseRevision:0,payload:{mode:config.followupMode}});
@@ -100,7 +130,7 @@ async function createRestrictedSession(message,runtime,workspace,attach,model){
   draft=marker;
   return {commandId:message.commandId,status:'accepted',revisionAtDecision:snapshot.runtime.stateRevision,result:created};
  }
- const ack=await rpc.call('v4/command',{...message,sessionId:sid,type:'sendText',payload:first});
+ const ack=await rpc.call('v4/command',{...message,sessionId:sid,type:'sendText',payload:{...first,mode:'build',planEnabled:!!runtime.planMode}});
  if(!['accepted','duplicate'].includes(ack.status))return ack;
  if(ack.result?.type!=='inputAccepted')throw Error('ZCode did not confirm the initial input');
  const {type,...input}=ack.result;
@@ -147,6 +177,8 @@ try{
  try{
  const runtime={...data.runtime};
  if(runtime.planMode||!['workspace-write','danger-full-access'].includes(runtime.permission))runtime.permission='read-only';
+ const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,!!runtime.approvalPrompts]);
+ if(child&&actorPermission!==requestedPermission)throw Error('ZCode 权限已变更，请重新连接本会话');
  const state=await loadState(runtime);forwardHostRequests=runtime.nativeHostRequests===true||forwardHostRequests;
  // The service always sends a requestId; standalone protocol tests do not.
  // Synthesize a per-turn identity instead of failing the binding, matching the
@@ -155,6 +187,7 @@ try{
  answered=false;ledgerSession=runtime.nativeWorktree===true;compactRequested=/^\/compact(?:\s|$)/.test(data.messages.at(-1).content.trim());
  const ended=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});ended.catch(()=>{});
  if(!child){if(!existsSync(cli))throw Error('Native ZCode CLI is missing');
+ actorPermission=requestedPermission;
  const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages']});
  sessionId=runtime.nativeSessionId??state.sessionId??runtime.sessionId??'sess_'+randomUUID();const maximum=data.max_tokens??data.limits?.maxOutputTokens??65536;
  await mkdir(runtime.profile+'/config',{recursive:true,mode:0o700});configFile=runtime.profile+'/config/provider_config.json';
@@ -354,11 +387,13 @@ try{
     if(!await workspacePath(runtime.workspace,target))return {decision:'deny',reason:'Outside the authorized Natsum workspace'};
    }
    const options=p.options??[];if(!options.length)throw Error('Native permission options are missing');
-   // DSH-style: without the approvalPrompts preference the permission mode is the
-   // policy, so an in-policy request is answered silently instead of popping a dialog.
-   const selected=!runtime.approvalPrompts
-     ?options.find(o=>o.response?.decision==='allow'&&!o.response.permissionUpdates?.length&&
-        !o.response.modifiedInput&&!/always|fullAccess/i.test(o.kind+' '+o.optionId))?.optionId
+   // Guarded 自行放行普通调用。内核仍发出的单次确认必须由用户回答。
+   // 旧版 RPC 不转发 approvalMode，保留了只有 allow_once/deny 的选项集。
+   const explicit=permissionMode(runtime)==='guarded'||p.approvalMode==='user-once'||
+    options.every(o=>o.kind==='allow_once'||o.kind==='deny');
+   const selected=!runtime.approvalPrompts&&!explicit
+     ?options.find(o=>o.kind==='allow_once'&&o.response?.decision==='allow'&&
+        !o.response.permissionUpdates?.length&&!o.response.modifiedInput)?.optionId
      :await choosePermission({id:p.toolCallId??p.requestId,name:p.toolName??'native_tool',summary:p.reason??p.toolName,preview:p.input,options:options.map(o=>({id:o.optionId,label:o.name}))});
    return options.find(o=>o.optionId===selected)?.response??{decision:'deny'};
   });
@@ -427,6 +462,7 @@ try{
   }
   if(method==='natsum/host/rpc'){
    const message={...(params.params??{})};
+   if(params.method==='v4/command')restrictV4(message,runtime);
    const attach=holder=>{
     const configured=Object.entries(nativeMcpServers()).map(([name,s])=>({name,...s,headers:[],alwaysLoad:true}));
     const servers=holder.mcpServers??[];
@@ -436,6 +472,7 @@ try{
    let creating=false,marker;
    if(params.method==='session/create'){
     creating=true;
+    message.mode=permissionMode(runtime,message.mode);
     marker=emptyDraft(legacyCreate(message),nativeWorkspace);
    }
    if(['session/create','session/resume'].includes(params.method)){attach(message);restrictTools(message,runtime);}
@@ -444,10 +481,19 @@ try{
     if(runtime.permission==='read-only')return createRestrictedSession(message,runtime,workspace,attach,
      {providerId:'natsum',modelId:data.model,options:selectedOptions});
     creating=true;
+    const mode=permissionMode(runtime,message.payload.firstInput?.mode??message.payload.config?.mode);
+    message.payload.config={...message.payload.config,mode};
+    if(message.payload.firstInput)message.payload.firstInput={...message.payload.firstInput,mode};
     marker=emptyDraft(message.payload,nativeWorkspace);
     attach(message.payload);
    }
    return rpc.call(params.method,message).then(async result=>{
+    if(params.method==='session/resume'||params.method==='session/create'&&runtime.planMode){
+     const target=result.session.sessionId;
+     if(params.method==='session/resume')await restoreMode(target,runtime);
+     else await rpc.call('session/setMode',{sessionId:target,mode:'plan'});
+     result=await rpc.call('session/read',{sessionId:target});
+    }
     if(creating&&(params.method==='session/create'||result.status==='accepted'))draft=marker;
     if(draft && message.sessionId===sessionId && (params.method==='session/send'||
       params.method==='session/goal'&&result.startedTurn||
@@ -474,14 +520,11 @@ try{
     });
   }
   if(['session/create','session/resume','session/send','session/compact'].includes(method))throw Error('Use the owned native turn API for this operation');
+  if(method==='v4/command')restrictV4(params,runtime);
   return rpc.call(method,params);
  }});
  if(runtime.operation!=='control'){
- // Guarded can admit a Write before invoking the host. Native build keeps
- // per-edit approval when requested or when no host file sandbox is present.
- const reviewEdits=runtime.permission==='workspace-write'&&
-  (runtime.approvalPrompts||process.env.NATSUM_WORKSPACE_SANDBOX!=='1');
- const mode=runtime.planMode?'plan':runtime.permission==='danger-full-access'?'yolo':reviewEdits?'build':'guarded';
+ const mode=permissionMode(runtime);
  let create=!state.sessionId&&!runtime.nativeSessionId;
  if(!create&&state.draft?.workspacePath===nativeWorkspace&&state.sessionId===sessionId&&
     !runtime.nativeWorktree&&!runtime.nativeProfileOwner&&!state.nativeImported&&!state.visibleFingerprints?.length){
@@ -499,7 +542,7 @@ try{
   draft=emptyDraft(message,nativeWorkspace);
   await rpc.call('session/create',restrictTools({...message,mcpServers},runtime));
  }else await rpc.call('session/resume',restrictTools({sessionId,workspace,mcpServers,dynamicWorkflowEnabled:true,dynamicWorkflowMode:'alwaysOn'},runtime));
- await rpc.call('session/setMode',{sessionId,mode});
+ await restoreMode(sessionId,runtime);
  importedSession=Boolean(runtime.importedHistory||state.nativeImported);
  await saveState(runtime,{sessionId,draft,...(importedSession?{nativeImported:true}:{})});
  await captureNativeView();
@@ -514,6 +557,7 @@ try{
   sessionId=requestedSession;
   const nativeWorkspace=runtime.nativeWorkspacePath??runtime.workspace;
   await rpc.call('session/resume',restrictTools({sessionId,workspace:{workspacePath:nativeWorkspace,workspaceKey:nativeWorkspace},mcpServers:Object.entries(nativeMcpServers()).map(([name,s])=>({name,...s,headers:[],alwaysLoad:true})),dynamicWorkflowEnabled:true,dynamicWorkflowMode:'alwaysOn'},runtime));
+  await restoreMode(sessionId,runtime);
   await saveState(runtime,{sessionId});
   await rpc.call('session/subscribe',{sessionId,deliveryKind:'desktop-continuous',includeSnapshot:false});
  }

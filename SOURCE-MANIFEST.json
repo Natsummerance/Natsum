@@ -1,5 +1,5 @@
 {
-  "version": "0.2.15",
+  "version": "0.2.17",
   "files": [
     {
       "path": ".gitignore",
@@ -18,8 +18,8 @@
     },
     {
       "path": "README.md",
-      "size": 9225,
-      "sha256": "7e64542eaa5678c18a0f7a9a897ca4d405bf73bac1f16d549b88197b2b360d7a"
+      "size": 9286,
+      "sha256": "d1249f4672a81557ba189f55d271a9c2e68c081d25eed60e3c3a10e7cc1491e8"
     },
     {
       "path": "backend/kernel_endpoint.py",
@@ -43,8 +43,8 @@
     },
     {
       "path": "backend/natsum-claude/capabilities.json",
-      "size": 872,
-      "sha256": "3e33e23dc82efa50c68772778de2b017dd79510820175520ddb9433f30b13c30"
+      "size": 1166,
+      "sha256": "e734f013d52a4174e134fa257256eacf7da51c8ddf95d1f32b46f53de96f8c47"
     },
     {
       "path": "backend/natsum-claude/goal.mjs",
@@ -63,18 +63,18 @@
     },
     {
       "path": "backend/natsum-claude/permissions.mjs",
-      "size": 5635,
-      "sha256": "abe22f96cc27851a049e0167cbb94ec43bc7dc16d311e1faf634f0699f8b51ad"
+      "size": 7249,
+      "sha256": "2bec942b68c068168f670c1216272c9203f0f263a26ece2133d4918a9c122d01"
     },
     {
       "path": "backend/natsum-claude/resident.mjs",
-      "size": 9799,
-      "sha256": "a81bdd039b23fefc8df44718019b4f0f80abdaed43fa727655a76a2f9a689f2b"
+      "size": 9861,
+      "sha256": "d8e90812ba67534e706e690357b25bd584a7d8abe5833c6f41fe9f5a0ba9bf00"
     },
     {
       "path": "backend/natsum-claude/run.mjs",
-      "size": 5704,
-      "sha256": "ed1835f98465f84ade49f34c45f3e455e5a6758960eceb32599789166e25fcb3"
+      "size": 5762,
+      "sha256": "92aa540e1352e0d6843f3681713cdd9912afd5ed8fdf8b8106a8d5e8a75dec3c"
     },
     {
       "path": "backend/natsum-claude/runtime/package-lock.json",
@@ -98,8 +98,8 @@
     },
     {
       "path": "backend/natsum-codex/capabilities.json",
-      "size": 922,
-      "sha256": "9cb6f04c8972680d5b37ea77ce4107c3d2944c72531479ef6b51f25d8b6baaae"
+      "size": 1280,
+      "sha256": "544d105b2f143cca2f68572cfdc6f3f45f48539a15720d143709bae29983245b"
     },
     {
       "path": "backend/natsum-codex/package-lock.json",
@@ -113,13 +113,13 @@
     },
     {
       "path": "backend/natsum-codex/requests.mjs",
-      "size": 4154,
-      "sha256": "718bf9d43379652c53e29d5890a8036663442bfc87f360b8a10128de547c906d"
+      "size": 6173,
+      "sha256": "246892d9223598644bc0ecff64c7990dd993204708ef56c9ed5835382118b260"
     },
     {
       "path": "backend/natsum-codex/run.mjs",
-      "size": 14211,
-      "sha256": "6a0cd9971532e7c077895c2c555e2eacd2f41b3bc43c4ad7303cbd1965157164"
+      "size": 14501,
+      "sha256": "a5472f83f3801481eecdcffd495297dcf63826ea37afb5fbfbc50e3855eae3e3"
     },
     {
       "path": "backend/natsum-codex/session-controls.mjs",
@@ -4653,8 +4653,8 @@
     },
     {
       "path": "backend/natsum-core/src/bots.mjs",
-      "size": 3224,
-      "sha256": "c33f14e44f63d075707f7e4c45e5b61f40e44b5e25a888f623fd6c7e874a51a6"
+      "size": 3249,
+      "sha256": "941d3f89db7b9e2c25a6492113d506eac475c9ef900d993cbda5450093aa86c2"
     },
     {
       "path": "backend/natsum-core/src/client-content-methods.mjs",
@@ -4683,13 +4683,13 @@
     },
     {
       "path": "backend/natsum-core/src/history-jsonl.mjs",
-      "size": 5849,
-      "sha256": "692751dc0479689579f2501be6c6bf1bf1aeb35e404a754e0619dd9517fb75c5"
+      "size": 6135,
+      "sha256": "2ff54396e550ddefd63367c0b9175656d11e248562f084ae58d9a0a177d6255d"
     },
     {
       "path": "backend/natsum-core/src/history.mjs",
-      "size": 25360,
-      "sha256": "73fcc5fcfc9cad97853aac4a1414d27a8f9b982f5fb9021f1f502c6b6d5b4ba4"
+      "size": 28582,
+      "sha256": "6d5f5b87a7946301b120c2f5bc35319235f6f56307cb909fa4e4029c6ae3d183"
     },
     {
       "path": "backend/natsum-core/src/index.mjs",
@@ -4823,8 +4823,8 @@
     },
     {
       "path": "backend/natsum-core/src/upstream-bots.mjs",
-      "size": 7227312,
-      "sha256": "83f28f55d48264dac0745dafcfc0cafd0794bbed489842c3e99146841461c315"
+      "size": 7227867,
+      "sha256": "03c0b5f102af3beb97004b63ffba53f7ab8a231ac35032e2d81827fd1667d50e"
     },
     {
       "path": "backend/natsum-core/src/upstream-client-content.mjs",
@@ -4893,8 +4893,8 @@
     },
     {
       "path": "backend/natsum-core/src/upstream-window-controller.mjs",
-      "size": 1798658,
-      "sha256": "77e5a6c52d8153d27e359e5dd720cf708006e3197e18910491c9bbafccd2c36e"
+      "size": 1799970,
+      "sha256": "2d1120c2fb2f0ec5059c037e425c748fc8326dce461dd67d14eca6c6f4f0d7dc"
     },
     {
       "path": "backend/natsum-core/src/upstream-worktree.mjs",
@@ -5119,7 +5119,7 @@
     {
       "path": "backend/natsum-deeksuck/website-integration/SOURCE.json",
       "size": 2093,
-      "sha256": "c78e9a80b58f22529f055950037d3f3b141913938c82c4ec8628f6f54e5b582d"
+      "sha256": "c3831328cb56df19ecbe0b2ee555a505aad726379bd1f0432e5be2cae3dbbe96"
     },
     {
       "path": "backend/natsum-deeksuck/website-integration/backend/body_limit.py",
@@ -5138,8 +5138,8 @@
     },
     {
       "path": "backend/natsum-deeksuck/website-integration/backend/dsh_pocket.py",
-      "size": 29534,
-      "sha256": "2360b8eb9749c141b671fcadef991644813ec7e22683abf19dcbfcbcbc3f5184"
+      "size": 31509,
+      "sha256": "078f8bc17600b2e814f834843c3f26a5e02d5e93e26cfe68324de16c9915064f"
     },
     {
       "path": "backend/natsum-deeksuck/website-integration/backend/harness_activity.py",
@@ -5178,8 +5178,8 @@
     },
     {
       "path": "backend/natsum-deeksuck/website-integration/backend/natsum_devices.py",
-      "size": 20242,
-      "sha256": "228101e475df73acf77aa5f4baca9c1168ee52633ef8299b1078ef1445d2b53a"
+      "size": 23232,
+      "sha256": "d032325d23f4fb45924970b297aa8b79f42e415f22372a935d4412082a27d820"
     },
     {
       "path": "backend/natsum-deeksuck/website-integration/backend/natsum_downloads.py",
@@ -5198,8 +5198,8 @@
     },
     {
       "path": "backend/natsum-dsh/capabilities.json",
-      "size": 1656,
-      "sha256": "540a0c591dab56bbede43bfe175997ba9843bb28720d5ea0115ac4c77313c2e0"
+      "size": 2021,
+      "sha256": "ddcc1aa71b25f29325383bb01ddcc1d810c839b71b8ff22e7adeb75b8edc94bd"
     },
     {
       "path": "backend/natsum-dsh/compaction.mjs",
@@ -5443,8 +5443,8 @@
     },
     {
       "path": "backend/natsum-dsh/native-admission.mjs",
-      "size": 7019,
-      "sha256": "792ef4da9771e6e2ef9120e5a2a814d98d470d2971851979729f0e8d6a79b276"
+      "size": 7679,
+      "sha256": "f9ead62a1434a79496b863a666949a6944c56a184ed63858c5c399a6af81dd40"
     },
     {
       "path": "backend/natsum-dsh/natsum-web-search.mjs",
@@ -5483,8 +5483,8 @@
     },
     {
       "path": "backend/natsum-dsh/runner.mjs",
-      "size": 19075,
-      "sha256": "23956bcdbda616b2c26ef20d09d182505bec0bb0cfd8778a653dafd6c671efee"
+      "size": 19494,
+      "sha256": "43ccccfc670ad2b6ab155c47963d270433d8024e494df77c3929ffb6dcbcec60"
     },
     {
       "path": "backend/natsum-dsh/test-mock.py",
@@ -5593,8 +5593,8 @@
     },
     {
       "path": "backend/natsum-electron/packaged-entry.mjs",
-      "size": 6080,
-      "sha256": "a0d0245ec58b85cfbe7c26dfe7c666e7be26bb4ea6c83311c4eb30e574d20d4f"
+      "size": 6085,
+      "sha256": "d1cde8fae9b5c74f162fadf87199bf907dd2cc6bc726f4c2ca3e5123a0fe4137"
     },
     {
       "path": "backend/natsum-electron/plugin-ui-delivery.mjs",
@@ -5653,13 +5653,13 @@
     },
     {
       "path": "backend/natsum-loop/capabilities.json",
-      "size": 1002,
-      "sha256": "9a509fd909106a96292e88d73dad1b5de1e089a9fa7de04cf53ab132fea6fc10"
+      "size": 1225,
+      "sha256": "f32396cd1446fbfb0e3594f0b32eb7164fc08d2814d7e13e77bfb8d874c9c8d7"
     },
     {
       "path": "backend/natsum-loop/main.py",
-      "size": 46791,
-      "sha256": "63b4b4c3f14d78c8ee03bdedd53e58fc01135884908e2611802f314966d37a1b"
+      "size": 48572,
+      "sha256": "77d8eba68791d6417d575ad0063f7df826f3a39fd2e454747aeb1b9a6583861f"
     },
     {
       "path": "backend/natsum-loop/mock-repro.py",
@@ -5888,13 +5888,13 @@
     },
     {
       "path": "backend/natsum-opencode/capabilities.json",
-      "size": 1041,
-      "sha256": "c06df754c847a670a48cb172f4fa0e5b0cf80c3ac2097b974694bd4b5b15e5e6"
+      "size": 1417,
+      "sha256": "7d4e235242bf9ecb311ca0d44144f87a380cbf7d6ebb663251ba5f1f89eee763"
     },
     {
       "path": "backend/natsum-opencode/goals.mjs",
-      "size": 11139,
-      "sha256": "eb4c44eb9ad1614cad2a0e6522967624190dd316124979e8d7a938727e42b7c8"
+      "size": 12165,
+      "sha256": "b626715d17388113200bcbcd568eb71fa17fdc3e86d8268aefca0256524c4816"
     },
     {
       "path": "backend/natsum-opencode/index.ts",
@@ -5908,8 +5908,8 @@
     },
     {
       "path": "backend/natsum-opencode/runner.mjs",
-      "size": 20519,
-      "sha256": "6bcc91772acfe9e5325efdc1947942a3141552481fbf812a0d10e0e88159e607"
+      "size": 21177,
+      "sha256": "5a80f77f5043283160649abbbdd452b50038c6a5ac8268cf0207c9e4f58a96f6"
     },
     {
       "path": "backend/natsum-opencode/test_mock_relay.py",
@@ -5933,8 +5933,8 @@
     },
     {
       "path": "backend/natsum-pi/capabilities.json",
-      "size": 1020,
-      "sha256": "255cbc90dbb713c1fae1ce5d3c4432e29fe7b8218fe57ece4dcd324880e22dbb"
+      "size": 1233,
+      "sha256": "de30e15c98805bff5c0e3c4e1649fb9c5361116c1d3b8c267b9e84f0c75220f4"
     },
     {
       "path": "backend/natsum-pi/compaction-extension.ts",
@@ -5948,8 +5948,8 @@
     },
     {
       "path": "backend/natsum-pi/native-runner.mjs",
-      "size": 14576,
-      "sha256": "20b5fc49cb00b07c0d9f05bb86de0b56439cd87c83c9b5de39cb5580bdf2425e"
+      "size": 15190,
+      "sha256": "a72428aa001aee1436f3c8092ead3e27ef00013ac3b499a5ea40f6d882df0f64"
     },
     {
       "path": "backend/natsum-pi/permission-extension.ts",
@@ -6388,8 +6388,8 @@
     },
     {
       "path": "backend/natsum-service/agents.py",
-      "size": 25784,
-      "sha256": "25ba451caab7475f5b7beeecfb029a2543d1b65f176c6e03fdbe3ec4db50bf2b"
+      "size": 25840,
+      "sha256": "0c87d62f696b90576252371d26944f623798b77401838323fa1495930bbe1219"
     },
     {
       "path": "backend/natsum-service/auxiliary.py",
@@ -6418,8 +6418,8 @@
     },
     {
       "path": "backend/natsum-service/deeksuck_auth.py",
-      "size": 23428,
-      "sha256": "a4436a19cb9b40f3510cc0197bec0f15ef9158bee2ad4aea998e07b87b5e56b3"
+      "size": 24908,
+      "sha256": "990defeac97efd7050951e5437f64a4363765e3ec033f80867d5c312ce2ba2f3"
     },
     {
       "path": "backend/natsum-service/deeksuck_models.py",
@@ -6453,8 +6453,8 @@
     },
     {
       "path": "backend/natsum-service/executors.py",
-      "size": 9861,
-      "sha256": "1f5fb2b7a102f5504d29db1d6bae2d8a9494f86d26bcf9ea5c4199bb5e7b327e"
+      "size": 10352,
+      "sha256": "fe679da5f1555332b5453df2354dd111a95584147209a5812fb641f77f2a8c45"
     },
     {
       "path": "backend/natsum-service/forge.py",
@@ -6463,8 +6463,8 @@
     },
     {
       "path": "backend/natsum-service/history.py",
-      "size": 7316,
-      "sha256": "8f9b0b0380342b1dd6515c3325923b51f7d4f629aed9c4c8ab8c2ce4051f7e05"
+      "size": 7943,
+      "sha256": "1a41c230c9d14a82fa463b3490a2b910caf70250a8034b15edf5402079ed9b44"
     },
     {
       "path": "backend/natsum-service/host_operations.py",
@@ -6487,6 +6487,11 @@
       "sha256": "1981a099f11ef5fd8a3020b628be6445a8cef039ee2c98bb36dc94959324f1c7"
     },
     {
+      "path": "backend/natsum-service/kernel_modes.py",
+      "size": 1913,
+      "sha256": "20ee53fb1eeb3e9aa3ef761ce8ce29eb7a44742a64ef0138ce3381908ded502e"
+    },
+    {
       "path": "backend/natsum-service/local_features.py",
       "size": 7476,
       "sha256": "04a7f2ba17d7d96d04bbe48a6d6e7fed7a58abd7dde2c88de9e9c3e2c5b63f01"
@@ -6503,8 +6508,8 @@
     },
     {
       "path": "backend/natsum-service/mac-update-agent.sh",
-      "size": 2653,
-      "sha256": "06c632aac8bcb961c4f7e52d177b4490a1e2f3c15072d37c9ccf63a402554d2e"
+      "size": 618,
+      "sha256": "d869e964fa1133565e8246517539abf0dd198ae80a8a4e7573546549b965629b"
     },
     {
       "path": "backend/natsum-service/mcp_bridge.py",
@@ -6518,13 +6523,13 @@
     },
     {
       "path": "backend/natsum-service/model_services.py",
-      "size": 5520,
-      "sha256": "fdeea649e71569d3431a0092697656054968bb05211d703137644139e93942b4"
+      "size": 7018,
+      "sha256": "bfe2cc65841f3f162efe9f6f524de05243a93c3c166ebe2ace6a2773ee77191a"
     },
     {
       "path": "backend/natsum-service/modes.py",
-      "size": 23728,
-      "sha256": "f75dd7f9be4629a20f1603e6bbae2714035f1cfdbd5f1f89a25ac43346612810"
+      "size": 28297,
+      "sha256": "0226348ce58dc59d39dc7b8d9d7336108d5a294c56e0795e66df32cad2da9e95"
     },
     {
       "path": "backend/natsum-service/native.py",
@@ -6533,13 +6538,18 @@
     },
     {
       "path": "backend/natsum-service/native_actors.py",
-      "size": 30622,
-      "sha256": "3a8dd99cf0ba8103346cc62badfba9c3f97a20fef49024cd066da016ad967070"
+      "size": 30701,
+      "sha256": "e59ee1df1b0ffbda510a793f981a3d5e1713325e0e7bb66ed130017a4b0d6c7d"
     },
     {
       "path": "backend/natsum-service/native_admission.py",
       "size": 2025,
       "sha256": "79e5a7b743b3d1f27a02f69432210115bc7087e1ce71818b37cf36f0f8ffb57d"
+    },
+    {
+      "path": "backend/natsum-service/native_adoption_mode.py",
+      "size": 3223,
+      "sha256": "752d7fa92c253b502fac02302d84000906a30c77d4ddb32ec198a712f8477edc"
     },
     {
       "path": "backend/natsum-service/native_app_input.py",
@@ -6573,8 +6583,8 @@
     },
     {
       "path": "backend/natsum-service/native_drafts.py",
-      "size": 9811,
-      "sha256": "c0389cc8327ea87f6fd61735d1a472320670cd6493953ade5f46b9d901fb3a12"
+      "size": 10122,
+      "sha256": "81664ed6483dc3f7e976ee8d2971e9065d2b32355350cebe1093a33a98752911"
     },
     {
       "path": "backend/natsum-service/native_fetch.py",
@@ -6608,13 +6618,13 @@
     },
     {
       "path": "backend/natsum-service/native_projection.py",
-      "size": 99019,
-      "sha256": "3097473d04f0990da697bad76e7e5e951cdf90aa602c45f17bd7ea4fc2ddbdde"
+      "size": 99789,
+      "sha256": "5382fd6890df4ebe135cebaa31faa5d40c45c9e42e92f97f734bdb57a72f5f25"
     },
     {
       "path": "backend/natsum-service/native_protocol_owner.py",
-      "size": 47769,
-      "sha256": "df0518824dc927d9b6cb58bb75256fdfed2706e71247b82d0277598589ad332a"
+      "size": 47915,
+      "sha256": "af61e2181e3baad562bb9e08f5f4683a80524d71a652734dbd14746977499d02"
     },
     {
       "path": "backend/natsum-service/native_questions.py",
@@ -6638,8 +6648,8 @@
     },
     {
       "path": "backend/natsum-service/native_services.py",
-      "size": 173804,
-      "sha256": "ebb93c88ccb3b89d8f4a78700bc3bec169ed9a1ba80ef3cea449bfcea7ebe10d"
+      "size": 176653,
+      "sha256": "cba309ef7e8bfca28603f1998c877d895df9d0f9fdd5e56f85b1a018aecae08f"
     },
     {
       "path": "backend/natsum-service/native_shared_context.py",
@@ -6703,18 +6713,23 @@
     },
     {
       "path": "backend/natsum-service/queue_commands.py",
-      "size": 38236,
-      "sha256": "9d05551c7a8508b16f9ed46fe96e1db72bd2c767428d84399ffcb59170260651"
+      "size": 38424,
+      "sha256": "17c7022a84f5a097020d05b81385a8634f63343ccde674285335e411103eea4b"
     },
     {
       "path": "backend/natsum-service/queue_steering.py",
-      "size": 5301,
-      "sha256": "dac694f04799f8db0012f608d141fda00fc2a7c609fc053fe4fb34c746f0f938"
+      "size": 5441,
+      "sha256": "68269f0ed2c2fcd004b7e67e0410727a2b8c448c2d7eab7d70d5c0f867883ae9"
+    },
+    {
+      "path": "backend/natsum-service/raw_mode_commands.py",
+      "size": 17069,
+      "sha256": "93b848036cde6a5e2e815034166d4abbb963ab2698c65c7809f02b02cf6f9458"
     },
     {
       "path": "backend/natsum-service/remote.py",
-      "size": 11625,
-      "sha256": "748576d73f5d23fed5bb961c1e9d70a1e609924c60994d103723f833b7f9efed"
+      "size": 13329,
+      "sha256": "ac021d46f8363e177c9d846af411497821f03fd0cf10e1b9b9a027f6a6bc08a7"
     },
     {
       "path": "backend/natsum-service/routing-evidence.json",
@@ -6728,8 +6743,8 @@
     },
     {
       "path": "backend/natsum-service/runs.py",
-      "size": 60821,
-      "sha256": "d84694af7205f1a49f46326149c0278c4614f94592c33aac2f5ea89dca930bb3"
+      "size": 66450,
+      "sha256": "bf042fe914dc76e015b623b1b4b67f21db3986e5a31b2d6f7f4ea9b8e7db1802"
     },
     {
       "path": "backend/natsum-service/saved_workflows.py",
@@ -6738,8 +6753,8 @@
     },
     {
       "path": "backend/natsum-service/service.py",
-      "size": 100425,
-      "sha256": "606c4aa45a705dee027b0c03d580cf8d74ed0fe3f95d9a5ea1330087cca9d32e"
+      "size": 104575,
+      "sha256": "ee77989c5dd571ecb34f6f78f42ac0add6458613915adc374728104e880a820b"
     },
     {
       "path": "backend/natsum-service/service_worker.py",
@@ -6793,13 +6808,13 @@
     },
     {
       "path": "backend/natsum-service/test_deeksuck_auth.py",
-      "size": 10487,
-      "sha256": "eab03bfd8904baf358fe3b8d2de81fb84fa85fb3e1917f79647ce1c81ad832e1"
+      "size": 13135,
+      "sha256": "97c081f25a125690fb0a82e58ad8efdb8fa8da569e4f2895920df4471e064b3a"
     },
     {
       "path": "backend/natsum-service/test_deeksuck_models.py",
-      "size": 2988,
-      "sha256": "59c5bcc5a5ddecb0c4a4e3b7ee73b32da8d321a502c95d3e01e3727d42e64741"
+      "size": 7353,
+      "sha256": "c3d3b05e2ab20862307bd42845bc04ba5c696301dd11dd8a6db34604b8580011"
     },
     {
       "path": "backend/natsum-service/test_electron_host.py",
@@ -6928,13 +6943,13 @@
     },
     {
       "path": "backend/natsum-service/update_agent.py",
-      "size": 1752,
-      "sha256": "8c608f03adc5b57993d510681a110f93475cfb64f73b26b5c1408a022136362b"
+      "size": 12268,
+      "sha256": "b5628292b78c2f1be24a0b9a626333f891cda483dc2394d2566763618456d3d3"
     },
     {
       "path": "backend/natsum-service/workflow_commands.py",
-      "size": 14972,
-      "sha256": "a280d5365c4931db2b7139533c1201bbebf1480953682c7b83ce9b7dde61393f"
+      "size": 15051,
+      "sha256": "ae1a5ad34042fa5aa24b74534c9aec562ba061799c700f80405016e5512423d9"
     },
     {
       "path": "backend/natsum-service/workspace_context.py",
@@ -6948,8 +6963,8 @@
     },
     {
       "path": "backend/natsum-service/workspace_model.py",
-      "size": 9485,
-      "sha256": "2027b6593208149158318d1ac14d0dd619d1bb6960bdbe75a4609cac6c7c96f8"
+      "size": 9579,
+      "sha256": "0649cb2225290d524cb37fb3518eea9178af91e6c59859bf16c2f8a80b49ea3b"
     },
     {
       "path": "backend/natsum-service/workspace_tools.py",
@@ -6958,8 +6973,8 @@
     },
     {
       "path": "backend/natsum-service/zcode_attribution.py",
-      "size": 23511,
-      "sha256": "1c39ba406125b2d5ee86ac304c82d0005f373cca837d7369365440833ff33563"
+      "size": 24384,
+      "sha256": "9740b699cea06966d3e9b045b5714aa26f2830a57250d6ffbe253667e73914db"
     },
     {
       "path": "backend/natsum-service/zcode_home.py",
@@ -7289,7 +7304,7 @@
     {
       "path": "backend/natsum-version.json",
       "size": 42,
-      "sha256": "560cafb7546a66992c6392d470ab55c4bf313b2f219621e57a3e6931a96cfa12"
+      "sha256": "97ab542a01f757ebbb1f4d63134cd46db8a88b3dfcd044669f31f7c2088f77c3"
     },
     {
       "path": "backend/natsum-workflow/README.md",
@@ -8093,8 +8108,8 @@
     },
     {
       "path": "backend/natsum-zcode/capabilities.json",
-      "size": 1125,
-      "sha256": "2ce140960c868ec691afdbc3688ff4bf6f9bd10b9433d51898d6769a5a43a334"
+      "size": 1350,
+      "sha256": "c9d34f48a81334c7b2a0829da0a3604aeff99156e25de8c1f7cc2524cb017d05"
     },
     {
       "path": "backend/natsum-zcode/contracts-entry.ts",
@@ -8113,8 +8128,8 @@
     },
     {
       "path": "backend/natsum-zcode/runner.mjs",
-      "size": 39668,
-      "sha256": "cb6d45989fe5e1125ecbf915340de934e0df20363eca70a58c03495769fa80e3"
+      "size": 42355,
+      "sha256": "21236cbdef33a2ba22e92550984a1361c2ceee2ac9cc1fa3cfb2a7a40d237288"
     },
     {
       "path": "backend/natsum-zcode/test_mock_relay.py",
@@ -8288,8 +8303,8 @@
     },
     {
       "path": "docs/后端架构与接口.md",
-      "size": 7613,
-      "sha256": "1a79b1434473ca9ea98105b86119ace28fe050aad330caef1e7b287cbeea1a33"
+      "size": 9880,
+      "sha256": "7bb68a026ee1406464bf610267fdd0b32cac996c9b30f3a75f03779db64a7e3b"
     },
     {
       "path": "docs/开发路线.md",
@@ -34918,8 +34933,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/services/src/bots/botsService.ts",
-      "size": 401854,
-      "sha256": "1d3f4acc58bf68eb329ceca6ed48bf2f1ba2bb6b3397da87f04ae9d16a634f73"
+      "size": 402079,
+      "sha256": "2ef5e149a4f23404b1fc5a65d03f217a10179e75744b687c7693ace3b508cff0"
     },
     {
       "path": "frontend/gloom-app/packages/services/src/bots/channelMentionResolver.ts",
@@ -34988,8 +35003,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/services/src/bots/messages.ts",
-      "size": 19183,
-      "sha256": "c077410a94fbf7587a57d3e775b149758d212706378b045cba6af13a8bb8506d"
+      "size": 19366,
+      "sha256": "5922067fa91a240554ae27d672b89721e819a0f5909211d7fbbe85e5f137099c"
     },
     {
       "path": "frontend/gloom-app/packages/services/src/bots/modelSelectionHelpers.ts",
@@ -40463,8 +40478,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/ModelConfigSelect.tsx",
-      "size": 38534,
-      "sha256": "18a807e35e4fc8fe260149aa0e79fe58218c377b99b7ff9ad16c591abdf6913d"
+      "size": 39579,
+      "sha256": "071c5b7a0f152d8992fe45b9521ead9508290bba51ab4a16940fd144f6087ba3"
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/ModelTrajectoryAssistantDetailCard.tsx",
@@ -40553,8 +40568,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/NatsumIntegration.tsx",
-      "size": 6483,
-      "sha256": "66d80c6691366896babfb1622262edfd865b4db80e2c662c9b9fe599f72c893f"
+      "size": 6517,
+      "sha256": "bd4a0a6ea32a0378560fea971cc195dd7a6d5a0d5bd3b80cc2b307ebeebf7d7d"
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/NewTaskButtonGroup.tsx",
@@ -45073,8 +45088,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/index.ts",
-      "size": 4617,
-      "sha256": "399c63c2e1196cb60105e1929696650240768df28638e7812c8ac213dc4a0552"
+      "size": 4688,
+      "sha256": "734621ced705120ebaeb432168d548d9b522db17768ef159e837900f49247eec"
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/lib/accountProviderAccess.ts",
@@ -48958,8 +48973,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/settings/automationAgentConfigOptions.ts",
-      "size": 8389,
-      "sha256": "23bfbb5446e8a59f53899f26fdfbc13290ad00074cc2547ed03b452e203e96ff"
+      "size": 8360,
+      "sha256": "cdca0de53083b50f54971de5d703da5fa0b8ee8e90f80ba4de4f0b8cfb60838e"
     },
     {
       "path": "frontend/gloom-app/packages/ui/src/settings/automationCardSchedule.ts",
@@ -58323,8 +58338,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-agent-controls.tsx",
-      "size": 3020,
-      "sha256": "bc39e1793ea61bae8104ce3d3a054c8848bb43587d317812130719ce296f8996"
+      "size": 4512,
+      "sha256": "be74163c9c5b5508f36704021a9c734dcd8fb7b78ceca97872245c18738ccc49"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-assets.d.ts",
@@ -58333,8 +58348,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-capabilities.ts",
-      "size": 6673,
-      "sha256": "89c93d45a8b129d71aa9885ad2a1e108d62016bb8eebaee6aaf1183d41619030"
+      "size": 8595,
+      "sha256": "f25652f0d7c7513d9c322445a65474b95e9a1dc8ad9129c9e907eb5a8a645b01"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-cc-switch.ts",
@@ -58353,13 +58368,13 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-chat.ts",
-      "size": 53088,
-      "sha256": "846c3f63b5924e9ae1b31962ceac976c1c5491bfeda495e60559e3a60bdbd82f"
+      "size": 53294,
+      "sha256": "9cd0187a06a29135019c69cc0b39dd1f1104a6e9e4f60b7d7ae0900924af8dc6"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/CONTRACT.md",
-      "size": 1556,
-      "sha256": "96eb3ce85ae136efb14bc32a1a1af763893e99058a1eeabaacacc4debbd245b9"
+      "size": 4419,
+      "sha256": "fc05e0350252f08913fb990af779163b00f9bfec969457457a1e41b31d6954e2"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/contract.example.ts",
@@ -58368,13 +58383,13 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/contract.ts",
-      "size": 4845,
-      "sha256": "7a39a6ceb7a2d561b7930f00eab1a7d3b119827fd0d3990a0301de86174a0f07"
+      "size": 5069,
+      "sha256": "af016cfc4a3ab2a6908061ae5ec3f14012c34f4690d577ebef227395d5ac75b9"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/index.ts",
-      "size": 18787,
-      "sha256": "e80eb613f2feced2c44b34fbbfdb47a863bae6210fe3a4befd2ddad46b9f4265"
+      "size": 18801,
+      "sha256": "675ebd711be88795ce66c9dfb342d0a599b1f8e19ccef14d34e0ffb19c831c6c"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/interactions.ts",
@@ -58388,13 +58403,13 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/run-stream.ts",
-      "size": 7921,
-      "sha256": "12e747cfa2c62cfaf19c568fabc87c601d6562346806714ea0da842f5dd4921d"
+      "size": 10020,
+      "sha256": "cdd33543097cbbfc3147338c3ee7bf7ef25543551b594df66010d645048ea62d"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/session-activity.ts",
-      "size": 14348,
-      "sha256": "825d82925d55b1b021da56fd2161fd7aafa9e7911e81b7e1b869c3e5a096832c"
+      "size": 15011,
+      "sha256": "1fc4e69bf322bf2a3bc065ef2a4636384e8d27a5ba428f3ca7bce81c8a604ca1"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/workspace-review.ts",
@@ -58453,8 +58468,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-files.ts",
-      "size": 4316,
-      "sha256": "f4aa9f99287333ca02e9307c724e3e9eee54fa3842f2b5cd467a3567f9ffd70f"
+      "size": 4415,
+      "sha256": "9d69b99b95a63d15bdc6f1fa5d1fc1471630c1d3989fa3316f5eed8f248ff5f6"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-frontend-protocol.d.ts",
@@ -58483,18 +58498,18 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-model-service.ts",
-      "size": 7873,
-      "sha256": "dddf9f828362c30fc169aaff9f5f032ff974b7aac11724c577f150ed4cfb2884"
+      "size": 8142,
+      "sha256": "a0825ccbe402e352af203165a5a88ab5dc9909d723155a6967aaebd831dbe2da"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-modes.ts",
-      "size": 7138,
-      "sha256": "50a3a290ad73b95ab5d3df2de157cdabfa97cb8b26a8a7a75d2803bd1d915c51"
+      "size": 7953,
+      "sha256": "01185f7117eb9dd9d3237efafc86c6e107040b4ae15b1bb63d9e7fb1c53a3518"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-native-dumps-host.tsx",
-      "size": 21198,
-      "sha256": "dff1a2b56433f0ef6bba1a335c587dad06b0b1134d5416dd03aa13cbc081e24c"
+      "size": 21146,
+      "sha256": "33c5f2bb344454f71a6d8ea5a5b786016e620129f44b121a03fe124d8c80bda6"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-native-platform.test.mjs",
@@ -58518,8 +58533,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-offline.tsx",
-      "size": 42807,
-      "sha256": "c6e0813b5a4ee5acca8bda6a1d4ea1c1853f7d91976f03556a3abedb54ea19be"
+      "size": 44423,
+      "sha256": "e167821e2a9bd0497521899a90c808dc5a9d4ecc92fdc5fef616e36e885ac13d"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-permission-defaults.tsx",
@@ -58543,8 +58558,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-service-channel.ts",
-      "size": 12343,
-      "sha256": "12003bc5fa6f9ab5bf22a488092e491b0f57b4b7f1ca4577e9b280300809513e"
+      "size": 13876,
+      "sha256": "87c1881cfef41924befa1fd06e04560e29f2339aa1aaa20c09d1ae3feb6ff131"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-service-settings.tsx",
@@ -58563,8 +58578,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-settings.tsx",
-      "size": 20324,
-      "sha256": "3ab2f5390852e098776ca92e57eacbce85145220b9cedf28a76d890f81b7036d"
+      "size": 20774,
+      "sha256": "6afa89bb6746addf158b4110a9bcc8c3659618aa24eaa9568be757c94cc9b428"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-share-import.ts",
@@ -58618,8 +58633,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-workspace.ts",
-      "size": 3773,
-      "sha256": "78f14251a7892a4a9fbe2aadf80a45bea9eb3a4d253533cf0f8eb69680acf80b"
+      "size": 4893,
+      "sha256": "ea6244d156f2070f2ab46d4738ddbae26b49a00b6f280c41eff8d57b82dd0366"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsumRemote.ts",
@@ -60148,8 +60163,8 @@
     },
     {
       "path": "frontend/gloom-app/specs/natsum-kernel-modes.md",
-      "size": 2106,
-      "sha256": "4fb42cf3024a56fb6056621b4dd91cc47045d73a226cf1a18f8066ec779cb372"
+      "size": 5176,
+      "sha256": "ebc782e1fafdefe2dd13d5a6df0138606b5fcaf4f61630830e5c1fba7238d891"
     },
     {
       "path": "frontend/gloom-app/specs/natsum-local-chat.md",
@@ -76493,13 +76508,13 @@
     },
     {
       "path": "packaging/Mac.swift",
-      "size": 31663,
-      "sha256": "32c013833f8efc174690097b1880a567cd77fb62e554363b05732b04064f6e8f"
+      "size": 31668,
+      "sha256": "77e1f08d1f6fba459cbd54ee018e3cb55f9ebcf09e02ef3c6b8afed919675d7c"
     },
     {
       "path": "packaging/README-public.md",
-      "size": 12361,
-      "sha256": "bceebc22a62b03b02b64115b1dcb6f3dc64809be185ed687c96a0152a72bdd6f"
+      "size": 13702,
+      "sha256": "592c1df2010a1b39bef9ecf18f2d767d67717c11be376a4a0c7fac65d070ffd6"
     },
     {
       "path": "packaging/Windows.ps1",
@@ -76523,8 +76538,8 @@
     },
     {
       "path": "packaging/desktop.py",
-      "size": 10076,
-      "sha256": "0f2a97e844ba7a08a55025fc1ec377c89bd9188d16a5e8a1e2bedfd9b3af8f8c"
+      "size": 10362,
+      "sha256": "4651dd329f237b3e04ba74b406981f1ecb33959cee12ca0a81b6fb75ab3950c9"
     },
     {
       "path": "packaging/dsh_sharp.py",
@@ -76538,8 +76553,8 @@
     },
     {
       "path": "packaging/electron-mac.mjs",
-      "size": 8166,
-      "sha256": "9a347a619d7841fa774616b715e27e44c3e9069c4b638af521dcaf49994be9a8"
+      "size": 8645,
+      "sha256": "91769b7bf8c4fb21efb6aea9769855321a32da5edb8893f1590ab1193532f5db"
     },
     {
       "path": "packaging/file-tools-assets.py",
@@ -76577,9 +76592,14 @@
       "sha256": "d56aa64855715eb543d76530847d8f41e4147515688f97e880ec0522720b5efe"
     },
     {
+      "path": "packaging/portable_python.py",
+      "size": 6530,
+      "sha256": "65d7072b7356ebddde5e4105e4e9d73d9d14cecb4ad37db5641a4af2373e4df3"
+    },
+    {
       "path": "packaging/release.py",
-      "size": 7664,
-      "sha256": "7bf0e66f5c702ae68e730e077f8435ab4ad8d7813fb28c3dead5e361a05a64a4"
+      "size": 7301,
+      "sha256": "e7a2333589bcdb9d48377a420e9d0ac8f4b2d11cd67ddb93d299ebee68b957e6"
     },
     {
       "path": "packaging/render-logo.mjs",
@@ -76598,8 +76618,8 @@
     },
     {
       "path": "packaging/source-manifest.json",
-      "size": 7408,
-      "sha256": "98ef6df470a0bb68539e2d97185ca059821cea808b4c8f12581442a4cf7bc929"
+      "size": 8473,
+      "sha256": "423487a393058173a1db243eb711cb13a9a6070a9dceeb14dc785859e2dc02a9"
     },
     {
       "path": "packaging/winsetup.c",
@@ -76735,6 +76755,31 @@
       "path": "reports/natsum-0.2.15-workflow.png",
       "size": 79528,
       "sha256": "f6ba0e9f3e74d94dc9673165762099849bf5b061d90ca8b14a9618f22aa272c8"
+    },
+    {
+      "path": "reports/natsum-0.2.16-evidence.json",
+      "size": 22165,
+      "sha256": "9801bfd9b656e96c6de831623d7045d95346d043c342bac4ac894414fcfc9a43"
+    },
+    {
+      "path": "reports/natsum-0.2.16-modes.md",
+      "size": 4973,
+      "sha256": "2af46dc4284bdf7e313f1634830d61d274429b4cd713b7670464a16d3255e2d1"
+    },
+    {
+      "path": "reports/natsum-0.2.16-permissions.png",
+      "size": 52756,
+      "sha256": "29f57b3b9d6a92ad14ad3d7a719af26193fae2161189fc73cdc26a4f2703272c"
+    },
+    {
+      "path": "reports/natsum-0.2.17-evidence.json",
+      "size": 3544,
+      "sha256": "bccbb209f62deb0065b2f1b678ad9ae629855396a0589e332d4b285fa260b183"
+    },
+    {
+      "path": "reports/natsum-0.2.17-pocket.md",
+      "size": 6378,
+      "sha256": "aa9ab10b191e9f7b35bb7d4dc7a78285bf5d9f622209ddbed95ef7de5f761ccb"
     },
     {
       "path": "scripts/build-service-slots.mjs",
@@ -76882,6 +76927,11 @@
       "sha256": "3b16ee8210fd505d8f3eb54c8d13473a80e8442baf1bf0f66e25d939bc053e15"
     },
     {
+      "path": "tests/live-mode-browser.cjs",
+      "size": 8116,
+      "sha256": "a9444d20cef7a53dbd7ad78f539bd3a4def1840dcaf7c172cd5f9fc4cec11674"
+    },
+    {
       "path": "tests/live-pocket.py",
       "size": 11648,
       "sha256": "39285ef10114e4d30ea240c7d8791bdf70026c3ef83c9c7c7e272a0966dc7c0a"
@@ -76893,18 +76943,28 @@
     },
     {
       "path": "tests/live_dispatch_modes.py",
-      "size": 3636,
-      "sha256": "470b802a693e6eaa4cc0e00a0f865d3285ba61422a69d1efd71c923dee7e5bf9"
+      "size": 6505,
+      "sha256": "7808e5b5bb38ca62952c2bafb25d4c9eedc209014c9a90bfedd44a3dd7c28a86"
     },
     {
       "path": "tests/live_kernel_commands.py",
-      "size": 13136,
-      "sha256": "2315c036b3c9387c4fe7e474d56c242b658132a483664550ed378bfe1602aaeb"
+      "size": 13430,
+      "sha256": "54be642fc7890a6e4a2b08b1eb5ee20e1db006f7962e2551cae066e1aa9735df"
+    },
+    {
+      "path": "tests/live_mode_transitions.py",
+      "size": 11395,
+      "sha256": "8b760de6bbaaaccb7c8bb0b50ad6fadb1571731abf42a62cdf52d393bb5f7f51"
     },
     {
       "path": "tests/live_personal_plugins.py",
       "size": 8737,
       "sha256": "c9e7324b0320449a27f9e3c39d866c191019406ced19d59f6977cff88bb1c609"
+    },
+    {
+      "path": "tests/live_pocket_device.py",
+      "size": 11318,
+      "sha256": "db3fa57737caabcf744082c934d54a269b402cc0f67192c8f1b20437e5b705b3"
     },
     {
       "path": "tests/native-app-input-host.mjs",
@@ -76948,13 +77008,18 @@
     },
     {
       "path": "tests/natsum-mac-product.cjs",
-      "size": 27404,
-      "sha256": "2b2ee553fcb5c0bb8e4b9f9bae4381a5ffdca4d22b75bfde655009659ff06624"
+      "size": 31454,
+      "sha256": "4903b91349571303124a9fcbcbc6fee5b117f405bf80bd1d96d706b98663b1a1"
     },
     {
       "path": "tests/natsum-offline-browser.cjs",
       "size": 5993,
       "sha256": "3d3a2b5e0a00b623253a7e325d70af8f60c704f826527348994ba3f6b0a138bc"
+    },
+    {
+      "path": "tests/permissions-ui-016.cjs",
+      "size": 14839,
+      "sha256": "18eb01cabff2fe11ea161d37486d8c55d032af60f5862ead4f2a2e7949a82bb6"
     },
     {
       "path": "tests/personal-plugin-browser.cjs",
@@ -76987,9 +77052,29 @@
       "sha256": "14b726f003955cf773f02ce2c59e5a4c49427c6bd169f6d00882f0b8f91aa144"
     },
     {
+      "path": "tests/pocket-device-browser.cjs",
+      "size": 6352,
+      "sha256": "1a5097c47cef398e50636eec115c90741220ad7174f8041f68a884b34136435d"
+    },
+    {
+      "path": "tests/pocket-event-controls.mjs",
+      "size": 4182,
+      "sha256": "69e63c801a40378d33fa596262a6ab47109ae0e4773fc1e6f65129a592f64e69"
+    },
+    {
       "path": "tests/pocket-public.cjs",
-      "size": 13877,
-      "sha256": "def4f6003d5a6bc907ba90fa8d7fe4d390cc7bafd1245fde855a5702a9984910"
+      "size": 14804,
+      "sha256": "56b09d4cce9025a832de83e84c12021ca07e81db1c3dd6676befaa29d847d7bb"
+    },
+    {
+      "path": "tests/pocket-ui-017.cjs",
+      "size": 5374,
+      "sha256": "3b3e144635bd1bc866a02a6a3ce941c20740052d2b73c5ec8f183f0567e79a45"
+    },
+    {
+      "path": "tests/pocket-ui-017.py",
+      "size": 1165,
+      "sha256": "77eb8cc45bd4076255bfb9971d3e4fbf9614c9922fe516381a71248c7c9b6a5d"
     },
     {
       "path": "tests/portable-linux.py",
@@ -77042,6 +77127,21 @@
       "sha256": "8b363c3b1bcf95ee46c4a9bc3772b944bae01778c16df0aa3d770101ccb268cb"
     },
     {
+      "path": "tests/test_016_adapters_a.py",
+      "size": 11976,
+      "sha256": "a1665c4ff8dd3078e67d360f7c7c0d9ea72cc0955ceb3baff33c20575b6bee34"
+    },
+    {
+      "path": "tests/test_016_adapters_b.py",
+      "size": 13519,
+      "sha256": "23554e13c53e80f8b66a2ab95cc889f388980e7a88b5074397f18bc34d798a09"
+    },
+    {
+      "path": "tests/test_adopt_modes_016.py",
+      "size": 8973,
+      "sha256": "25d76a3570a709596fb0f50af10d97f0332553031efc302b5fb2457b8fb54f0d"
+    },
+    {
       "path": "tests/test_auto_goal.py",
       "size": 12209,
       "sha256": "63c1c1a92988b495e9aad1a42f09763b181c72b956be029a7f95526ff540f38d"
@@ -77063,8 +77163,8 @@
     },
     {
       "path": "tests/test_bot_services.py",
-      "size": 5625,
-      "sha256": "c2e3fab16ec82539be70836b7c97d7226a768abbc331eefdd04c8be3e47c5b60"
+      "size": 5839,
+      "sha256": "e5b04ec92383b01e7a5532d0f212fa962f623b20dbe482585bd66673bdfcd514"
     },
     {
       "path": "tests/test_cc_switch_actors.py",
@@ -77083,8 +77183,8 @@
     },
     {
       "path": "tests/test_dsh_native_adoption.py",
-      "size": 12220,
-      "sha256": "3a8e6e24ee7f5534125cc5514f0e34aeca2d904a5978228ca8bd742c06955e66"
+      "size": 14139,
+      "sha256": "7ba133df19cb6d0066e7d799075abdf3e348d131a5891796cfa20ab8b23d866f"
     },
     {
       "path": "tests/test_dsh_native_goals.py",
@@ -77130,6 +77230,11 @@
       "path": "tests/test_loop_tool_smoke.py",
       "size": 12440,
       "sha256": "41033d58401c5967cbe93c75c764a4bf8b09730307922abae241ece5701dcad3"
+    },
+    {
+      "path": "tests/test_mode_dispatch_016.py",
+      "size": 20192,
+      "sha256": "06a864dc2aaa8a02e59edc7d58349db8db3b275bfa56e2d15ba7d06a730efbd2"
     },
     {
       "path": "tests/test_native_actors.py",
@@ -77312,14 +77417,24 @@
       "sha256": "0b41dadcb9c434bb347cdd99c081dce914860d4ac76b8559ec37a25272bc2aef"
     },
     {
+      "path": "tests/test_permissions_ui_016.py",
+      "size": 5623,
+      "sha256": "878e55efe45182093483b3d59ac33fe6a29d879f56386352257231cebbe61230"
+    },
+    {
       "path": "tests/test_plan_lifecycle.py",
       "size": 10995,
       "sha256": "6e7e8787620cdf1c54cf75817e75efd6d95453a7dc69ecb37bba3ebc12fc40fb"
     },
     {
       "path": "tests/test_pocket_remote_capabilities.py",
-      "size": 26755,
-      "sha256": "7bd418b6614248c3db04e42da8cbebb1ea49249fde15381539734eb2539d44c0"
+      "size": 34219,
+      "sha256": "26e330e4324badfabbf5c9a5048eab4b0913a91c4c0deb9f8a464e28b2cde4b7"
+    },
+    {
+      "path": "tests/test_portable_runtime.py",
+      "size": 3657,
+      "sha256": "f3ee9bd7db4724056a1175ab438638448db08e93e77837664ad817da90ec5675"
     },
     {
       "path": "tests/test_provider_models.py",
@@ -77335,6 +77450,16 @@
       "path": "tests/test_queue_v4_delivery.py",
       "size": 25461,
       "sha256": "65ad3bdca68013ad7ecd08fef7108672660a8e3f9c9d58ac859d39ad50703b8f"
+    },
+    {
+      "path": "tests/test_raw_mode_commands_016.py",
+      "size": 9101,
+      "sha256": "a80b5c27079bd4fd175b88f5cca06a7e4b1c9012dbffec7114c06a8506b100d1"
+    },
+    {
+      "path": "tests/test_remote_017_binding.py",
+      "size": 8106,
+      "sha256": "f0c50e7eef75179703fa095a651581b84c8139009c8b748765739a314f999ab4"
     },
     {
       "path": "tests/test_routing.py",
@@ -77370,6 +77495,11 @@
       "path": "tests/test_site_service_pipeline.py",
       "size": 16447,
       "sha256": "ca1ae3535ef29e82fb2c07335ca3761eb155e99f870f3505d9986926d59a3028"
+    },
+    {
+      "path": "tests/test_update_agent_017.py",
+      "size": 9654,
+      "sha256": "7955241db698c2bd8271c176d09a0d4e8df733be25d196ec95f9e4a05601b0ab"
     },
     {
       "path": "tests/test_voice_input_services.py",

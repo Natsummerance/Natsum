@@ -167,6 +167,47 @@ class DeekSuckIntegrationTest(unittest.TestCase):
             self.assertEqual((status,value['error']['message']),(503,'本站套餐暂时维护（合成）'))
         finally:self.fixture.plan_failure=False
 
+    def test_public_metadata_retries_a_transport_failure_within_the_same_origin(self):
+        target=dict(scheme='https',host='service.example',url='https://service.example',prefix='',port=443)
+        bridge=DeekSuckBridge(8800)
+        for path in ('/api/session','/api/harness/models'):
+            first,second=MagicMock(),MagicMock()
+            first.getresponse.side_effect=TimeoutError()
+            second.getresponse.return_value.status=200
+            second.getresponse.return_value.read.return_value=b'{}'
+            second.getresponse.return_value.getheaders.return_value=[]
+            with patch.object(bridge,'target',return_value=target) as resolve, \
+                 patch('local_services.connection',side_effect=[first,second]) as connect:
+                self.assertEqual(bridge._request('GET',path),({},None))
+                resolve.assert_called_once()
+                self.assertEqual([call.args[0] for call in connect.call_args_list],[target,target])
+                first.close.assert_called_once()
+                second.close.assert_called_once()
+
+    def test_gateway_status_is_preserved_for_plain_throttles_and_timeouts(self):
+        for status,code in ((429,'account_rate_limited'),(502,'account_unavailable'),(504,'account_unavailable')):
+            client=MagicMock()
+            client.getresponse.return_value.status=status
+            client.getresponse.return_value.read.return_value=b''
+            with patch('local_services.connection',return_value=client):
+                with self.assertRaises(AuthError) as raised:self.bridge._request('POST','/api/login',{})
+                self.assertEqual((raised.exception.status,raised.exception.code),(status,code))
+                client.request.assert_called_once()
+
+    def test_public_login_and_device_registration_never_repeat_a_timed_out_post(self):
+        target=dict(scheme='https',host='service.example',url='https://service.example',prefix='',port=443)
+        bridge=DeekSuckBridge(8800)
+        for path in ('/api/login','/api/register','/api/harness/devices/register'):
+            client=MagicMock()
+            client.getresponse.side_effect=TimeoutError()
+            with patch.object(bridge,'target',return_value=target), \
+                 patch('local_services.connection',return_value=client) as connect:
+                with self.assertRaises(AuthError) as raised:bridge._request('POST',path,{})
+                self.assertEqual(raised.exception.status,503)
+                client.request.assert_called_once()
+                self.assertGreater(connect.call_args.kwargs['timeout'],10)
+                client.close.assert_called_once()
+
     def test_site_failure_does_not_start_embedded_replacement(self):
         client=MagicMock();client.connect.side_effect=ConnectionRefusedError()
         with patch('local_services.connection',return_value=client),patch('embedded_deeksuck.prepare') as embedded:

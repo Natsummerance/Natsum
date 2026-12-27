@@ -51,6 +51,12 @@ export interface LocalTurn {
   provider?: string;
   executor?: string;
   requestedExecutor?: string;
+  /** 同一请求的实际执行权限。恢复会话时不能用用户的默认授权替代。 */
+  permission?: string;
+  planActive?: boolean;
+  modeRevision?: number;
+  nativeMode?: string;
+  approvalPrompts?: boolean;
   /** 由运行服务标注，目标正文不混入斜杠命令。 */
   inputKind?: "sendGoalCommand" | "sendText";
   effort?: string;

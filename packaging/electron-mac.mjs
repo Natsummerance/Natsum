@@ -40,12 +40,17 @@ const kernels=(await readFile(join(portable,'kernels.sha256'),'utf8')).trim().sp
 if(await hash(join(portable,'kernels.tgz'))!==kernels)throw Error('Portable kernel archive checksum mismatch');
 const expected=(await readFile(join(out,'core.sha256'),'utf8')).trim().split(/\s+/)[0];
 if(await hash(join(out,'core.zip'))!==expected)throw Error('Canonical core checksum mismatch');
-for(const path of ['bin/node','lib','python/bin/python3.13','python/lib','kernels.tgz','kernels.sha256'])await access(join(portable,path));
+for(const path of ['bin/node','lib','LICENSE-Node','python/bin/python3.13','python/lib','kernels.tgz','kernels.sha256'])await access(join(portable,path));
+// Test the Python prefix before assembly and again after copying and signing.
+// A framework launcher by itself can silently resolve to Homebrew on this Mac.
+const checkPython=resources=>command(join(resources,'python/bin/python3.13'),
+ ['-I','-B',join(root,'packaging/portable_python.py'),'--check',join(resources,'python')],['ignore','ignore','inherit']);
+await checkPython(portable);
 for(const path of ['backend/natsum-electron/packaged-entry.mjs','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html','backend/natsum-electron/dist/main/index.js','backend/natsum-electron/dist/host/index.js'])await access(join(root,path));
-await command(join(portable,'python/bin/python3.13'),['-I','-c',
+await command(join(portable,'python/bin/python3.13'),['-I','-B','-c',
  "import json,pathlib,sys,zipfile; r=pathlib.Path(sys.argv[1]); p=json.loads((r/'docs/electron-product-entry.json').read_text()); names=p['requiredFiles']+['backend/natsum-version.json','backend/natsum-service/service.py','backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js','backend/natsum-electron/dist/host/index.js','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html']; z=zipfile.ZipFile(r/'.release/core.zip'); changed=[name for name in names if name not in z.namelist() or z.read(name)!=(r/name).read_bytes()]; assert not changed,'Rebuild the complete canonical core before packaging: '+','.join(changed)",root]);
 const checkSharp=(mode,path)=>command(join(portable,'python/bin/python3.13'),
- ['-I',join(root,'packaging/dsh_sharp.py'),mode,path],['ignore','ignore','inherit']);
+ ['-I','-B',join(root,'packaging/dsh_sharp.py'),mode,path],['ignore','ignore','inherit']);
 if(!shell||check)await checkSharp('--inspect',join(portable,'kernels.tgz'));
 if(check){
  console.log(JSON.stringify({version:version.version,build:version.build,electron:lock.version,download:false,backendPort:5279}));process.exit(0);
@@ -53,7 +58,7 @@ if(check){
 const source=join(out,'electron-app-entry');await mkdir(source,{recursive:true});
 await cp(join(root,'backend/natsum-electron/packaged-entry.mjs'),join(source,'main.mjs'));
 await writeFile(join(source,'package.json'),JSON.stringify({name:'natsum',productName:'Natsum',version:version.version,private:true,type:'module',main:'main.mjs'})+'\n');
-const resources=[...['bin','lib','python','kernels.tgz','kernels.sha256'].map(name=>join(portable,name)),
+const resources=[...['bin','lib','LICENSE-Node','python','kernels.tgz','kernels.sha256'].map(name=>join(portable,name)),
  join(out,'core.zip'),join(out,'core.sha256'),join(root,'packaging/desktop.py')];
 let app;
 if(shell){
@@ -80,6 +85,7 @@ app=applications[0].endsWith('.app')?applications[0]:join(applications[0],'Natsu
 }
 await access(join(app,'Contents/Info.plist'));
 await command('codesign',['--force','--deep','--sign','-',app]);
+await checkPython(join(app,'Contents/Resources'));
 await command('codesign',['--verify','--deep','--strict',app]);
 console.log(JSON.stringify({app,version:version.version,build:version.build,electron:lock.version,download:false}));
 if(process.argv.includes('--dmg')){

@@ -17,6 +17,15 @@
   "goals": true,
   "runRecords": true,
   "nativePlan": true,
+  "permissionModes": {
+    "read-only": "read-only",
+    "workspace-write": "accept-edits",
+    "danger-full-access": "full-access",
+    "plan": "plan"
+  },
+  "approvalPermissionModes": {
+    "workspace-write": "ask"
+  },
   "featureScope": "native-runtime",
   "hooks": false,
   "nativeTools": true,

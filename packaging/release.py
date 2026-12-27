@@ -14,6 +14,7 @@ import sys
 import tarfile
 import zipfile
 from core import ROOT, OUT
+from portable_python import stage_python
 PKG=ROOT/"packaging"
 CACHE=OUT/"cache"
 RELEASE=OUT/"artifacts"
@@ -66,13 +67,7 @@ def mac(py):
     if app.exists():shutil.rmtree(app)
     (c/"MacOS").mkdir(parents=True,exist_ok=True);runtime(res,"darwin-arm64")
     call("xcrun","swiftc","-O","-target","arm64-apple-macos13.0",PKG/"Mac.swift","-o",c/"MacOS/Natsum")
-    py=Path(py).resolve()
-    dst=res/"python";(dst/"bin").mkdir(parents=True,exist_ok=True)
-    shutil.copy2(py/"bin/python3.13",dst/"bin/python3.13")
-    for n in ["python3","python"]:
-        link=dst/"bin"/n
-        if not link.exists():link.symlink_to("python3.13")
-    shutil.copytree(py/"lib",dst/"lib",dirs_exist_ok=True,symlinks=True,ignore=shutil.ignore_patterns("site-packages","__pycache__","pkgconfig","test","tests","*.a"))
+    stage_python(py,res/"python")
     shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
     # 社区/反馈入口配置：Electron main 在 resourcesPath/config/default.json 读取。
     (res/"config").mkdir(parents=True,exist_ok=True)

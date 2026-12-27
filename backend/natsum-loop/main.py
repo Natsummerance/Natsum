@@ -240,6 +240,32 @@ def child_updates(agent,trace):
         if db:db.close()
 
 
+def permission_mode(runtime):
+    if runtime.get('planMode'):
+        return 'plan'
+    if runtime.get('permission') == 'danger-full-access':
+        return 'full-access'
+    if runtime.get('permission') == 'workspace-write':
+        return 'ask' if runtime.get('approvalPrompts') else 'accept-edits'
+    return 'read-only'
+
+
+def sync_permission(rpc, session, permission, *, opening):
+    # Loop 恢复时优先使用账本记录。启动参数不能覆盖旧的 full-access 或 plan。
+    state=rpc('session/permission_mode',{'session':session})
+    # 原生批准计划会回到进入前的权限。计划进程始终先以只读为返回值，
+    # 下个回合的实际权限由宿主重新授予，不能继承旧内核的写权限。
+    modes=('read-only','plan') if permission=='plan' and (opening or state.get('mode')!='plan') else (permission,)
+    for mode in modes:
+        if state.get('pending'):
+            raise ValueError('Loop 正在切换权限，请稍后重试')
+        if state.get('mode')==mode:
+            continue
+        state=rpc('session/permission_mode',{'session':session,'mode':mode,'expected_revision':state['revision']})
+        if state.get('pending') or state.get('mode')!=mode:
+            raise ValueError('Loop 未应用本轮权限，任务未提交')
+
+
 def run(data):
     global _request_id,_turn_cancelled,_visible_text
     actor=os.environ.get('NATSUM_NATIVE_ACTOR')=='1'
@@ -257,14 +283,7 @@ def run(data):
     if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or parsed.path != '/v1' or not parsed.port or not key:
         raise ValueError('Invalid Natsum relay')
     # 工作区权限保留 Loop 的目录边界。关闭逐项编辑提示不等于授予 full-access。
-    if runtime.get('planMode'):
-        permission = 'plan'
-    elif runtime.get('permission') == 'danger-full-access':
-        permission = 'full-access'
-    elif runtime.get('permission') == 'workspace-write':
-        permission = 'ask' if runtime.get('approvalPrompts') else 'accept-edits'
-    else:
-        permission = 'read-only'
+    permission=permission_mode(runtime)
     settings = {'defaultThinkingLevel':data.get('reasoning_effort','high'), 'defaultProjectTrust':'ask',
                 'tracing':{'enabled':False}, 'providers':[{'id':'natsum','name':'Natsum','baseUrl':base}],
                 'permissionMode':permission, 'compaction':{'enabled':True}}
@@ -328,6 +347,10 @@ def run(data):
             if not options:return {'outcome':'rejected','reason':'Loop permission options are missing'}
             name=call.get('name');detail=content_text(call.get('content'))
             plan=call.get('kind')=='think' and any(o.get('native_id')=='accept' for o in options)
+            if plan:
+                # “批准并自动编辑”会在本轮内扩大权限，超出本次计划授权。
+                options=[o for o in options if o.get('native_id') in ('accept','reject')]
+                p={**p,'options':options}
             # approval-N 是交互 ID，只有唯一匹配时才将预览关联到实际的工具调用。
             matching=[(ident,row) for ident,row in tools.copy().items() if row.get('name')==name or plan and row.get('name')=='exit_plan']
             call_id,row=matching[0] if len(matching)==1 else (call.get('id') or p.get('id'),{})
@@ -603,8 +626,9 @@ def run(data):
                     def control(item=item):
                         try:
                             if not initialized.wait(30):raise ValueError('Loop Runtime startup timed out')
-                            if item.get('method') in ('initialize','session/new','session/load','session/prompt','session/compact','session/workflow','session/skill') or (
-                                item.get('method')=='workspace/trust' and 'trusted' in (item.get('params') or {})):
+                            if (item.get('method') in ('initialize','session/new','session/load','session/prompt','session/compact','session/workflow','session/skill')
+                                or item.get('method')=='workspace/trust' and 'trusted' in (item.get('params') or {})
+                                or item.get('method')=='session/permission_mode' and 'mode' in (item.get('params') or {})):
                                 raise ValueError('Use the owned native turn API for this operation')
                             if item['method']=='natsum/subagent/stop':result=stop_child(item.get('params') or {})
                             elif item['method']=='natsum/availableCommands':result=available_commands(item.get('params') or {})
@@ -647,6 +671,7 @@ def run(data):
             ref={**state['session'],'instance':initial['instance']}
             session=rpc('session/load',{'session':ref,'spec':spec})
         else:session=rpc('session/new',spec)
+        sync_permission(rpc,session,permission,opening=True)
         stage=state_file.with_suffix('.tmp');stage.write_text(json.dumps({**state,'session':session,'sessionId':session['native_id']}));os.chmod(stage,0o600);stage.replace(state_file)
         emit('native_session',sessionId=session['native_id'])
         for sig in (signal.SIGTERM,signal.SIGINT):previous[sig]=signal.signal(sig,cancel)
@@ -665,6 +690,7 @@ def run(data):
                     except (OSError,ValueError):return
             threading.Thread(target=observe,daemon=True).start()
         fresh=not state.get('session')
+        opened=True
         while data is not None:
             with turn_lock:
                 _request_id=data.get('requestId')
@@ -672,6 +698,11 @@ def run(data):
                 turn_open=True
             _visible_text='';used_prompt=False;local_control=False
             try:
+                if permission_mode(data.get('runtime') or {})!=permission:
+                    raise ValueError('Loop 权限已变更，请重新连接本会话')
+                if not opened and not _turn_cancelled:
+                    sync_permission(rpc,session,permission,opening=False)
+                opened=False
                 prompt=data['messages'][-1]['content']
                 if _turn_cancelled or data.get('runtime',{}).get('operation')=='initialize':
                     pass

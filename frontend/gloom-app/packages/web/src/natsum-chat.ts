@@ -6,20 +6,22 @@ type WindowHostControllerTaskListResult = Awaited<ReturnType<NatsumTaskList["lis
 import { createTextAttachments, inputWithAttachments, withAttachmentUpload, type TextAttachment } from "./natsum-text-attachments.js";
 import {parseV4VisibleSlashCommand} from "@gloom/shared/gloom-protocol-v4";
 import { createModes, parsePlanCommand, type PlanReceipt } from "./natsum-modes.js";
-import {hasSessionFeature,openSettingsCommand,slashCatalog} from "./natsum-capabilities.js";
+import {effectiveExecutor,hasSessionFeature,openSettingsCommand,slashCatalog,watchCommandPlugins} from "./natsum-capabilities.js";
 import type { WorkspaceInfo } from "./natsum-files.js";
+import type { createPreferences } from "./natsum-preferences.js";
 import type { LocalConversation, LocalSnapshot } from "../../ui/src/v4/NatsumConversation.js";
 import {workflowProjectionFor} from "./natsum-workflow/index.js";
 import type { createNatsumModelService } from "./natsum-model-service.js";
 import {createNatsumProjects, type NatsumProjectService} from "./natsum-projects.js";
 
-import {applyTurnUsage,guide,isManualCompaction,mergeSession,reconnectableEvents,syncSessionRuns,writesFiles,stopRun,type ActiveRun,sessionActivity,workspaceReview,sessionRows, interactionQueue, type Session, type LocalTurn, type SideSession,
+import {admitRunMode,applyTurnUsage,guide,isManualCompaction,mergeSession,reconnectableEvents,syncSessionRuns,writesFiles,stopRun,type ActiveRun,sessionActivity,workspaceReview,sessionRows, interactionQueue, type Session, type LocalTurn, type SideSession,
   type ServerRun,type RunningSummary,type LocalQueue,type RunSnapshot,type WorkflowRequest,type Summary} from "./natsum-conversation/index.js";
 export {sessionRows, toGloomRows, isTeamCall, type Approval, type Question, type ToolEvent, type LocalTurn,type Summary} from "./natsum-conversation/index.js";
 const queueCommands=new Set(["lockQueueItemEdit","releaseQueueItemEdit","editQueueItem","applyQueueItemsConfig",
   "deleteQueueItem","sendQueuedNow","reorderQueueItem","setAutoDrain","setFollowupMode"]);
 const makeSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
-export function createChat(info: WorkspaceInfo, models: ReturnType<typeof createNatsumModelService>, side?: SideSession) {
+export function createChat(info: WorkspaceInfo, models: ReturnType<typeof createNatsumModelService>, side?: SideSession,
+    preferences?:ReturnType<typeof createPreferences>["adapter"]) {
   const root = info.root;
   const saved = new Map<string, Summary>();
   const removed = new Set<string>();
@@ -86,9 +88,10 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   const modes = createModes(localValue, () => {
     if (!canAttach()) selectedFile = undefined;
     publish();
-  }, { executor:()=>executor,canPlan:(id,preset)=>hasSessionFeature(info,id,preset,"planMode") });
+  }, { executor:()=>executor,supports:(id,preset,feature)=>hasSessionFeature(info,id,preset,feature) });
+  const plugins=watchCommandPlugins(preferences,publish);
   const {feature,refreshActivity,refreshGoal,goalAction,submitGoal,activityView,ownsGoal,exportSession,beforeSend}=sessionActivity({
-    info,models,modes,saved,publish,restoreServerRuns,
+    info,models,modes,saved,publish,restoreServerRuns,pluginEnabled:plugins.enabled,
     get generation(){return generation;},get selectedFile(){return selectedFile;},get ready():boolean{return view.ready;},
     get busy(){return opening||!!active||serverRuns.get(current.id)?.state==="running";},
     get current(){return current;},get executor(){return executor;},get disposed(){return disposed;},
@@ -102,7 +105,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const phase: LocalSnapshot["phase"] = state === "failed" ? "error" : state ?? "draft";
     const queueItems = queueState?.items.filter(item => (item as {sessionId?: string}).sessionId === current.id) ?? [];
     return { sessionId: current.id, mode, selectionSideSessions:current.selectionSideSessions, ...(historyRevision>=0?{historyRevision}:{}), goalSupported:!side && feature("goals"),
-      slashCommands:catalog.commands(current.id,executor,mode.preset??"standard",models.getSelection()),
+      slashCommands:catalog.commands(current.id,executor,mode.preset??"standard",models.getSelection(),effectiveExecutor(executor,current.turns.at(-1)),feature),
       activity, executor, selectedFile, ...interactions.first(), fileRevision, turns: [...current.turns], rows: sessionRows(current,workflowView.workflowRuns?.runs),
       ...(queueItems.length || queueState?.followupMode==="guide" ? {queue: {...queueState!, items: queueItems}} : {}),
       ...workflowView,...review.snapshot(current,saved.get(current.id)?.title),
@@ -366,7 +369,10 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       if(planReceipt && response?.ok){planReceipt("sent");planReceipt=undefined;}
       serverOwned ||= response?.headers.get("X-Natsum-Run-Owner")==="server";
       if(active?.turn===turn)active.owned=serverOwned;
-      turn.executor = response?.headers.get("X-Natsum-Executor") ?? turn.executor;
+      if(response?.ok && active?.turn===turn && current.id===session.id){
+        admitRunMode(turn,response.headers);
+        publish();
+      }
       for await (const event of reconnectableEvents<RunSnapshot>({
         get disposed(){return disposed;},set notice(value:string){notice=value;},runSequences,restoreInteractions,progress,publish,
       },session.id,response,turn,controller,serverOwned,fromSequence)) {
@@ -374,6 +380,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         if(event.kind==="settled" || controller.signal.aborted && turn.state!=="running")break;
         if(event.kind==="run_end"&&event.turn){Object.assign(turn,event.turn,{id:turn.id});publish();continue;}
         if (event.kind === "heartbeat") continue;
+        if(event.kind==="mode"&&current===session)void modes.refresh(session.id).catch(()=>{});
         if (event.kind === "steer"){guide(turn,event);publish();continue;}
         if (event.kind === "native"&&event.compaction)turn.compaction=event.compaction;
         if(event.kind==="native" && (event.method==="turn/plan/updated" || event.params?.update?.sessionUpdate==="plan"
@@ -387,10 +394,6 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
             started:prior?.started??event.started,input:event.input??prior?.input};
           if(i<0)turn.tools.push(merged);
           else turn.tools[i]=merged;
-          if(current===session && modes.adapter.getSnapshot().plan?.active && event.state==="succeeded"
-              && /^(?:ExitPlanMode|exit_plan|exit_plan_mode)$/.test(merged.name)){
-            void modes.refresh(session.id).catch(()=>{/* Final settlement refreshes once more. */});
-          }
           if (event.state === "succeeded" && writesFiles(merged.name)) fileRevision++;
           if(current===session && /^(?:todo_?write|write_todos|update_plan|agent|subagent|task|spawn_agent|wait_agent)$/i.test(event.name))void refreshActivity();
           if (event.name === "workflow" && (event.state === "succeeded" || event.state === "failed")) void refreshWorkflowRuns();
@@ -439,9 +442,9 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
           notice = "本轮暂未保存 · " + (error instanceof Error ? error.message : "请检查历史服务");
         }
       }
-      if (active?.turn === turn) active = undefined;
-      modes.lock(false);
-      if(info.modesEnabled&&current.id===session.id&&(turn.executor==="dsh"||modes.adapter.getSnapshot().plan?.active))await modes.bind(session.id);
+      // 先取回退出计划后的授权，再解锁。旧窗口的结算不能解开新运行或新会话。
+      if(info.modesEnabled&&current.id===session.id&&active?.turn===turn&&modes.refreshAfter(turn))await modes.bind(session.id);
+      if (active?.turn === turn){active=undefined;modes.lock(false);}
       if(current.id===session.id)void refreshActivity();
       if(current.id===session.id && (workflow || turn.workflowStep))void refreshWorkflowRuns();
       publish();
@@ -622,7 +625,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         // 原生 queue 语义：turn 运行期间的新消息入服务端队列，当前轮收口后自动派发；
         // 队列投影随响应更新，撤回/立即发送/排序/恢复走同一 runs 端点。
         try {
-          const mode=modes.adapter.getSnapshot(),queuedPlan=feature("planMode")&&mode.plan?.active;
+          const queuedMode=info.modesEnabled?modes.queuedMode():{};
           const queued = await withAttachmentUpload(sessionId,attachments,fileRpc,uploaded=>localValue<LocalQueue>("runs", {op: "enqueue", sessionId, item: {
             requestId: crypto.randomUUID(), text, ...(conversationQuotes?.length ? {conversationQuotes} : {}),
             ...(options?.requestedDelivery?{requestedDelivery:options.requestedDelivery}:{}),
@@ -631,7 +634,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
             ...(uploaded?.length ? {textAttachments: uploaded} : {}),...(options?.sharedContextRefs?.length?{sharedContextRefs:options.sharedContextRefs}:{}),
             provider: selected.provider, model: selected.id,
             ...(selected.effort ? {effort: selected.effort} : {}),
-            executor, task: workflow ? "workflow" : "chat", ...(queuedPlan?{planEnabled:true,expectedModeRevision:mode.revision}:{}),
+            executor, task: workflow ? "workflow" : "chat", ...queuedMode,
             ...(selectedFile ? {selectedFile} : {}),
             started: Date.now(),
           }}));
@@ -815,6 +818,6 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     onMessage(fn: (evt: {channel: string}) => void) {
       projectListeners.add(fn); return { dispose: () => projectListeners.delete(fn) };
     },
-    dispose() { disposed=true;generation++;catalog.dispose();interactions.clear();if(runPolling)clearInterval(runPolling);if(interactionTimer)clearTimeout(interactionTimer);textFiles.clear();modes.dispose();stopSelection();active?.controller.abort();listeners.clear();projectListeners.clear();taskListListeners.clear(); },
+    dispose() { disposed=true;generation++;plugins.dispose?.();catalog.dispose();interactions.clear();if(runPolling)clearInterval(runPolling);if(interactionTimer)clearTimeout(interactionTimer);textFiles.clear();modes.dispose();stopSelection();active?.controller.abort();listeners.clear();projectListeners.clear();taskListListeners.clear(); },
   };
 }

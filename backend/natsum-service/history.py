@@ -129,6 +129,17 @@ class History(LocalWorker):
         return self.exchange({'op':'sessionObjectives','workspace':self.root,'id':str(uuid4()),
                               'sessionId':sid,**({'value':value} if value is not None else {})})
 
+    def mode_state(self, sid):
+        return self.exchange(dict(op='sessionModeState', id=str(uuid4()), workspace=self.root, sessionId=sid))
+
+    def bind_session_permission(self, sid, revision, permission):
+        return self.exchange(dict(op='bindSessionPermission', id=str(uuid4()), workspace=self.root,
+                                  sessionId=sid, revision=revision, permission=permission))
+
+    def save_mode_state(self, sid, value, changes):
+        return self.exchange(dict(op='saveModeState', id=str(uuid4()), workspace=self.root,
+                                  sessionId=sid, value=value, changes=changes))
+
     def exit_plan_read_only(self, sid, activation, value):
         # Session-local only. Persist both changes together, never a global preset.
         return self.exchange(dict(op='exitPlanReadOnly', id=str(uuid4()), workspace=self.root,

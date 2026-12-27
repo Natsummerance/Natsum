@@ -44,3 +44,75 @@ class AccountModelsTest(unittest.TestCase):
         self.assertEqual(active.model_bridge, scoped.account_bridge)
         self.services.finish('fixture-explicit', active)
         self.assertNotIn('fixture-explicit', scoped.active)
+
+    def test_local_begin_never_waits_for_an_account_or_unrelated_provider(self):
+        from unittest.mock import Mock
+        from model_services import models_for, known_models
+        scoped = self.services.for_account(self.account, 'one')
+        scoped.owner = SimpleNamespace(data_root='isolated')
+        scoped.personal = Mock()
+        scoped.personal.models.side_effect = AssertionError('unexpected custom lookup')
+        scoped.account_bridge.models = Mock(side_effect=AssertionError('unexpected web lookup'))
+        params = dict(requestId='local-only', model='shared-id', effort='high',
+                      messages=[dict(role='user', content='test')])
+        scoped.primary._headers = lambda: {}
+        self.assertEqual(known_models(scoped,[dict(provider='oMLX',model='shared-id')]), {('oMLX','shared-id')})
+        self.assertEqual(models_for(scoped,'oMLX','shared-id')[0]['service'], 'omlx')
+        active, _ = scoped.begin(params, provider='oMLX', route=lambda model: 'pi')
+        self.assertIs(active.model_bridge, scoped.primary)
+        self.assertEqual(active.provider, 'oMLX')
+        scoped.finish('local-only', active)
+        self.assertFalse(self.calls)
+        scoped.account_bridge.models.assert_not_called()
+        scoped.personal.models.assert_not_called()
+
+    def test_personal_provider_alias_is_not_an_account_or_builtin_lookup(self):
+        from unittest.mock import Mock
+        scoped = self.services.for_account(self.account, 'one')
+        scoped.owner = SimpleNamespace(data_root='isolated')
+        scoped.personal = Mock()
+        scoped.personal.models.return_value = [dict(id='shared-id',provider='local-omlx',service='personal')]
+        scoped.primary.models = Mock(side_effect=AssertionError('unexpected local lookup'))
+        row = scoped._resolve('local-omlx', 'shared-id')
+        scoped.route_bridge(row, 'high')
+        scoped.personal.select.assert_called_once_with('local-omlx','shared-id','high')
+        self.assertFalse(self.calls)
+
+    def test_splash_shares_the_local_provider_and_respects_primary_priority(self):
+        from unittest.mock import Mock, patch
+        scoped = self.services.for_account(self.account, 'one')
+        scoped.splash.models = Mock(return_value=[dict(id=k,provider='oMLX',service='splash')
+                                                 for k in ('shared-id','splash-only')])
+        with patch('model_services.endpoint', return_value={'url':'http://127.0.0.1:1'}):
+            self.assertEqual(scoped._resolve('oMLX','shared-id')['service'], 'omlx')
+            scoped.splash.models.assert_not_called()
+            self.assertEqual(scoped._resolve('oMLX','splash-only')['service'], 'splash')
+            self.assertFalse(self.calls)
+            self.assertEqual(len(scoped.models()),3)
+            self.assertEqual(len(self.calls),1)
+
+    def test_site_selection_and_nested_signed_out_scope_do_not_cross_accounts(self):
+        from unittest.mock import Mock
+        from model_services import known_models
+        scoped = self.services.for_account(self.account, 'one')
+        scoped.primary.models = Mock(side_effect=AssertionError('unexpected local lookup'))
+        rules = [dict(provider='DeekSuck', model='shared-id')]*4
+        self.assertEqual(known_models(scoped,rules), {('DeekSuck','shared-id')})
+        self.assertEqual(len(self.calls),1)
+        signed_out = scoped.for_account(self.account,'invalid')
+        self.assertIsNone(signed_out.account_bridge)
+        with self.assertRaises(ModelError) as caught:
+            signed_out._resolve('DeekSuck', 'shared-id')
+        self.assertEqual(caught.exception.code,'model_unavailable')
+        self.assertEqual(len(self.calls),1)
+
+    def test_stream_recovery_keeps_the_active_provider(self):
+        from unittest.mock import Mock
+        scoped = self.services.for_account(self.account,'one')
+        scoped.primary.models = Mock(side_effect=AssertionError('unexpected local lookup'))
+        scoped.account_bridge.stream = Mock(return_value=iter([{'kind':'done'}]))
+        active = SimpleNamespace(provider='DeekSuck')
+        self.assertEqual(list(scoped.stream('restored',active,{'model':'shared-id'})),[{'kind':'done'}])
+        with self.assertRaises(ModelError) as caught:
+            scoped._resolve('other', 'shared-id')
+        self.assertEqual(caught.exception.code,'model_unavailable')

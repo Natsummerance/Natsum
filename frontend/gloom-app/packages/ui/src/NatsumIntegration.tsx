@@ -72,6 +72,7 @@ export interface NatsumModelSelectionFooterAction {
   label: string;
   tooltip?: string;
   selected?: boolean;
+  disabled?: boolean;
   onSelect?: () => void;
 }
 
@@ -101,7 +102,7 @@ export const NatsumIntegration = createContext<{
   };
   composerSessionActions?: NatsumComposerSessionAction[];
   /** 缺省为当前选中的闲时内核。定时任务固定传 auto。 */
-  taskPlanSupported?: (executor?:string)=>boolean;
+  taskModeSupported?: (mode:string,executor?:string)=>boolean;
   /** 模型选择下拉的协作选项（多智能体协作），不放 footer。 */
   modelSelectionFooterActions?: readonly NatsumModelSelectionFooterAction[];
   localProject?: {root:string;tree:ReactNode};

@@ -36,7 +36,7 @@ export function createNatsumServiceBridge(options:{
   executor?:()=>string;
   watchExecutor?:(listener:()=>void)=>()=>void;
   workspacePath?:()=>string;
-  batchEvents?:boolean;
+  batchEvents?:boolean|"web-remote-replayable";
   request?:typeof requestLocal;
 }={}):NatsumServiceBridge {
   const attachmentId=crypto.randomUUID();
@@ -58,9 +58,45 @@ export function createNatsumServiceBridge(options:{
     if(!response.ok||!body||!("value" in body))throw serviceError(response.status,body?.error);
     return decodeServiceValue(body.value) as T;
   };
-  // 只合并同一路由上的只读轮询。订阅 ACK、取消、命令仍按原顺序单独提交。
-  type Poll={input:object; signal:AbortSignal; resolve:(page:EventPage)=>void; reject:(error:unknown)=>void};
-  type Reply={value:EventPage}|{status:number;error:{code?:string;message?:string}};
+  type Pending<T>={input:object;resolve:(value:T)=>void;reject:(error:unknown)=>void};
+  type Poll=Pending<EventPage>&{signal:AbortSignal};
+  type Reply<T>={value:T}|{status:number;error:{code?:string;message?:string}};
+  type Control="subscribe"|"unsubscribe";
+  async function submitBatch<T>(method:Control|"poll",route:string|undefined,rows:Pending<T>[]){
+    try{
+      if(method!=="poll" && rows.length===1){
+        rows[0]!.resolve(await call<T>("events",method,[rows[0]!.input],undefined,route));
+        return;
+      }
+      const replies=await call<Reply<T>[]>("events",method+"Batch",rows.map(row=>row.input),undefined,route);
+      if(!Array.isArray(replies)||replies.length!==rows.length)throw new Error("事件回执数量不一致");
+      rows.forEach((row,i)=>{
+        const reply=replies[i];
+        if(!reply || typeof reply!=="object")row.reject(new Error("缺少事件回执"));
+        else if("error" in reply)row.reject(serviceError(reply.status,reply.error));
+        else if("value" in reply)row.resolve(reply.value);
+        else row.reject(new Error("无效的事件回执"));
+      });
+    }catch(error){rows.forEach(row=>row.reject(error));}
+  }
+  // 每个桥只属于一个 attachment。网站首屏同步登记大量事件，逐条 HTTP 会挤占发消息的连接。
+  // 按原执行器及方向在微任务末尾发送，不延长轮询时间。关闭后仍需发出退订和迟到 ACK 的释放。
+  const controls=new Map<string,Pending<unknown>[]>();
+  function enqueueControl(method:Control,name:string,route:string|undefined,input:object){
+    const routed=scoped.has(name), executor=routed ? route??"" : "";
+    const key=JSON.stringify([method,routed,executor]);
+    return new Promise<unknown>((resolve,reject)=>{
+      const item={input,resolve,reject};
+      const active=controls.get(key);
+      if(active && active.length<32){active.push(item);return;}
+      const group=[item];
+      controls.set(key,group);
+      queueMicrotask(()=>{
+        if(controls.get(key)===group)controls.delete(key);
+        void submitBatch(method,executor,group);
+      });
+    });
+  }
   const queues=new Map<string|undefined,Poll[]>();
   function batchPoll(route:string|undefined,input:object,signal:AbortSignal){
     return new Promise<EventPage>((resolve,reject)=>{
@@ -77,16 +113,7 @@ export function createNatsumServiceBridge(options:{
           return false;
         });
         if(!rows.length)return;
-        try{
-          const replies=await call<Reply[]>("events","pollBatch",rows.map(row=>row.input),undefined,route);
-          if(!Array.isArray(replies)||replies.length!==rows.length)throw new Error("事件轮询数量不一致");
-          rows.forEach((row,i)=>{
-            const reply=replies[i];
-            if(!reply)row.reject(new Error("缺少事件轮询结果"));
-            else if("error" in reply)row.reject(serviceError(reply.status,reply.error));
-            else row.resolve(reply.value);
-          });
-        }catch(error){rows.forEach(row=>row.reject(error));}
+        await submitBatch("poll",route,rows);
       },32);
     });
   }
@@ -128,8 +155,12 @@ export function createNatsumServiceBridge(options:{
             let executor=options.executor?.(), disposed=false, stop=()=>{};
             const subscribe=()=>{
               const id=crypto.randomUUID(), route=executor;
-              const send=<T,>(method:string,params:object,signal?:AbortSignal)=>
-                call<T>("events",method,[{id,service:name,...params}],signal,route);
+              const send=<T,>(method:Control|"poll",params:object,signal?:AbortSignal)=>{
+                const input={id,service:name,...params};
+                if(options.batchEvents==="web-remote-replayable" && method!=="poll")
+                  return enqueueControl(method,name,route,input) as Promise<T>;
+                return call<T>("events",method,[input],signal,route);
+              };
               let acknowledge=()=>{};
               const ready=new Promise<void>(resolve=>{acknowledge=resolve;});
               registrations.add(ready);

@@ -14,6 +14,7 @@ from tool_wire import Round, request_stream, with_tools
 from workspace_tools import READ_TOOLS, WRITE_TOOLS, WRITE, func, string, read, prepare, commit
 
 from modes import TOOL_MODES
+from model_services import models_for
 MAX_DEPTH = 4
 MAX_AGENTS = 12
 MAX_STEPS = 20
@@ -386,7 +387,7 @@ class Agent:
             elif task.get("model") and task["model"] != model:
                 raise ValueError("子代理独立选模未开启")
             executor = task.get("executor", self.active.executor)
-            selected = next((m for m in bridge.models() if m["id"] == model and m["loaded"] and (not provider or m["provider"] == provider)), None)
+            selected = next((m for m in models_for(bridge,provider,model) if m["id"] == model and m["loaded"] and (not provider or m["provider"] == provider)), None)
             if not selected:
                 raise ValueError("子代理模型未驻留")
             effort = self.payload.get("reasoning_effort")

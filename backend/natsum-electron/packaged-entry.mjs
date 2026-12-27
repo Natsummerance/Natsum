@@ -34,7 +34,7 @@ async function privateJson(file,{secret=false}={}){
  }finally{await handle?.close();}
 }
 async function desktopStart(){
- const child=spawn(join(resources,'python/bin/python3.13'),['-I',join(resources,'desktop.py'),'--json','--electron-parent'],{
+ const child=spawn(join(resources,'python/bin/python3.13'),['-I','-B',join(resources,'desktop.py'),'--json','--electron-parent'],{
   cwd:resources,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},stdio:['ignore','pipe','pipe']});
  let stdout='',stderr='',invalid=false;
  for(const [stream,key]of [[child.stdout,'stdout'],[child.stderr,'stderr']])stream.on('data',chunk=>{

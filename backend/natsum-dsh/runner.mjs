@@ -8,6 +8,7 @@ import {modelProtocol,requestOrigin,bindOrigin,requests,actorMode,actorControls,
 const local=fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh/lib/bin.js',import.meta.url));
 const cli=process.env.NATSUM_DSH_CLI??(existsSync(local)?local:fileURLToPath(new URL('../../runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js',import.meta.url)));
 let child,rpc,sessionId,resolveTurn,rejectTurn,failure,activeJobs=[],mainRequestId;
+let actorPermission;
 const remoteRoutes=new Map(),adopted=new Set(),remoteOwners=new Set(),sdkSessions=new Set();
 const children=new Map(),catalog=new Map(),steerTurns=new Map();
 // The SDK's assistant/message is a complete journal entry, not a token
@@ -92,9 +93,13 @@ try{
  for await(const data of requests()){
  try{
  const runtime={...data.runtime};
+ if(runtime.planMode&&runtime.preset==='minimal')throw Error('DSH 极简预设不支持原生计划模式');
  if(runtime.planMode||!['workspace-write','danger-full-access'].includes(runtime.permission))runtime.permission='read-only';
+ const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,runtime.preset??'standard']);
+ if(child&&actorPermission!==requestedPermission)throw Error('DSH 权限或预设已变更，请重新连接本会话');
  const state=await loadState(runtime);mainRequestId=data.requestId;
  if(!child){
+ actorPermission=requestedPermission;
  sessionId=runtime.nativeSessionId??state.sessionId??runtime.sessionId;
  const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai']});
  const env={...process.env,NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:protocol.baseURL,NATSUM_MODEL_INPUT:JSON.stringify((data.limits?.supportsImage||runtime.modelConfig?.properties?.inputFormat?.supportsImage)?['text','image']:['text']),NODE_PATH:fileURLToPath(new URL('./node_modules',import.meta.url)),HOME:runtime.profile,DSH_HOME:runtime.profile+'/dsh',NATSUM_MODEL:data.model,NATSUM_MAIN_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144),NATSUM_DSH_PRESET:runtime.preset??'standard',NATSUM_DSH_TEAM:runtime.teamEnabled===false?'0':'1',NATSUM_DSH_PLAN:runtime.planMode?'1':'0',DSH_PERMISSION_MODE:runtime.permission,NATSUM_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536)};
@@ -179,7 +184,7 @@ try{
   const context={requestId:remoteRoutes.get(p.sessionId)??mainRequestId};
   if(method==='approval/request'){
    const input=inputs.get(p.callId);
-   return dshApproval({...p,detail:typeof input==='string'?input:JSON.stringify(input)},context);
+   return dshApproval({...p,detail:typeof input==='string'?input:JSON.stringify(input)},context,runtime.permission);
   }
   if(method==='user-question/ask')return dshQuestion(p,context);
   throw Error('Unsupported DSH client request '+method);

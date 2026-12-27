@@ -23,6 +23,10 @@ class RemoteBinding:
     def __init__(self,server):
         self.server=server
         self.lock=threading.RLock()
+        # Serialize owner/provider changes, but keep status and authorization
+        # responsive while an old Chisel process or device is being stopped.
+        self.lifecycle=threading.RLock()
+        self.register_lock=threading.Lock()
         self.process=None
         self.generation=0
         self.owner=None
@@ -61,6 +65,11 @@ class RemoteBinding:
             return {'enabled':True,'online':online,'direct':True,'pocketUrl':'/natsum/',
                     'deviceName':self.info['deviceName'],'reason':None if online else '本站暂时无法连接本机工作区'}
         if op=='status':return self.state(account,token)
+        with self.lifecycle:
+            return self._change(op,params,account,token)
+
+    def _change(self,op,params,account,token):
+        row=account._get(token) if account else None
         # 未登录账号时 selection 只记录偏好并返回禁用态，不再 401 刷屏；
         # 只有显式 enable 才要求账号。
         if not row and op=='selection':
@@ -75,29 +84,32 @@ class RemoteBinding:
             return self.state(account,token)
         if op not in ('selection','enable') or params.get('provider') not in ('DeekSuck','oMLX',None):
             raise ModelError(400,'invalid_remote','远控设置操作无效')
-        if op=='enable':self.manually_disabled=False
         if params.get('provider')!='DeekSuck':
             if op=='enable':raise ModelError(409,'provider_required','请先选用 DeekSuck 模型')
             if self.token==token and self.info.get('enabled'):self.stop(revoke=True)
             return self.state(account,token)
+        if op=='enable':self.manually_disabled=False
         self.ensure(account,token)
         return self.state(account,token)
 
     def ensure(self,account,token):
-        row=account._get(token) if account else None
-        if not row or self.local_admin(account,row):return
-        with self.lock:
-            if self.manually_disabled:return
-            if self.token==token and self.owner and self.owner['id']==row['user']['id'] and self.info.get('enabled'):
-                return
-        self.stop(revoke=True)
-        with self.lock:
-            self.generation+=1;generation=self.generation
-            self.owner={k:row['user'][k] for k in ('id','username')}
-            self.token=token
-            self.account=account
-            self.info.update(enabled=True,online=False,reason='正在建立同账号远控连接')
-        threading.Thread(target=self._connect,args=(account,token,row,generation),daemon=True).start()
+        with self.lifecycle:
+            row=account._get(token) if account else None
+            if not row or self.local_admin(account,row):return
+            with self.lock:
+                if self.manually_disabled:return
+                # Delayed model requests cannot take the device from another owner.
+                if self.owner and self.owner['id']!=row['user']['id']:return
+                if self.token==token and self.owner and self.owner['id']==row['user']['id'] and self.info.get('enabled'):
+                    return
+            self.stop(revoke=True)
+            with self.lock:
+                self.generation+=1;generation=self.generation
+                self.owner={k:row['user'][k] for k in ('id','username')}
+                self.token=token
+                self.account=account
+                self.info.update(enabled=True,online=False,reason='正在建立同账号远控连接')
+            threading.Thread(target=self._connect,args=(account,token,row,generation),daemon=True).start()
 
     def _install_id(self):
         root=Path(self.server.data_root or ROOT/'runtime')/'remote'
@@ -112,8 +124,16 @@ class RemoteBinding:
         with os.fdopen(descriptor,'w') as stream:stream.write(identity+'\n')
         return identity
 
-    def _connect(self,account,token,row,generation):
+    @staticmethod
+    def _revoke(account,row,data):
+        try:account._request('POST','/api/harness/devices/'+data['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
+        except AuthError:pass
+
+    def _open_tunnel(self,account,token,row,generation):
+        with self.lock:
+            if generation!=self.generation:return None
         registration=None
+        published=False
         try:
             binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel/chisel'))
             if not binary.is_file():raise ModelError(503,'remote_runtime_missing','远控运行组件尚未准备')
@@ -132,22 +152,35 @@ class RemoteBinding:
             with self.lock:
                 # A stop or login change must not race between the generation
                 # check and publishing an old tunnel to a new account.
-                stale=generation!=self.generation
-                if not stale:
-                    env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
-                    env['AUTH']=registration['auth']
-                    command=[str(binary),'client','--keepalive','20s']
-                    if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
-                    command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
-                    self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
-                                                  text=True,start_new_session=True)
-                    self.registration=(account,row,registration)
-                    self.info.update(deviceId=registration['deviceId'],pocketUrl='/natsum/devices/'+registration['deviceId']+'/',reason='正在连接 DeekSuck Pocket')
-                    process=self.process
-            if stale:
-                try:account._request('POST','/api/harness/devices/'+registration['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
-                except AuthError:pass
-                return
+                if generation!=self.generation:return None
+                current=account._get(token)
+                if not current or current['user']['id']!=row['user']['id']:
+                    raise ModelError(401,'account_required','登录已失效，请重新登录 DeekSuck')
+                device=registration['deviceId']
+                url='/natsum/devices/'+device+'/'
+                env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
+                env['AUTH']=registration['auth']
+                command=[str(binary),'client','--keepalive','20s']
+                if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
+                command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
+                self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                                              text=True,start_new_session=True)
+                self.registration=(account,row,registration)
+                self.info.update(deviceId=device,pocketUrl=url,reason='正在连接 DeekSuck Pocket')
+                published=True
+                return self.process
+        finally:
+            if not published and isinstance(registration,dict) and isinstance(registration.get('deviceId'),str):
+                self._revoke(account,row,registration)
+
+    def _connect(self,account,token,row,generation):
+        try:
+            # Registrations for the same installation reuse a device ID.
+            # Finish an obsolete registration and its disable before starting
+            # another one, otherwise its late disable kills the new tunnel.
+            with self.register_lock:
+                process=self._open_tunnel(account,token,row,generation)
+            if process is None:return
             with process.stderr:
                 for line in process.stderr:
                     with self.lock:
@@ -155,13 +188,21 @@ class RemoteBinding:
                         if 'Connected' in line:self.info.update(online=True,reason=None)
                         elif 'Disconnected' in line or 'Connection error' in line:self.info.update(online=False,reason='连接中断，正在重连')
             process.wait()
-            with self.lock:
-                if generation==self.generation:self.info.update(enabled=False,online=False,reason='远控连接已结束，可重新启用')
+            reason='远控连接已结束，可重新启用'
         except Exception as error:
-            with self.lock:
-                if generation==self.generation:self.info.update(enabled=False,online=False,reason=error.message if isinstance(error,(ModelError,AuthError)) else '远控连接未建立，请检查 DeekSuck 服务状态')
+            reason=error.message if isinstance(error,(ModelError,AuthError)) else '远控连接未建立，请检查 DeekSuck 服务状态'
+        # Only the still-current worker can retire a failed tunnel. An explicit
+        # stop or a new owner has already taken care of its registration.
+        with self.lifecycle:
+            if generation!=self.generation:return
+            self.stop(revoke=True)
+            with self.lock:self.info.update(reason=reason)
 
     def stop(self,*,revoke=False,if_expired=False):
+        with self.lifecycle:
+            self._stop(revoke,if_expired)
+
+    def _stop(self,revoke,if_expired):
         with self.lock:
             if if_expired:
                 # A window or a newly opened workspace can have no desktop
@@ -179,18 +220,16 @@ class RemoteBinding:
             process.terminate()
             try:process.wait(timeout=4)
             except subprocess.TimeoutExpired:process.kill();process.wait()
-        if revoke and registration:
-            account,row,data=registration
-            try:account._request('POST','/api/harness/devices/'+data['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
-            except AuthError:pass
+        if revoke and registration:self._revoke(*registration)
 
     def logout(self,token):
-        row=self.account._get(token) if self.account else None
-        if token==self.token or row and self.owner and row['user']['id']==self.owner['id']:
-            self.stop(revoke=True)
-            with self.lock:
-                self.owner=None;self.token=None;self.account=None;self.manually_disabled=False
-                self.info.pop('deviceId',None)
+        with self.lifecycle:
+            row=self.account._get(token) if self.account else None
+            if token==self.token or row and self.owner and row['user']['id']==self.owner['id']:
+                self.stop(revoke=True)
+                with self.lock:
+                    self.owner=None;self.token=None;self.account=None;self.manually_disabled=False
+                    self.info.pop('deviceId',None)
 
     def authorize(self,value):
         if not isinstance(value,str):return None

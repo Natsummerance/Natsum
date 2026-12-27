@@ -148152,6 +148152,7 @@ var messages = {
     modeMissing: "\u672A\u627E\u5230\u6A21\u5F0F\u3002",
     modeChanged: "\u5F53\u524D\u4EFB\u52A1\u6A21\u5F0F\u5DF2\u5207\u6362\u4E3A {mode}\u3002",
     modeLocked: "\u673A\u5668\u4EBA\u5DF2\u9501\u5B9A **yolo** \u8FD0\u884C\u6A21\u5F0F\uFF0C\u65E0\u6CD5\u5207\u6362\u3002",
+    modeManagedByHost: "\u8BF7\u5728\u5DE5\u4F5C\u533A\u7684\u4F1A\u8BDD\u6743\u9650\u83DC\u5355\u4E2D\u67E5\u770B\u6216\u5207\u6362\u6A21\u5F0F\u3002",
     thoughtLevelSelectTitle: "\u5F53\u524D\u601D\u8003\u7EA7\u522B {level}\n\u9009\u62E9\u601D\u8003\u7EA7\u522B",
     thoughtLevelMissing: "\u5F53\u524D\u6A21\u578B\u4E0D\u652F\u6301\u601D\u8003\u7EA7\u522B\u3002",
     thoughtLevelChanged: "\u5F53\u524D\u4EFB\u52A1\u601D\u8003\u7EA7\u522B\u5DF2\u5207\u6362\u4E3A {level}\u3002",
@@ -148267,6 +148268,7 @@ var messages = {
     modeMissing: "Mode option not found.",
     modeChanged: "Current task mode changed to {mode}.",
     modeLocked: "This bot is locked to **yolo** run mode and cannot be switched.",
+    modeManagedByHost: "View or change the mode in the workspace session permissions menu.",
     thoughtLevelSelectTitle: "Current thought level {level}\nSelect thought level",
     thoughtLevelMissing: "The current model does not support thought level.",
     thoughtLevelChanged: "Current task thought level changed to {level}.",
@@ -153991,7 +153993,7 @@ ${hint}` } : reply
     const resolvedProvider = requestedProvider;
     return {
       provider: resolvedProvider,
-      mode: "group" in context && context.group ? "default" : BOT_FORCED_MODE
+      ...deps.hostManagesTaskMode ? {} : { mode: "group" in context && context.group ? "default" : BOT_FORCED_MODE }
     };
   }
   async function buildActiveTaskDraftOptions(context) {
@@ -154003,7 +154005,7 @@ ${hint}` } : reply
       () => []
     );
     const resolvedProvider = normalizeAgentProviderToGloomAgent(activeTask.provider);
-    const forcedMode = resolveSupportedDraftMode(
+    const forcedMode = deps.hostManagesTaskMode ? void 0 : resolveSupportedDraftMode(
       configOptions,
       "group" in context && context.group ? "default" : BOT_FORCED_MODE,
       resolvedProvider
@@ -154069,9 +154071,7 @@ ${hint}` } : reply
   }
   async function applyDraftConfigOptions(context, taskId, traceId) {
     const draftOptions = context.draftOptions;
-    if (!draftOptions) {
-      return;
-    }
+    if (!draftOptions || deps.hostManagesTaskMode) return;
     const configOptions = await listActiveTaskConfigOptions(context, taskId);
     const modeOption = configOptions.find(
       (option) => option.category === "mode" && option.type === "select"
@@ -159207,8 +159207,9 @@ ${message}`;
             const commandName = command.type === "mode.list" ? "mode" : "thoughtLevel";
             const auth = await withAuthorizedContext(message, commandName);
             if (!auth.ok) return auth.reply;
-            if (command.type === "mode.list" && !auth.context.group) {
-              return [createOutbound(message.actor, msg(auth.locale, "modeLocked"))];
+            if (command.type === "mode.list" && (deps.hostManagesTaskMode || !auth.context.group)) {
+              const key = deps.hostManagesTaskMode ? "modeManagedByHost" : "modeLocked";
+              return [createOutbound(message.actor, msg(auth.locale, key))];
             }
             const blockReason = await getContextTaskBlockReason(auth.context);
             if (blockReason) {
@@ -159302,8 +159303,9 @@ ${message}`;
             const commandName = command.type === "mode.set" ? "mode" : "thoughtLevel";
             const auth = await withAuthorizedContext(message, commandName);
             if (!auth.ok) return auth.reply;
-            if (command.type === "mode.set" && !auth.context.group) {
-              return [createOutbound(message.actor, msg(auth.locale, "modeLocked"))];
+            if (command.type === "mode.set" && (deps.hostManagesTaskMode || !auth.context.group)) {
+              const key = deps.hostManagesTaskMode ? "modeManagedByHost" : "modeLocked";
+              return [createOutbound(message.actor, msg(auth.locale, key))];
             }
             const blockReason = await getContextTaskBlockReason(auth.context);
             if (blockReason) {

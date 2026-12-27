@@ -97,11 +97,13 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
     if(valid && find(valid.provider,valid.id)?.loaded)
       for(const listener of preferenceListeners)listener({...valid});
   }
-  function updateModels(input: readonly NatsumModel[]) {
+  function updateModels(input: readonly NatsumModel[], openedSelection?: ModelSelection) {
     models = validate(input);
     revision += 1;
     if (selection && !convert({ providerId: selection.provider, modelId: selection.id,
       ...(selection.effort ? { options: { reasoningLevel: selection.effort } } : {}) })) publish(null);
+    // 首份目录可能晚于会话快照。先校验并恢复该会话的选择，再向输入框发布首选项。
+    if (revision===1 && !selection && openedSelection) modelSelectionService.applyNatsumSelection(openedSelection);
     const next = view();
     for (const listener of modelListeners) listener(next);
 
