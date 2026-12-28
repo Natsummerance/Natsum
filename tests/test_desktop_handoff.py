@@ -16,6 +16,19 @@ class DesktopHandoffTest(unittest.TestCase):
         with patch.object(Path,'home',return_value=self.home),patch.dict(os.environ,{'XDG_DATA_HOME':str(self.home)}):
             self.desktop=runpy.run_path(str(Path(__file__).resolve().parents[1]/'packaging/desktop.py'))
 
+    def test_windows_short_directory_is_never_the_version_check(self):
+        install = self.desktop['install_code']
+        expected = 'b' * 64
+        root = self.home / 'versions' / expected[:16]
+        root.mkdir(parents=True)
+        marker = root / '.natsum-runtime.json'
+        with patch.dict(install.__globals__, {'WINDOWS': True, 'DATA': self.home}):
+            marker.write_text(json.dumps({'version': expected[:16] + '0' * 48}))
+            with self.assertRaisesRegex(ValueError, '版本不匹配'):
+                install(('c'*64, 'd'*64, expected))
+            marker.write_text(json.dumps({'version': expected}))
+            self.assertEqual(install(('c'*64, 'd'*64, expected)), root)
+
     def test_only_dead_packaged_desktop_can_transfer(self):
         claim=self.desktop['reclaim_desktop']
         self.assertFalse(claim({},312))

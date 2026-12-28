@@ -88,7 +88,7 @@ async function verify() {
   await fs.writeFile(path.join(data,'desktop.json'), JSON.stringify(config), {mode:0o600})
   const digest = async name => (await fs.readFile(path.join(resources,name+'.sha256'),'utf8')).trim().split(/\s+/)[0]
   const version = createHash('sha256').update(await digest('core')+await digest('kernels')).digest('hex')
-  const code = path.join(data,'versions',version)
+  const code = path.join(data,'versions',win?version.slice(0,16):version)
   const failures = [], notes = []
   let app, page, released = false, ranSuite = false
   try {

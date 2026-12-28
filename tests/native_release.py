@@ -157,7 +157,9 @@ def host():
         raise ValueError('Choose Windows for the installed Host probe')
     verify_windows()
     identity = ''.join((RESOURCES/(name+'.sha256')).read_text().split()[0] for name in ('core','kernels'))
-    code = STATE.parent/'versions'/hashlib.sha256(identity.encode()).hexdigest()
+    version = hashlib.sha256(identity.encode()).hexdigest()
+    code = STATE.parent/'versions'/version[:16]
+    assert json.loads((code/'.natsum-runtime.json').read_bytes()) == {'version':version}
     assert code.is_dir() and not code.is_symlink()
     print('Test installed Windows modules only. No release verdict.',flush=True)
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,'--prepared-host',code,timeout=400)
@@ -165,9 +167,6 @@ def host():
 
 def adapters():
     print('Source adapters only. No packaged application verdict.', flush=True)
-    if os.environ.get('NATSUM_ADAPTER_KERNEL') == 'office':
-        assert IS_WIN
-        return service()
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_matrix.py','--from-source',RESOURCES,timeout=2200)
 
 

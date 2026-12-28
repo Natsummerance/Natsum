@@ -156,7 +156,12 @@ def check(resources, root, prepared_host=None):
         origin = launch['url']
         print('Started private service in', round(time.monotonic()-start, 2), 's', flush=True)
         record = json.loads((data/'process.json').read_bytes())
-        code = data / 'versions' / record['version']
+        version = record['version']
+        code = data / 'versions' / (version[:16] if WINDOWS else version)
+        if WINDOWS:
+            digests = ''.join((resources/(name+'.sha256')).read_text().split()[0] for name in ('core','kernels'))
+            assert version == hashlib.sha256(digests.encode()).hexdigest()
+            assert json.loads((code/'.natsum-runtime.json').read_bytes()) == {'version':version}
         assert code.is_dir() and record['pid'] == launch['pid']
         info = call(origin, 'workspace/info', {})
         assert Path(info['root']).samefile(project) and info['historyEnabled']
@@ -190,20 +195,18 @@ def check(resources, root, prepared_host=None):
             "require('node-pty'); require('sharp'); console.log('node-pty + sharp')"],
             env, cwd=code/'backend/natsum-dsh').strip())
         if WINDOWS:
-            if os.environ.get('NATSUM_ADAPTER_KERNEL') == 'office':
-                # Diagnostic builds only, in the temporary user profile. Never
-                # apply source changes to an installation or a release check.
-                import runpy
-                assert prepared_host is None and code.resolve().is_relative_to(home.resolve())
-                patch = Path(__file__).resolve().parents[1]/'packaging/windows_office.py'
-                print('Testing Office junction patch on disposable files only', flush=True)
-                runpy.run_path(str(patch))['apply'](code/'backend/natsum-dsh/node_modules/@deepseek-ai/libreoffice-kit')
             verify_document_kit(code, node, env, project)
         bins = [*code.glob('backend/natsum-codex/node_modules/@openai/codex-*/vendor/*/bin/codex'+SUFFIX),
                 *code.glob('runtime/deps/loop/loop-*/loop'+SUFFIX),
                 code/'runtime/deps/opencode'/('opencode'+SUFFIX),
                 code/'runtime/deps/file-tools'/('fd'+SUFFIX)]
         assert len(bins) == 4, [p.name for p in bins]
+        if WINDOWS:
+            vendor = bins[0].parents[1]
+            bins.append(vendor/'codex-path/rg.exe')
+            for helper in [*bins, vendor/'codex-resources/codex-windows-sandbox-setup.exe',
+                           vendor/'codex-resources/codex-command-runner.exe']:
+                assert helper.is_file() and len(str(helper).encode('utf-16-le')) < 520, helper.name
         for binary in bins:
             print('Check private command', binary.name, flush=True)
             value = run_checked([binary,'--version'], env, timeout=50, cwd=project)

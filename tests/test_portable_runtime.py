@@ -16,6 +16,17 @@ helpers = runpy.run_path(str(TOOL))
 
 
 class DesktopCore(unittest.TestCase):
+    def test_help_and_invalid_options_leave_the_staged_core_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp) / 'core.zip'
+            core.write_bytes(b'previous complete core')
+            for option, expected in (('--help', 0), ('--electro', 2)):
+                result = subprocess.run([sys.executable, '-B', ROOT/'packaging/core.py',
+                                         '--core-dir', tmp, option], capture_output=True)
+                self.assertEqual(result.returncode, expected)
+                self.assertEqual(core.read_bytes(), b'previous complete core')
+                self.assertFalse((core.parent/'core.sha256').exists())
+
     def test_web_core_cannot_pass_for_desktop_and_stale_scripts_are_rejected(self):
         verify = runpy.run_path(str(ROOT / 'packaging/core.py'))['verify_archive']
         with tempfile.TemporaryDirectory() as folder:

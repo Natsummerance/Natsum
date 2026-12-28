@@ -1,9 +1,10 @@
 """Assemble the distributable web application and portable kernel modules from a built checkout."""
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
-import sys
+import tempfile
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -47,8 +48,16 @@ def verify_archive(path, files):
                 raise ValueError("Stale core member, rebuild before packaging: " + name)
 
 
-def main():
-    OUT.mkdir(exist_ok=True)
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument('--core-dir', type=Path, default=OUT)
+    cli.add_argument('--web-dist', type=Path)
+    cli.add_argument('--electron', action='store_true')
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--verify', action='store_true')
+    args = cli.parse_args(argv)
+    out = args.core_dir.resolve()
     files={}
     def tree(start, dest=None, exclude=()):
         if start.is_file():
@@ -59,8 +68,11 @@ def main():
             for n in names:
                 if n.startswith(".") or n.endswith((".map",".pyc",".tsbuildinfo")) or n.startswith("test_"): continue
                 p=Path(parent)/n
+                if p.parent.parent==ROOT/'backend' and (n.startswith(('test-', 'mock-')) or n.endswith('.test.mjs')):
+                    continue
                 if p.is_file(): files[str((Path(dest)/p.relative_to(start)) if dest else p.relative_to(ROOT))]=p
-    tree(WEB/"natsum-web-dist")
+    web = args.web_dist.resolve(strict=True) if args.web_dist else WEB / 'natsum-web-dist'
+    tree(web, Path("frontend/gloom-app/natsum-web-dist"))
     tree(WEB/"package.json")
     tree(ROOT/"scripts/run_local.py")
     tree(ROOT/"backend/natsum-electron/private-project-ports.mjs")
@@ -94,30 +106,32 @@ def main():
     # 原生适配器及权限扩展必须和其共享transport一起发布，不能只携带旧runner。
     for kernel in ("pi","zcode","codex","claude","dsh","opencode","loop"):
         for source in (ROOT/"backend"/("natsum-"+kernel)).iterdir():
-            if source.is_file() and source.suffix in ('.mjs','.py','.ts'):
+            if (source.is_file() and source.suffix in ('.mjs','.py','.ts') and
+                    not source.name.startswith(('test_', 'test-', 'mock-', 'build-', 'build.', 'rebuild-')) and
+                    not source.name.endswith('.test.mjs')):
                 tree(source)
     for part in ('dist', 'assets', 'src', 'build.mjs', 'main.ts', 'package.json', 'LICENSE', 'upstream.json', 'README.md'):
         pocket=ROOT/'backend/natsum-pocket'/part
         if pocket.exists():tree(pocket)
     roots=["@modelcontextprotocol/sdk","ajv","typescript","yaml","zod","node-pty","ws","ssh2"]
-    if '--electron' in sys.argv:
+    if args.electron:
         product=json.loads((ROOT/'docs/electron-product-entry.json').read_text())
         roots+=product['externalNpmRoots']
         for name in product['requiredTrees']:
             if not (ROOT/name).is_dir():raise FileNotFoundError('Missing original Electron owner tree: '+name)
         for name in product['requiredFiles']:
             if not (ROOT/name).is_file():raise FileNotFoundError('Missing original Electron owner file: '+name)
-        if not (WEB/'natsum-web-dist/assets/electron/natsum.html').is_file():
+        if not (web/'assets/electron/natsum.html').is_file():
             raise FileNotFoundError('Build and stage the matching original Electron renderer first')
     for pkg in dependencies(roots):
         tree(pkg, Path("node_modules")/pkg.relative_to(MODULES))
     for name in ('upstream-lock.json', 'runtime-lock.json', 'file-tools-lock.json', 'zcode-runtime-lock.json',
                  'pi-runtime-lock.json', 'pi-native-package-lock.json', 'chisel-runtime-lock.json',
-                 'zcode-linux-native-lock.json', 'compaction-source-lock.json'):
+                 'zcode-linux-native-lock.json', 'compaction-source-lock.json','desktop-assets-lock.json'):
         tree(ROOT/'docs'/name)
     for p in [ROOT/"LICENSE",ROOT/"NOTICE.md",WEB/"LICENSE",WEB/"NOTICE.md",WEB/"THIRD-PARTY-NOTICES.md",ROOT/"backend/natsum-workflow/ZCODE-LICENSE", ROOT/"frontend/dumps-host/public/LICENSE-Dumps.txt", ROOT/"backend/natsum-pi/upstream/LICENSE"]:
         if p.is_file(): tree(p,Path("licenses")/p.relative_to(ROOT))
-    assert (WEB/"natsum-web-dist/natsum.html").is_file() and (ROOT/"backend/natsum-pi/dist/main.mjs").is_file()
+    assert (web/"natsum.html").is_file() and (ROOT/"backend/natsum-pi/dist/main.mjs").is_file()
     required = ['backend/natsum-tools/native-server.mjs','backend/natsum-tools/browser-server.mjs',
                 'backend/natsum-tools/computer-server.mjs','backend/natsum-tools/computer-use.mjs',
                 'backend/natsum-tools/node_modules/@playwright/mcp/package.json',
@@ -144,7 +158,9 @@ def main():
                  'backend/natsum-dsh/dsh-dependencies.mjs', 'backend/natsum-dsh/presets.patch.yml', 'scripts/run_local.py',
                  'frontend/gloom-app/package.json', 'backend/natsum-source-server/dist/package.json',
                  'backend/natsum-source-server/dist/server-cli.js', 'backend/natsum-source-server/dist/server-core.js']
-    required += ['backend/natsum-electron/private-project-ports.mjs']
+    required += ['backend/natsum-electron/private-project-ports.mjs',
+                 'backend/natsum-service/host_platform.py', 'backend/natsum-service/host_fs.py',
+                 'backend/natsum-service/host_process.py', 'backend/natsum-service/win_files.py']
     # 2026-12-10 热修文件：natsum-service 与 natsum-core/src 虽为整目录拷贝，
     # 但参照 presets.patch.yml 漏进 allowlist 的教训，运行期关键文件必须显式
     # 进入 required——任何过滤规则或目录调整把它们排除时，打包立刻报错而不是
@@ -157,7 +173,7 @@ def main():
     source_manifest=json.loads((ROOT/'packaging/source-manifest.json').read_text())
     required+=[name for name in source_manifest['required'] if name.startswith('backend/natsum-')
                and not name.startswith('backend/natsum-deeksuck/') and name.endswith(('.py','.ts','.mjs'))]
-    if '--electron' in sys.argv:
+    if args.electron:
         required+=product['requiredFiles']+[
             'backend/natsum-version.json','backend/natsum-service/service.py',
             'backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js',
@@ -165,16 +181,24 @@ def main():
             *('node_modules/'+name+'/package.json' for name in product['externalNpmRoots'])]
     missing = [name for name in required if name not in files]
     if missing:raise FileNotFoundError('Missing release input: ' + ', '.join(missing))
-    if '--verify' in sys.argv:
-        verify_archive(OUT/'core.zip', files)
-        print(json.dumps({'application_files':len(files),'verified':True,'electron':'--electron' in sys.argv}))
+    if args.verify:
+        verify_archive(out/'core.zip', files)
+        print(json.dumps({'application_files':len(files),'verified':True,'electron':args.electron}))
         return
-    if '--check' in sys.argv:
+    if args.check:
         print(json.dumps({'application_files':len(files),'required_files':len(required),'archive_written':False}))
         return
-    with zipfile.ZipFile(OUT/"core.zip","w",compression=zipfile.ZIP_DEFLATED,compresslevel=4) as archive:
-        for name,source in sorted(files.items()): archive.write(source,name)
-    with (OUT/"core.zip").open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
-    (OUT/"core.sha256").write_text(digest+"  core.zip\n")
+    # A failed build must not truncate an existing desktop or another staging
+    # tree that shares its files. Publish only the completely written archive.
+    out.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        path, lock = Path(tmp)/"core.zip", Path(tmp)/"core.sha256"
+        with zipfile.ZipFile(path,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=4) as archive:
+            for name,source in sorted(files.items()): archive.write(source,name)
+        with path.open("rb") as f:
+            digest=hashlib.file_digest(f,"sha256").hexdigest()
+        lock.write_text(digest+"  core.zip\n")
+        path.replace(out/path.name)
+        lock.replace(out/lock.name)
     print(f"Packed {len(files)} application files")
 if __name__=="__main__": main()

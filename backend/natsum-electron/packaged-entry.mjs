@@ -66,7 +66,10 @@ async function initialize(){
  const kernelDigest=(await readFile(join(resources,'kernels.sha256'),'utf8')).trim();
  if(!/^[a-f0-9]{64}$/i.test(digest)||!/^[a-f0-9]{64}$/i.test(kernelDigest))throw Error('Natsum 安装版本摘要无效');
  const version=createHash('sha256').update(digest+kernelDigest).digest('hex');
- const codeRoot=join(data,'versions',version);
+ // Keep Windows native helpers below MAX_PATH while matching both archives
+ // by their full packaged identity, including on an already prepared install.
+ const folder=windows?version.slice(0,16):version;
+ const codeRoot=join(data,'versions',folder);
  // A fresh install has no language toolchain on PATH. Both the Main/Host
  // children and the service must resolve the exact same private executables.
  const git=join(codeRoot,'runtime/deps/git');
@@ -77,7 +80,8 @@ async function initialize(){
  process.env.NATSUM_PYTHON=python;
  const record=await privateJson(join(data,'process.json'));
  if(record.pid!==launched.pid||record.url!==launched.url||record.version!==version||typeof record.workspace!=='string'||!isAbsolute(record.workspace))throw Error('Natsum 安装实例与当前版本不一致');
- if(!(await stat(codeRoot)).isDirectory()||await realpath(codeRoot)!==join(await realpath(join(data,'versions')),version))throw Error('Natsum 当前版本目录无效');
+ if(!(await stat(codeRoot)).isDirectory()||await realpath(codeRoot)!==join(await realpath(join(data,'versions')),folder))throw Error('Natsum 当前版本目录无效');
+ if(windows&&(await privateJson(join(codeRoot,'.natsum-runtime.json'))).version!==version)throw Error('Natsum 安装版本不匹配');
  const info=await fetch(launched.url+'/natsum-files/v1/workspace/info',{method:'POST',headers:{Origin:launched.url,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)});
  if(!info.ok||(await info.json()).value?.root!==record.workspace)throw Error('Natsum 本机工作区与启动记录不一致');
  const ready=await fetch(launched.url+'/natsum-files/v1/natsum/gloom',{method:'POST',headers:{Origin:launched.url,'Content-Type':'application/json','X-Natsum-Intent':'1'},body:JSON.stringify({service:'runtime',method:'describe',args:[]}),signal:AbortSignal.timeout(20000)});

@@ -14,7 +14,7 @@ on:
       adapter_kernel:
         description: Optional focused source test (packaged validation always covers all kernels)
         type: choice
-        options: [all, codex, pi, dsh, claude, opencode, loop, zcode, office]
+        options: [all, codex, pi, dsh, claude, opencode, loop, zcode]
         default: all
       version:
         required: true
@@ -55,7 +55,6 @@ jobs:
           sparse-checkout: |
             tests
             ${{ inputs.adapter_sources && 'backend' || 'tests' }}
-            ${{ inputs.adapter_sources && inputs.adapter_kernel == 'office' && 'packaging' || 'tests' }}
           lfs: false
       - name: Verify release asset
         env:
