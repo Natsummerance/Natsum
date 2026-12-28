@@ -44,8 +44,8 @@ const longCommand=[
  '$env:NATSUM_PARTS=$null',
  '& ([ScriptBlock]::Create(($natsumParts -join "")))'
 ].join(';');
-export function commandFromEnvironment(env){
- if(env.NATSUM_PARTS!=='1')return longCommand;
+export function commandFromEnvironment(env,keepOffCommandLine=false){
+ if(keepOffCommandLine||env.NATSUM_PARTS!=='1')return longCommand;
  const command=env.NATSUM_PART_0;
  delete env.NATSUM_PARTS;
  delete env.NATSUM_PART_0;

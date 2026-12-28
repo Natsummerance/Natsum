@@ -35,11 +35,14 @@ test('ZCode retains approved Unicode commands, redirected output and a private c
   const original=carrier(temp);
   const mapped=zcodeWindowsShell(original,shell,temp);
   assert.deepEqual(mapped.args.slice(0,-1),[shell().command,...shell().args]);
-  assert.deepEqual(mapped.envPairs,[envPairs[0],'SHELL='+shell().command]);
+  assert.deepEqual(mapped.envPairs.filter(item=>!item.startsWith('NATSUM_PART')),[envPairs[0],'SHELL='+shell().command]);
   assert.equal(mapped.windowsVerbatimArguments,false);
   assert.equal(mapped.stdio,original.stdio);
-  assert(mapped.args.at(-1).startsWith(script+'\n'));
-  assert(mapped.args.at(-1).includes(temp.replaceAll("'","''")+'\\'+leaf));
+  assert.equal(mapped.shell,false);
+  assert(mapped.args.at(-1).includes('NATSUM_PARTS'));
+  const supplied=mapped.envPairs.find(line=>line.startsWith('NATSUM_PART_0=')).slice('NATSUM_PART_0='.length);
+  assert(supplied.startsWith(script+'\n'));
+  assert(supplied.includes(temp.replaceAll("'","''")+'\\'+leaf));
   assert.throws(()=>zcodeWindowsShell(carrier('C:\\outside'),shell,temp),/checkpoint/);
   const shim={...original,args:[cmd,'/d','/s','/c','"task.cmd"']};
   assert.equal(zcodeWindowsShell(shim,shell,temp),shim);
@@ -62,7 +65,7 @@ const piInput={file:'D:\\git\\usr\\bin\\bash.exe',args:['bash','-c','eval "$PI_B
   envPairs:[...envPairs,'NATSUM_PART_0=old','PI_BASH_COMMAND='+large]};
 
 test('long commands use the original PowerShell carrier and preserve every approved code point',()=>{
-  const full=zcodeWindowsShell(carrier(temp),shell,temp).args.at(-1);
+  const full=zcodeWindowsShell(carrier(temp),shell,temp).envPairs.find(line=>line.startsWith('NATSUM_PART_0=')).slice('NATSUM_PART_0='.length);
   const expected=[large,large+full.slice(script.length)];
   const zcode=carrier(temp,large);
   zcode.envPairs=[...envPairs,'NATSUM_PART_0=old'];
@@ -89,31 +92,37 @@ test('Windows PowerShell evaluates the complete transport and clears the script 
     }
   });
 
-// Disposable Windows adapter check only. Both variants inherit the same
-// restricted token; neither script nor the output file is printed.
-async function compareOutputHandles(){
+// Run the native PowerShell baseline and both ZCode output transports
+// under one restricted token. Publish only the result and wall time.
+async function verifyWindowsCommands(){
   const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
-  for(const kind of ['pipe','file']){
+  await Promise.all(['plain','pipe','file'].map(async kind=>{
     const checkpoint=path.join(process.env.TEMP,'zcode-'+require('node:crypto').randomUUID()+'-cwd');
     const script=['echo local > '+kind+'.txt','set "__zcode_status=%ERRORLEVEL%"',
       'if "%__zcode_status%"=="0" cd > "'+checkpoint+'"','exit /b %__zcode_status%'].join('\r\n');
     const fd=fs.openSync(kind+'.out','w+');
-    const child=spawn(script,[],{shell:process.env.COMSPEC,windowsHide:true,
-      stdio:kind==='file'?['ignore',fd,fd]:['ignore','pipe','pipe']});
+    const start=Date.now();
+    const child=kind==='plain'?
+      spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+        ['-NoLogo','-NoProfile','-NonInteractive','-Command','echo local > plain.txt'],
+        {windowsHide:true,stdio:['ignore','pipe','pipe']}):
+      spawn(script,[],{shell:process.env.COMSPEC,windowsHide:true,
+        stdio:kind==='file'?['ignore',fd,fd]:['ignore','pipe','pipe']});
     fs.closeSync(fd);
     child.stdout?.resume();child.stderr?.resume();
-    const timeout=setTimeout(()=>child.kill(),9000);
+    const timeout=setTimeout(()=>child.kill(),40000);
     const state=await new Promise(done=>{
       child.once('error',()=>done('failed'));
       child.once('close',code=>done(child.killed?'slow':code===0?'success':'failure'));
     });
     clearTimeout(timeout);
-    const wrote=fs.existsSync(kind+'.txt'), captured=fs.existsSync(checkpoint);
-    process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+'\n');
-  }
+    const wrote=fs.existsSync(kind+'.txt')&&fs.readFileSync(kind+'.txt','utf16le').trim()==='local';
+    const captured=fs.existsSync(checkpoint)&&fs.readFileSync(checkpoint,'utf8')===process.cwd();
+    process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+'.'+(Date.now()-start)+'ms\n');
+  }));
 }
 
-test('single-kernel ACL diagnostic compares ZCode pipes and redirected output',
+test('restricted PowerShell and both ZCode output transports execute the approved command and preserve cwd',
   {skip:process.platform!=='win32'||process.env.NATSUM_TEST_KERNELS!=='zcode'||process.env.NATSUM_REQUIRE_SANDBOX!=='1'},async()=>{
     const root=realpathSync.native(mkdtempSync(join(tmpdir(),'natsum-zcode-fixture-')));
     const home=join(root,'profile'),work=join(root,'workspace'),temp=join(root,'temp');
@@ -131,12 +140,12 @@ test('single-kernel ACL diagnostic compares ZCode pipes and redirected output',
       let markers;
       try{
         markers=execFileSync(process.execPath,[helper,'run',lease,process.execPath,
-          '--import',pipes,'--input-type=commonjs','-e','('+compareOutputHandles.toString()+')().catch(()=>{process.exitCode=1})'],
-          {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:30000,stdio:['ignore','pipe','ignore']});
-      }catch{throw Error('ZCode ACL diagnostic child failed');}
-      const steps=markers.trim().split(/\r?\n/).filter(x=>/^(pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?$/.test(x));
+          '--import',pipes,'--input-type=commonjs','-e','('+verifyWindowsCommands.toString()+')().catch(()=>{process.exitCode=1})'],
+          {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:50000,stdio:['ignore','pipe','ignore']});
+      }catch{throw Error('ZCode ACL command failed');}
+      const steps=markers.trim().split(/\r?\n/).filter(x=>/^(plain|pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?\.\d+ms$/.test(x)).sort();
       console.log('ZCode ACL',steps.join(','));
-      assert.equal(steps.length,2);
+      assert.deepEqual(steps.map(step=>step.replace(/\.\d+ms$/,'')),['file.success.wrote.checkpoint','pipe.success.wrote.checkpoint','plain.success.wrote']);
     }finally{
       if(owner.exitCode===null&&owner.signalCode===null){
         const closed=once(owner,'close');

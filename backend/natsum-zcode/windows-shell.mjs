@@ -36,13 +36,15 @@ export function zcodeWindowsShell(options,shell=windowsShell,temp=tmpdir()) {
   // UTF-8 without BOM, just like readCapturedCwd expects. Never interpolate
   // an unquoted path into a PowerShell program.
   source=source.slice(0,match.index)+'\nif (!$?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }\n'+
-    "[IO.File]::WriteAllText('"+capture.replaceAll("'","''")+"', (Get-Location).Path, [Text.UTF8Encoding]::new($false))"
+    "[IO.File]::WriteAllText('"+capture.replaceAll("'","''")+"', $PWD.ProviderPath)"
  } else if(cmd&&!options.shell)return options // .cmd shim with literal argv
  const {command,args}=shell()
  const envPairs=options.envPairs.filter(value=>!/^(?:SHELL=|NATSUM_|OPENAI_|ANTHROPIC_|BASH_ENV=|ZCODE_PERSONAL_PROVIDER_CONFIG_FILE=)/i.test(value))
  const fields=payload(source)
- const script=commandFromEnvironment(fields)
+ // Preserve newlines and quotes across CreateProcess. CPython-style argv
+ // quoting isn't PowerShell's grammar, even for a short script.
+ const script=commandFromEnvironment(fields,Boolean(match))
  for(const [key,value] of Object.entries(fields))envPairs.push(key+'='+value)
- return {...options,file:command,args:[command,...args,script],windowsVerbatimArguments:false,
+ return {...options,file:command,args:[command,...args,script],shell:false,windowsVerbatimArguments:false,
   windowsHide:true,envPairs:[...envPairs,'SHELL='+command]}
 }
