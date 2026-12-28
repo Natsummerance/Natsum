@@ -69,6 +69,8 @@ function allowedTools(runtime){
  return runtime.planMode?[...readOnlyTools,'ExitPlanMode']:readOnlyTools;
 }
 const restrictToFiles=process.env.NATSUM_FILE_TOOLS_ONLY==='1';
+const confinedWindows=process.platform==='win32'&&!!process.env.NATSUM_WINDOWS_SANDBOX_PREFIX&&
+ process.env.NATSUM_WORKSPACE_SANDBOX==='1';
 const shellTools=['Bash','PowerShell','Shell','Terminal','RunCommand'];
 function restrictInput(input){
  if(restrictToFiles&&input)input.toolDisallowlist=[...new Set([...(input.toolDisallowlist??[]),...shellTools])];
@@ -237,7 +239,9 @@ try{
  // Per-actor MCP URLs belong to native create/resume, never global config.
  const pluginPath=fileURLToPath(new URL('./plugin-path.cjs',import.meta.url));
  const preload=process.env.NATSUM_ZCODE_HOME?['--require',pluginPath]:[];
- child=spawn(process.execPath,[...preload,cli,'app-server','--cwd',runtime.workspace,'--surface','desktop'],{cwd:runtime.workspace,env:{...process.env,HOME:process.env.NATSUM_ZCODE_HOME??runtime.profile,ZCODE_DATA_BASE_DIR:runtime.profile,ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:configFile,...(builtin?{ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:builtin}:{}),ZCODE_STORAGE_DIR:runtime.profile+'/storage',ZCODE_SESSION_DB_PATH:runtime.profile+'/sessions.db'},stdio:['pipe','pipe',process.env.NATSUM_NATIVE_DEBUG==='1'?'inherit':'ignore']});
+ child=spawn(process.execPath,[...preload,cli,'app-server','--cwd',runtime.workspace,'--surface','desktop'],{cwd:runtime.workspace,env:{...process.env,
+  ...(confinedWindows?{NATSUM_SANDBOX_SHELL_OWNER:'zcode'}:{}),
+  HOME:process.env.NATSUM_ZCODE_HOME??runtime.profile,ZCODE_DATA_BASE_DIR:runtime.profile,ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:configFile,...(builtin?{ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:builtin}:{}),ZCODE_STORAGE_DIR:runtime.profile+'/storage',ZCODE_SESSION_DB_PATH:runtime.profile+'/sessions.db'},stdio:['pipe','pipe',process.env.NATSUM_NATIVE_DEBUG==='1'?'inherit':'ignore']});
  const toolCalls=new Map();
  const childMirrors=new Map();
  const launches=new Map();
@@ -358,7 +362,10 @@ try{
    toolCalls.set(key,call);
    if(e.type==='tool.updated'){
     const done=d.kind==='result'||d.kind==='error';
-    const state=!done?'running':d.kind==='error'||d.result?.success===false?'failed':'succeeded';
+    const execution=d.result?.perf?.detail?.command;
+    const failed=shellTools.includes(call.name)&&(execution?.status==='failed'||execution?.timedOut||
+      Number.isInteger(execution?.exitCode)&&execution.exitCode!==0);
+    const state=!done?'running':d.kind==='error'||d.result?.success===false||failed?'failed':'succeeded';
     call.started??=typeof d.startedAt==='number'?d.startedAt:Date.now();
     const extra={input:call.input,requestId:call.owner??requestId,started:call.started};
     if(call.childSessionId)Object.assign(extra,{agentId:call.agentId,childSessionId:call.childSessionId,executionId:call.executionId});
@@ -593,7 +600,9 @@ try{
   adoptBinding({nativeSessionId:sessionId,requestId:ownedRequestId,queryId:ownedRequestId});
   const nativeWorkspace=runtime.nativeWorkspacePath??runtime.workspace;
   const modelSelection={providerId:'natsum',modelId:data.model,options:runtime.modelOptionValues??{reasoningLevel:data.reasoning_effort??'none'}};
-  const content=compact?undefined:[instructions(data),prompt(data,!state.sessionId)].filter(Boolean).join('\n\n');
+  const content=compact?undefined:[instructions(data),confinedWindows&&
+   'In this restricted Windows session Bash runs non-interactive Windows PowerShell without profiles. Use PowerShell syntax.',
+   prompt(data,!state.sessionId)].filter(Boolean).join('\n\n');
   const workspace={workspacePath:nativeWorkspace,workspaceKey:nativeWorkspace};
   const attachments=compact?[]:await uploadImages(data.nativeImages,workspace);
   // The legacy session/send silently strips GenUI metadata. The original V4

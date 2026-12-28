@@ -70,8 +70,15 @@ function channel(index){
  }
 }
 
+// Only the transport that obtained a Windows ACL lease chooses the shell
+// adapter. The permission check and restricted token remain with the CLI.
+const owner=process.env.NATSUM_SANDBOX_SHELL_OWNER;
+delete process.env.NATSUM_SANDBOX_SHELL_OWNER;
+const adapt=owner==='pi'?(await import('../natsum-pi/windows-shell.mjs')).piWindowsShell:
+ owner==='zcode'?(await import('../natsum-zcode/windows-shell.mjs')).zcodeWindowsShell:null;
 const original=ChildProcess.prototype.spawn;
 ChildProcess.prototype.spawn=function(options){
+ if(adapt)options=adapt(options);
  const mode=options?.stdio??'pipe';
  if(!Array.isArray(mode)&&!['pipe','overlapped'].includes(mode))return original.call(this,options);
  const stdio=Array.isArray(mode)?[...mode]:[mode,mode,mode],pipes=[];

@@ -5,7 +5,8 @@ import {choosePermission,elicit,hostFileApproval,manualApproval,question,spawnGu
 const WRITE_TOOLS=new Set(['Write','Edit','MultiEdit','NotebookEdit']);
 const TEAM_TOOLS=['Agent','Task','TeamCreate','TeamDelete','SendMessage'];
 const READ_TOOLS=['Read','Glob','Grep','AskUserQuestion'];
-const COMMAND_TOOLS=['Bash','PowerShell','EnterWorktree','ExitWorktree'];
+const SHELL_TOOLS=['Bash','PowerShell','Monitor'];
+const COMMAND_TOOLS=[...SHELL_TOOLS,'EnterWorktree','ExitWorktree'];
 const EDIT_REQUESTS=[...WRITE_TOOLS,...COMMAND_TOOLS];
 // The SDK may enter Plan in the middle of an ordinary turn. Its canUseTool
 // callback still points at the original runtime object. A native status may
@@ -19,6 +20,11 @@ export function observePermissionMode(runtime,message){
 function authority(runtime){
  if(runtime.planMode||activePlans.has(runtime))return 'read-only';
  return ['workspace-write','danger-full-access'].includes(runtime.permission)?runtime.permission:'read-only';
+}
+export async function windowsShell(options,runtime,background,handedOff){
+ if(process.platform!=='win32'||!process.env.NATSUM_WINDOWS_SANDBOX_PREFIX)return;
+ const enabled=()=>authority(runtime)==='workspace-write'||manualApproval(runtime)&&!activePlans.has(runtime);
+ if(enabled())return (await import('./windows-shell.mjs')).install(options,runtime,background,handedOff,enabled);
 }
 // 普通只读和计划是两种独立状态。只读要限制 SDK 实际提供的工具，
 // 不能借用 plan，否则普通提问会触发写计划和远端 Auto 分类器。
@@ -92,7 +98,7 @@ export async function nativePermission(name,args,context,runtime={}){
  if(hostFileApproval(name)||name.startsWith('mcp__natsum_web__'))return allow('config');
  if(READ_TOOLS.includes(name)&&!context.blockedPath)return allow('config');
  if(manual||context.blockedPath||name.startsWith('mcp__')||
-    (['Bash','PowerShell'].includes(name)&&process.env.NATSUM_WORKSPACE_SANDBOX!=='1')){
+    (SHELL_TOOLS.includes(name)&&process.env.NATSUM_WORKSPACE_SANDBOX!=='1')){
   const decision=await choosePermission({id:context.toolUseID,name,summary:context.decisionReason??name,
    preview:{input:args,blockedPath:context.blockedPath},
    options:[{id:'allow_once',label:'允许本次'},{id:'deny',label:'拒绝'},{id:'cancel',label:'取消当前执行'}]},interaction);

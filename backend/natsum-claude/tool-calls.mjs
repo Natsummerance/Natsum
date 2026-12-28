@@ -17,7 +17,8 @@ export class ClaudeToolCalls {
   if(message.type!=='assistant'&&message.type!=='user')return;
   for(const block of message.message?.content??[]){
    if(message.type==='assistant'&&block.type==='tool_use'){
-    const {id,name,input}=block,meta={input,...origin(message)};
+    const {id,input}=block,meta={input,...origin(message)};
+    const name=block.name==='mcp__natsum_shell__powershell'?'PowerShell':block.name;
     this.#calls.set(id,{name,meta});
     tool(id,name,'running','',meta);
    }else if(message.type==='user'&&block.type==='tool_result'){

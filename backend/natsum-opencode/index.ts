@@ -47,6 +47,26 @@ export default {
   function ask(method,data){
    return new Promise(resolve=>{pending.set(data.id,resolve);write({id:data.id,method,params:data});});
   }
+  // Keep OpenCode's own shell input, output, tool ID and progress events.
+  // Its compiled Bun binary cannot create named pipes under a restricted
+  // token; execute this tool through the already-authenticated owner.
+  if(ctx.options.windowsShell)await ctx.tool.transform(editor=>editor.update('shell',tool=>{
+   tool.execute=async(input,call)=>{
+    const start=Date.now(),id=call.id;
+    const cancel=()=>write({method:'natsum.shell.cancel',params:{id}});
+    call.signal.throwIfAborted();
+    call.signal.addEventListener('abort',cancel,{once:true});
+    try{
+     if(pipe.destroyed)throw Error('Windows shell unavailable');
+     const result=await ask('natsum.shell',{id,input});
+     if(!result)throw Error('Command denied or interrupted');
+     const {output,exitCode,signal}=result;
+     const message=output||(signal?'Signal '+signal:'Exit '+exitCode);
+     return {output:{exitCode,output,wallTimeSeconds:(Date.now()-start)/1000,...(signal?{signal}:{})},
+      content:[{type:'text',text:message}],metadata:{status:'completed',exit:exitCode}};
+    }finally{call.signal.removeEventListener('abort',cancel);}
+   };
+  }));
   async function respond(type,data){
    if(type==='permission.asked'){
     const choice=await ask(type,data);

@@ -2,7 +2,8 @@ import {createServer} from 'node:net';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {mkdir} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
+import {windowsCommand} from '../natsum-dsh/windows-command.mjs';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {emit,rpcProcess,question,choosePermission,elicit,workspacePath} from '../native-runtime.mjs';
 
@@ -84,11 +85,15 @@ export function commandText(stream,type,d){
  return prefix&&d.text.startsWith(prefix)?d.text.slice(prefix.length):'';
 }
 
-export async function createGoalBridge(runtime,localRead,update){
+export async function createGoalBridge(runtime,localRead,update,windows=false){
  const secret=randomUUID(),clients=new Set(),tools=new Map();
+ const commands=new Map();
+ const shellEnabled=windows&&!runtime.planMode&&!runtime.parentWorkflowSession&&
+  (runtime.permission==='workspace-write'||manualApproval(runtime));
  let sessionID,bridge,driver,closed=false;
  const ready=Promise.withResolvers();ready.promise.catch(()=>{});
  function event(type,d){
+  if(type==='natsum.shell.cancel'){commands.get(d.id)?.abort();return;}
   if(!driver)return;
   if(/^session\.(text|reasoning)\.(delta|ended)$/.test(type)){
    const delta=commandText(driver.stream,type,d);
@@ -147,13 +152,29 @@ export async function createGoalBridge(runtime,localRead,update){
   if(row)update('session/update',{sessionId:sessionID,update:row});
  }
  async function ask(method,p){
+  if(method==='natsum.shell'){
+   if(!shellEnabled||!sessionID||!p.id||commands.has(p.id))throw Error('No active shell grant');
+   const input=p.input,controller=new AbortController();
+   const {signal}=controller;
+   commands.set(p.id,controller);
+   try{
+    if(input.workdir&&!await workspacePath(runtime.workspace,input.workdir))throw Error('Outside the workspace');
+    if(manualApproval(runtime)){
+     const options=[{id:'once',label:'允许一次'},{id:'reject',label:'拒绝'}];
+     const decision=await choosePermission({id:p.id,name:'shell',summary:input.command,preview:input,options},{signal});
+     if(decision!=='once')throw Error('用户拒绝此操作');
+    }
+    const cwd=resolve(runtime.workspace,input.workdir||'.');
+    return await windowsCommand(input,{cwd,signal});
+   }finally{commands.delete(p.id);}
+  }
   if(!driver)throw Error('OpenCode 目标已结束');
   if(method==='form.created')return formAnswer(p);
   if(method!=='permission.asked')throw Error('未知的 OpenCode 权限请求');
   const tool=tools.get(p.source?.id),input=tool?.input??p.metadata;
   const edit=p.action==='edit',manual=manualApproval(runtime);
   if((edit&&!await permittedEdit(runtime,input,p.resources))||
-      ((runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&p.action==='shell')){
+      ((windows||runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&p.action==='shell')){
    if(tool)tool.denied=true;
    return 'reject';
   }
@@ -184,7 +205,11 @@ export async function createGoalBridge(runtime,localRead,update){
   },(method,p)=>authed?ask(method,p):Promise.reject(Error('OpenCode 插件未绑定')));
   socket.once('close',()=>{
    clients.delete(socket);
-   if(authed){closed=true;driver?.reject(Error('OpenCode 目标通道已关闭'));}
+   if(authed){
+    closed=true;
+    for(const controller of commands.values())controller.abort();
+    driver?.reject(Error('OpenCode 目标通道已关闭'));
+   }
   });
  });
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
@@ -203,7 +228,7 @@ export async function createGoalBridge(runtime,localRead,update){
   return {goal:{threadId:sessionID,id,objective,status,reason,rounds,maxRounds,updatedAt}};
  };
  return {
-  plugin:{package:fileURLToPath(new URL('.',import.meta.url)),options:{port:server.address().port,secret}},
+  plugin:{package:fileURLToPath(new URL('.',import.meta.url)),options:{port:server.address().port,secret,windowsShell:shellEnabled}},
   bind(id){sessionID=id;},show,
   async run(submit,command){
    // /init、/review 和 MCP prompt 也走 OpenCode command()。技能和

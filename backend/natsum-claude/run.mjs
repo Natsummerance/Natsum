@@ -1,4 +1,4 @@
-import {observePermissionMode,sdkPermissions} from './permissions.mjs';
+import {observePermissionMode,sdkPermissions,windowsShell} from './permissions.mjs';
 import {ClaudeToolCalls} from './tool-calls.mjs';
 // Official Claude Agent SDK: native tools, persisted sessions, compaction and approval callbacks.
 import {query} from '@anthropic-ai/claude-agent-sdk';
@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {ccSwitchTarget,ccSwitchProfile} from '../native-cc-switch.mjs';
 import {requests,emit,loadState,saveState,claudePrompt,instructions,mcpServers,nativeStatus,actorMode,auxiliaryPhase} from '../native-runtime.mjs';
 if(actorMode){await import('./resident.mjs');}else{
-let session,settleTimer,finishInput;
+let session,settleTimer,finishInput,shell;
 const turns=requests();
 const calls=new ClaudeToolCalls();
 try{
@@ -41,7 +41,8 @@ try{
    ANTHROPIC_MODEL:data.model,ANTHROPIC_SMALL_FAST_MODEL:data.model,CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536),CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144)},
  };
  let completed=false,answered=false,lastActivity=Date.now(),checking=false;
- const background=new Map();
+ const background=new Map(),handedOff=new Set();
+ shell=await windowsShell(options,runtime,background,handedOff);
  const inputEnded=new Promise(resolve=>{finishInput=resolve;});
  async function* nativeInput(){
   yield {type:'user',session_id:previous.sessionId??'',parent_tool_use_id:null,message:{role:'user',content:claudePrompt(data,previous.draft||!previous.sessionId)}};
@@ -49,7 +50,7 @@ try{
  }
  session=query({prompt:nativeInput(),options});
  settleTimer=setInterval(async()=>{
-  if(checking||!completed||background.size||Date.now()-lastActivity<600)return;
+  if(checking||!completed||background.size||shell?.jobs.size||Date.now()-lastActivity<600)return;
   checking=true;
   try{const status=await nativeStatus();if(!(status.modelActive>0)&&!background.size&&Date.now()-lastActivity>=600)finishInput();}catch{}finally{checking=false;}
  },100);
@@ -68,7 +69,7 @@ try{
    const d=m.event.delta;if(d.type==='text_delta'&&d.text){emit({kind:'text',text:d.text});answered=true;}
    if(d.type==='thinking_delta'&&d.thinking)emit({kind:'reasoning',text:d.thinking});
   }
-  calls.observe(m);
+  calls.observe(m,handedOff);
   if(m.type==='result'){
    if(m.subtype!=='success'||m.is_error)throw Error(m.errors?.join('; ')??m.subtype);
    if(!answered&&m.result)emit({kind:'text',text:m.result});
@@ -79,6 +80,6 @@ try{
  }
  if(!completed)throw Error('Incomplete native session');emit({kind:'done'});
 }catch(error){emit({kind:'error',message:'Claude Agent SDK: '+error.message});process.exitCode=1;}
-finally{clearInterval(settleTimer);finishInput?.();session?.close?.();await turns.return();}
+finally{clearInterval(settleTimer);shell?.close();finishInput?.();session?.close?.();await turns.return();}
 
 }

@@ -1,4 +1,4 @@
-import {observePermissionMode,sdkPermissions} from './permissions.mjs';
+import {observePermissionMode,sdkPermissions,windowsShell} from './permissions.mjs';
 import {ClaudeToolCalls} from './tool-calls.mjs';
 import {claudeGoal} from './goal.mjs';
 // One official streaming Query per Natsum actor; open input retains native tasks.
@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {modelProtocol,requests,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,claudePrompt,instructions,mcpServers,tool,auxiliaryPhase} from '../native-runtime.mjs';
 import {ccSwitchTarget,ccSwitchProfile} from '../native-cc-switch.mjs';
-let session,pending,closed=false,wake,lastFailure,profile,previous;
+let session,pending,closed=false,wake,lastFailure,profile,previous,shell;
 const inbox=[],background=new Map(),calls=new ClaudeToolCalls();
 // task_id 在续跑时会被复用，run_id 才能锁定当前这次执行。
 const children=new Map(),childCalls=new Set();
@@ -29,7 +29,7 @@ function childEvent(m){
  }
 }
 async function* messages(){while(!closed){if(!inbox.length){await new Promise(resolve=>{wake=resolve;});wake=undefined;continue;}yield inbox.shift();}}
-const close=()=>{closed=true;wake?.();session?.close();pending?.reject(Error('Native session closed'));};
+const close=()=>{closed=true;wake?.();shell?.close();session?.close();pending?.reject(Error('Native session closed'));};
 try{
  for await(const data of requests()){
   try{
@@ -62,6 +62,7 @@ try{
      hooks:{SessionStart:[{hooks:[goal.capture]}],PreCompact:[{hooks:[async()=>{await auxiliaryPhase(true);return {}; }]}],PostCompact:[{hooks:[async()=>{await auxiliaryPhase(false);return {}; }]}]},
      env:{...process.env,...providerEnv,CLAUDE_CONFIG_DIR:profile,CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',ANTHROPIC_MODEL:data.model,ANTHROPIC_SMALL_FAST_MODEL:data.model,CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536),CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144)},
     };
+    shell=await windowsShell(options,runtime,background,childCalls);
     session=query({prompt:messages(),options});
     actorControls({cancel:()=>session.interrupt(),shutdown:close,request:async(method,params)=>{
      if(method==='natsum/goal/show')return goal.show(previous.sessionId);
@@ -97,7 +98,10 @@ try{
       if(m.type==='system'&&m.subtype==='background_tasks_changed'){background.clear();for(const t of m.tasks??[])if(!t.ambient)background.set(t.task_id,t);}
       if(m.type==='system'&&m.subtype==='task_started'&&!m.ambient)background.set(m.task_id,m);
       if(m.type==='system'&&m.subtype==='task_notification')background.delete(m.task_id);
-      if(m.type==='system'&&['task_started','task_notification','background_tasks_changed'].includes(m.subtype))emit({kind:'background',scope:'actor',active:background.size>0,count:background.size});
+      if(m.type==='system'&&['task_started','task_notification','background_tasks_changed'].includes(m.subtype)){
+       if(shell)shell.notify();
+       else emit({kind:'background',scope:'actor',active:background.size>0,count:background.size});
+      }
       emit({kind:'native',executor:'claude',event:m});
       if(m.type==='result'){
        const u=m.usage;if(u)emit({kind:'usage',scope:'turn',callId:m.uuid??m.session_id,usage:{prompt_tokens:u.input_tokens+(u.cache_read_input_tokens??0)+(u.cache_creation_input_tokens??0),completion_tokens:u.output_tokens,cached_tokens:u.cache_read_input_tokens}});

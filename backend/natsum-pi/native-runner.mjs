@@ -99,13 +99,18 @@ try{
  if(process.env.NATSUM_AUX_MODEL||data.limits?.backendContextWindow)args.push('--extension',fileURLToPath(new URL('./compaction-extension.ts',import.meta.url)));
  if(data.reasoning_effort)args.push('--thinking',data.reasoning_effort);
  if(state.sessionFile)args.push('--session',state.sessionFile);
- if(instructions(data))args.push('--append-system-prompt',instructions(data));
+ const confinedWindows=process.platform==='win32'&&!!process.env.NATSUM_WINDOWS_SANDBOX_PREFIX&&
+   process.env.NATSUM_WORKSPACE_SANDBOX==='1';
+ const guidance=[instructions(data),confinedWindows&&
+   'On this Windows workspace the bash tool runs non-interactive Windows PowerShell without profiles. Use PowerShell syntax and the dedicated file tools.'].filter(Boolean).join('\n');
+ if(guidance)args.push('--append-system-prompt',guidance);
  if(permission==='read-only'&&!manual)args.push('--tools','read,grep,find,ls,web_search,web_fetch');
  else if(process.env.NATSUM_FILE_TOOLS_ONLY==='1')args.push('--tools','+edit,+write,-bash');
  // Pi 会从历史声明恢复工具集。移除只读白名单不会自动恢复写入工具。
  // 用原生增量选项补回内置工具，保留插件和 MCP 的动态注册。
  else if(state.sessionFile)args.push('--tools','+bash,+edit,+write');
  child=spawn(process.execPath,args,{cwd:runtime.workspace,env:{...process.env,PATH:tools+delimiter+process.env.PATH,HOME:runtime.profile,PI_CODING_AGENT_DIR:runtime.profile,
+  ...(confinedWindows?{NATSUM_SANDBOX_SHELL_OWNER:'pi'}:{}),
   NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:base,NATSUM_PI_INPUT_TAG:inputTag,NATSUM_PERMISSION:permission,NATSUM_MANUAL_APPROVAL:manual?'1':'0',
   NATSUM_WORKSPACE:runtime.workspace,NATSUM_APPROVAL_PROMPTS:runtime.approvalPrompts?'1':'0',NATSUM_MAIN_REQUEST_CONTEXT_TOKENS:String(data.limits?.backendContextWindow??data.limits?.contextWindow??262144),PI_SKIP_VERSION_CHECK:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
  let sequence=0,buffer='';

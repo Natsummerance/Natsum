@@ -178,6 +178,13 @@ class KernelPermissionModes(unittest.TestCase):
     def test_claude_sdk_authority_matrix(self):
         script="""
         import {sdkPermissions} from './backend/natsum-claude/permissions.mjs'
+        import assert from 'node:assert/strict'
+        const manual=sdkPermissions({permission:'read-only',manualApproval:true})
+        const plan=sdkPermissions({permission:'workspace-write',planMode:true})
+        for(const tool of ['Bash','PowerShell','Monitor']){
+         assert(manual.settings.permissions.ask.includes(tool))
+         assert.equal((await plan.canUseTool(tool,{command:'echo fixture'},{})).behavior,'deny')
+        }
         const rows=[]
         for(const planMode of [true,false])for(const permission of ['read-only','workspace-write','danger-full-access',undefined]){
          const options=sdkPermissions({permission,planMode,approvalPrompts:true})

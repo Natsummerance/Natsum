@@ -174,7 +174,10 @@ class NativeInteractionTests(unittest.TestCase):
 
     def complete(self):
         self.start()
-        self.wait_for(lambda e:e['kind']=='actor_ready',timeout=45 if os.name=='nt' else 20)
+        # An unsigned Intel CLI may need a one-time translation on Apple
+        # silicon. Keep the same actor-ready and terminal event requirements.
+        cold_intel=sys.platform=='darwin' and os.uname().machine=='x86_64'
+        self.wait_for(lambda e:e['kind']=='actor_ready',timeout=90 if cold_intel else 45 if os.name=='nt' else 20)
         self.assertTrue(any(e['kind']=='done' for e in self.frames))
         return [body['questions'][0] for path,body in self.fixture.server.calls if path=='/native/question']
 

@@ -142,7 +142,9 @@ function accessControl(){
    // directory's own inheritance flags without re-propagating a stale ACL.
    if(removed)inspect(path,(_,aces,labels)=>{
     if(labels.length||!unchanged(aces,before.aces))return;
-    if(!restore(path,4|0x10,before.descriptor))throw Error('Cannot restore original directory security');
+    // DSH already removed its label. The saved projection may have no SACL
+    // at all, so restore the DACL only and check the resulting label below.
+    if(!restore(path,4,before.descriptor))throw Error('Cannot restore original directory security');
    });
    if(removed)inspect(path,(_,aces,labels)=>{
     if(labels.length||aces.join(':')!==before.aces.join(':'))throw Error('Sandbox ACL was not restored');
@@ -159,15 +161,15 @@ async function own(){
   const lease=active.get(id);
   if(!lease)return;
   active.delete(id);
-  let failed=false;
-  try{lease.grant.dispose();}catch{failed=true;}
+  let failure;
+  try{lease.grant.dispose();}catch(error){failure=error.errors?.[0]??error;}
   for(const key of lease.keys){
    const state=paths.get(key);
    if(--state.users)continue;
    paths.delete(key);
-   try{acl.cleanup(state.root,state.before);}catch{failed=true;}
+   try{acl.cleanup(state.root,state.before);}catch(error){failure??=error;}
   }
-  if(failed)throw Error('Sandbox lease cleanup failed');
+  if(failure)throw Error('Sandbox lease cleanup failed: '+failure.message);
  }
  async function acquire({id,roots}){
   const temp=directory(id);

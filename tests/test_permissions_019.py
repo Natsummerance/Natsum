@@ -220,6 +220,20 @@ def isolated(kernel, permission):
             yield owner,f
     except (AssertionError, OSError):
         # Only emit synthetic tool errors from this disposable fixture.
+        if kernel in ("zcode","pi") and hasattr(owner,"fixture"):
+            server=owner.fixture.server
+            keys={"Bash","bash","PowerShell","powershell","Read","read","Write","write",
+                  "LocalToolSearch","ToolSearch","mcp__natsum_host__request_file_change"}
+            offers=[]
+            for _,body in server.calls:
+                if isinstance(body,dict) and body.get("tools"):
+                    found={t.get("function",t).get("name") for t in body["tools"]}
+                    offers.append((len(found),sorted(found & keys)))
+            frames=getattr(owner,"frames",[])
+            trace=[(e.get("name") if e.get("name") in keys else "other",e.get("state"))
+                   for e in frames if e.get("kind")=="tool"]
+            print("Synthetic kernel",kernel,"offers",offers[:6],"sequence",getattr(server,"tool_sequence",0),
+                  "tool states",trace[-10:],"prompts",len(requests(owner.fixture)),file=sys.stderr)
         for event in getattr(owner,"frames",[]):
             if event.get("kind")=="tool" and event.get("state")=="failed":
                 value=event.get("result")

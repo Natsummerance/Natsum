@@ -1,5 +1,7 @@
 // Native ACP client. OpenCode retains tools, permission prompts and persisted sessions.
 import {spawnGuarded as spawn} from '../native-runtime.mjs';
+import {spawn as spawnTransport} from 'node:child_process';
+import {windowsShell} from '../natsum-dsh/windows-command.mjs';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {createGoalBridge,permittedEdit,planDirectory} from './goals.mjs';
 import {realpathSync} from 'node:fs';
@@ -132,9 +134,24 @@ try{
  }
  if(endpoints.length)config.mcp={servers:Object.fromEntries(endpoints.map(([name,server])=>[name,{type:'remote',url:server.url,oauth:false,codemode:false,protocol:'legacy',timeout:{startup:12000,execution:180000}}]))};
  const binary=process.env.NATSUM_OPENCODE_BINARY??fileURLToPath(new URL('../../runtime/deps/opencode/opencode'+(process.platform==='win32'?'.exe':''),import.meta.url));
- goals=await createGoalBridge(runtime,readable,(method,p)=>update(method,p));
+ // The bundled ACP executable always starts its own "serve --stdio" with
+ // Bun named pipes. Only its official transport may run outside the token.
+ // Disable automatic project plugin loading and permanently deny its stock
+ // process launcher. The native tool plugin below owns the confined call.
+ const windows=process.platform==='win32'&&!!process.env.NATSUM_WINDOWS_SANDBOX_PREFIX;
+ const env={...process.env};
+ if(windows){
+  delete env.NATSUM_WINDOWS_SANDBOX_PREFIX;
+  env.OPENCODE_CONFIG_PROJECT_DISABLE='1';
+  env.OPENCODE_DISABLE_PROJECT_CONFIG='1';
+  env.SHELL=windowsShell().command;
+  // "deny" would remove the tool from the model entirely. The original
+  // executor must ask and is always rejected below if the plugin is absent.
+  restrict('shell',runtime.permission==='workspace-write'||manual?'ask':'deny');
+ }
+ goals=await createGoalBridge(runtime,readable,(method,p)=>update(method,p),windows);
  config.plugins=[goals.plugin];
- child=spawn(binary,['acp'],{cwd:runtime.workspace,env:{...process.env,HOME:runtime.profile,XDG_CONFIG_HOME:runtime.profile+'/config',XDG_DATA_HOME:runtime.profile+'/data',XDG_STATE_HOME:runtime.profile+'/state',XDG_CACHE_HOME:runtime.profile+'/cache',OPENCODE_CONFIG_CONTENT:JSON.stringify(config),OPENCODE_DISABLE_AUTOUPDATE:'1',OPENCODE_DISABLE_MODELS_FETCH:'1',OPENCODE_DISABLE_FREE_MODELS:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
+ child=(windows?spawnTransport:spawn)(binary,['acp'],{cwd:runtime.workspace,windowsHide:true,env:{...env,HOME:runtime.profile,XDG_CONFIG_HOME:runtime.profile+'/config',XDG_DATA_HOME:runtime.profile+'/data',XDG_STATE_HOME:runtime.profile+'/state',XDG_CACHE_HOME:runtime.profile+'/cache',OPENCODE_CONFIG_CONTENT:JSON.stringify(config),OPENCODE_DISABLE_AUTOUPDATE:'1',OPENCODE_DISABLE_MODELS_FETCH:'1',OPENCODE_DISABLE_FREE_MODELS:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
  if(process.env.NATSUM_REQUIRE_SANDBOX==='1'){
   // Only the release harness uses a synthetic model and disposable profile.
   // Keep secrets and arbitrary model output out of transport diagnostics.
@@ -228,7 +245,7 @@ try{
    const edit=call?.kind==='edit'||['write','edit','patch','apply_patch'].includes(call?.name);
    const blocked=(edit&&!await permittedEdit(runtime,call.rawInput,
     [...(call.locations??[]).map(l=>l.path),...(call.content??[]).filter(c=>c.type==='diff').map(c=>c.path)]))||
-    ((runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&
+    ((windows||runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&
      (call?.kind==='execute'||call?.name==='shell'));
    const opts=(p.options??[]).filter(o=>runtime.permission==='danger-full-access'||['allow_once','reject_once'].includes(o.kind)).map(o=>({id:o.optionId,label:o.name,kind:o.kind}));
    const decision=blocked||runtime.permission==='read-only'&&!manual&&!edit&&!readable(call)?'reject_once':'allow_once';
