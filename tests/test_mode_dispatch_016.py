@@ -69,7 +69,7 @@ class ModeDispatch(unittest.TestCase):
         prefs=self.server.preferences.call({},self.server.history)
         saved=self.mode('permission',value='danger-full-access',expectedRevision=0)
         self.assertEqual(self.server.preferences.call({},self.server.history),prefs)
-        self.assertEqual(self.post('modes',dict(op='get',sessionId='other'))['permissions']['currentValue'],'read-only')
+        self.assertEqual(self.post('modes',dict(op='get',sessionId='other'))['permissions']['currentValue'],'workspace-write')
         plan=self.mode('plan',active=True,executor='auto',expectedRevision=saved['revision'])
         self.assertEqual(plan['permissions']['effectiveValue'],'read-only')
         self.assertEqual(plan['permissions']['currentValue'],'danger-full-access')
@@ -93,10 +93,10 @@ class ModeDispatch(unittest.TestCase):
         with self.assertRaises(ModelError):
             admit({},self.sid,False)
         admit({},self.sid)
-        self.assertEqual(server.history.mode_state(self.sid)['permission'],'read-only')
+        self.assertEqual(server.history.mode_state(self.sid)['permission'],'workspace-write')
         grant=dict(defaultPermission='danger-full-access')
         modes=Modes(lambda:server.history)
-        self.assertEqual(modes.change(get,grant)['permissions']['effectiveValue'],'read-only')
+        self.assertEqual(modes.change(get,grant)['permissions']['effectiveValue'],'workspace-write')
         admit(grant,'full-admission')
         modes=Modes(lambda:server.history)
         self.assertEqual(modes.change(dict(get,sessionId='full-admission'))['permissions']['effectiveValue'],

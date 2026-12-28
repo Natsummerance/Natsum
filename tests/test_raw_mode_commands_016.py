@@ -112,7 +112,7 @@ class RawCommands(unittest.TestCase):
             self.runs('enqueue',item=dict(requestId=uuid4().hex,model='fixture-model',provider='oMLX',text=text,executor='auto'))
         first,second=self.server.runs.queue
         self.assertEqual(first['kind'],'sendGoalCommand')
-        self.assertEqual(first['permissionCeiling'],'read-only')
+        self.assertEqual(first['permissionCeiling'],'workspace-write')
         self.assertTrue(second['planEnabled'])
         self.assertEqual(second['text'],'Next fixture')
         self.assertFalse(self.model.calls)

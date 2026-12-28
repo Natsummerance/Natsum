@@ -179,8 +179,18 @@ class PlanLifecycle(unittest.TestCase):
         self.assertEqual(proc.returncode,0,proc.stderr[-1900:])
         turns=self.server.history.call(dict(op='load',sessionId=self.sid))['turns']
         self.assertEqual([t['text'] for t in turns],['Initial','inspect-record','do not invoke /plan as a command'])
-        plans=[any(t['function']['name']=='ExitPlanMode' for t in b.get('tools',[]))
-               for _,b in self.model.calls if b.get('tools')]
-        self.assertEqual(plans,[True,False])
+        # Native ZCode advertises both transition tools in normal manual
+        # mode. The latest mode reminder and active tool scope distinguish
+        # the modes, even when history still includes an earlier reminder.
+        plan,manual=[b for _,b in self.model.calls if b.get('tools')]
+        def names(body):
+            return {t['function']['name'] for t in body['tools']}
+        def reminder(body):
+            return str(next(m['content'] for m in reversed(body['messages']) if m['role']=='system'))
+        self.assertIn('Plan mode is active',reminder(plan))
+        self.assertIn('ExitPlanMode',names(plan))
+        self.assertFalse(names(plan)&{'Write','Edit','Bash'})
+        self.assertIn('You have exited plan mode',reminder(manual))
+        self.assertTrue({'Read','Write','Bash','EnterPlanMode'}<=names(manual))
         self.assertFalse(self.change()['plan']['active'])
         self.assertEqual(self.change()['permissions']['currentValue'],'read-only')

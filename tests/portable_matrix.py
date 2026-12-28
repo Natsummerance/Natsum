@@ -35,7 +35,8 @@ def verify(code, resources):
             not (kernel_install.MANIFEST.parent/kernel_install.BINARY).is_file()):
         kernel_install.prepare("claude")
     failures = []
-    suites = ['test_native_sandbox_019.py', 'test_github_skills.py', 'test_permissions_019.py']
+    suites = ['test_native_sandbox_019.py', 'test_github_skills.py', 'test_permissions_019.py',
+              'test_permission_replay_019.py']
     if win:
         # Both the installed application and the source overlay use verify().
         # A missing CLI would otherwise skip the real lock check in unittest.

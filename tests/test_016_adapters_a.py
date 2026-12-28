@@ -74,7 +74,7 @@ class NativeModeTransitions(unittest.TestCase):
         for permission, prompts, expected in [('workspace-write', False, 'accept-edits'),
                                                ('danger-full-access', False, 'full-access'),
                                                ('read-only', False, 'read-only'),
-                                               ('workspace-write', True, 'ask')]:
+                                               ('workspace-write', True, 'accept-edits')]:
             f.native_data['runtime'].update(permission=permission, planMode=False, approvalPrompts=prompts)
             self.reopen()
             session, mode = read_mode()
@@ -97,7 +97,7 @@ class NativeModeTransitions(unittest.TestCase):
         self.assertIn('Read', tools)
         self.assertFalse({'ExitPlanMode', 'Bash', 'Write', 'Edit', 'Agent'} & tools)
         self.assertIn('Write', self.turn('workspace-write', prompts=True))
-        self.assertEqual(mode(), 'build')
+        self.assertEqual(mode(), 'guarded' if sys.platform=='darwin' else 'build')
 
     def test_zcode_in_turn_plan_events_follow_the_review_decision(self):
         f = self.prepare('zcode')

@@ -105,7 +105,7 @@ class NativePermissionContracts(unittest.TestCase):
                 f.server.tool_selector = choose
                 run.complete()
                 questions = [body['native'] for path, body in f.server.calls if path == '/native/question']
-                self.assertEqual([q['name'] for q in questions], ['ExitPlanMode'] + (['Write'] if prompts else []))
+                self.assertEqual([q['name'] for q in questions], ['ExitPlanMode'])
                 self.assertTrue(plan_document)
                 self.assertIn('Native plan.', questions[0]['preview']['plan'])
                 self.assertFalse((f.work / 'before.txt').exists())
@@ -127,7 +127,7 @@ class NativePermissionContracts(unittest.TestCase):
              {type:'addRules',rules:[{toolName:'Bash'}],behavior:'allow',destination:'projectSettings'}
             ]){
              const choice=await nativePermission('Bash',{command:'printf fixture'},
-              {toolUseID:'fixture',suggestions:[change]},{permission:'workspace-write',approvalPrompts:true});
+              {toolUseID:'fixture',suggestions:[change]},{permission:'read-only',manualApproval:true,approvalPrompts:true});
              assert(!choice.updatedPermissions);
             }
             """

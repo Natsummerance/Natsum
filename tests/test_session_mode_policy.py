@@ -137,7 +137,7 @@ class SessionModePolicy(unittest.TestCase):
                   scheduledTask={'newSession':True,'mode':'yolo'})
         denied=self.post('chat',body,403)
         self.assertEqual(denied['error']['code'],'internal_capability_required')
-        self.assertEqual(self.mode()['permissions']['currentValue'],'read-only')
+        self.assertEqual(self.mode()['permissions']['currentValue'],'workspace-write')
         fresh=self.server.preferences.call({},self.server.history)
         for mode,expected in [('build','read-only'),('guarded','workspace-write'),
                               ('plan','read-only'),('yolo','danger-full-access')]:
