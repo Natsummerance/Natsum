@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -61,8 +60,13 @@ def download():
     url = 'https://api.github.com/repos/'+REPO+'/releases/assets/'+ID
     headers = {'User-Agent':'Natsum-native-verify','Authorization':'Bearer '+os.environ.pop('GH_TOKEN')}
     client = http.build_opener(NoRedirect)
-    with client.open(http.Request(url, headers=headers), timeout=30) as response:
-        asset = json.load(response)
+    try:
+        with client.open(http.Request(url, headers=headers), timeout=30) as response:
+            asset = json.load(response)
+    except HTTPError as error:
+        print('Asset metadata status',error.code,'remaining',error.headers.get('X-RateLimit-Remaining'),
+              'request id',error.headers.get('X-GitHub-Request-Id'),flush=True)
+        raise
     if (asset['state']!='uploaded' or asset['name']!=ASSET.name
             or asset['digest']!='sha256:'+SHA or not (0<asset['size']<2**31)):
         raise RuntimeError('Release metadata mismatch')

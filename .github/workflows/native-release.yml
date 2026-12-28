@@ -19,10 +19,13 @@ on:
         required: true
         type: string
         description: SHA-256 computed by the release builder
-permissions:
-  contents: read
+permissions: {}
 jobs:
   desktop:
+    # GitHub restricts draft assets to collaborators with push access. Only
+    # the asset fetcher receives the ephemeral token. Checkout persists none.
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ${{ fromJSON('{"windows":"windows-2022","linux":"ubuntu-24.04","portable":"ubuntu-22.04","intel":"macos-15-intel","silicon":"macos-15"}')[inputs.target] }}
     timeout-minutes: 55
