@@ -195,8 +195,9 @@ def check(resources, root, prepared_host=None):
                 *code.glob('runtime/deps/loop/loop-*/loop'+SUFFIX),
                 code/'runtime/deps/opencode'/('opencode'+SUFFIX),
                 code/'runtime/deps/file-tools'/('fd'+SUFFIX)]
-        assert len(bins) == 4
+        assert len(bins) == 4, [p.name for p in bins]
         for binary in bins:
+            print('Check private command', binary.name, flush=True)
             value = run_checked([binary,'--version'], env, timeout=50, cwd=project)
             print(binary.name, value.strip()[:90], flush=True)
         print('PASS packaged desktop backend', flush=True)
@@ -207,6 +208,7 @@ def check(resources, root, prepared_host=None):
     finally:
         if launch and launch.get('owner'):
             if token:
+                print('Releasing disposable desktop owner',flush=True)
                 call(launch['url'], 'natsum/sourceApiControl', {'method':'releaseDesktop',
                      'params': {'ownerPid':launch['pid']}}, token)
             elif WINDOWS:

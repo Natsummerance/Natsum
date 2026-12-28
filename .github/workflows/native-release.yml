@@ -6,7 +6,7 @@ on:
       host_only:
         type: boolean
         default: false
-        description: Check the installed Windows terminal and document engine only (not a release check)
+        description: Check Windows services with the installed modules and a fresh profile, no UI (not a release check)
       adapter_sources:
         type: boolean
         default: false
@@ -72,7 +72,7 @@ jobs:
           NATSUM_ADAPTER_KERNEL: ${{ inputs.adapter_kernel }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py adapters
       - name: Test private runtimes, files and relaunch
-        if: '!inputs.adapter_sources && !inputs.host_only'
+        if: '!inputs.adapter_sources'
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py service
       - name: Exercise Electron, Claude first use and seven native permission adapters
         # Collect independent UI evidence even if the Host probe failed. A failed
