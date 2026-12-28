@@ -1,9 +1,35 @@
+// Pocket 的浏览器和工作区可能运行在不同系统。始终按服务返回的路径格式解析。
+const driveRoot = /^[A-Za-z]:[\\/]/;
+export function isWorkspaceRoot(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value.includes("\0")) return false;
+  if (value.startsWith("/")) return !value.startsWith("//") && !value.split("/").includes("..");
+  return driveRoot.test(value) && !value.slice(2).includes(":") && !value.split(/[\\/]/).includes("..");
+}
+
+// 文件面板使用相对路径。实际授权和符号链接检查由服务端保留的目录句柄执行。
+export function workspaceChild(root: string, raw: string): string | undefined {
+  if (!isWorkspaceRoot(root) || raw.includes("\0")) return;
+  const windows = driveRoot.test(root);
+  const path = windows ? raw.replaceAll("\\", "/") : raw;
+  if (path.split("/").includes("..")) return;
+  const absolute = path.startsWith("/") || driveRoot.test(path);
+  if (absolute && (!isWorkspaceRoot(path) || windows !== driveRoot.test(path))) return;
+  if (windows && path.slice(absolute ? 2 : 0).includes(":")) return;
+  const base = (windows ? root.replaceAll("\\", "/") : root).replace(/\/+$/, "");
+  if (absolute) {
+    const equal = (a:string,b:string) => windows ? a.toLowerCase() === b.toLowerCase() : a===b;
+    if (equal(path,base)) return "";
+    if (!equal(path.slice(0,base.length+1),base+"/")) return;
+  }
+  return (absolute ? path.slice(base.length+1) : path).split("/").filter(part=>part && part!==".").join("/");
+}
+
 // 每个页面固定自己的工作区，不能靠修改服务端全局根让另一台客户端切错目录。
 export function selectedWorkspace(): string | undefined {
   // Node 测试环境没有 window：与 natsumPath 同口径降级为「无工作区头」。
   if (typeof window === "undefined") return undefined;
   const root = new URL(window.location.href).searchParams.get("workspace");
-  return root?.startsWith("/") ? root : undefined;
+  return isWorkspaceRoot(root) ? root : undefined;
 }
 
 export function workspaceHeaders(root = selectedWorkspace()): Record<string, string> {

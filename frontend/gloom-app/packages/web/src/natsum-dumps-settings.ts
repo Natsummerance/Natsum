@@ -20,7 +20,7 @@ type Namespace = keyof typeof namespaceSchemas;
 type Values = Record<string, unknown>;
 const groups: Record<Namespace, {base: Values; fields: Record<string, string>}> = {
   [dumpsChat.ns]: {base:dumpsChat.base,fields:dumpsChat.fields},
-  permission: {base: {defaultPreset: "read-only"}, fields: {defaultPreset: "defaultPermission"}},
+  permission: {base: {defaultPreset: "workspace-write"}, fields: {defaultPreset: "defaultPermission"}},
   "agent-loop": {base: {maxParallelToolCalls:10}, fields:{maxParallelToolCalls:"maxParallelToolCalls"}},
   "bash-sandbox": {base: {timeoutMs:120000, maxOutputBytes:64000}, fields:{timeoutMs:"timeoutMs",maxOutputBytes:"maxOutputBytes"}},
   "subagent": {base:{maxDepth:1,maxActiveSubagents:8},fields:{maxDepth:"maxDepth",maxActiveSubagents:"maxActiveSubagents"}},

@@ -16,6 +16,15 @@ def require(ok,message):
         raise ModelError(400,'invalid_workflow',message)
 
 
+def launch_permission(settings, source=None):
+    """New sessions can inherit a narrower mode, never a broader default from the renderer."""
+    from modes import limit_permission
+    from preferences import default_permission, PERMISSION_PRESETS
+    require(source is None or source in PERMISSION_PRESETS, '工作流权限无效')
+    default = 'read-only' if settings.get('plugin.ui-permission-presets') is False else default_permission(settings)
+    return limit_permission(default, source)
+
+
 def clock():
     return int(time.time()*1000)
 
@@ -313,7 +322,7 @@ class SavedRun:
         rid=uuid4().hex
         item=dict(requestId=rid,queueItemId=rid,task='workflow',provider=selected['provider'],model=selected['id'],
                   sessionId=self.sid,executor=self.executor,principal=self.state['principal'],remoteClient=self.remote,
-                  effort=selected.get('effort'),text=frame['prompt'],
+                  permissionCeiling=self.state['permission'],effort=selected.get('effort'),text=frame['prompt'],
                   workflowStep=dict(runId=self.key,name=self.row['name'],actor=who.get('name') or actor,actorId=actor,
                                     stepId=frame['stepId'],**({'launch':self.launch} if self.launch else {})))
         # Persist the exact turn before admission. A crash between SQL settlement

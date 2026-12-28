@@ -167,6 +167,13 @@ class DeekSuckIntegrationTest(unittest.TestCase):
             self.assertEqual((status,value['error']['message']),(503,'本站套餐暂时维护（合成）'))
         finally:self.fixture.plan_failure=False
 
+    def test_anonymous_startup_never_waits_on_the_remote_account_service(self):
+        with patch.object(self.bridge, '_request',side_effect=AssertionError('unexpected session fetch')):
+            status,value,cookie=self.request('session',{})
+        self.assertEqual(status,200)
+        self.assertEqual(value,{'value':{'authenticated':False,'needsInitialization':False}})
+        self.assertFalse(cookie)
+
     def test_public_metadata_retries_a_transport_failure_within_the_same_origin(self):
         target=dict(scheme='https',host='service.example',url='https://service.example',prefix='',port=443)
         bridge=DeekSuckBridge(8800)

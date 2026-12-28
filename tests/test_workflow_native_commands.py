@@ -229,6 +229,33 @@ class WorkflowCommands(unittest.TestCase):
         for ext in ('.state','.engine','.json'):
             self.assertEqual((directory(self.server.runs)/(ack['runId']+ext)).stat().st_mode&0o077,0)
 
+    def test_hub_allows_project_reads_without_prompt_but_binds_auto_commands_to_session(self):
+        from pathlib import Path
+        (self.work/'sample.txt').write_text('first\nsecond\n')
+        install(self.server, 'fixture', (Path(__file__).resolve().parents[1]/'examples/workflows/line-count.dwf.ts').read_text())
+        info = self.saved('inspectSaved',permissionCeiling='workspace-write')
+        self.assertEqual(info['commands'], ['wc'])
+        self.assertFalse(info['requiresCommandConfirmation'])
+        self.assertTrue(self.saved('inspectSaved',permissionCeiling='read-only')['requiresCommandConfirmation'])
+        request=dict(executor='pi',selection={'id':'fixture-model','provider':'oMLX'},digest=info['digest'],
+                     args={'path':'sample.txt'},allowWorkspace=True)
+        self.saved('launchSaved',400,permissionCeiling='read-only',autoCommands=True,**request)
+        self.saved('launchSaved',400,permissionCeiling='workspace-write',**request)
+        for level,flags in [('workspace-write',dict(autoCommands=True)),('read-only',dict(allowCommands=True))]:
+            ack=self.saved('launchSaved',permissionCeiling=level,**flags,**request)
+            self.sid=ack['sessionId']
+            self.settled(ack['runId'])
+            state=self.server.modes.change({'op':'get','sessionId':self.sid})
+            self.assertEqual(state['permissions']['effectiveValue'],level)
+            turn,=self.server.history.call(dict(op='load',sessionId=self.sid))['turns']
+            self.assertIn('2',turn['answer'])
+        install(self.server,'other','/* gloom-workflow\ndescription: Read.\n*/\nreturn await files.read("sample.txt");')
+        reads=self.saved('inspectSaved',name='other',permissionCeiling='read-only')
+        self.assertTrue(reads['reads'])
+        self.assertFalse(reads['requiresCommandConfirmation'])
+        self.saved('launchSaved',400,name='other',permissionCeiling='workspace-write',autoCommands=True,**request)
+        self.assertFalse(self.model.calls)
+
     def test_direct_v4_does_not_bypass_per_launch_file_consent(self):
         self.open_session('/* gloom-workflow\ndescription: Read.\n*/\nreturn await files.read("owned.txt");')
         (self.work/'owned.txt').write_text('fixture')

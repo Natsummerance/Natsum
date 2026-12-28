@@ -1,6 +1,8 @@
 import { FileTextIcon, GlobeIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MessageFileLinkTarget } from "@/components/ai-elements/message.js";
+import { MarkdownImage } from "@/components/ai-elements/markdown-image.js";
+import { cn } from "@/components/lib/utils.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import {
@@ -15,9 +17,14 @@ import {
   resolveAssistantPreviewCardsWithoutFileStat,
   resolveValidatedAssistantPreviewCards,
 } from "@/lib/assistantPreviewCardValidation.js";
-import type { CodeViewerSource } from "@/lib/codeViewer.js";
+import {
+  inferMediaPreview,
+  type CodeViewerSource,
+  type FileCodeViewerSource,
+} from "@/lib/codeViewer.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import { OpenSplitButton } from "@/OpenSplitButton.js";
+import { PreviewPaneMediaContent } from "@/previewPaneMediaContent.js";
 
 export interface AssistantPreviewCardValidationResult {
   visibleCards: AssistantPreviewCard[];
@@ -229,22 +236,89 @@ export function AssistantPreviewCards({
   }
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div
+      className="flex w-full min-w-0 flex-wrap items-start gap-x-2 gap-y-2.5"
+      data-markdown-image-gallery=""
+    >
       {visibleCards.map((card, index) => (
-        <AssistantPreviewCardRow
-          key={card.id}
-          card={card}
-          animationDelayMs={Math.min(index * 36, 240)}
-          subtitle={intl.formatMessage({ id: card.subtitleId })}
-          workspacePath={workspacePath}
-          workspaceIdentity={workspaceIdentity}
-          workspaceRemoteSessionId={workspaceRemoteSessionId}
-          onOpenBrowserUrl={onOpenBrowserUrl}
-          onOpenFileLink={onOpenFileLink}
-          onOpenCodeViewer={onOpenCodeViewer}
-          compactForRemoteControl={compactForRemoteControl}
-        />
+        <div
+          className={
+            card.type === "file" && card.kind === "image" && !card.imageInBody
+              ? "contents"
+              : "flex w-full min-w-0"
+          }
+          key={JSON.stringify([
+            workspaceIdentity ?? workspacePath,
+            workspaceRemoteSessionId,
+            card.id,
+          ])}
+        >
+          <AssistantPreviewCardRow
+            card={card}
+            animationDelayMs={Math.min(index * 36, 240)}
+            subtitle={intl.formatMessage({ id: card.subtitleId })}
+            workspacePath={workspacePath}
+            workspaceIdentity={workspaceIdentity}
+            workspaceRemoteSessionId={workspaceRemoteSessionId}
+            onOpenBrowserUrl={onOpenBrowserUrl}
+            onOpenFileLink={onOpenFileLink}
+            onOpenCodeViewer={onOpenCodeViewer}
+            compactForRemoteControl={compactForRemoteControl}
+          />
+        </div>
       ))}
+    </div>
+  );
+}
+
+function AssistantInlineMedia({ source }: { source: FileCodeViewerSource }) {
+  const { fileService, mediaPreviewService } = useWorkspaceServices(
+    source.workspacePath,
+    source.workspaceRemoteSessionId,
+    source.workspaceIdentity,
+  );
+  const frame = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const element = frame.current;
+    if (!element || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    // 长会话回放只对将进入视口的成果申请媒体读取，已开始的播放不随滚动中断。
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        setVisible(true);
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const media = inferMediaPreview(source.path);
+  return (
+    <div
+      ref={frame}
+      className={media?.kind === "audio" ? "min-w-0 flex-1" : "w-fit max-w-full min-w-0"}
+    >
+      {!visible ? (
+        <div className={media?.kind === "audio" ? "h-9" : "h-36 w-60 max-w-full"} />
+      ) : media ? (
+        <PreviewPaneMediaContent
+          inline
+          mediaPreviewService={mediaPreviewService ?? null}
+          source={{ ...source, ...media, type: "media" }}
+        />
+      ) : (
+        <MarkdownImage
+          workspaceFile={{ path: source.path, fileService }}
+          src={source.path}
+          alt={source.title}
+          className="block h-auto max-h-[min(12.5rem,45svh)] w-auto max-w-full rounded-xl border-0 bg-transparent object-contain"
+        />
+      )}
     </div>
   );
 }
@@ -280,6 +354,9 @@ function AssistantPreviewCardRow({
     compactForRemoteControl,
   });
   const descriptor = filePath ? resolveFileDisplayDescriptor(filePath) : null;
+  const mediaCard =
+    card.type === "file" &&
+    (card.kind === "image" || card.kind === "video" || card.kind === "audio");
   const fileSource =
     renderAsFile && filePath
       ? {
@@ -293,55 +370,109 @@ function AssistantPreviewCardRow({
       : null;
   return (
     <OpenSplitButton
-      renderCard={(button, { handlePreview, canPreview }) => (
-        <div
-          className="group/preview-card relative isolate flex w-full items-center gap-3 rounded-xl border border-card-border bg-card p-3 pr-4 text-foreground"
-          data-preview-card-title={card.title}
-          data-gloom-stream-animate="true"
-          style={
-            {
-              "--gloom-stream-animation-delay": `${animationDelayMs}ms`,
-            } as CSSProperties
-          }
-        >
-          {/* 修复：hover token 在深色与 Gloom 主题中是半透明色，不能直接覆盖 bg-card；
-              用独立叠加层保留卡片底色，才能得到 card + hover 的合成效果。 */}
+      menuOnly={mediaCard}
+      renderCard={(button, { handlePreview, canPreview }) =>
+        mediaCard ? (
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 rounded-xl bg-hover opacity-0 transition-opacity group-hover/preview-card:opacity-100"
-          />
-
-          {/* 卡片主体（空白、图标、文件名）与"打开"主按钮执行同一应用内预览动作：
-              铺满卡片的透明按钮承载整卡点击，右侧打开/下拉控件 relative z-10 置于其上层，
-              一次点击只会命中其中一个目标，不会触发两次预览。 */}
-          <button
-            type="button"
-            className="absolute inset-0 cursor-pointer rounded-xl disabled:pointer-events-none disabled:cursor-default"
-            aria-label={intl.formatMessage(
-              { id: "chat.previewCards.openCard" },
-              { title: card.title },
+            className={cn(
+              "min-w-[min(7rem,100%)] text-foreground",
+              card.kind === "audio"
+                ? "flex w-[min(100%,28rem)] items-center gap-2"
+                : card.kind === "video"
+                  ? "w-fit max-w-[min(100%,23.75rem)]"
+                  : "w-fit max-w-[min(100%,30rem)]",
             )}
-            disabled={!canPreview}
-            onClick={handlePreview}
-          />
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-md bg-background text-foreground-subtle">
-            {!renderAsFile && card.type === "website" ? (
-              <GlobeIcon className="size-6" />
-            ) : descriptor ? (
-              <FileDisplayIcon src={descriptor.fileIconSrc} size={24} />
-            ) : (
-              <FileTextIcon className="size-6" />
-            )}
-          </div>
-          <div className="min-w-0 flex flex-1 flex-col gap-1">
-            <div className="truncate text-ui-base font-medium leading-5">{card.title}</div>
-            <div className="truncate text-ui-base leading-5 text-foreground-subtlest">
-              {subtitle}
+            data-preview-card-title={card.title}
+            data-inline-result={card.kind}
+            data-gloom-stream-animate="true"
+            style={{ "--gloom-stream-animation-delay": `${animationDelayMs}ms` } as CSSProperties}
+          >
+            {!card.imageInBody && fileSource ? <AssistantInlineMedia source={fileSource} /> : null}
+            {/* 文件名承担打开操作，媒体自身保留图片放大和播放器控件。 */}
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-1",
+                card.kind === "audio"
+                  ? "max-w-[42%] shrink-0"
+                  : card.imageInBody
+                    ? "max-w-full"
+                    : "mt-0.5 w-0 min-w-full",
+              )}
+            >
+              <button
+                type="button"
+                className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded py-1 text-ui-sm text-foreground-subtle hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={intl.formatMessage(
+                  { id: "chat.previewCards.openCard" },
+                  { title: card.title },
+                )}
+                title={card.title}
+                disabled={!canPreview}
+                onClick={handlePreview}
+              >
+                {(card.imageInBody || !fileSource) && descriptor ? (
+                  <FileDisplayIcon src={descriptor.fileIconSrc} size={15} />
+                ) : null}
+                <span className="truncate">{card.title}</span>
+                <span className="sr-only">{subtitle}</span>
+              </button>
+              {button}
             </div>
           </div>
-          <div className="relative z-10 shrink-0">{button}</div>
-        </div>
-      )}
+        ) : (
+          <div
+            className="w-full min-w-0 rounded-xl border border-card-border bg-card text-foreground"
+            data-preview-card-title={card.title}
+            data-gloom-stream-animate="true"
+            style={
+              {
+                "--gloom-stream-animation-delay": `${animationDelayMs}ms`,
+              } as CSSProperties
+            }
+          >
+            <div className="group/preview-card relative isolate flex w-full items-center gap-3 rounded-xl p-3 pr-4">
+              {/* 修复：hover token 在深色与 Gloom 主题中是半透明色，不能直接覆盖 bg-card；
+              用独立叠加层保留卡片底色，才能得到 card + hover 的合成效果。 */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-xl bg-hover opacity-0 transition-opacity group-hover/preview-card:opacity-100"
+              />
+
+              {/* 卡片主体（空白、图标、文件名）与"打开"主按钮执行同一应用内预览动作：
+              铺满卡片的透明按钮承载整卡点击，右侧打开/下拉控件 relative z-10 置于其上层，
+              一次点击只会命中其中一个目标，不会触发两次预览。 */}
+              <button
+                type="button"
+                className="absolute inset-0 cursor-pointer rounded-xl disabled:pointer-events-none disabled:cursor-default"
+                aria-label={intl.formatMessage(
+                  { id: "chat.previewCards.openCard" },
+                  { title: card.title },
+                )}
+                disabled={!canPreview}
+                onClick={handlePreview}
+              />
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-md bg-background text-foreground-subtle">
+                {!renderAsFile && card.type === "website" ? (
+                  <GlobeIcon className="size-6" />
+                ) : descriptor ? (
+                  <FileDisplayIcon src={descriptor.fileIconSrc} size={24} />
+                ) : (
+                  <FileTextIcon className="size-6" />
+                )}
+              </div>
+              <div className="min-w-0 flex flex-1 flex-col gap-1">
+                <div title={card.title} className="truncate text-ui-base font-medium leading-5">
+                  {card.title}
+                </div>
+                <div className="truncate text-ui-base leading-5 text-foreground-subtlest">
+                  {subtitle}
+                </div>
+              </div>
+              <div className="relative z-10 shrink-0">{button}</div>
+            </div>
+          </div>
+        )
+      }
       target={
         !renderAsFile && card.type === "website"
           ? {
@@ -353,8 +484,7 @@ function AssistantPreviewCardRow({
               workspacePath,
               localPath: card.url.startsWith("file:") ? card.filePath : undefined,
               // 远程工作区的 filePath 是远端路径，不能交给本机文件管理器定位。
-              sourcePath:
-                workspaceIdentity || workspaceRemoteSessionId ? undefined : card.filePath,
+              sourcePath: workspaceIdentity || workspaceRemoteSessionId ? undefined : card.filePath,
             }
           : {
               type: "file",

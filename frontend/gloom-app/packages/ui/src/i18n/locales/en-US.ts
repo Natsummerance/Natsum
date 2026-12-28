@@ -3950,6 +3950,7 @@ const enUS: Record<string, string> = {
   "chat.previewCards.xlsx": "Spreadsheet · XLSX",
   "chat.previewCards.pptx": "Presentation · PPTX",
   "chat.previewCards.pdf": "Document · PDF",
+  "chat.previewCards.image": "Image",
   "chat.previewCards.video": "Video",
   "chat.previewCards.audio": "Audio",
   "chat.previewCards.openExternal": "Open in browser",

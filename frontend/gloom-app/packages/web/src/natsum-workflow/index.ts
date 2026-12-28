@@ -11,14 +11,14 @@ async function call<T>(workspace:string,op:string,params:object):Promise<T>{
 }
 
 // 中枢支持切换目标项目。请求跟随当前卡片的项目路径，不能回落到窗口上次打开的目录。
-export function workflowService(selection:()=>NatsumSelection|null,executor:()=>string):NatsumWorkflowContract {
+export function workflowService(selection:()=>NatsumSelection|null,executor:()=>string,ceiling:()=>string):NatsumWorkflowContract {
   return {
     async importDefinition(workspace,file){
       if(!file.name.endsWith(".dwf.ts")||file.size>131072)throw Error("请选择不超过 128 KiB 的 .dwf.ts 文件");
       await call(workspace,"importSaved",{name:file.name.slice(0,-7),definition:await file.text()});
     },
-    inspect:(workspace,name,scope)=>call(workspace,"inspectSaved",{name,scope}),
-    launch:(workspace,request,consent)=>call(workspace,"launchSaved",{...request,...consent,executor:executor(),selection:selection()}),
+    inspect:(workspace,name,scope)=>call(workspace,"inspectSaved",{name,scope,permissionCeiling:ceiling()}),
+    launch:(workspace,request,consent)=>call(workspace,"launchSaved",{...request,...consent,permissionCeiling:ceiling(),executor:executor(),selection:selection()}),
   };
 }
 

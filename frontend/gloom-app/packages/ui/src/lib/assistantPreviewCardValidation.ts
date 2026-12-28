@@ -24,7 +24,15 @@ export function getAssistantPreviewCardsValidationSignature(
         ].join("\u0000");
       }
 
-      return [card.id, card.type, card.kind, card.title, card.subtitleId, card.path].join("\u0000");
+      return [
+        card.id,
+        card.type,
+        card.kind,
+        card.title,
+        card.subtitleId,
+        card.path,
+        card.type === "file" && card.imageInBody ? "embedded" : "",
+      ].join("\u0000");
     })
     .join("\u0001");
 }

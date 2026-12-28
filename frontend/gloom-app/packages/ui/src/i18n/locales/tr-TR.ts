@@ -3926,6 +3926,7 @@ const trTR: Record<string, string> = {
   "chat.previewCards.xlsx": "Elektronik tablo · XLSX",
   "chat.previewCards.pptx": "Sunu · PPTX",
   "chat.previewCards.pdf": "Belge · PDF",
+  "chat.previewCards.image": "Görsel",
   "chat.previewCards.video": "Video",
   "chat.previewCards.audio": "Ses",
   "chat.previewCards.openExternal": "Tarayıcıda aç",

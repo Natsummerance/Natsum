@@ -3981,6 +3981,7 @@ const esES: Record<string, string> = {
   "chat.previewCards.xlsx": "Hoja de cálculo · XLSX",
   "chat.previewCards.pptx": "Presentación · PPTX",
   "chat.previewCards.pdf": "Documento · PDF",
+  "chat.previewCards.image": "Imagen",
   "chat.previewCards.video": "Vídeo",
   "chat.previewCards.audio": "Audio",
   "chat.previewCards.openExternal": "Abrir en el navegador",

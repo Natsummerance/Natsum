@@ -3474,6 +3474,7 @@ const ruRU: Record<string, string> = {
   "chat.previewCards.xlsx": "Таблица · XLSX",
   "chat.previewCards.pptx": "Презентация · PPTX",
   "chat.previewCards.pdf": "Документ · PDF",
+  "chat.previewCards.image": "Изображение",
   "chat.previewCards.video": "Видео",
   "chat.previewCards.audio": "Аудио",
   "chat.previewCards.openExternal": "Открыть в браузере",

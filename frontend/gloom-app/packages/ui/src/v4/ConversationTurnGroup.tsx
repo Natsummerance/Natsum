@@ -938,7 +938,11 @@ function ConversationTurnFlow({
     fileChangesTarget: unit.header?.entityId
       ? { rowId: unit.header.rowId, entityId: unit.header.entityId }
       : null,
-    fileChangesState: unit.header?.fileChanges?.state,
+    isRunning: unit.isRunning,
+    workspaceIdentity: context.workspaceIdentity,
+    workspaceRemoteSessionId: context.workspaceRemoteSessionId,
+    sessionId: context.sessionId,
+    fileChanges: unit.header?.fileChanges,
     fetchFileChanges: context.fetchFileChanges,
   });
 
@@ -1143,7 +1147,11 @@ function ConversationBackgroundResultWork({
     fileChangesTarget: unit.header?.entityId
       ? { rowId: unit.header.rowId, entityId: unit.header.entityId }
       : null,
-    fileChangesState: unit.header?.fileChanges?.state,
+    isRunning: unit.isRunning,
+    workspaceIdentity: context.workspaceIdentity,
+    workspaceRemoteSessionId: context.workspaceRemoteSessionId,
+    sessionId: context.sessionId,
+    fileChanges: unit.header?.fileChanges,
     fetchFileChanges: context.fetchFileChanges,
   });
 

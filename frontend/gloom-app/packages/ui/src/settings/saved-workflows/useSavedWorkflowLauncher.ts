@@ -143,16 +143,18 @@ export function useSavedWorkflowLauncher(params: {
         try {
           const inspection = await workflows.inspect(target.workspacePath, request.name, request.scope);
           const commands=inspection.commands;
-          if (inspection.reads || commands.length) {
+          const ask=commands.length>0 && inspection.requiresCommandConfirmation!==false;
+          if (ask) {
             const ok=await confirm({
-              title:"允许本次工作流读取项目文件？",
-              description:[target.workspacePath,commands.length ? "只读命令 "+commands.join("、") : ""].filter(Boolean).join("\n"),
+              title:"允许本次工作流执行只读命令？",
+              description:[target.workspacePath,commands.join("、")].join("\n"),
               confirmLabel:"允许并运行",cancelLabel:"取消",
             });
             if(!ok) return {ok:false,error:{reason:"generic",code:"cancelled"}};
           }
           const result=await workflows.launch(target.workspacePath,request,{
-            digest:inspection.digest,allowWorkspace:inspection.reads||commands.length>0,allowCommands:commands.length>0,
+            digest:inspection.digest,allowWorkspace:inspection.reads||commands.length>0,allowCommands:ask,
+            autoCommands:commands.length>0 && !ask,
           });
           onNavigate?.(target,result.sessionId);
           return {ok:true,...result};

@@ -3674,6 +3674,7 @@ const zhCN: Record<string, string> = {
   "chat.previewCards.xlsx": "表格 · XLSX",
   "chat.previewCards.pptx": "演示文稿 · PPTX",
   "chat.previewCards.pdf": "文档 · PDF",
+  "chat.previewCards.image": "图片",
   "chat.previewCards.video": "视频",
   "chat.previewCards.audio": "音频",
   "chat.previewCards.openExternal": "在浏览器中打开",

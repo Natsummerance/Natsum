@@ -3501,6 +3501,7 @@ const jaJP: Record<string, string> = {
   "chat.previewCards.xlsx": "スプレッドシート · XLSX",
   "chat.previewCards.pptx": "プレゼンテーション · PPTX",
   "chat.previewCards.pdf": "ドキュメント · PDF",
+  "chat.previewCards.image": "画像",
   "chat.previewCards.video": "動画",
   "chat.previewCards.audio": "音声",
   "chat.previewCards.openExternal": "ブラウザで開く",

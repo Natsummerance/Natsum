@@ -4,6 +4,7 @@ import { isTeamCall,localValue,natsumPath } from "./natsum-chat.js";
 import { describeTeamCall } from "./natsum-conversation/index.js";
 import {kernelCapability,kernelCapabilityAny} from "./natsum-capabilities.js";
 import { fileService } from "./natsum-files.js";
+import { workspaceChild } from "./natsum-workspace.js";
 import { disposeTerminals, terminalRequest } from "./natsum-dumps-terminal.js";
 import { dumpsSettingsRequest } from "./natsum-dumps-settings.js";
 import { listWebProviders } from "./natsum-web-providers.js";
@@ -52,12 +53,12 @@ function snapshot(runtime: Runtime, requestIds: Map<string, string>) {
 
 async function fileRequest(root: string, action: string, args: unknown[]) {
   const raw = typeof args[1] === "string" ? args[1] : string(args[0]);
-  const path = raw === "." || !raw ? root : raw.startsWith("/") ? raw : root + "/" + raw;
-  if ((path !== root && !path.startsWith(root + "/")) || path.includes("\0") || path.split("/").includes(".."))
-    return fail("只能访问已打开的 Natsum 工作区");
+  const relative = workspaceChild(root, raw);
+  if (relative === undefined) return fail("只能访问已打开的 Natsum 工作区");
+  const path = relative || ".";
   if (action === "workspaceFiles/list") {
     const entries = await fileService.readdir({path});
-    return ok({path:path===root?"":path.slice(root.length+1),entries:entries.map(({name,type,isSymbolicLink})=>({name,type:isSymbolicLink?"symlink":type})),truncated:false});
+    return ok({path:relative,entries:entries.map(({name,type,isSymbolicLink})=>({name,type:isSymbolicLink?"symlink":type})),truncated:false});
   }
   const range = fields(args[2] ?? args[1]);
   const offset = Math.max(1,Math.floor(Number(range.offset)||1));

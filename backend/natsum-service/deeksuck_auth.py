@@ -357,7 +357,8 @@ class DeekSuckBridge:
             stored=None
         candidate = stored["site_cookie"] if stored else browser_site_cookie
         if candidate is None:
-            self._request("GET","/api/session")
+            # With neither a desktop session nor a website cookie there is
+            # no identity to validate. Anonymous startup also works offline.
             from embedded_deeksuck import needs_setup
             return {"authenticated":False,"needsInitialization":bool(self.managed_url and self.origin()==self.managed_url and needs_setup())},None
         validated = self._validate_site_session(candidate)

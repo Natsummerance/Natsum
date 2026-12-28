@@ -3911,6 +3911,7 @@ const idID: Record<string, string> = {
   "chat.previewCards.xlsx": "Lembar kerja · XLSX",
   "chat.previewCards.pptx": "Presentasi · PPTX",
   "chat.previewCards.pdf": "Dokumen · PDF",
+  "chat.previewCards.image": "Gambar",
   "chat.previewCards.video": "Video",
   "chat.previewCards.audio": "Audio",
   "chat.previewCards.openExternal": "Buka di browser",

@@ -4,7 +4,6 @@ import type { MarkdownSelectionTarget } from "@/lib/conversationSelectionReferen
 import {
   Fragment,
   type CSSProperties,
-  type SyntheticEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,6 +28,7 @@ import {
   createDiffSourceFilePreviewSource,
   inferImageMediaType,
   inferMediaPreview,
+  isPreviewPaneMissingFileError,
   isPdfPreviewPath,
   isPptxPreviewPath,
   type CodeViewerSource,
@@ -115,17 +115,8 @@ function isMarkdownFilePath(path?: string): boolean {
   return normalizedPath.endsWith(".md") || normalizedPath.endsWith(".markdown");
 }
 
-export function isPreviewPaneMissingFileError(error: unknown): boolean {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    const code = (error as { code?: unknown }).code;
-    if (code === "ENOENT") {
-      return true;
-    }
-  }
-
-  const message = error instanceof Error ? error.message : String(error);
-  return /\bENOENT\b/i.test(message) || /no such file or directory/i.test(message);
-}
+export { isPreviewPaneMissingFileError } from "@/lib/codeViewer.js";
+export { resolveMediaPlaybackErrorMessageId } from "@/previewPaneMediaContent.js";
 
 export function shouldToastPptxReferenceFileMissing(
   source: CodeViewerSource | null,
@@ -310,12 +301,6 @@ export function resolvePreviewPaneMediaSource(
   const media = inferMediaPreview(source.path);
   if (!media) return null;
   return { ...source, type: "media", ...media };
-}
-
-export function resolveMediaPlaybackErrorMessageId(
-  code: number | undefined,
-): "codeViewer.mediaUnsupported" | "codeViewer.mediaLoadFailed" {
-  return code === 3 || code === 4 ? "codeViewer.mediaUnsupported" : "codeViewer.mediaLoadFailed";
 }
 
 export function resolvePreviewPanePdfSource(
@@ -597,19 +582,6 @@ export function PreviewPane({
   const [loadingInitial, setLoadingInitial] = useState(false);
   const [loadingImagePreview, setLoadingImagePreview] = useState(false);
   const [imagePreview, setImagePreview] = useState<FileMediaPreview | null>(null);
-  const [loadingMediaPreview, setLoadingMediaPreview] = useState(false);
-  const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
-  const [mediaPreviewId, setMediaPreviewId] = useState<string | null>(null);
-  const mediaPreviewGenerationRef = useRef(0);
-  const mediaRefreshAttemptedRef = useRef(false);
-  const mediaRefreshInFlightRef = useRef(false);
-  const mediaRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mediaPlaybackRestoreRef = useRef<{
-    currentTime: number;
-    paused: boolean;
-    volume: number;
-    muted: boolean;
-  } | null>(null);
   const [loadingPdfPreview, setLoadingPdfPreview] = useState(false);
   const [pdfViewerSource, setPdfViewerSource] = useState<PdfViewerSource | null>(null);
   const [officePreview, setOfficePreview] = useState<FileBinaryPreview | null>(null);
@@ -1063,161 +1035,6 @@ export function PreviewPane({
       disposed = true;
     };
   }, [fileService, imageSource, intl]);
-
-  useEffect(() => {
-    let disposed = false;
-    let objectUrl: string | null = null;
-    let preparedPreviewId: string | null = null;
-    const generation = ++mediaPreviewGenerationRef.current;
-
-    if (!mediaSource) {
-      setLoadingMediaPreview(false);
-      setMediaPreviewUrl(null);
-      setMediaPreviewId(null);
-      mediaRefreshAttemptedRef.current = false;
-      if (mediaRefreshTimerRef.current) clearTimeout(mediaRefreshTimerRef.current);
-      mediaRefreshTimerRef.current = null;
-      mediaPlaybackRestoreRef.current = null;
-      return () => {
-        disposed = true;
-      };
-    }
-
-    setLoadingMediaPreview(true);
-    setMediaPreviewUrl(null);
-    setMediaPreviewId(null);
-    setError(null);
-    mediaRefreshAttemptedRef.current = false;
-    mediaRefreshInFlightRef.current = false;
-    if (mediaRefreshTimerRef.current) clearTimeout(mediaRefreshTimerRef.current);
-    mediaRefreshTimerRef.current = null;
-    mediaPlaybackRestoreRef.current = null;
-    if (!mediaPreviewService) {
-      setLoadingMediaPreview(false);
-      setError(intl.formatMessage({ id: "codeViewer.mediaUnavailable" }));
-      return () => {
-        disposed = true;
-      };
-    }
-
-    void mediaPreviewService
-      .prepare({
-        path: mediaSource.path,
-        expectedKind: mediaSource.kind,
-      })
-      .then((preview) => {
-        const previewId = "previewId" in preview ? preview.previewId : null;
-        if (previewId) preparedPreviewId = previewId;
-        if (disposed || generation !== mediaPreviewGenerationRef.current) {
-          if (previewId && mediaPreviewService?.release) {
-            void mediaPreviewService.release({ previewId }).catch(() => undefined);
-          }
-          return;
-        }
-        if ("url" in preview) {
-          if (previewId) setMediaPreviewId(previewId);
-          setMediaPreviewUrl(preview.url);
-        } else {
-          objectUrl = URL.createObjectURL(
-            new Blob([decodeBase64ToArrayBuffer(preview.dataBase64)], {
-              type: preview.mediaType,
-            }),
-          );
-          setMediaPreviewUrl(objectUrl);
-        }
-      })
-      .catch((previewError: unknown) => {
-        if (disposed || generation !== mediaPreviewGenerationRef.current) return;
-        logger.error("[PreviewPane] 读取媒体预览失败", {
-          path: mediaSource.path,
-          error: previewError instanceof Error ? previewError.message : String(previewError),
-        });
-        setError(
-          isPreviewPaneMissingFileError(previewError)
-            ? intl.formatMessage({ id: "codeViewer.fileMissing" })
-            : previewError instanceof Error
-              ? previewError.message
-              : String(previewError),
-        );
-      })
-      .finally(() => {
-        if (!disposed && generation === mediaPreviewGenerationRef.current) {
-          setLoadingMediaPreview(false);
-        }
-      });
-
-    return () => {
-      disposed = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      if (mediaRefreshTimerRef.current) clearTimeout(mediaRefreshTimerRef.current);
-      mediaRefreshTimerRef.current = null;
-      if (preparedPreviewId && mediaPreviewService?.release) {
-        void mediaPreviewService.release({ previewId: preparedPreviewId }).catch(() => undefined);
-      }
-    };
-  }, [intl, mediaPreviewService, mediaSource]);
-
-  const handleMediaError = useCallback(
-    (event: SyntheticEvent<HTMLMediaElement>) => {
-      const mediaElement = event.currentTarget;
-      const refreshPlaybackUrl = mediaPreviewService?.refreshPlaybackUrl;
-      if (!mediaPreviewId || !refreshPlaybackUrl) {
-        setError(
-          intl.formatMessage({
-            id: resolveMediaPlaybackErrorMessageId(mediaElement.error?.code),
-          }),
-        );
-        return;
-      }
-      if (mediaRefreshAttemptedRef.current || mediaRefreshInFlightRef.current) {
-        setError(intl.formatMessage({ id: "codeViewer.mediaLoadFailed" }));
-        return;
-      }
-
-      mediaRefreshAttemptedRef.current = true;
-      const generation = mediaPreviewGenerationRef.current;
-      mediaPlaybackRestoreRef.current = {
-        currentTime: Number.isFinite(mediaElement.currentTime) ? mediaElement.currentTime : 0,
-        paused: mediaElement.paused,
-        volume: mediaElement.volume,
-        muted: mediaElement.muted,
-      };
-      setError(null);
-      mediaRefreshTimerRef.current = setTimeout(() => {
-        mediaRefreshTimerRef.current = null;
-        if (generation !== mediaPreviewGenerationRef.current) return;
-        mediaRefreshInFlightRef.current = true;
-        void refreshPlaybackUrl({ previewId: mediaPreviewId })
-          .then(({ url }) => {
-            if (generation === mediaPreviewGenerationRef.current) setMediaPreviewUrl(url);
-          })
-          .catch(() => {
-            if (generation === mediaPreviewGenerationRef.current) {
-              setError(intl.formatMessage({ id: "codeViewer.mediaLoadFailed" }));
-            }
-          })
-          .finally(() => {
-            mediaRefreshInFlightRef.current = false;
-          });
-      }, 500);
-    },
-    [intl, mediaPreviewId, mediaPreviewService],
-  );
-
-  const handleMediaLoadedMetadata = useCallback((event: SyntheticEvent<HTMLMediaElement>) => {
-    const restore = mediaPlaybackRestoreRef.current;
-    if (!restore) return;
-    const mediaElement = event.currentTarget;
-    mediaElement.volume = restore.volume;
-    mediaElement.muted = restore.muted;
-    try {
-      mediaElement.currentTime = restore.currentTime;
-    } catch {
-      // 媒体元数据尚未完全就绪时由浏览器稍后继续处理，不阻断播放器加载。
-    }
-    if (!restore.paused) void mediaElement.play().catch(() => undefined);
-    mediaPlaybackRestoreRef.current = null;
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -1778,10 +1595,7 @@ export function PreviewPane({
             imageFileReference={imageFileReference}
             loadImageDownloadSource={sourceFilePath ? loadImageDownloadSource : undefined}
             mediaSource={mediaSource}
-            loadingMediaPreview={loadingMediaPreview}
-            mediaPreviewUrl={mediaPreviewUrl}
-            onMediaError={handleMediaError}
-            onMediaLoadedMetadata={handleMediaLoadedMetadata}
+            mediaPreviewService={mediaPreviewService ?? null}
             loadingPdfPreview={loadingPdfPreview}
             pdfViewerSource={pdfViewerSource}
             pdfViewerLabels={pdfViewerLabels}

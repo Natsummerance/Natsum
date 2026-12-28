@@ -10,7 +10,7 @@ export function SharedPermissionDefaults({runtime}: {runtime: Runtime}) {
     return {
       getCatalog() {
         const saved = adapter.getSnapshot().values.defaultPermission;
-        const defaultPreset = options.find(choice => choice.value === saved)?.value ?? "read-only";
+        const defaultPreset = options.find(choice => choice.value === saved)?.value ?? (saved === undefined ? "workspace-write" : "read-only");
         return {options, defaultOptions: options, defaultPreset};
       },
       subscribe(listener: () => void) {

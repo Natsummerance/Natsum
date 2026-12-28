@@ -22,6 +22,7 @@ export type AssistantPreviewFileKind =
   | "xlsx"
   | "pptx"
   | "pdf"
+  | "image"
   | "video"
   | "audio";
 
@@ -32,6 +33,7 @@ export type AssistantPreviewFileSubtitleId =
   | "chat.previewCards.xlsx"
   | "chat.previewCards.pptx"
   | "chat.previewCards.pdf"
+  | "chat.previewCards.image"
   | "chat.previewCards.video"
   | "chat.previewCards.audio";
 
@@ -47,6 +49,7 @@ export interface AssistantFileReference {
   path: string;
   raw: string;
   start: number;
+  imageInBody?: boolean;
 }
 
 export type AssistantFilePathResolveOptions = MarkdownFileLinkResolveOptions;
@@ -63,6 +66,22 @@ const ASSISTANT_PREVIEW_FILE_TYPES: readonly AssistantPreviewFileTypeDefinition[
   { extensions: [".xlsx"], kind: "xlsx", subtitleId: "chat.previewCards.xlsx" },
   { extensions: [".pptx"], kind: "pptx", subtitleId: "chat.previewCards.pptx" },
   { extensions: [".pdf"], kind: "pdf", subtitleId: "chat.previewCards.pdf" },
+  {
+    extensions: [
+      ".apng",
+      ".avif",
+      ".bmp",
+      ".gif",
+      ".ico",
+      ".jpeg",
+      ".jpg",
+      ".png",
+      ".svg",
+      ".webp",
+    ],
+    kind: "image",
+    subtitleId: "chat.previewCards.image",
+  },
   ...MEDIA_PREVIEW_FORMATS.map(
     ({ extension, kind }): AssistantPreviewFileTypeDefinition => ({
       extensions: [extension],
@@ -73,11 +92,13 @@ const ASSISTANT_PREVIEW_FILE_TYPES: readonly AssistantPreviewFileTypeDefinition[
 ];
 
 const FILE_URL_RE = /\bfile:\/\/[^\s<>()\]`"'*“”‘’，。！？；：、]+/gi;
-const MARKDOWN_LINK_RE = /\[([^\]\n]*)\]\(([^)\n]+)\)/g;
+// 成果命名常带版本号和空格。遇到 (终版) 内的右括号不能提前截断 Markdown 目标。
+const MARKDOWN_LINK_RE =
+  /\[([^\]\n]*)\]\(\s*(<[^>\n]+>|(?:\\[^\n]|\([^()\n]*\)|[^()\\\n])+?)\s*\)/g;
 const DELIMITED_FILE_PATH_RE =
-  /([`"'“”‘’])([^`"'“”‘’\r\n]+?\.(?:md|html?|docx|xlsx|pptx|pdf|mp4|mov|webm|m4v|mp3|wav|m4a|ogg|opus|flac|weba)(?::\d+(?::\d+)?)?)([`"'“”‘’])/giu;
+  /([`"'“”‘’])([^`"'“”‘’\r\n]+?\.(?:md|html?|docx|xlsx|pptx|pdf|apng|avif|bmp|gif|ico|jpe?g|png|svg|webp|mp4|mov|webm|m4v|mp3|wav|m4a|ogg|opus|flac|weba)(?::\d+(?::\d+)?)?)([`"'“”‘’])/giu;
 const FILE_PATH_RE =
-  /(?:^|[\s("'`“”‘’,.;:!?，。！？；：、])((?:(?:\.{1,2}[\\/]|[a-zA-Z]:[\\/]|\/|[\p{L}\p{N}\p{M}\p{S}_.@()-]+[\\/])[\p{L}\p{N}\p{M}\p{S}_.@() -]+?(?:[\\/][\p{L}\p{N}\p{M}\p{S}_.@() -]+?)*|[\p{L}\p{N}\p{M}\p{S}_.@()-]+)\.(?:md|html?|docx|xlsx|pptx|pdf|mp4|mov|webm|m4v|mp3|wav|m4a|ogg|opus|flac|weba)(?::\d+(?::\d+)?)?)(?=$|[\s)"'`“”‘’,.;:!?，。！？；：、])/giu;
+  /(?:^|[\s("'`“”‘’,.;:!?，。！？；：、])((?:(?:\.{1,2}[\\/]|[a-zA-Z]:[\\/]|\/|[\p{L}\p{N}\p{M}\p{S}_.@()-]+[\\/])[\p{L}\p{N}\p{M}\p{S}_.@() -]+?(?:[\\/][\p{L}\p{N}\p{M}\p{S}_.@() -]+?)*|[\p{L}\p{N}\p{M}\p{S}_.@()-]+)\.(?:md|html?|docx|xlsx|pptx|pdf|apng|avif|bmp|gif|ico|jpe?g|png|svg|webp|mp4|mov|webm|m4v|mp3|wav|m4a|ogg|opus|flac|weba)(?::\d+(?::\d+)?)?)(?=$|[\s)"'`“”‘’,.;:!?，。！？；：、])/giu;
 
 export function cleanAssistantFilePathCandidate(candidate: string): string {
   return candidate
@@ -125,7 +146,10 @@ export function resolveAssistantRawFilePath(
   if (/^file:\/\//i.test(rawPath)) return parseAssistantFileUrlPath(rawPath);
 
   const cleanedPath = cleanAssistantFilePathCandidate(rawPath);
-  if (!cleanedPath || cleanedPath.startsWith("http://") || cleanedPath.startsWith("https://")) {
+  if (
+    !cleanedPath ||
+    (/^[a-z][a-z\d+.-]*:/i.test(cleanedPath) && !/^[a-z]:[\\/]/i.test(cleanedPath))
+  ) {
     return null;
   }
   // `~` 是 Home-relative 语义；Host Home 尚未注入或使用了 `~other` 时必须失败关闭，
@@ -138,24 +162,47 @@ export function resolveAssistantRawFilePath(
   if (parsedLink) return parsedLink.path;
 
   if (!cleanedPath.includes("/") && !cleanedPath.includes("\\")) {
-    return joinFilePath(workspacePath, cleanedPath);
+    return joinFilePath(workspacePath, decodeFilePathUriEscapes(cleanedPath));
   }
   return resolveMarkdownFileLink(workspacePath, `./${cleanedPath}`, options)?.path ?? null;
 }
 
 function normalizeMarkdownHref(href: string): string {
-  return stripBalancedAssistantPathQuotes(href.trim().replace(/^<|>$/g, ""));
+  return stripBalancedAssistantPathQuotes(
+    href
+      .trim()
+      .replace(/\s+(?:"[^"\n]*"|'[^'\n]*')$/, "")
+      .replace(/^<|>$/g, "")
+      .replace(/\\([()])/g, "$1"),
+  );
 }
 
 function overlapsRanges(start: number, end: number, ranges: readonly [number, number][]): boolean {
   return ranges.some(([rangeStart, rangeEnd]) => start < rangeEnd && end > rangeStart);
 }
 
+// 引用提取保留 UTF-16 位置，避免把教程、命令示例中的文件送给 Host 自动读取。
+export function maskAssistantPreviewCodeBlocks(text: string): string {
+  if (!/^ {0,3}(?:```|~~~)/m.test(text)) return text;
+  let fence = "";
+  return text.replace(/^[^\n]+/gm, (line) => {
+    const run = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence) {
+      if (!run?.[1] || (run[1][0] === "`" && run[2]?.includes("`"))) return line;
+      fence = run[1];
+    } else if (run?.[1]?.startsWith(fence) && !run[2]?.trim()) {
+      fence = "";
+    }
+    return " ".repeat(line.length);
+  });
+}
+
 export function extractAssistantFileReferences(
-  content: string,
+  text: string,
   workspacePath: string,
   options: AssistantFilePathResolveOptions = {},
 ): AssistantFileReference[] {
+  const content = maskAssistantPreviewCodeBlocks(text);
   if (!content.trim()) return [];
 
   const references: AssistantFileReference[] = [];
@@ -193,7 +240,14 @@ export function extractAssistantFileReferences(
     if (overlapsRanges(start, end, protectedRanges)) continue;
     protectedRanges.push([start, end]);
     if (path && definition) {
-      references.push({ start, end, kind: definition.kind, path, raw: href });
+      references.push({
+        start,
+        end,
+        kind: definition.kind,
+        path,
+        raw: href,
+        ...(definition.kind === "image" && content[start - 1] === "!" ? { imageInBody: true } : {}),
+      });
     }
   }
 

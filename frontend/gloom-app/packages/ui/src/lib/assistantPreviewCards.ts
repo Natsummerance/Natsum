@@ -2,6 +2,7 @@ import {
   buildConversationPreviewArtifactCandidatesFromReferences,
   CONVERSATION_PREVIEW_CARD_CANDIDATE_LIMIT,
   CONVERSATION_PREVIEW_CARD_VISIBLE_LIMIT,
+  type ConversationPreviewFileReference,
 } from "@gloom/shared";
 import {
   cleanAssistantFilePathCandidate,
@@ -9,6 +10,7 @@ import {
   getAssistantPreviewFileTypeDefinition,
   hasAssistantPreviewFileChangeCandidates,
   isAssistantPreviewHtmlPath,
+  maskAssistantPreviewCodeBlocks,
   parseAssistantFileUrlPath,
   resolveAssistantRawFilePath,
   type AssistantFileReference,
@@ -19,6 +21,7 @@ import {
 import { decodeFilePathUriEscapes, getPathLeaf, toFileUrl } from "@/lib/path.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { collectGenUiSourcePaths, matchesGenUiSourcePath } from "@/gen-ui/contract.js";
+import { isWorkspaceFilePathInside } from "@/workspace-file-tree/model.js";
 
 export {
   extractAssistantFileReferences,
@@ -59,6 +62,7 @@ export type AssistantPreviewCard =
       id: string;
       type: "file";
       kind: Exclude<AssistantPreviewFileKind, "markdown" | "html">;
+      imageInBody?: boolean;
       title: string;
       subtitleId: Exclude<
         AssistantPreviewFileSubtitleId,
@@ -170,7 +174,9 @@ export function shouldOpenAssistantHtmlInBrowser(params: {
 }
 
 function normalizePathForCompare(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "");
+  const normalized = path.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "");
+  // Windows drive letters are case-insensitive. Keep the original Host path for all I/O.
+  return normalized.replace(/^[a-z]:/i, (drive) => drive.toUpperCase());
 }
 
 function resolveChangedFilePath(workspacePath: string, path: string): string {
@@ -272,6 +278,7 @@ function buildFileCard(reference: AssistantFileReference): AssistantPreviewCard 
     id: `file:${reference.kind}:${reference.path}`,
     type: "file",
     kind: reference.kind,
+    ...(reference.imageInBody ? { imageInBody: true } : {}),
     title: getPathLeaf(reference.path),
     subtitleId: definition.subtitleId as Extract<
       AssistantPreviewCard,
@@ -321,7 +328,7 @@ export function buildAssistantPreviewCardsFromReferences(
   const positionedCards: PositionedCard[] = [];
   let hasLocalHttpPreview = false;
 
-  for (const match of content.matchAll(LOCALHOST_URL_RE)) {
+  for (const match of maskAssistantPreviewCodeBlocks(content).matchAll(LOCALHOST_URL_RE)) {
     const url = normalizeTrailingUrlText(match[0] ?? "");
     if (!isValidAssistantPreviewWebsiteUrl(url)) continue;
     // Web 远控没有本地端口转发或 HTML 运行环境；在候选上限前过滤，避免隐藏卡片占位。
@@ -347,8 +354,19 @@ export function buildAssistantPreviewCardsFromReferences(
     });
   }
 
-  const fileReferences: AssistantFileReference[] = [];
-  for (const reference of references) {
+  // 本地预览不扩充公开分享协议。原有图片语法保留正文中的缩放入口，卡片只补文件操作。
+  const fileReferences: ConversationPreviewFileReference[] = [];
+  const embedded = new Set(
+    references.filter((item) => item.imageInBody).map((item) => normalizePathForCompare(item.path)),
+  );
+  const mediaChanges: AssistantFileReference[] = [];
+  for (const raw of changedFilePaths) {
+    const definition = getAssistantPreviewFileTypeDefinition(raw);
+    if (!definition || !["image", "video", "audio"].includes(definition.kind)) continue;
+    const path = resolveChangedFilePath(workspacePath, raw);
+    mediaChanges.push({ path, raw, kind: definition.kind, start: -1, end: -1 });
+  }
+  for (const reference of [...references, ...mediaChanges]) {
     if (options.suppressWebRemoteCards && reference.kind === "html") continue;
     if (reference.kind === "html" && hasLocalHttpPreview) continue;
 
@@ -360,7 +378,28 @@ export function buildAssistantPreviewCardsFromReferences(
     }
     // 可视化已在正文展示；通用文件引用识别会再次命中其 HTML 路径，需在候选限额前去重。
     if (matchesGenUiSourcePath(resolvedReference.path, genUiSources)) continue;
-    fileReferences.push(resolvedReference);
+    if (
+      resolvedReference.kind === "image" ||
+      resolvedReference.kind === "video" ||
+      resolvedReference.kind === "audio"
+    ) {
+      if (
+        !isWorkspaceFilePathInside(
+          normalizePathForCompare(workspacePath),
+          normalizePathForCompare(resolvedReference.path),
+        )
+      )
+        continue;
+      positionedCards.push({
+        position: resolvedReference.start,
+        card: buildFileCard({
+          ...resolvedReference,
+          imageInBody: embedded.has(normalizePathForCompare(resolvedReference.path)),
+        }),
+      });
+      continue;
+    }
+    fileReferences.push({ ...resolvedReference, kind: resolvedReference.kind });
   }
 
   const previewCandidates = buildConversationPreviewArtifactCandidatesFromReferences({

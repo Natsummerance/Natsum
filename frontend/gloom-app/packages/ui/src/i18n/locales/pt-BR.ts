@@ -3946,6 +3946,7 @@ const ptBR: Record<string, string> = {
   "chat.previewCards.xlsx": "Planilha · XLSX",
   "chat.previewCards.pptx": "Apresentação · PPTX",
   "chat.previewCards.pdf": "Documento · PDF",
+  "chat.previewCards.image": "Imagem",
   "chat.previewCards.video": "Vídeo",
   "chat.previewCards.audio": "Áudio",
   "chat.previewCards.openExternal": "Abrir no navegador",

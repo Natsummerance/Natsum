@@ -1,8 +1,9 @@
 import type { MarkdownSelectionTarget } from "@/lib/conversationSelectionReference.js";
 /* eslint-disable max-lines -- PreviewPane 内容路由同时承载文本、图片、媒体、Office、PDF 和 PPTX 渲染。 */
 import type { BundledTheme } from "shiki";
-import { useMemo, type Ref, type SyntheticEvent, type UIEventHandler } from "react";
+import { useMemo, type Ref, type UIEventHandler } from "react";
 import type { FileBinaryPreview, FileMediaPreview, FileTextSlice } from "@gloom/shared";
+import type { IMediaPreviewService } from "@gloom/services";
 import { inferCodeLanguage } from "@/lib/codeViewer.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
@@ -47,10 +48,7 @@ interface PreviewPaneContentProps {
   imageFileReference?: WorkspaceFileDragPayload;
   loadImageDownloadSource?: () => Promise<string>;
   mediaSource: MediaCodeViewerSource | null;
-  loadingMediaPreview: boolean;
-  mediaPreviewUrl: string | null;
-  onMediaError: (event: SyntheticEvent<HTMLMediaElement>) => void;
-  onMediaLoadedMetadata: (event: SyntheticEvent<HTMLMediaElement>) => void;
+  mediaPreviewService: IMediaPreviewService | null;
   loadingPdfPreview: boolean;
   pdfViewerSource: PdfViewerSource | null;
   pdfViewerLabels: PdfViewerLabels;
@@ -136,10 +134,7 @@ export function PreviewPaneContent({
   imageFileReference,
   loadImageDownloadSource,
   mediaSource,
-  loadingMediaPreview,
-  mediaPreviewUrl,
-  onMediaError,
-  onMediaLoadedMetadata,
+  mediaPreviewService,
   loadingPdfPreview,
   pdfViewerSource,
   pdfViewerLabels,
@@ -176,11 +171,6 @@ export function PreviewPaneContent({
 }: PreviewPaneContentProps) {
   const { intl } = useGloomIntl();
   const fileMissingMessage = intl.formatMessage({ id: "codeViewer.fileMissing" });
-  const mediaLabels = {
-    loading: intl.formatMessage({ id: "codeViewer.loadingMedia" }),
-    unavailable: intl.formatMessage({ id: "codeViewer.mediaUnavailable" }),
-    unsupported: intl.formatMessage({ id: "codeViewer.mediaUnsupported" }),
-  };
   const multiFileDiffFiles = useMemo(() => {
     if (source.type !== "multi-file-diff") {
       return null;
@@ -324,13 +314,13 @@ export function PreviewPaneContent({
   if (source.type === "media" && mediaSource) {
     return (
       <PreviewPaneMediaContent
-        error={error}
-        labels={mediaLabels}
-        loading={loadingMediaPreview}
-        onMediaError={onMediaError}
-        onMediaLoadedMetadata={onMediaLoadedMetadata}
+        key={JSON.stringify([
+          mediaSource.workspaceIdentity,
+          mediaSource.workspaceRemoteSessionId,
+          mediaSource.path,
+        ])}
         source={mediaSource}
-        url={mediaPreviewUrl}
+        mediaPreviewService={mediaPreviewService}
       />
     );
   }

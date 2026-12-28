@@ -1,6 +1,6 @@
 import { createNatsumClient, createGloomFileAdapter } from "@natsum/frontend-protocol";
 import {natsumPath} from "./natsum-chat.js";
-import {checkPocketAccess,mountedPocket,workspaceHeaders} from "./natsum-workspace.js";
+import {checkPocketAccess,isWorkspaceRoot,mountedPocket,workspaceHeaders} from "./natsum-workspace.js";
 
 export interface WorkspaceEntry { name: string; path: string; type: "file" | "directory"; isSymbolicLink?: boolean }
 export interface TextSlice { path: string; content: string; offset: number; bytesRead: number; totalBytes: number; truncated: boolean; isBinary: boolean }
@@ -11,18 +11,11 @@ export interface WorkspaceFileService {
 const paths: Record<string, string> = {
   "workspace.info": "/v1/workspace/info", "workspace.files.list": "/v1/files/readdir", "workspace.files.readText": "/v1/files/read-text",
 };
-const disconnectListeners = new Set<() => void>();
-export function subscribeFileServiceDisconnect(listener: () => void): () => void {
-  disconnectListeners.add(listener);
-  return () => { disconnectListeners.delete(listener); };
-}
-export class PocketTransportError extends Error {}
+export class WorkspaceTransportError extends Error {}
 function disconnected(): never {
-  // 手机切回前台常早于网络恢复。一次目录读取或刷新模型时的握手失败不能销毁
-  // 已连接的会话，否则负责恢复运行快照和核对撤权的订阅也会一起退出。
-  if (mountedPocket()) throw new PocketTransportError("工作区连接暂时中断");
-  for (const listener of disconnectListeners) listener();
-  throw new Error("文件服务未连接");
+  // 目录读取失败或模型刷新超时只影响当前请求。保留编辑器和运行订阅，
+  // 由首次握手负责重连，Pocket 的撤权另由 checkPocketAccess 处理。
+  throw new WorkspaceTransportError("工作区连接暂时中断");
 }
 const client = createNatsumClient({
   async call(operation, request, options) {
@@ -39,7 +32,10 @@ const client = createNatsumClient({
     }
     if (response.status >= 500 || (mountedPocket() && response.status===408)) return disconnected();
     let body: unknown;
-    try { body = await response.json(); } catch { return disconnected(); }
+    try { body = await response.json(); } catch (error) {
+      if(options.signal?.aborted)throw error;
+      return disconnected();
+    }
     if (!response.ok) {
       if (operation==="workspace.info") checkPocketAccess(response.status,body);
       if (mountedPocket() && response.status===409 &&
@@ -74,7 +70,7 @@ export async function getWorkspaceInfo(signal?: AbortSignal, workspace?: string)
     if (!response.ok || !("value" in body)) throw new Error(body?.error?.message ?? "无法打开项目工作区");
     return body.value;
   }) : await client.call("workspace.info", {}, {signal});
-  if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string" || !info.root.startsWith("/")) {
+  if (typeof info !== "object" || info === null || !("root" in info) || !isWorkspaceRoot(info.root)) {
     throw new Error("文件服务未返回有效的授权工作区");
   }
   return info as WorkspaceInfo;

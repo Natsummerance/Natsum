@@ -3793,6 +3793,7 @@ const hiIN: Record<string, string> = {
   "chat.previewCards.xlsx": "स्प्रेडशीट · XLSX",
   "chat.previewCards.pptx": "प्रेज़ेंटेशन · PPTX",
   "chat.previewCards.pdf": "दस्तावेज़ · PDF",
+  "chat.previewCards.image": "इमेज",
   "chat.previewCards.video": "वीडियो",
   "chat.previewCards.audio": "ऑडियो",
   "chat.previewCards.openExternal": "ब्राउज़र में खोलें",

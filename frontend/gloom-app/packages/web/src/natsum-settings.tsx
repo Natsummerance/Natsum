@@ -165,7 +165,7 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const [error, setError] = useState("");
   const limits = runtime.info.agentTools;
-  const permission = typeof state.values.defaultPermission === "string" ? state.values.defaultPermission : "read-only";
+  const permission = typeof state.values.defaultPermission === "string" ? state.values.defaultPermission : "workspace-write";
   const permissions=permissionPresets.filter(value=>hasSessionFeature(runtime.info,"auto","standard",value));
   const confirmMode=useYoloModeConfirmation(runtime,permission==="danger-full-access"?"yolo":permission);
   const parallel = typeof state.values.maxParallelToolCalls === "number" ? state.values.maxParallelToolCalls : 10;

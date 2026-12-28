@@ -12,7 +12,7 @@ export interface ChatLoadingProps extends ComponentPropsWithoutRef<"div"> {
 }
 
 // 球面密度独立于 N 点阵，避免调整字形间距时意外改变球体；动画几何只生成一次。
-// N 点阵 = 旧 Z 点阵旋转 90°（左竖＋对角＋右竖），球体不变。
+// 原来横跨 14 单位的 N 比高度还宽，按相同中心收为 10 × 12，不缩放球体或粒子半径。
 const ORB_N_POINTS = [
   [3, 4],
   [3, 6],
@@ -46,9 +46,9 @@ const ORB_N_POINTS = [
 ] as const;
 const ORB_POINT_COUNT = 105;
 const ORB_N_TARGETS = new Map(
-  ORB_N_POINTS.map((point, index) => [
+  ORB_N_POINTS.map(([x, y], index) => [
     Math.floor((index * ORB_POINT_COUNT) / ORB_N_POINTS.length),
-    point,
+    [10 + ((x - 10) * 5) / 7, y] as const,
   ]),
 );
 const ORB_SPHERE = Array.from({ length: ORB_POINT_COUNT }, (_, index) => {
@@ -74,7 +74,7 @@ export function ChatLoadingOrbs() {
     };
     const frame = (now: number) => {
       const elapsed = (now - startedAt) % 8240;
-      // 只延长纯球体阶段，保留原有变形速度与 Z 停留时间。
+      // 只延长纯球体阶段，保留原有变形速度与 N 停留时间。
       const morph =
         elapsed < 5000
           ? 0
@@ -101,9 +101,9 @@ export function ChatLoadingOrbs() {
           morph === 0 || morph === 1
             ? morph
             : Math.max(0, Math.min(1, morph + (index / dots.length - 0.5) * 0.06));
-        const [zx, zy] = target ?? [orbX, orbY];
-        const dx = zx - orbX;
-        const dy = zy - orbY;
+        const [nx, ny] = target ?? [orbX, orbY];
+        const dx = nx - orbX;
+        const dy = ny - orbY;
         const length = Math.hypot(dx, dy) || 1;
         const arc = Math.sin(Math.PI * stagger) * 0.45 * (index % 2 ? 1 : -1);
         setDot(

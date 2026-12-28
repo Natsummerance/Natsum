@@ -1,6 +1,7 @@
 "use client";
 
 import type { FileMediaPreview } from "@gloom/shared";
+import type { IFileService } from "@gloom/services";
 import { decodeMarkdownArtifactImageSource } from "@gloom/shared";
 import { ImageIcon, ImageOffIcon } from "lucide-react";
 import { Children, isValidElement } from "react";
@@ -27,6 +28,8 @@ export { clampImagePreviewOffset as clampMarkdownImagePreviewOffset } from "@/co
 
 export type MarkdownImageProps = ComponentProps<"img"> & {
   node?: unknown;
+  /** 文件卡已在所属工作区确认真实路径，不能再按 URI 解码一次或改用其他 Host。 */
+  workspaceFile?: { path: string; fileService: Pick<IFileService, "readMediaPreview"> };
   workspacePath?: string;
   workspaceHomePath?: string;
   sessionId?: string;
@@ -148,20 +151,24 @@ export function MarkdownImage({
   readAttachment,
   sessionId,
   src,
+  workspaceFile,
   workspacePath,
   workspaceHomePath,
   ...props
 }: MarkdownImageProps) {
   const { intl } = useGloomIntl();
   const services = useOptionalServices();
+  const fileService = workspaceFile?.fileService ?? services?.fileService;
+  const workspaceFilePath = workspaceFile?.path;
   const resolvedSrc = typeof src === "string" ? src : "";
   const artifactRef = useMemo(() => decodeMarkdownArtifactImageSource(resolvedSrc), [resolvedSrc]);
   const localImageLink = useMemo(() => {
+    if (workspaceFilePath) return { path: workspaceFilePath };
     const fileLink = resolveMarkdownFileLink(workspacePath, resolvedSrc, {
       homePath: workspaceHomePath,
     });
     return fileLink && isImagePreviewPath(fileLink.path) ? fileLink : null;
-  }, [resolvedSrc, workspaceHomePath, workspacePath]);
+  }, [resolvedSrc, workspaceFilePath, workspaceHomePath, workspacePath]);
   const [localImageDataUrl, setLocalImageDataUrl] = useState<string | null>(null);
   const [localImageFailed, setLocalImageFailed] = useState(false);
   const [artifactImageUrl, setArtifactImageUrl] = useState<string | null>(null);
@@ -179,10 +186,10 @@ export function MarkdownImage({
   useEffect(() => {
     setLocalImageDataUrl(null);
     setLocalImageFailed(false);
-    if (!localImageLink || !services) return;
+    if (!localImageLink || !fileService) return;
 
     let disposed = false;
-    services.fileService
+    fileService
       .readMediaPreview({ path: localImageLink.path })
       .then((preview) => {
         if (!disposed) setLocalImageDataUrl(formatMediaPreviewDataUrl(preview));
@@ -198,7 +205,7 @@ export function MarkdownImage({
     return () => {
       disposed = true;
     };
-  }, [localImageLink, services]);
+  }, [fileService, localImageLink]);
 
   useEffect(
     () => () => {
@@ -329,6 +336,7 @@ export function MarkdownImage({
         aria-label={intl.formatMessage({ id: "chat.attachments.preview.open" })}
         className={cn(
           imageThumbnailTriggerClassName,
+          workspaceFilePath && "mx-auto my-0 max-w-full",
           effectiveImageStatus === "loading" &&
             // 画廊父级的响应式 w-auto/h-44 选择器优先级高于普通尺寸类，
             // 加载态内部又是绝对定位，导致按钮宽度塌缩；仅在加载期间强制固定方形。

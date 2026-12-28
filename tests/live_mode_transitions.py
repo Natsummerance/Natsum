@@ -47,7 +47,7 @@ def exercise(server,post,sid,model,work):
         grant=state['permissions']['currentValue']
         expected='read-only' if planning else kind
         assert state['permissions']['effectiveValue']==expected
-        binding=permission_modes(capabilities(kernel),prompts)[kind]
+        binding=permission_modes(capabilities(kernel),kind=='read-only')[kind]
         accepted={}
         src=work/('input-'+uuid4().hex[:9]+'.txt')
         out=work/('out-'+uuid4().hex[:9]+'.txt')
@@ -109,7 +109,7 @@ def exercise(server,post,sid,model,work):
                 'seconds':round(time.monotonic()-start,1),'revision':state['revision']}
         if prompts:
             result['singleUseApprovals']=list(accepted.values())
-            assert turn.get('approvalPrompts') is True
+            assert turn.get('approvalPrompts') is (kind=='read-only')
             assert not server.runs.pending('question',sid) and not server.runs.pending('approval',sid)
         results.append(result)
         print('verified',json.dumps(result,ensure_ascii=False),flush=True)

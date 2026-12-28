@@ -102,6 +102,11 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
   os.environ['NATSUM_SERVICES_CONFIG']=str(config)
   config=json.loads(config.read_text())
   bridge=LocalModelServices(config.get('omlxPort',8000),config['omlxSettings'],config['modelCatalog'],config['modelPolicy'])
+  if os.getenv('NATSUM_WORKFLOW_KERNEL'):
+   inventory=bridge.models
+   loaded=[m['id'] for m in inventory() if m.get('loaded') and m['provider']=='oMLX']
+   assert len(loaded)==1,'Workflow proof requires exactly one resident local model'
+   bridge.models=lambda:[m for m in inventory() if m.get('loaded') and m['provider']=='oMLX' and m['id']==loaded[0]]
   (launch/'sample.txt').write_text("Natsum 37")
  workspace=Workspace(str(launch));frontend=Workspace(sys.argv[1])
  server=Server(port,workspace,'http://127.0.0.1:'+str(port),frontend=frontend,omlx=bridge,title_provider=lambda _:None)
@@ -1343,15 +1348,15 @@ async function main(){
    await run.waitFor({timeout:15000})
    assert(!await page.getByText('Unsupported service event',{exact:true}).count())
    await page.screenshot({path:path.join(output,'hub.png')})
+   const started=page.waitForResponse(r=>r.url().endsWith('/workflow')&&r.request().postDataJSON()?.op==='launchSaved',{timeout:20000})
    await run.click()
    const submit=page.getByTestId('workflow-launch-submit')
    const approve=page.getByRole('button',{name:/允许并运行/})
-   await submit.or(approve).first().waitFor()
-   await page.screenshot({path:path.join(output,'launch.png')})
-   const started=page.waitForResponse(r=>r.url().endsWith('/workflow')&&r.request().postDataJSON()?.op==='launchSaved',{timeout:20000})
+   await Promise.race([submit.or(approve).first().waitFor({timeout:20000}),started])
    if(await submit.isVisible())await submit.click()
-   await approve.click()
    const response=await started, ack=await response.json()
+   assert(!await approve.isVisible(),'reading a project file should not prompt')
+   await page.screenshot({path:path.join(output,'launch.png')})
    assert(response.ok(),JSON.stringify(ack))
    const resuming=process.env.NATSUM_TEST_RESUME==='1'
    const cancelling=resuming||process.env.NATSUM_TEST_CANCEL==='1'

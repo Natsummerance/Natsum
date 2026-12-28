@@ -3406,6 +3406,7 @@ const koKR: Record<string, string> = {
   "chat.previewCards.xlsx": "스프레드시트 · XLSX",
   "chat.previewCards.pptx": "프레젠테이션 · PPTX",
   "chat.previewCards.pdf": "문서 · PDF",
+  "chat.previewCards.image": "이미지",
   "chat.previewCards.video": "동영상",
   "chat.previewCards.audio": "오디오",
   "chat.previewCards.openExternal": "브라우저에서 열기",

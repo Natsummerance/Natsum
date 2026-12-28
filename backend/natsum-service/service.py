@@ -1208,7 +1208,7 @@ class Handler(BaseHTTPRequestHandler):
                 saved_run=None
                 op=params["op"]
                 if op in ("importSaved","inspectSaved","launchSaved"):
-                    from saved_workflows import SavedRun,install,exchange,require
+                    from saved_workflows import SavedRun,install,exchange,require,launch_permission
                     name=params.get("name")
                     require(isinstance(name,str) and name and len(name)<=128,'工作流名称无效')
                     require(self._header("X-Natsum-Intent")=="1" and self._header("Sec-Fetch-Site") in ("same-origin",None),'请通过当前项目打开工作流')
@@ -1225,11 +1225,15 @@ class Handler(BaseHTTPRequestHandler):
                         require(info.get('ok'),'\n'.join(d.get('message','') for d in info.get('diagnostics',[]))[:1000] or '工作流定义无效')
                         reads=any(k!='run' for k in info.get('operations',[])) or any(a.get('kind')=='file' for a in info.get('artifacts',[]))
                         commands=info.get('commands') or []
-                        data=dict(digest=info['digest'],reads=reads,commands=commands)
+                        settings=self.server.preferences.call({}, self.server.history)['values']
+                        ceiling=launch_permission(settings,params.get('permissionCeiling'))
+                        data=dict(digest=info['digest'],reads=reads,commands=commands,
+                                  requiresCommandConfirmation=bool(commands) and ceiling=='read-only')
                         if op=='launchSaved':
                             require(params.get('digest')==info['digest'],'工作流定义已变更，请重新确认')
                             require(not reads or params.get('allowWorkspace') is True,'需要确认读取权限')
-                            require(not commands or params.get('allowCommands') is True,'需要确认命令权限')
+                            auto=params.get('autoCommands') is True and ceiling!='read-only'
+                            require(not commands or params.get('allowCommands') is True or auto,'请在当前权限下重新确认工作流命令')
                             from executors import capabilities
                             selected=params.get('selection')
                             kernel=params.get('executor')
@@ -1255,7 +1259,22 @@ class Handler(BaseHTTPRequestHandler):
                         if settings.get("plugin.ui-sidebar-files") is False:
                             raise RequestError(403, "file_denied", "请先启用工作区文件插件")
                         params["workspaceRoot"] = str(self.server.workspace.root)
-                    params["permission"] = "read-only" if state["plan"]["active"] else state["permissions"]["currentValue"]
+                    effective=state['permissions']['effectiveValue']
+                    if saved_run:
+                        # Recheck after inspection, including a stricter preference from a second window.
+                        from modes import limit_permission
+                        target=limit_permission(effective,ceiling)
+                        if commands and auto and target=='read-only':
+                            raise RequestError(409, 'stale_mode', '工作流权限已变更，请重新确认')
+                        if target!=effective:
+                            self.server.modes.change(dict(op='permission',sessionId=saved_run.sid,
+                                value=target,expectedRevision=state['revision']),settings)
+                        else:
+                            # A model-free run never passes through chat admission. Pin the
+                            # initial mode before its first history entry is committed.
+                            self.server.modes.bind_permission(saved_run.sid,state['revision'])
+                        effective=target
+                    params["permission"]=effective
                 if op not in ('inspectSaved','importSaved'):
                     packet = saved_run.launch_packet(params) if saved_run else self.server.workflow.exchange(params)
                     data = saved_run.start(packet) if saved_run else packet

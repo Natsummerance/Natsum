@@ -4,6 +4,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
+  MoreHorizontalIcon,
   PanelRightIcon,
 } from "lucide-react";
 import {
@@ -74,6 +75,8 @@ interface OpenSplitButtonProps {
   onOpenCodeViewer?: (source: CodeViewerSource) => void;
   hideOpenWithMenu?: boolean;
   openDefaultOnPrimary?: boolean;
+  /** 媒体说明行已用文件名承载预览动作，仅保留原生更多菜单。 */
+  menuOnly?: boolean;
   /** 预览专属的显示选项，追加在统一文件动作之后，不复制文件操作。 */
   viewMenuItems?: ReactNode;
   stopPropagation?: boolean;
@@ -97,6 +100,7 @@ export function OpenSplitButton({
   onOpenCodeViewer,
   hideOpenWithMenu = false,
   openDefaultOnPrimary = false,
+  menuOnly = false,
   viewMenuItems,
   stopPropagation = false,
   onPrimaryActionChange,
@@ -434,43 +438,57 @@ export function OpenSplitButton({
   const button = (
     <DropdownMenu onOpenChange={(open) => open && void loadEditors()}>
       <div
-        className="flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-input transition-all hover:border-border-hover"
+        className={
+          menuOnly
+            ? "flex shrink-0 items-center"
+            : "flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-input transition-all hover:border-border-hover"
+        }
         onClick={stopEventPropagation}
         onPointerDown={stopEventPropagation}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="default"
-          className={`h-7 rounded-none border-0 gap-1 ${hideOpenWithMenu ? "px-2" : "pr-1.5"}`}
-          disabled={!canPreview}
-          title={openDefaultOnPrimary ? defaultApplicationTitle : undefined}
-          aria-label={openDefaultOnPrimary ? defaultApplicationTitle : undefined}
-          onClick={(event) => {
-            stopEventPropagation(event);
-            handlePreview();
-          }}
-        >
-          {openDefaultOnPrimary ? (
-            <DefaultFileApplicationLabel application={defaultApplication}>
-              {intl.formatMessage({ id: "common.open" })}
-            </DefaultFileApplicationLabel>
-          ) : (
-            intl.formatMessage({ id: "common.open" })
-          )}
-        </Button>
+        {!menuOnly && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="default"
+            className={`h-7 rounded-none border-0 gap-1 ${hideOpenWithMenu ? "px-2" : "pr-1.5"}`}
+            disabled={!canPreview}
+            title={openDefaultOnPrimary ? defaultApplicationTitle : undefined}
+            aria-label={openDefaultOnPrimary ? defaultApplicationTitle : undefined}
+            onClick={(event) => {
+              stopEventPropagation(event);
+              handlePreview();
+            }}
+          >
+            {openDefaultOnPrimary ? (
+              <DefaultFileApplicationLabel application={defaultApplication}>
+                {intl.formatMessage({ id: "common.open" })}
+              </DefaultFileApplicationLabel>
+            ) : (
+              intl.formatMessage({ id: "common.open" })
+            )}
+          </Button>
+        )}
         {!hideOpenWithMenu && (
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-md"
-              className="!w-5 rounded-none border-0 text-foreground-subtlest"
+              className={
+                menuOnly
+                  ? "size-7 border-0 text-foreground-subtlest hover:text-foreground"
+                  : "!w-5 rounded-none border-0 text-foreground-subtlest"
+              }
               aria-label={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
               title={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
               onClick={stopEventPropagation}
             >
-              <ChevronDownIcon className="size-3.5" />
+              {menuOnly ? (
+                <MoreHorizontalIcon className="size-4" />
+              ) : (
+                <ChevronDownIcon className="size-3.5" />
+              )}
             </Button>
           </DropdownMenuTrigger>
         )}

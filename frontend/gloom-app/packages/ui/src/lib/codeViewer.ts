@@ -352,6 +352,18 @@ export function inferImageMediaType(path?: string): string | null {
   return IMAGE_EXTENSION_TO_MEDIA_TYPE[extension] ?? null;
 }
 
+export function isPreviewPaneMissingFileError(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (code === "ENOENT") {
+      return true;
+    }
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+  return /\bENOENT\b/i.test(message) || /no such file or directory/i.test(message);
+}
+
 export function inferMediaPreview(
   path?: string,
 ): Omit<MediaCodeViewerSource, "type" | "title" | "path"> | null {

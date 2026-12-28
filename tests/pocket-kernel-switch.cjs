@@ -112,7 +112,7 @@ async function checkKernelSwitch(page, options) {
     const current = active ? 'read-only' : grant
     const key = active ? 'plan' : current
     const k = entries.get(id)
-    const nativeMode = k && ((initial.approvals && k.approvals?.[key]) || k.modes[key])
+    const nativeMode = k && ((key === 'read-only' && !active && k.approvals?.[key]) || k.modes[key])
     if (k) assert(nativeMode, 'missing native mode '+id+' '+key)
     await page.waitForFunction(expected => {
       const el = document.querySelector('[data-testid=natsum-composer-tools]')

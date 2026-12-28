@@ -26,7 +26,7 @@ import { LocalModels, chatPreferences, settingsFor } from "./natsum-settings.js"
 import { createCcSwitchService } from "./natsum-cc-switch.js";
 import { createWebPlatform } from "./platform/index.js";
 import { createNatsumOfflineServices, NatsumDisconnectedError } from "./natsum-offline-services.js";
-import { fileService, getWorkspaceInfo, PocketTransportError, subscribeFileServiceDisconnect, type WorkspaceInfo } from "./natsum-files.js";
+import { fileService, getWorkspaceInfo, WorkspaceTransportError, type WorkspaceInfo } from "./natsum-files.js";
 import { createNatsumModelService, type NatsumModel } from "./natsum-model-service.js";
 import { createChat, isTeamCall, localValue } from "./natsum-chat.js";
 import type { SideSession } from "./natsum-conversation/index.js";
@@ -404,7 +404,7 @@ function NatsumApp() {
     if(!runtime)return;
     const refresh=()=>{if(document.visibilityState==="visible")void runtime.refreshModels().catch(()=>{});};
     window.addEventListener("focus",refresh);
-    if(mountedPocket())window.addEventListener("online",refresh);
+    window.addEventListener("online",refresh);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{
       window.removeEventListener("focus",refresh);
@@ -442,11 +442,6 @@ function NatsumApp() {
   const [boot, setBoot] = useState(0);
   const bootAttempts = useRef(0);
   const fileRevision = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, () => runtime?.getView().fileRevision ?? 0);
-  useEffect(() => subscribeFileServiceDisconnect(() => {
-    setRoot(undefined);
-    setRuntime(undefined);
-    setConnection(state=>state==="revoked"?state:"disconnected");
-  }), []);
   useEffect(() => {
     if (!import.meta.env.VITE_NATSUM_FILES_ENABLED) return;
     const controller = new AbortController();
@@ -459,8 +454,12 @@ function NatsumApp() {
     };
     const retryWhenReady=()=>{
       // 首屏还没有运行订阅。重连只重做读握手，联网事件与定时器共享这次启动的取消信号。
-      if(mountedPocket())window.addEventListener("online",retryBoot,{once:true,signal:controller.signal});
-      if(++bootAttempts.current<=5)retry=window.setTimeout(retryBoot,3000);
+      window.addEventListener("online",retryBoot,{once:true,signal:controller.signal});
+      if(++bootAttempts.current<=5){
+        retry=window.setTimeout(retryBoot,bootAttempts.current===1?700:3000);
+        return true;
+      }
+      return false;
     };
     const revoke=()=>{
       // 网站已撤销当前绑定。只卸载网页和旧订阅，不能把退出账号当作停止本机任务。
@@ -506,8 +505,8 @@ function NatsumApp() {
     }, error => {
       if (!controller.signal.aborted) {
         setFailure(error instanceof Error?error.message:"工作区不可用");
+        if(error instanceof WorkspaceTransportError&&retryWhenReady())return;
         setConnection("disconnected");
-        if(error instanceof PocketTransportError)retryWhenReady();
       }
     });
     return () => {
@@ -645,7 +644,10 @@ function NatsumApp() {
       // 设置页「工作流」标签误关；中枢能否打开看任一候选内核支持即可（运行时由实际
       // 执行的内核决定是否真跑），与＋菜单 composerSessionActions 同口径。
       workflowSupported:runtime ? kernelCapabilityAny(runtime,"workflow") : false,
-      workflows:runtime && workflowAvailable ? workflowService(runtime.models.getWorkflowSelection,()=>runtime.getView().executor) : undefined,
+      workflows:runtime && workflowAvailable ? workflowService(runtime.models.getWorkflowSelection,()=>runtime.getView().executor,()=>{
+        const {mode}=runtime.getView();
+        return mode.plan?.active ? "read-only" : mode.permissions?.currentValue ?? "read-only";
+      }) : undefined,
       settingsAvailability:runtime ? {account:accountEnabled,mcp:kernelCapability(runtime,"mcp"),subagents:canDelegate,skill:kernelCapability(runtime,"skills"),commands:kernelCapability(runtime,"commands"),memory:kernelCapability(runtime,"memory"),browser:kernelCapability(runtime,"browserControl")&&typeof runtime.platform.browserViewAttachGuest==="function"&&typeof runtime.platform.onBrowserViewReady==="function",computerUse:kernelCapability(runtime,"computerUse"),hooks:kernelCapability(runtime,"hooks")||kernelCapability(runtime,"workspaceHooks")||current?.workspaceHooksPresent===true,remoteDevices:desktopDevices,dataSync:desktopSync,
         shares:accountEnabled&&["listManagedShares","revokeManagedShare","restoreManagedShare","deleteManagedShare"].every(method=>runtime.featureMethods.conversationShare?.includes(method)),
         worktrees:["listWorktrees","measureWorktree","removeWorktree","pruneWorktrees","onDidChangeWorktrees"].every(method=>runtime.featureMethods.managedWorktreeInventory?.includes(method))} : undefined,
