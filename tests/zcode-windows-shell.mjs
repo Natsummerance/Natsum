@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {zcodeWindowsPreferences,zcodeWindowsShell} from '../backend/natsum-zcode/windows-shell.mjs';
@@ -80,5 +86,63 @@ test('Windows PowerShell evaluates the complete transport and clears the script 
       const env=Object.fromEntries(output.envPairs.map(line=>[line.slice(0,line.indexOf('=')),line.slice(line.indexOf('=')+1)]));
       const result=execFileSync(output.file,output.args.slice(1),{env,encoding:'utf8',timeout:20000,windowsHide:true});
       assert.equal(Buffer.from(result,'base64').toString('utf8'),'界🚀='.repeat(12500));
+    }
+  });
+
+// Disposable Windows adapter check only. Both variants inherit the same
+// restricted token; neither script nor the output file is printed.
+async function compareOutputHandles(){
+  const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
+  for(const kind of ['pipe','file']){
+    const checkpoint=path.join(process.env.TEMP,'zcode-'+require('node:crypto').randomUUID()+'-cwd');
+    const script=['echo local > '+kind+'.txt','set "__zcode_status=%ERRORLEVEL%"',
+      'if "%__zcode_status%"=="0" cd > "'+checkpoint+'"','exit /b %__zcode_status%'].join('\r\n');
+    const fd=fs.openSync(kind+'.out','w+');
+    const child=spawn(script,[],{shell:process.env.COMSPEC,windowsHide:true,
+      stdio:kind==='file'?['ignore',fd,fd]:['ignore','pipe','pipe']});
+    fs.closeSync(fd);
+    child.stdout?.resume();child.stderr?.resume();
+    const timeout=setTimeout(()=>child.kill(),9000);
+    const state=await new Promise(done=>{
+      child.once('error',()=>done('failed'));
+      child.once('close',code=>done(child.killed?'slow':code===0?'success':'failure'));
+    });
+    clearTimeout(timeout);
+    const wrote=fs.existsSync(kind+'.txt'), captured=fs.existsSync(checkpoint);
+    process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+'\n');
+  }
+}
+
+test('single-kernel ACL diagnostic compares ZCode pipes and redirected output',
+  {skip:process.platform!=='win32'||process.env.NATSUM_TEST_KERNELS!=='zcode'||process.env.NATSUM_REQUIRE_SANDBOX!=='1'},async()=>{
+    const root=realpathSync.native(mkdtempSync(join(tmpdir(),'natsum-zcode-fixture-')));
+    const home=join(root,'profile'),work=join(root,'workspace'),temp=join(root,'temp');
+    for(const dir of [home,work,temp])mkdirSync(dir);
+    const helper=fileURLToPath(new URL('../backend/natsum-dsh/sandbox-runner.mjs',import.meta.url));
+    const pipes=new URL('../backend/natsum-dsh/sandbox-pipes.mjs',import.meta.url).href;
+    const env={...process.env,HOME:home,USERPROFILE:home,APPDATA:join(home,'AppData','Roaming'),
+      LOCALAPPDATA:join(home,'AppData','Local'),TEMP:temp,TMP:temp,TMPDIR:temp};
+    const owner=spawn(process.execPath,[helper,'owner'],{cwd:work,env,stdio:['pipe','pipe','ignore']});
+    const replies=createInterface({input:owner.stdout})[Symbol.asyncIterator]();
+    const lease=JSON.stringify({id:temp,roots:[home,work,temp]});
+    try{
+      owner.stdin.write(lease+'\n');
+      assert.equal((await replies.next()).value,'ok');
+      let markers;
+      try{
+        markers=execFileSync(process.execPath,[helper,'run',lease,process.execPath,
+          '--import',pipes,'--input-type=commonjs','-e','('+compareOutputHandles.toString()+')().catch(()=>{process.exitCode=1})'],
+          {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:30000,stdio:['ignore','pipe','ignore']});
+      }catch{throw Error('ZCode ACL diagnostic child failed');}
+      const steps=markers.trim().split(/\r?\n/).filter(x=>/^(pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?$/.test(x));
+      console.log('ZCode ACL',steps.join(','));
+      assert.equal(steps.length,2);
+    }finally{
+      if(owner.exitCode===null&&owner.signalCode===null){
+        const closed=once(owner,'close');
+        owner.stdin.end(JSON.stringify({close:temp})+'\n');
+        await closed;
+      }
+      rmSync(root,{recursive:true,force:true,maxRetries:3});
     }
   });
