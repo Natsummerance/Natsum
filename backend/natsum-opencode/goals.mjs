@@ -2,8 +2,8 @@ import {createServer} from 'node:net';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {mkdir} from 'node:fs/promises';
-import {join,resolve} from 'node:path';
-import {windowsCommand} from '../natsum-dsh/windows-command.mjs';
+import {join} from 'node:path';
+import {windowsTicket} from '../natsum-dsh/windows-command.mjs';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {emit,rpcProcess,question,choosePermission,elicit,workspacePath} from '../native-runtime.mjs';
 
@@ -93,7 +93,6 @@ export async function createGoalBridge(runtime,localRead,update,windows=false){
  let sessionID,bridge,driver,closed=false;
  const ready=Promise.withResolvers();ready.promise.catch(()=>{});
  function event(type,d){
-  if(type==='natsum.shell.cancel'){commands.get(d.id)?.abort();return;}
   if(!driver)return;
   if(/^session\.(text|reasoning)\.(delta|ended)$/.test(type)){
    const delta=commandText(driver.stream,type,d);
@@ -164,8 +163,8 @@ export async function createGoalBridge(runtime,localRead,update,windows=false){
      const decision=await choosePermission({id:p.id,name:'shell',summary:input.command,preview:input,options},{signal});
      if(decision!=='once')throw Error('用户拒绝此操作');
     }
-    const cwd=resolve(runtime.workspace,input.workdir||'.');
-    return await windowsCommand(input,{cwd,signal});
+    signal.throwIfAborted();
+    return windowsTicket(input,p.id);
    }finally{commands.delete(p.id);}
   }
   if(!driver)throw Error('OpenCode 目标已结束');

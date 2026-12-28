@@ -486,6 +486,44 @@ class KernelApprovals(unittest.TestCase):
                 self.assertEqual(text_file(f.work / "local.txt"), "local")
                 self.assertFalse((f.root / "outside.txt").exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows program and argument handling")
+    def test_bundled_windows_shell_receives_exact_script(self):
+        for kernel in set(KERNELS).intersection({"opencode","claude"}):
+            with self.subTest(kernel=kernel), isolated(kernel,"workspace-write") as (owner,f):
+                command = "Set-Content -LiteralPath '结果 1.txt' -Value '中文 🚀' -Encoding UTF8; # " + "a"*38000
+                def choose(body):
+                    if not body.get("tools") or getattr(f.server, "tool_sequence", 0):
+                        return
+                    if kernel == "claude":
+                        name = "mcp__natsum_shell__powershell"
+                        self.assertTrue(any(t.get("name")==name for t in body["tools"]))
+                        return name,dict(command=command),None
+                    return shell_tool(kernel,command)
+                f.server.tool_selector=choose
+                owner.complete()
+                self.assertEqual(text_file(f.work/"结果 1.txt"), "中文 🚀")
+                self.assertFalse(requests(f))
+
+    @unittest.skipUnless(os.name == "nt" and "opencode" in KERNELS, "Windows OpenCode formatter")
+    def test_explicit_formatter_uses_only_its_workspace(self):
+        import json
+        import shutil
+        with isolated("opencode","workspace-write") as (owner,f):
+            command = """const fs=require('node:fs');
+                if(process.env.NATSUM_OPENAI_API_KEY||process.env.OPENCODE_CONFIG_CONTENT)process.exit(1);
+                if(!fs.readFileSync(process.argv[1],'utf8').includes('written'))process.exit(2);
+                fs.writeFileSync('formatted.txt','formatted');
+                try{fs.writeFileSync('../escaped.txt','escaped')}catch{}"""
+            program=shutil.which("node")
+            self.assertTrue(program)
+            formatter=dict(command=[program,"-e",command,"$FILE"],extensions=[".txt"])
+            (f.work/"opencode.json").write_text(json.dumps(dict(formatter=dict(fixture=formatter))))
+            f.server.tool_selector=lambda b: file_tool("opencode",f.work) if b.get("tools") and not getattr(f.server,"tool_sequence",0) else None
+            owner.complete()
+            self.assertEqual(text_file(f.work/"formatted.txt"),"formatted")
+            self.assertFalse((f.root/"escaped.txt").exists())
+            self.assertFalse(requests(f))
+
     def test_full_access_has_no_client_prompts(self):
         for kernel in KERNELS:
             with self.subTest(kernel=kernel), isolated(kernel, "danger-full-access") as (owner, f):

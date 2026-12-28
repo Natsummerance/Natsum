@@ -47,26 +47,32 @@ export default {
   function ask(method,data){
    return new Promise(resolve=>{pending.set(data.id,resolve);write({id:data.id,method,params:data});});
   }
-  // Keep OpenCode's own shell input, output, tool ID and progress events.
-  // Its compiled Bun binary cannot create named pipes under a restricted
-  // token; execute this tool through the already-authenticated owner.
-  if(ctx.options.windowsShell)await ctx.tool.transform(editor=>editor.update('shell',tool=>{
-   tool.execute=async(input,call)=>{
-    const start=Date.now(),id=call.id;
-    const cancel=()=>write({method:'natsum.shell.cancel',params:{id}});
-    call.signal.throwIfAborted();
-    call.signal.addEventListener('abort',cancel,{once:true});
-    try{
-     if(pipe.destroyed)throw Error('Windows shell unavailable');
-     const result=await ask('natsum.shell',{id,input});
-     if(!result)throw Error('Command denied or interrupted');
-     const {output,exitCode,signal}=result;
-     const message=output||(signal?'Signal '+signal:'Exit '+exitCode);
-     return {output:{exitCode,output,wallTimeSeconds:(Date.now()-start)/1000,...(signal?{signal}:{})},
-      content:[{type:'text',text:message}],metadata:{status:'completed',exit:exitCode}};
-    }finally{call.signal.removeEventListener('abort',cancel);}
-   };
-  }));
+  // Keep OpenCode's native durable shell. Only the fixed launcher runs
+  // before the restricted token is acquired. No model text in its command.
+  if(ctx.options.windowsShell){
+   const approved=new Set();
+   await ctx.shell.hook('create.before',async invocation=>{
+    const input={command:invocation.command,workdir:invocation.cwd};
+    invocation.command='exit 126';
+    if(pipe.destroyed)return;
+    const id=crypto.randomUUID();
+    const ticket=await ask('natsum.shell',{id,input});
+    if(!ticket)return;
+    invocation.shell=ticket.shell;
+    for(const key of Object.keys(invocation.env)){
+     if(/^(NATSUM_|OPENCODE_|CLAUDE_|ANTHROPIC_|OPENAI_|NODE_OPTIONS$|BASH_ENV$)/i.test(key))delete invocation.env[key];
+    }
+    Object.assign(invocation.env,ticket.env);
+    if(approved.size>=128)approved.delete(approved.values().next().value);
+    approved.add(ticket.command);
+    invocation.command=ticket.command;
+   });
+   await ctx.permission.hook('evaluate',request=>{
+    if(request.action!=='shell')return;
+    const command=request.resources.length===1&&request.resources[0];
+    request.effect=command&&approved.delete(command)&&request.effect!=='deny'?'allow':'deny';
+   });
+  }
   async function respond(type,data){
    if(type==='permission.asked'){
     const choice=await ask(type,data);

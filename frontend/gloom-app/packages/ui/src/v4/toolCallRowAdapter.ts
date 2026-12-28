@@ -105,6 +105,7 @@ function resolveAgentToolInput(row: ToolCallRow, previewed: unknown): unknown {
 // 只在渲染边界统一内核的工具别名和参数。原始行仍供审批、回放和轨迹使用。
 const toolFamilies = new Map<string, string>([
   ["exec_command", "Bash"], ["commandexecution", "Bash"], ["run_shell_command", "Bash"],
+  ["powershell", "Bash"], ["pwsh", "Bash"], ["mcp__natsum_shell__powershell", "Bash"],
   ["run_command", "Bash"], ["shell", "Bash"], ["terminal", "Bash"], ["execute", "Bash"],
   ["read_file", "Read"], ["readfile", "Read"], ["write_file", "Write"], ["writefile", "Write"],
   ["edit_file", "Edit"], ["editfile", "Edit"], ["str_replace", "Edit"], ["apply_patch", "ApplyPatch"],
@@ -174,7 +175,7 @@ function toolPresentation(row: ToolCallRow): ToolCallRow {
   // ACP、Pi 和 Claude 有时用 content 数组发送纯文本。含图片、资源或额外结构时保留原文。
   let output = row.output;
   const text = output?.text;
-  if (output && text && /^[\[{]/.test(text.trimStart())) {
+  if (output && text && /^[[{]/.test(text.trimStart())) {
     try {
       const value = JSON.parse(text);
       const blocks = Array.isArray(value) ? value : value?.content;

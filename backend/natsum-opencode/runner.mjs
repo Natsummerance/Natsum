@@ -2,6 +2,7 @@
 import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {spawn as spawnTransport} from 'node:child_process';
 import {windowsShell} from '../natsum-dsh/windows-command.mjs';
+import {windowsFormatters} from './windows-formatter.mjs';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {createGoalBridge,permittedEdit,planDirectory} from './goals.mjs';
 import {realpathSync} from 'node:fs';
@@ -140,10 +141,16 @@ try{
  // process launcher. The native tool plugin below owns the confined call.
  const windows=process.platform==='win32'&&!!process.env.NATSUM_WINDOWS_SANDBOX_PREFIX;
  const env={...process.env};
- if(windows){
+ if(windows||process.platform==='win32'&&process.env.NATSUM_FILE_TOOLS_ONLY==='1'){
   delete env.NATSUM_WINDOWS_SANDBOX_PREFIX;
   env.OPENCODE_CONFIG_PROJECT_DISABLE='1';
   env.OPENCODE_DISABLE_PROJECT_CONFIG='1';
+  // Neither project-provided language servers nor editor formatters can
+  // start as a side effect of a file edit outside the restricted token.
+  config.formatter=windows?await windowsFormatters(runtime):false;
+  config.lsp=false;
+ }
+ if(windows){
   env.SHELL=windowsShell().command;
   // "deny" would remove the tool from the model entirely. The original
   // executor must ask and is always rejected below if the plugin is absent.

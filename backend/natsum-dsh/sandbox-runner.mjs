@@ -4,6 +4,7 @@ import {closeSync,existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync,statSync}
 import {join,parse,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {dshRequire} from './dsh-dependencies.mjs';
+import {windowsShell,commandFromEnvironment,shellEnvironment} from './windows-command.mjs';
 
 if(process.platform!=='win32')throw Error('Windows only');
 const {AclSandbox,AclWriteGrant,workspaceWriteSid}=dshRequire('@deepseek-ai/dsh-sandbox-windows-acl');
@@ -16,11 +17,17 @@ function directory(path){
  return actual;
 }
 
-async function confined(options,command,args,stdio){
+async function confined(options,command,args,stdio,env){
  const sandbox=new AclSandbox({...options,mode:'workspace-write',manageDacls:false,tempDir:null});
  await sandbox.init();
  try{
-  const passControl=stdio==='inherit'&&process.env[SUBPROCESS_CONTROL_ENV]==='pipe';
+  if(env){
+   // This one-shot launcher exits with its child. Apply project values
+   // only after the trusted runner and restricted token are initialized.
+   for(const key of Object.keys(process.env))if(!(key in env))delete process.env[key];
+   Object.assign(process.env,env);
+  }
+  const passControl=!env&&stdio==='inherit'&&process.env[SUBPROCESS_CONTROL_ENV]==='pipe';
   const child=sandbox.spawn({command,args,stdio,...(passControl?{controlFileDescriptor:SUBPROCESS_CONTROL_FD}:{})});
   if(passControl)closeSync(SUBPROCESS_CONTROL_FD);
   return (await child.wait()).exitCode;
@@ -210,12 +217,42 @@ async function own(){
  }
 }
 
+function payload(){
+ if(process.argv[2]==='shell'){
+  const job=JSON.parse(process.env.NATSUM_SHELL_JOB);
+  if(!job.nonce||job.nonce!==process.argv[3])throw Error('Invalid Windows shell receipt');
+  const env=shellEnvironment(),parts=Number(process.env.NATSUM_PARTS);
+  if(!Number.isInteger(parts)||parts<1||parts>1024)throw Error('Invalid Windows shell input');
+  env.NATSUM_PARTS=String(parts);
+  for(let i=0;i<parts;i++){
+   const key='NATSUM_PART_'+i;
+   if(typeof process.env[key]!=='string')throw Error('Missing Windows shell input');
+   env[key]=process.env[key];
+  }
+  const {command,args}=windowsShell();
+  return {lease:job.lease,command,args:[...args,commandFromEnvironment(env)],env};
+ }
+ if(process.argv[2]==='formatter'){
+  const {lease,command,environment}=JSON.parse(Buffer.from(process.argv[3],'base64url').toString());
+  const env=shellEnvironment(),file=process.argv[4];
+  if(!file||!command?.[0])throw Error('Missing formatter input');
+  for(const [key,value] of Object.entries(environment??{})){
+   if(!key||key.includes('=')||key.includes('\0')||typeof value!=='string'||value.includes('\0'))throw Error('Invalid formatter environment');
+   if(!/^NATSUM_/i.test(key))env[key]=value;
+  }
+  const [program,...args]=command.map(arg=>arg.replace('$FILE',()=>file));
+  return {lease,command:program,args,env};
+ }
+ return {lease:process.argv[3],command:process.argv[4],args:process.argv.slice(5)};
+}
+
 if(process.argv[2]==='owner')await own();
-else if(process.argv[2]==='run'){
+else if(['run','shell','formatter'].includes(process.argv[2])){
  try{
-  const {roots,id}=JSON.parse(process.argv[3]);
+  const {lease,command,args,env}=payload();
+  const {roots,id}=JSON.parse(lease);
   const options={writableDirs:roots.map(directory),writeSid:workspaceWriteSid(directory(id))};
-  process.exitCode=await confined(options,process.argv[4],process.argv.slice(5),'inherit');
+  process.exitCode=await confined(options,command,args,'inherit',env);
  }catch(error){
   // DSH's native runner signature keeps sandbox setup failures separate
   // from a real tool exit. Never retry an unrestricted child.

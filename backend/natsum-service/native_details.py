@@ -105,7 +105,8 @@ def bash_output(turns,p):
     for turn in reversed(turns):
         for tool in reversed(turn.get('tools') or []):
             name=str(tool.get('name','')).lower()
-            if name not in ('bash','shell','commandexecution','exec_command','terminal','run_shell_command','shell_command'):continue
+            if name not in ('bash','shell','commandexecution','exec_command','terminal','run_shell_command',
+                            'shell_command','powershell','pwsh','mcp__natsum_shell__powershell'):continue
             args=tool_input(tool)
             result=tool.get('result')
             meta=result if isinstance(result,dict) else {}
