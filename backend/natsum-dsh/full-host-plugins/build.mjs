@@ -53,7 +53,7 @@ export function apply(ctx,config){ctx.typert.remotes.register(remoteContribution
   }}],
  });
  const output=result.outputFiles[0].text;await writeFile(outfile,output);
- built.push({name,path:relative(root,outfile),sha256:createHash('sha256').update(output).digest('hex'),dependencies:Object.fromEntries(dependencies)});
+ built.push({name,path:relative(root,outfile),sha256:createHash('sha256').update(output).digest('hex'),dependencies:Object.fromEntries([...dependencies].sort(([a],[b])=>a<b?-1:a>b?1:0))});
 }
 await writeFile(join(here,'BUILD.json'),JSON.stringify({sourceCommit:source.commit,sourceVersion:source.version,
  compilerAdaptations:[{kind:'external-ts-const-enum',source:'runtime/deps/dsh/node_modules/@deepseek-ai/cordis/src/fiber.ts',sha256:createHash('sha256').update(fiberSource).digest('hex'),values:fiberValues}],built},null,2)+'\n');

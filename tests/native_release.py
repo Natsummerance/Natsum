@@ -172,6 +172,29 @@ def adapters():
 
 def service():
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,timeout=1200)
+    if TARGET=='portable':
+        # Exercise the updater loaded from the installed zip with the actual
+        # verified tarball. Keep the app used for the next UI step untouched.
+        run(PYTHON,'-I','-B','-X','utf8','-c',
+            """import sys,tempfile
+from pathlib import Path
+res,asset=map(Path,sys.argv[1:3])
+version=sys.argv[3]
+sys.path[:0]=[str(res/'core.zip/backend/natsum-service'),sys.argv[4]]
+from install_cached import portable_identity,upgrade_portable
+from test_install_cached import example
+assert portable_identity(res.parent)==version
+with tempfile.TemporaryDirectory(dir=res.parent.parent) as work:
+    data=Path(work)/'data'
+    data.mkdir()
+    (data/'local').write_bytes(b'keep')
+    app=Path(work)/'Portable Natsum'
+    example(app,'0.0.1')
+    assert upgrade_portable(app,data,asset,version)
+    assert portable_identity(app)==version and (data/'local').read_bytes()==b'keep'
+    assert not upgrade_portable(app,data,asset,version)
+print('Verified native portable upgrade',version)
+""",RESOURCES,ASSET,VERSION,TESTS,timeout=300)
 
 
 def ui():

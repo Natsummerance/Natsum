@@ -132,7 +132,7 @@ async function siteCall<T>(
     envelope = null;
   }
   if (!response.ok) {
-    throw new SiteError(response.status, envelope?.error?.message ?? "Deeksuck 请求失败");
+    throw new SiteError(response.status, envelope?.error?.message ?? "DeekSuck 请求失败");
   }
   return envelope?.value as T;
 }

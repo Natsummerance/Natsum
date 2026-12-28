@@ -260,7 +260,7 @@ class MemberReconnect(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(5):
             while not server.started:await asyncio.sleep(.025)
 
-    async def desktop(self,uid):
+    async def desktop(self,uid,frontend=None):
         native=self.native
         account=native.DeekSuckBridge(self.port)
         account.target=lambda:{'url':self.origin,'scheme':'http','host':'127.0.0.1','port':self.port,'prefix':''}
@@ -272,7 +272,7 @@ class MemberReconnect(unittest.IsolatedAsyncioTestCase):
         ws=native.Workspace(str(work))
         self.addCleanup(ws.close)
         port=native.port()
-        server=native.Server(port,ws,f'http://127.0.0.1:{port}',deeksuck=account,
+        server=native.Server(port,ws,f'http://127.0.0.1:{port}',deeksuck=account,frontend=frontend,
                              omlx=SimpleNamespace(finish=lambda *_:None))
         server.data_root=profile
         server.history=native.History(str(profile/'history.sqlite'),ws.root,None)
@@ -296,6 +296,53 @@ class MemberReconnect(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(15):
             while not binding.state(account,token)['online']:await asyncio.sleep(.05)
         return binding.state(account,token)['deviceId'],marker
+
+    async def test_ws_cache_follows_only_the_authenticated_desktop_revision(self):
+        site_root=Path(self.temp.name)/'web'
+        desktop_root=Path(self.temp.name)/'desktop'
+        self.relay.frontend=site_root
+        module='assets/dumps/plugins.js'
+        binary=b'/* local synthetic Gloom plug-in */'
+        digest=hashlib.sha256(binary).hexdigest()
+        html=f'<html><head><meta name="natsum-module" content="/{module} {digest}"></head><body>app</body></html>'
+        for root in (site_root,desktop_root):
+            (root/module).parent.mkdir(parents=True)
+            (root/module).write_bytes(binary)
+            (root/'natsum.html').write_text(html)
+        view=self.native.Workspace(str(desktop_root))
+        self.addCleanup(view.close)
+        did,_=await self.desktop(2,view)
+        prefix='/natsum/devices/'+did+'/'
+        first,other=self.login(2),self.login(3)
+        before=await self.client.get(prefix+module,headers=first)
+        self.assertEqual(before.content,binary)
+        self.assertNotEqual(before.headers.get('x-pocket-cache'),'matched-frontend')
+        self.assertEqual((await self.client.get(prefix,headers=first)).status_code,200)
+        hit=await self.client.get(prefix+module,headers=first)
+        self.assertEqual(hit.content,binary)
+        self.assertEqual(hit.headers.get('x-pocket-cache'),'matched-frontend')
+        self.assertEqual((await self.client.get(prefix+module,headers=other)).status_code,404)
+        cached=await self.client.get(prefix+module,headers={**first,'if-none-match':hit.headers['etag']})
+        self.assertEqual(cached.status_code,304)
+        (site_root/'natsum.html').write_text(html+'<!-- newer build -->')
+        (site_root/module).write_bytes(b'/* later desktop */')
+        after=await self.client.get(prefix+module,headers=first)
+        self.assertEqual(after.content,binary)
+        self.assertNotEqual(after.headers.get('x-pocket-cache'),'matched-frontend')
+
+    async def test_unresponsive_desktop_obeys_the_probe_timeout_and_releases_request(self):
+        from backend.natsum_pocket_link import Connection
+        packets=[]
+        ws=SimpleNamespace(send_json=AsyncMock(side_effect=lambda data:packets.append(data['op'])))
+        relay=SimpleNamespace(check_binding=lambda _:None,auth=lambda _:'test',links={})
+        link=relay.links['fixture']=Connection(relay,{'id':'fixture'},ws)
+        async with httpx.AsyncClient(transport=link,timeout=.02) as client:
+            async with asyncio.timeout(2):
+                with self.assertRaises(httpx.ReadTimeout):
+                    await client.get('http://127.0.0.1/check',headers={'x-natsum-remote-auth':'test'})
+        self.assertEqual(link.waiters,{})
+        self.assertEqual(packets,['request','end','cancel'])
+
 
     async def test_identical_installation_and_session_ids_across_transport_loss(self):
         a,first=await self.desktop(2)

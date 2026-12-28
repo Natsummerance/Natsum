@@ -323,7 +323,7 @@ export function BrowserSettingsSection({
             {intl.formatMessage({ id: "settings.browser.open.section" })}
           </div>
           <SettingsGroupCard>
-            <FileTreeHtmlOpenSetting />
+            <FileTreeHtmlOpenSetting compact={!!browserResearch} />
           </SettingsGroupCard>
         </section>
       ) : null}
@@ -374,9 +374,11 @@ export function BrowserSettingsSection({
             <SettingsRow
               searchId="settings.browser.import.title"
               label={intl.formatMessage({ id: "settings.browser.import.title" })}
-              description={intl.formatMessage({
-                id: "settings.browser.import.description",
-              })}
+              description={
+                browserResearch
+                  ? undefined
+                  : intl.formatMessage({ id: "settings.browser.import.description" })
+              }
               control={
                 <BrowserOperationButton
                   operation="import"
@@ -401,9 +403,11 @@ export function BrowserSettingsSection({
             label={intl.formatMessage({
               id: "settings.browser.clearCache.title",
             })}
-            description={intl.formatMessage({
-              id: "settings.browser.clearCache.description",
-            })}
+            description={
+              browserResearch
+                ? undefined
+                : intl.formatMessage({ id: "settings.browser.clearCache.description" })
+            }
             control={
               <BrowserOperationButton
                 operation="clear-cache"
@@ -422,9 +426,11 @@ export function BrowserSettingsSection({
             label={intl.formatMessage({
               id: "settings.browser.clearAll.title",
             })}
-            description={intl.formatMessage({
-              id: "settings.browser.clearAll.description",
-            })}
+            description={
+              browserResearch
+                ? undefined
+                : intl.formatMessage({ id: "settings.browser.clearAll.description" })
+            }
             control={
               <BrowserOperationButton
                 operation="clear-all"

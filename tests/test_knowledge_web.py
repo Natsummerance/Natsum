@@ -1,0 +1,152 @@
+"""Public evidence, chapter boundaries and the private Tor transport."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import socket
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend/natsum-service"))
+from knowledge import web, web_evidence as evidence, tor, dns
+from knowledge.documents import Document, Segment
+
+
+class WebScope(unittest.TestCase):
+    def test_scope_and_numbered_chapters(self):
+        url='https://example.org/book'
+        links=[('第一章 雾港','/1?utm_campaign=social'),('第一章 雾港','/1'),
+               ('第二章 明灯','/2#p'),('第一章','https://other.example.org/1'),
+               ('第三章','https://example.net/3')]
+        def choose(first=1,last=2):
+            return web.chapters(SimpleNamespace(links=links),url,first,last)
+        self.assertEqual([link for link,_ in choose()],['https://example.org/1','https://example.org/2'])
+        for start,end in ((0,1),(1,3),(1,301),(3,2),(True,1)):
+            with self.assertRaises(ValueError):choose(start,end)
+        links.append(('第二章 另一卷','/3'))
+        with self.assertRaisesRegex(ValueError,'多个链接'):choose()
+        links[:]=[('第一章','/all#first'),('第二章','/all#second')]
+        with self.assertRaisesRegex(ValueError,'共用'):choose()
+
+    def test_public_connection_rechecks_the_entire_dns_answer(self):
+        for address in ('127.0.0.1','::1','::ffff:10.0.0.1','169.254.169.254','192.168.1.8','172.16.0.2'):
+            records=[(2,1,0,'',(ip,443)) for ip in ('1.1.1.1',address)]
+            with patch.object(dns,'addresses',return_value=records),patch.object(socket,'socket') as conn:
+                with self.assertRaisesRegex(ValueError,'非公网'):web.direct('example.org',443,5)
+                conn.assert_not_called()
+
+    def test_no_public_fallback_or_credential_disclosure(self):
+        for q in ('site:internal.example.local','site:10.1.2.3','user@test.example','password=demo',
+                  'file:///Users/demo/test','http://name:pwd@site.tld','site:'+urlsplit(tor.INDEX).hostname):
+            with self.subTest(q=q), self.assertRaises(ValueError):web.public_query(q)
+        for url in ('http://site.test:81/', 'file://site.test/', 'https://site.test/?token=demo',
+                    'http://foo.local/', 'https://name@site.test/', tor.INDEX):
+            with self.assertRaises(ValueError):web.canonical(url)
+        self.assertEqual(web.canonical('https://docs.site.test/文?x=9&utm_source=ref#frag',['site.test']),
+                         'https://docs.site.test/%E6%96%87?x=9')
+
+
+class Evidence(unittest.TestCase):
+    def test_multiple_passages_then_follow_up_and_store_only_the_sources(self):
+        urls=['https://papers.example/'+str(i) for i in range(6)]
+        def get(url,**kw):
+            return web.Page(url,b'body','html','utf-8','2026-01-01','')
+        def parse(page):
+            if page.url==urls[0]:
+                parts=['catalogue brass lighthouse','signal white egret','fog in the harbour']
+            elif page.url==urls[4]:
+                parts=['navigator log east']
+            elif page.url==urls[5]:
+                parts=['signal white egret']
+            else:
+                parts=['taxes and letters']
+            return Document('book','html',[Segment(i,i,'part '+str(i),3+i,1,text+' '*8+'x '*45)
+                                           for i,text in enumerate(parts)],[])
+        def rank(q,docs):
+            return [.96 if 'signal white' in d or 'navigator log' in d else .001 for d in docs]
+        engine=SimpleNamespace(name='ranker',rerank=rank)
+        with patch.object(web,'discover',return_value=[{'title':'snippet','url':u} for u in urls]),\
+             patch.object(web,'fetch',side_effect=get),patch.object(web,'page_document',side_effect=parse):
+            report,pages=web.research('brass lighthouse',questions=['navigator log'],encoder=engine,limit=2)
+        self.assertEqual({p.url for p,_ in pages},{urls[0],urls[4]})
+        result=next(r for r in report['items'] if r['url']==urls[0])
+        self.assertEqual((result['page'],result['section']),(4,'part 1'))
+        self.assertIn('signal white egret',result['excerpt'])
+        self.assertTrue(set(r['url'] for r in report['leads']).isdisjoint(r['url'] for r in report['items']))
+        self.assertNotIn('snippet',str(report))
+
+    def test_embedding_batches_are_atomic_and_cancelled_queries_do_not_finish(self):
+        parts=[evidence.Passage(str(i),'name','date','brass key','section',i,.35) for i in range(37)]
+        calls=[]
+        def encode(docs):
+            calls.append(len(docs))
+            return [[0.,1.] for _ in docs]
+        engine=SimpleNamespace(name='embedder',rerank=lambda q,d:None,query=lambda q:[0.,1.],embed=encode)
+        self.assertEqual(evidence.semantic('key',parts,engine,lambda:False),([1.]*37,False))
+        self.assertEqual(calls,[16,16,5])
+        engine.rerank=lambda q,docs:[1.]*len(docs) if len(docs)==16 else [float('nan')]*len(docs)
+        self.assertEqual(evidence.semantic('key',parts,engine,lambda:False),([],False))
+        with self.assertRaises(InterruptedError):evidence.semantic('key',parts,engine,lambda:True)
+
+
+class PrivateTransport(unittest.TestCase):
+    def test_archive_and_extracted_component_checks(self):
+        with TemporaryDirectory() as root:
+            root=Path(root)
+            package=root/'pack.tgz'
+            file='data/geoip'
+            sample=b'local fixture'
+            spec={'files':{file:sha256(sample).hexdigest()},'sha256':'0'*64}
+            with tarfile.open(package,'w:gz') as archive:
+                entry=tarfile.TarInfo(file)
+                entry.size=len(sample)
+                archive.addfile(entry,io.BytesIO(b'x'*len(sample)))
+            with patch.object(tor,'SPEC',spec):
+                with self.assertRaisesRegex(ValueError,'安装包校验失败'):tor.unpack(package,root)
+                spec['sha256']=sha256(package.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError,'组件校验失败'):tor.unpack(package,root)
+                (root/'receipt.json').write_text(json.dumps(spec))
+                with self.assertRaisesRegex(ValueError,'已更改'):tor._verify(root)
+                (root/file).write_bytes(sample)
+                tor._verify(root)
+
+    def test_onion_over_loopback_socks_remote_name_only(self):
+        name=urlsplit(tor.INDEX).hostname.encode('ascii')
+        def serve(sock):
+            conn,_=sock.accept()
+            with conn:
+                conn.settimeout(4)
+                self.assertEqual(tor._recv(conn,3),b'\x05\x01\x00')
+                conn.sendall(b'\x05\x00')
+                self.assertEqual(tor._recv(conn,5),b'\x05\x01\x00\x03'+bytes([len(name)]))
+                self.assertEqual(tor._recv(conn,len(name)+2),name+b'\x00\x50')
+                conn.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x50')
+                request=b''
+                while b'\r\n\r\n' not in request:
+                    piece=conn.recv(4096)
+                    if not piece:break
+                    request+=piece
+                self.assertIn(b'Host: '+name+b'\r\n',request)
+                conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\nfixture')
+        with TemporaryDirectory() as root,socket.socket() as sock,ThreadPoolExecutor(1) as pool:
+            transport=tor.Onion(root)
+            sock.bind(('127.0.0.1',0))
+            sock.settimeout(5)
+            sock.listen()
+            transport.port=sock.getsockname()[1]
+            transport.state='ready'
+            future=pool.submit(serve,sock)
+            with patch.object(socket,'getaddrinfo',side_effect=AssertionError('public DNS')):
+                page=web.fetch(tor.INDEX,transport=transport,timeout=4)
+                self.assertEqual(page.data,b'fixture')
+                with self.assertRaises(ValueError):web.fetch('https://example.org/',transport=transport)
+            future.result(6)
+
+
+if __name__=='__main__':unittest.main()

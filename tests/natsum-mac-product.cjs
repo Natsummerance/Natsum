@@ -365,8 +365,12 @@ async function main(){
           await delay(150)
         }
         assert.equal((await call('natsum/knowledge',{op:'browser'})).enabled,enabled)
+        await page.waitForFunction(next=>{
+          const el=document.querySelector('[role="switch"][aria-label="启用浏览器控制"]')
+          return el?.getAttribute('aria-checked')===String(next)&&!el.disabled
+        },enabled,{timeout:8000})
         assert(!/安装扩展|安装插件|chrome:\/\/extensions/.test(await page.locator('body').innerText()))
-        if(out)await page.screenshot({path:path.join(out,'browser-'+enabled+'.png')})
+        if(out)await page.screenshot({path:path.join(out,'browser-'+enabled+'.png'),animations:'disabled'})
         await page.getByTestId('settings-section-nav-computerUse').first().click({timeout:6000})
         const computer=page.getByTestId('computer-control-toggle')
         await computer.waitFor({timeout:6000})
@@ -378,7 +382,7 @@ async function main(){
           await page.getByText('辅助功能',{exact:true}).first().waitFor({timeout:4000})
           await page.getByText('屏幕录制',{exact:true}).first().waitFor({timeout:4000})
         }
-        if(out)await page.screenshot({path:path.join(out,'computer-'+enabled+'.png')})
+        if(out)await page.screenshot({path:path.join(out,'computer-'+enabled+'.png'),animations:'disabled'})
         await page.getByText('返回工作区',{exact:true}).first().click()
       }
       await prefs(true)

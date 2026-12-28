@@ -61,6 +61,11 @@ class ZCodeGoalTests(unittest.TestCase):
             actor.close()
         self.assertEqual(self.rpc('queryCommandResult', key=key)['status'], 'accepted')
         self.assertFalse(self.server.native_services._actors(self.sid, 'zcode'))
+        # A late refresh from the Gloom host must also stay model-free.
+        owner=self.server.native_services.protocol_owner
+        snapshot=owner.request({'principal':None},'session/read',{'sessionId':self.sid},self.bridge)
+        self.assertEqual(snapshot['session']['sessionId'],self.sid)
+        self.assertFalse(self.server.native_services._actors(self.sid,'zcode'))
         probe = self.rpc('queryConversationCommandsV4', commands=[dict(missing, sessionId=None)], clock=True)
         self.assertTrue(probe['clock']['instanceId'])
         self.assertGreaterEqual(probe['clock']['sentAt'], probe['clock']['receivedAt'])

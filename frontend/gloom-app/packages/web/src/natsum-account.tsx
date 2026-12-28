@@ -67,7 +67,7 @@ export function createDeekSuckSession(enabled:boolean){
 }
 async function remoteState(params:object):Promise<RemoteState> {
   const state=await localValue<RemoteState>("remote",params);
-  if(typeof state?.enabled!=="boolean"||typeof state.online!=="boolean"||typeof state.deviceName!=="string")throw Error("Deeksuck 远控返回了无效状态");
+  if(typeof state?.enabled!=="boolean"||typeof state.online!=="boolean"||typeof state.deviceName!=="string")throw Error("DeekSuck 远控返回了无效状态");
   return state;
 }
 function RemoteStatus({open,runtime,signedIn}:{open:boolean;runtime?:Runtime;signedIn:boolean}) {
@@ -82,7 +82,7 @@ function RemoteStatus({open,runtime,signedIn}:{open:boolean;runtime?:Runtime;sig
       if(reading||disposed)return;reading=true;clearTimeout(timer);
       const version=revision.current;
       try{const next=await remoteState({op:"status"});if(!disposed&&version===revision.current){setState(next);setError("");}}
-      catch(reason){if(!disposed&&version===revision.current)setError(reason instanceof Error?reason.message:"Deeksuck 远控状态读取失败");}
+      catch(reason){if(!disposed&&version===revision.current)setError(reason instanceof Error?reason.message:"DeekSuck 远控状态读取失败");}
       finally{reading=false;}
       if(!disposed)timer=setTimeout(()=>void read(),2000);
     }
@@ -98,7 +98,7 @@ function RemoteStatus({open,runtime,signedIn}:{open:boolean;runtime?:Runtime;sig
     setBusy(true);setError("");
     const version=++revision.current;
     try{const next=await remoteState({op,...(op==="enable"?{provider:"DeekSuck",model}:{})});if(version===revision.current)setState(next);}
-    catch(reason){setError(reason instanceof Error?reason.message:"Deeksuck 远控状态未更新");}
+    catch(reason){setError(reason instanceof Error?reason.message:"DeekSuck 远控状态未更新");}
     finally{setBusy(false);}
   }
   const problem=error||(state?.failed||state?.direct&&!state.online?state.reason:"");
@@ -129,7 +129,7 @@ async function account(action: string, payload: object = {}) {
     body: JSON.stringify(payload), signal: AbortSignal.timeout(45000),
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(body?.error?.message ?? "Deeksuck 连接失败");
+  if (!response.ok) throw new Error(body?.error?.message ?? "DeekSuck 连接失败");
   return body.value;
 }
 
@@ -184,7 +184,7 @@ function DeeksuckLoginForm({onUser,initialize,onInitialize}:{
       setMode("login");setPassword("");setConfirmPassword("");setInvitationCode("");
       setNotice(mode==="setup"?"初始化完成，请登录。":"注册成功，请登录。");
     } catch(failure) {
-      setError(failure instanceof Error?failure.message:"Deeksuck 连接失败");
+      setError(failure instanceof Error?failure.message:"DeekSuck 连接失败");
       passwordInput.current?.focus();
     } finally { setBusy(false); }
   }

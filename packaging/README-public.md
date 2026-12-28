@@ -1,6 +1,6 @@
-# Natsum 0.2.19 桌面版
+# Natsum 0.2.20 桌面版
 
-[GitHub 正式版与 SHA256SUMS.txt](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 概览国内下载](https://ai.iphone5.cn/#overview) · [Pocket](https://ai.iphone5.cn/natsum/) · [本版验收范围](../reports/natsum-0.2.19-desktop.md)
+[GitHub 正式版与 SHA256SUMS.txt](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 概览国内下载](https://ai.iphone5.cn/#overview) · [Pocket](https://ai.iphone5.cn/natsum/) · [本机知识库与检索](../docs/本机知识库与检索.md)
 
 ## 选择安装包
 
@@ -8,11 +8,11 @@
 
 | 系统 | 文件 | 安装和启动 |
 | --- | --- | --- |
-| macOS 13.5+，Apple 芯片 | `Natsum-0.2.19-macOS-arm64.dmg` | 打开磁盘映像，将 Natsum 拖到「应用程序」，从该目录启动。 |
-| macOS 13.5+，Intel | `Natsum-0.2.19-macOS-x64.dmg` | 同上。可在「关于本机」中查看芯片或处理器。 |
-| Windows 10 及以上，x64 | `Natsum-0.2.19-Windows-x64-Setup.exe` | 双击安装。默认装入 `%LOCALAPPDATA%\Programs\Natsum`，安装结束后自动打开，也可从开始菜单启动。无需 WSL。 |
-| Linux x86_64，Debian 12、Ubuntu 22.04 及后续兼容版本 | `Natsum-0.2.19-linux-amd64.deb` | 在下载目录运行 `sudo apt install ./Natsum-0.2.19-linux-amd64.deb`，从应用菜单或 `natsum` 启动。 |
-| 其他兼容 Linux x86_64 桌面环境 | `Natsum-0.2.19-linux-amd64.tar.gz` | 解压到用户可写目录，保留可执行权限，运行 `./Natsum/natsum`。 |
+| macOS 13.5+，Apple 芯片 | `Natsum-0.2.20-macOS-arm64.dmg` | 打开磁盘映像，将 Natsum 拖到「应用程序」，从该目录启动。 |
+| macOS 13.5+，Intel | `Natsum-0.2.20-macOS-x64.dmg` | 同上。可在「关于本机」中查看芯片或处理器。 |
+| Windows 10 及以上，x64 | `Natsum-0.2.20-Windows-x64-Setup.exe` | 双击安装。优先选择空间充足、可写的非系统 NTFS 盘，安装时可以改目录。安装结束后自动打开，也可从开始菜单启动。无需 WSL。 |
+| Linux x86_64，Debian 12、Ubuntu 22.04 及后续兼容版本 | `Natsum-0.2.20-linux-amd64.deb` | 在下载目录运行 `sudo apt install ./Natsum-0.2.20-linux-amd64.deb`，从应用菜单或 `natsum` 启动。 |
+| 其他兼容 Linux x86_64 桌面环境 | `Natsum-0.2.20-linux-amd64.tar.gz` | 解压到用户可写目录，保留可执行权限，运行 `./Natsum/natsum`。 |
 
 Linux 需要 glibc 2.35+、libstdc++、GTK 3、libcurl4、NSS、图形与音频等桌面运行库。`.deb` 的依赖列表见 [release.py](release.py)。通用包还需要系统允许普通用户创建用户命名空间。系统限制该能力时，请优先使用适配发行版的 `.deb`，保留 Chromium 沙箱。
 
@@ -26,9 +26,10 @@ Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随包提供。Claude Code 是�
 
 ## 版本更新与签名
 
-0.2.19 会在启动后和运行期间自动检查稳定版。唤醒或切回窗口时，仅在到期后补查。也可从应用菜单或「帮助」选择「检查更新」。检测使用 [DeekSuck 发布目录](https://ai.iphone5.cn/api/natsum/downloads) 与 [GitHub Releases](https://github.com/Natsummerance/Natsum/releases)，按平台、处理器和安装包类型选择文件。
+0.2.20 会在启动后和运行期间自动检查稳定版。唤醒或切回窗口时，仅在到期后补查。也可从应用菜单或「帮助」选择「检查更新」。检测使用 [DeekSuck 发布目录](https://ai.iphone5.cn/api/natsum/downloads) 与 [GitHub Releases](https://github.com/Natsummerance/Natsum/releases)，按平台、处理器和安装包类型选择文件。
 
-- 开启「自动下载更新」后，客户端在后台下载并核对文件大小和 SHA-256。选择「显示安装包」会定位已校验的文件。Windows 和 Linux 由用户在任务结束、退出应用后安装或替换。
+- 开启「自动更新」后，客户端在后台下载并核对文件大小和 SHA-256。在 Windows、安装到「应用程序」的 Mac、Linux 通用包上，正常退出且本机任务结束后交给安装程序。也可单击「安装更新」。Linux DEB 使用系统安装程序，可能需要授权。
+- 0.2.19 可检测本版。如果旧界面显示「显示安装包」，需打开该文件进行本次升级。
 - 安装在 `/Applications/Natsum.app` 的 Mac 客户端开启上述选项后，也可在应用和服务完全退出时由后台代理更新。代理另行核对官方清单、应用签名、版本、构建号和内置归档。运行中的任务不会因更新而被强制重启。
 - 手动安装前可将下载文件的 SHA-256 与同版 `SHA256SUMS.txt` 对照。Mac 采用本地临时签名（ad hoc），未获 Apple 公证。Windows 安装包未使用商业代码签名证书。系统可能提示无法验证发布者。
 
@@ -56,16 +57,18 @@ Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随包提供。Claude Code 是�
 | 系统 | 数据目录 |
 | --- | --- |
 | macOS | `~/Library/Application Support/Natsum/` |
-| Windows | `%LOCALAPPDATA%\Natsum\` |
+| Windows | 新装通常为所选盘下的 `Natsum\Runtime`。升级沿用原位置，目录索引在 `%LOCALAPPDATA%\Natsum.Desktop`。 |
 | Linux | `$XDG_DATA_HOME/Natsum/`，默认 `~/.local/share/Natsum/` |
 
-在设置中可以修改本机服务地址。oMLX 默认使用 `http://127.0.0.1:8000`，模型需在服务中加载。独立 Splash 通过 `/v1/models` 和 `/status` 提供可用模型信息。未指定独立地址时，使用 oMLX 管理的 Splash 条目。Windows 或 Linux 上也可使用映射到本机回环端口的兼容服务。
+会话、内核状态和知识库由本机的 `.natsum` 管理。Windows 的「常规」可分别选择应用、会话与知识库、插件的位置。修改后重启生效。关闭中的任务会延后迁移。
+
+在「模型设置」可以添加个人 API、编辑模型并试连。在设置中可以修改本机服务地址。oMLX 默认使用 `http://127.0.0.1:8000`，模型需在服务中加载。独立 Splash 通过 `/v1/models` 和 `/status` 提供可用模型信息。未指定独立地址时，使用 oMLX 管理的 Splash 条目。Windows 或 Linux 上也可使用映射到本机回环端口的兼容服务。
 
 DeekSuck 默认连接 `https://ai.iphone5.cn`。套餐、充值和用量取自当前站点的账号服务。本机模型的用量单独统计。可在设置中指定自己的 HTTPS 站点或回环服务。明确选择自建本机账号服务时，应用可按需启动随包的 DeekSuck 与 New API，首次使用需自行创建本地管理员。
 
 压缩和自动标题共用 9B 辅助服务。本站模型使用同一会员会话访问本站辅助服务，本机模型依赖已有的本机辅助服务。辅助失败时保留原记录。内核自行决定压缩切点。模型预算与思考档位参考 Pi 的安全投影，详见 [9B 辅助与 Pi 预算](../docs/9B辅助与Pi预算.md)。
 
-登录后选择本站模型并启用远控，电脑通过 Chisel 主动连接网站。手机用同一账号打开 [Pocket](https://ai.iphone5.cn/natsum/)，多台电脑从「我的 Natsum」选择。本站管理员 ID 1 默认直连站点主机。断网或刷新后重新连接会同步任务进度、权限和计划状态。请保持电脑及服务在线。
+登录后选择本站模型并启用远控，电脑使用随包运行时建立同账号加密连接。旧站点兼容通道仍可协商使用 Chisel。手机用同一账号打开 [Pocket](https://ai.iphone5.cn/natsum/)，多台电脑从「我的 Natsum」选择。本站管理员 ID 1 默认直连站点主机。断网或刷新后重新连接会同步任务进度、权限和计划状态。请保持电脑及服务在线。
 
 电脑切换到本机模型、退出账号或禁用远控会断开对应的设备隧道。远程设备按账号隔离。**同一系统用户的本机工作区和历史会话在换绑后保留，新绑定的账号可从 Pocket 访问这些数据。** 独立直连入口使用 [DSH Pocket 网关](../backend/natsum-pocket/README.md)的设备配对。
 
@@ -92,7 +95,7 @@ npm ci --prefix runtime/deps/dsh --include=optional --ignore-scripts --no-audit 
 
 - `restore-source.py` 只恢复固定修订的 ZCode 源码。另按 [upstream-lock.json](../docs/upstream-lock.json) 准备 `upstream/codex`、`upstream/dsh`、`upstream/opencode` 和 `upstream/loop`，打包时需读取各目录中的 `LICENSE`。
 - ZCode 的发布运行时单独放在 `runtime/deps/zcode/`。使用 [ZCode 文件锁](../docs/zcode-runtime-lock.json) 标明的官方应用 `Contents/Resources/glm` 及对应来源记录，包含 `zcode.cjs`、`provider`、`packages`、`LICENSE` 和 `SOURCE.json`。打包器校验入口和供应商文件，再按目标架构替换 sharp、libvips 及 koffi 依赖。原始来源记录中的 `darwin-arm64` 只指输入包。
-- 从同版 Release 获取 `Natsum-0.2.19-local-services-source.tar.gz` 并解压。下面的 `NEW_API` 要指向和 [new-api-source.json](../backend/natsum-deeksuck/new-api-source.json) 文件清单匹配的源码根目录。
+- 从同版 Release 获取 `Natsum-0.2.20-local-services-source.tar.gz` 并解压。下面的 `NEW_API` 要指向和 [new-api-source.json](../backend/natsum-deeksuck/new-api-source.json) 文件清单匹配的源码根目录。
 - Windows 构建使用微软 Visual Studio 2022 的 x64 桌面 CRT。来源和文件哈希见[运行库清单](windows-vc-runtime.json)。打包者须具备对应许可，并遵守[微软再分发条款](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)。安装包保留[组件声明](windows-vc-runtime.txt)。不需要用户另行运行系统安装程序。
 - Windows 版 Loop 由固定提交及补丁交叉编译。先按 [Loop Windows 构建说明](ports/loop-win32.md)准备工具链与源码，运行 `python3 packaging/ports/build_loop_win32.py --source upstream/loop` 生成 `.release/cache/loop-win32-x64.exe`。
 
@@ -122,5 +125,7 @@ python3 packaging/release.py linux
 ```
 
 `desktop_assets.py` 从[锁定来源](../docs/desktop-assets-lock.json)获取各平台的运行环境和原生依赖，省略 `--fetch` 时只检查缓存。公共账号依赖来自 `runtime/py-services/darwin-arm64-cp313/`，各平台单独装入匹配的二进制扩展。每个 `.release/desktop/<target>` 必须是尚不存在的新目录。`build()` 会构建 Web、Pocket、适配器及原生 Electron 窗口，不启动客户端。
+
+仅复用已验收的整套运行环境时，可在 `audit-release.py` 增加 `--locked-runtime`。该路径核对[发布来源与完整目录摘要](../docs/desktop-runtimes-lock.json)，要求原生依赖清单、内核归档每个字节、Python、Node、工具及许可证均与已发布包一致。内核或依赖有变动时使用上面的上游缓存审核流程。
 
 `release.py linux` 生成 DEB 和通用包，也可用 `deb` 或 `portable` 单独生成。Windows 交叉构建的 `--wine` 参数仅用于发行机上的 PE 资源编辑器。成品位于 `.release/artifacts/`。发布前需生成同版 `SHA256SUMS.txt`，同时提供对应源码、许可与声明。正式发布并同步国内渠道后可按[更新验收说明](../tests/natsum-updates.md)核对目录。许可和来源见 [NOTICE](../NOTICE.md)。

@@ -511,6 +511,31 @@ class NativeProtocolOwner:
             if service.sessions.get(sid,{}).get('nativeDeleted'):raise ModelError(404,'native_session_deleted','原生会话已永久删除，请新建会话')
         if not isinstance(sid, str):
             raise ModelError(400, 'invalid_session', '原生会话请求缺少标识')
+        if method=='session/read':
+            # The original host may request a final snapshot after the turn
+            # has settled. A snapshot must never reopen the sampling process.
+            from native_storage import NativeStorage
+            with NativeStorage(server).lock:
+                descriptor=service.sessions.get(sid,{})
+                if descriptor.get('nativeDeleted'):
+                    raise ModelError(404,'native_session_deleted','原生会话已永久删除')
+                if descriptor.get('nativeCommandOwner') not in (None,self._command_owner(client)):
+                    raise ModelError(403,'native_client_owner','原生会话不属于当前已验证账号')
+                if descriptor.get('executor')=='zcode' and descriptor.get('nativeSessionId'):
+                    wire=self._native_workspace(body,sid)
+                    wire['sessionId']=descriptor['nativeSessionId']
+                    actor=service._read_zcode_actor({'sessionId':sid,'residency':body.get('residency')},
+                                                    share_session=wire['sessionId'])
+                    try:
+                        if getattr(actor,'read_only',False):
+                            actor.request('session/resume',{'sessionId':wire['sessionId']})
+                            result=actor.request(method,wire)
+                        else:
+                            result=actor.request('natsum/host/rpc',{'method':method,'params':wire})
+                        return self._view(result,sid)
+                    finally:
+                        if getattr(actor,'read_only',False):actor.close()
+
         selection = command.get('modelSelection')
         if selection is None and isinstance(command.get('model'),dict):selection=command['model']
         switch_model=method in ('session/setModel','session/setThoughtLevel') or method=='v4/command' and body.get('type')=='switchModelConfig'

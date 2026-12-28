@@ -1,0 +1,35 @@
+{
+  "release": "https://github.com/Natsummerance/Natsum/releases/tag/v0.2.19",
+  "desktopAssets": "a982b058cad564b4fcfe63fd81054387d79ad1f42d9ca513a623b34393463c37",
+  "platforms": {
+    "darwin-arm64": {
+      "source": "Natsum-0.2.19-macOS-arm64.dmg",
+      "sourceSha256": "aa3161f97553e219fcffc8bd27fc8be32d119dae814bd7125050e96752689469",
+      "kernels": "510d6900dbbc28859b0a0f75e40a4d13cb39c94f172625d8c220d607d4420ee1",
+      "runtime": "a53b258249133ccf317eb7f83f3fe54bf967d44fdfa52608735af76dac9ac329",
+      "newApi": "401a123abcc516d3bcea7693a0919cc611a35d11f4465a4d3b12be3071c9aab9"
+    },
+    "darwin-x64": {
+      "source": "Natsum-0.2.19-macOS-x64.dmg",
+      "sourceSha256": "e2b3942db386dbcee1e79419e2de0c3bb67e602ee435ceeb0742ac06b1c4098b",
+      "kernels": "c2f1dfe4fac7954433d4ed4f5dcab1d79fd38530459a5a470722136241960ef6",
+      "runtime": "b9e3722cf92b8141ed9a550552e9a706a270116c3ffd1729e11054e0fd4248a9",
+      "newApi": "c1813ff5917142ca86b44be2e23c3bb79b444fd8116ce217ee544f4c3562bb04"
+    },
+    "linux-x64": {
+      "source": "Natsum-0.2.19-linux-amd64.tar.gz",
+      "sourceSha256": "577b12d958ed8b2e4a732d485b56cac96944c5102e3e320ea3a5a76dc8286898",
+      "kernels": "d21e19d6c459d8d24adeb8182063dadc4499865069d7a2edafdff5b6531961e4",
+      "runtime": "4d50025b5f49910ba49d76a9a3a7c9e1b5a91af2a4cd595e513001aedeef8283",
+      "newApi": "e54c3670fa188a6f0505f97a41b4af2e5cbcd201a7143951abf94e515ac8d03e"
+    },
+    "win32-x64": {
+      "source": "Natsum-0.2.19-Windows-x64-Setup.exe",
+      "sourceSha256": "cd00a44fa5fc8e1475cb2aa769cca201c0698241276ac78abcde6cdb6eb54477",
+      "kernels": "0ac9cfa6558d78fa8c52e46bc70ff516527434120fc86eae5a59829f9b338966",
+      "runtime": "b3a67d96efa8cdd5ab98d4db379f7b919bd1e17443f3f279940f8de70b984ffc",
+      "loop": "f3f242e566fe27e8347119673601f7b25df2a242bc4b020af0d3609ab3ef2461",
+      "newApi": "7ee7f5244b2481b6ea099966aa442a07093add7a3efa6b00ed061f97f649e6af"
+    }
+  }
+}

@@ -194,7 +194,7 @@ def main(argv=None):
                  *('backend/natsum-service/knowledge/'+name for name in (
                      '__init__.py','chapter.py','channels.py','documents.py','e5.mjs','library.py',
                      'browser.py','neural.py','packs.json','pdf.mjs','plugin.py','public-search.mjs',
-                     'relay.py','retrieval.py','store.py','tools.py','tor.py','tor-sources.json','web.py','dns.py'))]
+                     'relay.py','retrieval.py','store.py','tools.py','tor.py','tor-sources.json','web.py','web_evidence.py','dns.py'))]
     if args.electron:
         required += ['frontend/gloom-app/packages/desktop/resources/chrome-extension/manifest.json']
     if any(path.endswith(('.onnx','.safetensors')) or '/tor-expert-bundle-' in path for path in files):

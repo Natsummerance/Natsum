@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.message import Message
-import hashlib
 import html
 import http.client
 import ipaddress
@@ -23,13 +22,14 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 from host_platform import node_executable
+from . import web_evidence
 from .documents import CHAPTER, MAX_BYTES, clean, parse
 from .chapter import label_id
 from .neural import gateway
 from .retrieval import normal, query_terms, terms
 
 AGENT='NatsumResearch/1.0 (+https://github.com/Natsummerance/Natsum)'
-SECRET=re.compile(r'\bBearer\s+\S+|\bsk-[\w-]{10,}|\beyJ[\w-]{12,}\.[\w-]+\.[\w-]+|\b[\w.+-]+@[\w.-]+\.\w+|://[^\s/]+@|(?:api[_-]?key|passwd|authorization|access_token|cookie|password|token)\s*[:=]|(?:^|\s)/(?:Users|etc|private|home|Volumes)/|[a-z]:[\\/]Users[\\/]|(?:localhost|127\.0\.0\.1|169\.254\.169\.254)(?::\d+|/)',re.I)
+SECRET=re.compile(r'\bBearer\s+\S+|\bsk-[\w-]{10,}|\beyJ[\w-]{12,}\.[\w-]+\.[\w-]+|\b[\w.+-]+@[\w.-]+\.\w+|://[^\s/]+@|(?:api[_-]?key|passwd|authorization|access_token|cookie|password|token)\s*[:=]|\bfile://|(?:^|[\s"\x27(])/(?:Users|etc|private|home|Volumes)/|[a-z]:[\\/]Users[\\/]|(?:localhost|127\.0\.0\.1|169\.254\.169\.254)(?::\d+|/)',re.I)
 PRIVATE=re.compile(r'(?i)\b[\w.-]+\.(?:onion|intranet|local|localdomain|localhost|internal|corp|lan|home|private)\b|\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|127\.\d{1,3})\.\d{1,3}\.\d{1,3}\b')
 LOCAL=re.compile(r'^(?:本地文档|local-docs)\s*[:：]',re.I)
 NOVEL=re.compile(r'小说|章回|第.{1,8}[回章]|原文|全文|公版|名著|维基文库|小说集|\b(?:novel|fiction|wikisource|chapter|public domain)\b',re.I)
@@ -373,21 +373,6 @@ def discover(query,*,questions=None,sites=None,limit=8,cancel=lambda:False):
     return selected
 
 
-def best_excerpt(doc,words):
-    best=(float('-inf'),None)
-    freq=Counter()
-    rows=[]
-    for p in doc.segments:
-        overlap=words & set(terms(p.body+' '+p.heading))
-        freq.update(overlap)
-        rows.append((p,overlap))
-    for p,overlap in rows:
-        score=sum(1/(1+freq[w]/len(rows)) for w in overlap)
-        score/=max(1,len(words))
-        if score>best[0]:best=score,p
-    return best
-
-
 def chapters(doc,url,first,last):
     if any(type(n)!=int for n in (first,last)) or first<1 or last<first or last-first>=300:
         raise ValueError('章节范围无效，每次最多 300 章')
@@ -423,15 +408,13 @@ def is_index(doc):
             len(doc.links)>=18 and sum(bool(CHAPTER.match(t)) for t,_ in doc.links)>=8 and text<4000)
 
 
-def open_candidate(item,sites,words,cancel,crawl):
+def open_candidate(item,sites,topics,cancel,crawl):
     page=fetch(item['url'],sites=sites,limit=12*1024**2,timeout=17,cancel=cancel,check=crawl.check)
     doc=page_document(page)
     if is_index(doc):
         return {'type':'index','url':page.url,'title':doc.title,
                 'chapters':sum(bool(CHAPTER.match(t)) for t,_ in doc.links)},None
-    score,p=best_excerpt(doc,words)
-    return {'type':'passage','title':doc.title or item['title'],'url':page.url,'excerpt':p.body,
-            'section':p.heading,'page':p.page,'retrievedAt':page.when,'lexical':round(score,4)},(page,doc)
+    return list(web_evidence.shortlist(page,doc,item['title'],topics)),(page,doc)
 
 
 def research(query,*,questions=None,sites=None,limit=5,encoder=None,cancel=lambda:False,crawl=None):
@@ -440,56 +423,36 @@ def research(query,*,questions=None,sites=None,limit=5,encoder=None,cancel=lambd
     pool=discover(query,questions=questions,sites=scope,limit=min(16,limit*2+2),cancel=cancel)
     if cancel():raise InterruptedError('已取消')
     crawl=crawl or Crawl(cancel)
-    words=set(query_terms(query))
-    opened=[]
+    topics=web_evidence.aspects(query,questions)
     documents={}
+    directories={}
     rejected=[]
-    seen=set()
-    # Expand the search only if the first frontier lacked enough real sources.
+    pools=[]
+    accepted,leads=[],[]
+    # A navigation page, a duplicate or a weak result does not count toward
+    # the requested number of sources. Only expand for missing evidence.
     for stage in (pool[:limit+2],pool[limit+2:]):
-        if len(documents)>=limit:break
+        if not stage or len(accepted)>=limit:break
+        candidates=[]
         with ThreadPoolExecutor(max_workers=4) as ex:
-            tasks=[(item,ex.submit(open_candidate,item,scope,words,cancel,crawl)) for item in stage]
+            tasks=[(item,ex.submit(open_candidate,item,scope,topics,cancel,crawl)) for item in stage]
             for item,future in tasks:
                 if cancel():raise InterruptedError('已取消')
-                try:row,data=future.result()
+                try:rows,data=future.result()
+                except InterruptedError:raise
                 except ERRORS as err:
                     rejected.append({'url':item['url'],'reason':str(err)[:100] if isinstance(err,ValueError) else '无法打开原文'})
                     continue
-                host=urlsplit(row['url']).hostname
-                if excluded and permitted(host,excluded):continue
-                if data:
-                    fingerprint=hashlib.sha256(normal(row['excerpt']).encode()).digest()
-                    if fingerprint in seen or row['url'] in documents:continue
-                    seen.add(fingerprint)
-                    documents[row['url']]=data
-                opened.append(row)
-    passages=[r for r in opened if r['type']=='passage']
-    calibrated=False
-    if encoder and encoder.name and passages:
-        try:
-            docs=[r['title']+'\n'+r['excerpt'] for r in passages[:12]]
-            values=encoder.rerank(query,docs)
-            calibrated=values is not None
-            if values is None:
-                q=encoder.query(query)
-                values=[sum(x*y for x,y in zip(q,vec)) for vec in encoder.embed(docs)]
-            for row,value in zip(passages,values):row['relevance']=round(value,5)
-        except (ValueError,OSError):pass
-    passages.sort(key=lambda x:-(x.get('relevance',0)+.55*x['lexical']))
-    leads=[]
-    accepted=[]
-    peak=max((r.get('relevance',0) for r in passages),default=0)
-    for row in passages:
-        # A domain index, weak semantic match or zero-overlap hit may still
-        # be useful for discovery. Never silently file it as source material.
-        score=row.get('relevance')
-        weak=(row['lexical']<=0 and (score is None or score<(.055 if calibrated else .83)))
-        if calibrated and score is not None and row['lexical']<.25:
-            weak=weak or score<min(.09,.1*peak)
-        if weak:leads.append({k:row[k] for k in ('url','title')})
-        elif len(accepted)<limit:accepted.append(row)
-    results={'untrusted':True,'items':accepted,'leads':leads[:6],'directories':[r for r in opened if r['type']=='index'][:4],
+                url=data[0].url if data else rows['url']
+                if excluded and permitted(urlsplit(url).hostname,excluded):continue
+                if not data:directories.setdefault(url,rows)
+                elif url not in documents:
+                    documents[url]=data
+                    candidates.extend(rows)
+        pools.append((candidates,*web_evidence.semantic(query,candidates,encoder,cancel)))
+        if cancel():raise InterruptedError('已取消')
+        accepted,leads=web_evidence.select(pools,limit)
+    results={'untrusted':True,'items':accepted,'leads':leads,'directories':list(directories.values())[:4],
              'unavailable':rejected[:6],'candidates':len(pool)}
     # Never store a search snippet or a failed page.
     return results,[documents[r['url']] for r in accepted]

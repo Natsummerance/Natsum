@@ -2,11 +2,11 @@
 
 Natsum 把七个编程内核接到同一个桌面工作台。Gloom 提供主窗口、聊天、导航和设置，Dumps 提供工具时间线、团队、模式和用量组件。Natsum 负责工作区、账号、权限、内核切换、任务记录和远程连接。
 
-[GitHub 下载](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 概览与国内下载](https://ai.iphone5.cn/#overview) · [安装和发行说明](packaging/README-public.md) · [0.2.19 验收范围](reports/natsum-0.2.19-desktop.md)
+[GitHub 下载](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 概览与国内下载](https://ai.iphone5.cn/#overview) · [安装和发行说明](packaging/README-public.md) · [知识库与检索](docs/本机知识库与检索.md)
 
 ## 安装与首次启动
 
-0.2.19 的桌面安装包自带 Electron、Python、Node.js、Git 和搜索工具。普通用户下载对应平台的文件即可，无需准备源码构建环境。
+0.2.20 的桌面安装包自带 Electron、Python、Node.js、Git 和搜索工具。普通用户下载对应平台的文件即可，无需准备源码构建环境。
 
 | 电脑 | 选择与启动 |
 | --- | --- |
@@ -14,9 +14,21 @@ Natsum 把七个编程内核接到同一个桌面工作台。Gloom 提供主窗�
 | Windows 10 及以上 x64 | 运行 `Windows-x64-Setup.exe`，安装后可从开始菜单启动。无需 WSL。 |
 | Linux x86_64 桌面 | Debian 12、Ubuntu 22.04 及后续兼容发行版可选 `.deb`。通用 `.tar.gz` 要求 glibc 2.35+、libcurl4、GTK 3 等桌面库及可用的用户命名空间。 |
 
-打开后选择项目。已有本地模型服务可以直接使用。使用本站模型时，登录 DeekSuck 并选择账号可用的模型。应用不附带模型权重。新会话默认允许工作区内修改，已有权限设置保留。
+打开后选择项目。已有本地模型服务可以直接使用。使用本站模型时，登录 DeekSuck 并选择账号可用的模型。也可在「模型设置」添加个人 API。应用不附带模型权重。新会话默认允许工作区内修改，已有权限设置保留。
 
-桌面端启动后和运行期间会自动检查更新，也可在菜单中选择「检查更新」。**0.2.18 的 Windows、Linux 用户需要手动安装一次新版。** Windows 旧版数据仍保存在原 WSL 发行版内，不会自动迁移。Mac 旧版若检查失败，可手动安装对应架构的 DMG。详见[版本更新与签名](packaging/README-public.md#版本更新与签名)。
+桌面端启动后和运行期间会自动检查更新，也可在菜单中选择「检查更新」。0.2.19 可检测和下载本版。旧界面提示「显示安装包」时，打开校验后的文件完成这次安装。0.2.18 的 Windows、Linux 用户需手动安装一次新版。 Windows 旧版数据仍保存在原 WSL 发行版内，不会自动迁移。Mac 旧版若检查失败，可手动安装对应架构的 DMG。详见[版本更新与签名](packaging/README-public.md#版本更新与签名)。
+
+## 本机资料与联网检索
+
+从输入框的「＋」选择「知识库」。可添加文件、文件夹、笔记或网址，选定资料后在会话里提问、整理时间线或比较写作风格。点击引用可回到章节、页码及原文。指定网址和范围时，可以让内核按目录采集获准访问的章节。
+
+- 同一电脑上的七个内核共用 `~/.natsum`。切换 DeekSuck 账号会保留本机资料。选用远程模型时，本轮引用的片段会发给该模型。
+- 全文检索可离线使用。检索设置会识别本机 Qwen3 服务，也可单独安装 E5-small FP32 和 Tor。安装桌面应用时不会下载这两个插件。
+- 「浏览器控制」默认使用内置浏览器，可在其中登录网站。「电脑控制」支持 macOS 和 Windows，需要在本机启用。手机端无法代开这些权限。
+- Windows「常规」可分别移动应用、会话与知识库、插件。更换位置时保留原有工作区。
+
+详见[本机知识库与检索](docs/本机知识库与检索.md)。
+
 
 ## 从源码启动
 
@@ -88,7 +100,7 @@ Natsum 只读取 Pi 的安全模型投影，按模型与端点匹配窗口、输
 
 本机工作台可免登录使用已经加载的本地模型。登录 DeekSuck 后，模型目录和推理请求使用当前会员会话，沿用本站计费，无需另填 API Key。退出账号或禁用远控会断开该设备的远程绑定。
 
-1. 在电脑登录 DeekSuck，选择本站模型。客户端通过内置 Chisel 向网站发起连接。手动关闭过远控时，请先在电脑重新启用。
+1. 在电脑登录 DeekSuck，选择本站模型。客户端通过内置的 Pocket 通道连接网站。无需另装隧道程序。手动关闭过远控时，请先在电脑重新启用。
 2. 在手机用同一账号打开 [Pocket](https://ai.iphone5.cn/natsum/)。普通会员有一台已启用且在线的设备时会直接进入。多台设备或设备离线时，从网站「我的 Natsum」选择设备。本站管理员 ID 1 从同一入口直连站点主机，也可在设备列表打开自己的其他电脑。
 3. 手机上可以继续桌面会话、查看进度和回答待处理的问题。退出手机网页只结束该网页的控制。电脑切回本地模型、退出账号或禁用远控时，同账号的设备隧道会断开。站点主机的管理员直连独立运行。
 
@@ -102,7 +114,7 @@ Natsum 只读取 Pi 的安全模型投影，按模型与端点匹配窗口、输
 
 [固定来源](docs/上游来源.md)、[原生运行时锁](docs/runtime-lock.json)、[Pi 完整 CLI 依赖](docs/pi-runtime-lock.json)、[ZCode 发布运行时](docs/zcode-runtime-lock.json)和 [Chisel 锁](docs/chisel-runtime-lock.json)分别记录来源。Natsum 适配与业务代码直接保存在仓库。部分上游运行时使用固定的官方发布文件。Dumps 包含固定的浏览器插件快照及对应源码。`--build` 重建接入层并复用该快照，不重新编译全部 Dumps 插件。ZCode 官方发布 CLI 与并行源码快照也不保证逐字节等同。
 
-本版的系统、架构与验证范围见 [0.2.19 桌面验收](reports/natsum-0.2.19-desktop.md)。历史记录包括 [0.2.18 会员远控](reports/natsum-0.2.18-pocket.md)、[0.2.16 权限与计划](reports/natsum-0.2.16-modes.md)和 [0.2.15 界面与集成](reports/natsum-0.2.15-integration.md)。旧版的安装要求和权限默认值仅适用于对应版本。
+历史验收记录包括 [0.2.19 独立桌面包](reports/natsum-0.2.19-desktop.md)、[0.2.18 会员远控](reports/natsum-0.2.18-pocket.md)、[0.2.16 权限与计划](reports/natsum-0.2.16-modes.md)和 [0.2.15 界面与集成](reports/natsum-0.2.15-integration.md)。旧版的安装要求和权限默认值仅适用于对应版本。
 
 - [服务端接口和权限](backend/natsum-service/README.md) · [工作流范围](backend/natsum-workflow/README.md)
 - [Gloom 源码](frontend/gloom-app/) · [Dumps 对应源码](frontend/references/dumps/) · [Dumps 接入层](frontend/dumps-host/)

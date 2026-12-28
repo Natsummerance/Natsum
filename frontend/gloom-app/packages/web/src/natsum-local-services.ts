@@ -148,7 +148,7 @@ export function localAccountServices(preferences:ReturnType<typeof createPrefere
       const purchased=recharge.orders.find(order=>order.plan===recharge.tier&&order.status==="credited");
       // 网站积分不等于原 Gloom 的“剩余请求次数”，保留网站真实单位。
       return {generatedAt:Date.now(),authenticated:true,
-        provider:{id:"deeksuck",name:"Deeksuck"},context:{scope:"personal",displayName:recharge.tier_label,productId:recharge.tier},
+        provider:{id:"deeksuck",name:"DeekSuck"},context:{scope:"personal",displayName:recharge.tier_label,productId:recharge.tier},
         remaining:null,quota:null,deeksuckBalance:overview.credits.balance,
         subscription:{identityType:"unknown",identityMasked:null,details:[{productId:recharge.tier,productName:recharge.tier_label,purchaseTime:purchased?.credited_at??null,beginTime:purchased?.credited_at??null,expireTime:null}]}};
     },

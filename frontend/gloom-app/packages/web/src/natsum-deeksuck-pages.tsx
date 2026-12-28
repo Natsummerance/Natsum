@@ -61,7 +61,7 @@ function DeeksuckUsagePage({onNavigate,authenticated}:{onNavigate:(page:string)=
     root.replaceChildren(style,body);setPortalRoot(root);
     const context={signal:controller.signal,user:null,navigate:onNavigate};
     if(authenticated)body.append(usagePage(context));
-    else {const notice=document.createElement("p");notice.setAttribute("role","status");notice.textContent="请先登录 Deeksuck，再查看网站用量。";body.append(notice);}
+    else {const notice=document.createElement("p");notice.setAttribute("role","status");notice.textContent="请先登录 DeekSuck，再查看网站用量。";body.append(notice);}
     return ()=>{controller.abort();setPortalRoot(null);root.replaceChildren();};
   },[onNavigate,authenticated]);
   return <div ref={host}/>;
@@ -94,12 +94,12 @@ export function LocalUsagePages() {
   return <Tabs value={tab} onValueChange={value=>setTab(value as Page)}>
     <TabsList className={USAGE_STATS_TABS_LIST_CLASS}>
       <TabsTrigger value="app" className={USAGE_STATS_TABS_TRIGGER_CLASS}>应用用量</TabsTrigger>
-      <TabsTrigger value="usage" className={USAGE_STATS_TABS_TRIGGER_CLASS}>Deeksuck 用量</TabsTrigger>
+      <TabsTrigger value="usage" className={USAGE_STATS_TABS_TRIGGER_CLASS}>DeekSuck 用量</TabsTrigger>
     </TabsList>
     <TabsContent value="app"><AppUsagePanel/></TabsContent>
     <TabsContent value="usage">
       {!account?.username&&<Button variant="outline" size="sm" className="mb-2" data-testid="natsum-usage-login"
-        onClick={()=>window.dispatchEvent(new Event("natsum:open-account"))}>登录 Deeksuck</Button>}
+        onClick={()=>window.dispatchEvent(new Event("natsum:open-account"))}>登录 DeekSuck</Button>}
       <DeeksuckUsagePage onNavigate={navigate} authenticated={!!account?.username}/>
     </TabsContent>
   </Tabs>;

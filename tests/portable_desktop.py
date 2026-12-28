@@ -218,6 +218,8 @@ def check(resources, root, prepared_host=None):
         runtime = call(origin, 'natsum/gloom', {'service':'runtime','method':'describe','args':[]})
         assert runtime
         verify_shelf(origin)
+        print(run_checked([python, '-I', '-B', '-X', 'utf8',
+            Path(__file__).with_name('packaged_pocket.py'), code, node],env,timeout=42,cwd=code).strip(),flush=True)
         if WINDOWS and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted':
             print(run_checked([python, '-I', '-B', '-X', 'utf8',
                 Path(__file__).with_name('live_computer_control.py'), code], dict(env, GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS']),

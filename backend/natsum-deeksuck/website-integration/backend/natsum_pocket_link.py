@@ -24,8 +24,9 @@ HEADERS = frozenset(('content-type','content-length','content-encoding','cache-c
 
 
 class Reply(httpx.AsyncByteStream):
-    def __init__(self, channel, key):
+    def __init__(self, channel, key, read_timeout=120):
         self.channel, self.key = channel, key
+        self.read_timeout = read_timeout
         self.end = False
         self.frames = asyncio.Queue(WINDOW+3)
         self.available = asyncio.Semaphore(WINDOW)
@@ -53,7 +54,7 @@ class Reply(httpx.AsyncByteStream):
     async def __aiter__(self):
         try:
             while True:
-                data = await self.next(120)
+                data = await self.next(self.read_timeout)
                 if data is None:
                     self.end = True
                     return
@@ -88,7 +89,7 @@ class Connection(httpx.AsyncBaseTransport):
         if self.finished:
             raise httpx.ConnectError('Pocket disconnected')
         try:
-            async with self.write, asyncio.timeout(20):
+            async with asyncio.timeout(20), self.write:
                 if isinstance(packet,bytes):
                     await self.ws.send_bytes(packet)
                 else:
@@ -106,7 +107,10 @@ class Connection(httpx.AsyncBaseTransport):
             raise httpx.PoolTimeout('Pocket busy')
         self.next_key = self.next_key % 0xfffffff0 + 1
         key = self.next_key
-        reply = self.waiters[key] = Reply(self,key)
+        # Respect the short portal health probe without shortening the
+        # chat event stream or retrying a submitted turn.
+        limits = request.extensions.get('timeout') or {}
+        reply = self.waiters[key] = Reply(self,key,limits.get('read',120))
         try:
             headers = {k:v for k,v in request.headers.items() if k not in (
                 'host','cookie','origin','authorization','x-natsum-remote-auth','proxy-authorization')}
@@ -115,14 +119,14 @@ class Connection(httpx.AsyncBaseTransport):
             async for chunk in request.stream:
                 for begin in range(0,len(chunk),CHUNK):
                     try:
-                        await asyncio.wait_for(reply.available.acquire(),30)
+                        await asyncio.wait_for(reply.available.acquire(),limits.get('write',30))
                     except TimeoutError as exc:
                         raise httpx.WriteTimeout('Pocket upload timed out') from exc
                     if reply.closed:
                         raise httpx.WriteError('Pocket disconnected')
                     await self.send(key.to_bytes(4,'big')+chunk[begin:begin+CHUNK])
             await self.send({'op':'end','id':key})
-            result = await reply.next(90)
+            result = await reply.next(limits.get('read',90))
             if (not isinstance(result,dict) or result.get('op')!='headers' or
                     type(result.get('status')) is not int or not 200<=result['status']<=599):
                 raise httpx.ReadError('Invalid Pocket headers')

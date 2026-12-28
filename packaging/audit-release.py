@@ -91,7 +91,34 @@ def check_core():
     return {'archive': str(archive.relative_to(ROOT)), 'files': len(names), 'required': len(required)}
 
 
-def check_kernel(platform):
+def runtime_digest(base):
+    """Canonical content digest of Node, Python, helpers, libraries and notices."""
+    rows=[]
+    for path in sorted(base.rglob('*')):
+        key=path.relative_to(base).as_posix()
+        if key in ('kernels.tgz','kernels.sha256'):continue
+        if path.is_symlink():
+            if not path.resolve(strict=True).is_relative_to(base):
+                raise ValueError('Unexpected external runtime link: '+key)
+            value='link:'+path.readlink().as_posix()
+        elif path.is_dir():value='dir'
+        elif path.is_file():value=sha(path)
+        else:raise ValueError('Unexpected runtime file: '+key)
+        rows.append([key,value])
+    return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
+
+
+def verified_runtime(base, platform, digest):
+    lock=json.loads((ROOT/'docs/desktop-runtimes-lock.json').read_bytes())
+    entry=lock['platforms'][platform]
+    if lock['desktopAssets']!=sha(ROOT/'docs/desktop-assets-lock.json'):
+        raise ValueError('Upstream runtime assets have changed; rebuild and audit from source')
+    if entry['kernels']!=digest or entry['runtime']!=runtime_digest(base):
+        raise ValueError('Runtime differs from the verified release: '+platform)
+    return entry
+
+
+def check_kernel(platform, *, locked=False):
     import gzip
     import tempfile
     from desktop_assets import CACHE, FILES, asset
@@ -99,8 +126,10 @@ def check_kernel(platform):
 
     base = OUT / 'desktop' / platform
     archive = base/'kernels.tgz'
-    if sha(archive) != archive.with_suffix('.sha256').read_text().strip():
+    digest=sha(archive)
+    if digest != archive.with_suffix('.sha256').read_text().strip():
         raise ValueError('Kernel SHA-256 mismatch: ' + platform)
+    receipt=verified_runtime(base,platform,digest) if locked else None
     win = platform == 'win32-x64'
     ext = '.exe' if win else ''
     pi, dsh = ('backend/natsum-'+name+'/node_modules/' for name in ('pi','dsh'))
@@ -134,12 +163,12 @@ def check_kernel(platform):
     expected.update({'runtime/deps/zcode/zcode.cjs':zcode['entry_sha256'],
                      'runtime/deps/zcode/provider/zcode-builtin.json':zcode['provider_sha256'],
                      'runtime/deps/desktop-assets-lock.json':sha(ROOT/'docs/desktop-assets-lock.json'),
-                     'runtime/deps/new-api/new-api'+ext:sha(CACHE/('new-api-'+platform))})
+                     'runtime/deps/new-api/new-api'+ext:receipt['newApi'] if locked else sha(CACHE/('new-api-'+platform))})
     for file in (ROOT/'packaging/licenses').iterdir():
         if file.is_file():
             expected['licenses/git/'+file.name]=sha(file)
     if win:
-        expected[loop]=sha(CACHE/'loop-win32-x64.exe')
+        expected[loop]=receipt['loop'] if locked else sha(CACHE/'loop-win32-x64.exe')
         from desktop_assets import VC_LOCK, VC_RUNTIME
         from desktop_bundle import VC_CLIENTS, DSH_OFFICE_DIR
         from windows_office import PATCHED
@@ -164,37 +193,38 @@ def check_kernel(platform):
         if locked['version'] != terminal['version']:
             raise ValueError('Linux terminal and DSH locks disagree')
         expected.update(terminal['sha256'])
-    # Compare native entries directly with the signed-off, hash-locked upstream
-    # files rather than just trusting a package version or filename.
-    with tempfile.TemporaryDirectory(dir=OUT) as temp:
-        checked=Path(temp)
-        for key,spec in FILES.items():
-            if key.startswith(platform+'/dsh/'):
-                extract(asset(key),checked/dsh/spec['name'],lambda p:p.relative_to('package'))
-            elif key.startswith(platform+'/zcode/'):
-                for plugin in PLUGINS:
-                    modules=checked/'runtime/deps/zcode/packages'/plugin/'node_modules'
-                    extract(asset(key),modules/spec['name'],lambda p:p.relative_to('package'))
-        extract(asset(platform+'/pydantic'),checked/'runtime/py-services'/(platform+'-cp313'))
-        extract(asset(platform+'/codex'),checked/('backend/natsum-codex/node_modules/@openai/codex-'+platform),
-                lambda p:p.relative_to('package'))
-        for key,path in [('fd','runtime/deps/file-tools/fd'+ext),('opencode','runtime/deps/opencode/opencode'+ext),
-                         ('chisel','runtime/deps/chisel/chisel'+ext),('loop',loop)]:
-            if win and key=='loop':
-                continue
-            source=asset(platform+'/'+key)
-            if key=='chisel' and not win:
-                with gzip.open(source) as stream:
-                    expected[path]=hashlib.file_digest(stream,'sha256').hexdigest()
-            else:
-                extract(source,checked,lambda p:path if p.name==key+ext else None)
-        for file in checked.rglob('*'):
-            if file.is_file() and not file.name.endswith(('.map','.pdb','.pyc')):
-                name=file.relative_to(checked).as_posix()
-                actual=sha(file)
-                if name in expected and actual!=expected[name]:
-                    raise ValueError('Inconsistent source locks: '+name)
-                expected[name]=actual
+    if not locked:
+        # Compare native entries directly with the signed-off, hash-locked upstream
+        # files rather than just trusting a package version or filename.
+        with tempfile.TemporaryDirectory(dir=OUT) as temp:
+            checked=Path(temp)
+            for key,spec in FILES.items():
+                if key.startswith(platform+'/dsh/'):
+                    extract(asset(key),checked/dsh/spec['name'],lambda p:p.relative_to('package'))
+                elif key.startswith(platform+'/zcode/'):
+                    for plugin in PLUGINS:
+                        modules=checked/'runtime/deps/zcode/packages'/plugin/'node_modules'
+                        extract(asset(key),modules/spec['name'],lambda p:p.relative_to('package'))
+            extract(asset(platform+'/pydantic'),checked/'runtime/py-services'/(platform+'-cp313'))
+            extract(asset(platform+'/codex'),checked/('backend/natsum-codex/node_modules/@openai/codex-'+platform),
+                    lambda p:p.relative_to('package'))
+            for key,path in [('fd','runtime/deps/file-tools/fd'+ext),('opencode','runtime/deps/opencode/opencode'+ext),
+                             ('chisel','runtime/deps/chisel/chisel'+ext),('loop',loop)]:
+                if win and key=='loop':
+                    continue
+                source=asset(platform+'/'+key)
+                if key=='chisel' and not win:
+                    with gzip.open(source) as stream:
+                        expected[path]=hashlib.file_digest(stream,'sha256').hexdigest()
+                else:
+                    extract(source,checked,lambda p:path if p.name==key+ext else None)
+            for file in checked.rglob('*'):
+                if file.is_file() and not file.name.endswith(('.map','.pdb','.pyc')):
+                    name=file.relative_to(checked).as_posix()
+                    actual=sha(file)
+                    if name in expected and actual!=expected[name]:
+                        raise ValueError('Inconsistent source locks: '+name)
+                    expected[name]=actual
     required.update(cli)
     seen=set()
     with tarfile.open(archive,'r|gz',bufsize=256*1024) as bundle:
@@ -215,17 +245,19 @@ def check_kernel(platform):
     missing=(required|expected.keys())-seen
     if missing:
         raise ValueError('Missing kernel entries: '+', '.join(sorted(missing)[:10]))
-    return {'platform':platform,'files':len(seen),'required':len(required),'file_hashes':len(expected)}
+    return {'platform':platform,'files':len(seen),'required':len(required),'file_hashes':len(expected),'basis':'release-archive' if locked else 'upstream-cache'}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--core', action='store_true')
+    parser.add_argument('--locked-runtime', action='store_true',
+                        help='Verify byte-identical previously audited runtime archives plus complete Python/Node trees')
     parser.add_argument('--kernel', choices=['darwin-arm64','darwin-x64','win32-x64','linux-x64'], action='append', default=[])
     args = parser.parse_args()
     if not args.core and not args.kernel:
         parser.error('Choose --core and/or --kernel PLATFORM')
-    results = ([check_core()] if args.core else []) + [check_kernel(platform) for platform in args.kernel]
+    results = ([check_core()] if args.core else []) + [check_kernel(platform,locked=args.locked_runtime) for platform in args.kernel]
     print(json.dumps({'checked': results, 'model_requests': 0}))
 
 

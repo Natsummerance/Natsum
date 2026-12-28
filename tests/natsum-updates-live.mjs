@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {artifactSuffix,checkRelease,compareVersion,githubRelease,mirrorRelease} from '../backend/natsum-electron/update-feed.mjs';
 
 const [directory,current,expected]=process.argv.slice(2);
-if(!directory||!current||!expected)throw Error('Usage: node tests/natsum-updates-live.mjs .release/artifacts 0.2.18 0.2.19');
+if(!directory||!current||!expected)throw Error('Usage: node tests/natsum-updates-live.mjs .release/artifacts 0.2.19 0.2.20');
 assert.ok(compareVersion(expected,current)>0);
 const assets=[['darwin','arm64'],['win32','x64'],['linux','x64']];
 if(compareVersion(expected,'0.2.19')>=0)assets.push(['darwin','x64'],['linux','x64',true]);

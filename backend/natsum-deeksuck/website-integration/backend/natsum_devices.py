@@ -406,7 +406,7 @@ class OwnedDevicePocket(PocketMount):
             marker=b'@dumps/dumps-client-ui-react/client.js&'+request.url.query.encode('ascii')+b'"'
             if not boot or marker not in boot:return None
         data=await asyncio.to_thread(_release_module,self.relay.frontend,matched[0],path,digest)
-        if data is None or self.relay.channels.get(self.device['id']) is not channel:return None
+        if data is None or self.module_cache() is not channel:return None
         self.relay.check_binding(self.device,request)
         mime='text/css' if path.endswith('.css') else 'text/javascript'
         tag=f'W/"{digest}"' if digest else versioned_code_tag(path,'',{'content-type':mime})
