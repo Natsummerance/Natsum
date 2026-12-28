@@ -33,9 +33,19 @@ server.on('connection',(ws,request)=>{
    ready=true;
    send({op:'ready'});
    send({op:'request',id,method:'POST',path:'/natsum-files/v1/workspace/info',
-         headers:{'content-type':'application/json','x-natsum-intent':'1'}});
-   const bytes=Buffer.alloc(6);bytes.writeUInt32BE(id);bytes.write('{}',4);
-   ws.send(bytes);send({op:'end',id});return;
+         headers:{'content-type':'application/json','content-length':'2','x-natsum-intent':'1'}});
+   const part=text=>{
+    const bytes=Buffer.alloc(4+text.length);bytes.writeUInt32BE(id);bytes.write(text,4);
+    ws.send(bytes);
+   };
+   // Force a split POST on the recovered connection.
+   if(id===1)part('{}');
+   else {
+    part('{');
+    setTimeout(()=>{part('}');send({op:'end',id});},125);
+    return;
+   }
+   send({op:'end',id});return;
   }
   if(binary){
    assert.equal(data.readUInt32BE(),id);
@@ -45,7 +55,10 @@ server.on('connection',(ws,request)=>{
   const row=JSON.parse(data);
   if(row.op==='ping')send({op:'pong'});
   if(row.op==='headers')status=row.status;
-  if(row.op==='error')process.exit(5);
+  if(row.op==='error'){
+   console.error('Desktop request failed', {connection:id,status,bytes:body.length});
+   process.exit(5);
+  }
   if(row.op==='end'){
    assert.equal(status,200);
    assert.equal(JSON.parse(body).value.root,'fixture');
@@ -75,11 +88,18 @@ def verify(code,node,home):
             assert self.headers['Origin']=='http://127.0.0.1:'+str(self.server.server_port)
             assert self.headers['x-natsum-client-mode']=='web-remote-replayable'
             assert binding.authorize(self.headers['x-natsum-remote-auth'])
+            # Match the desktop JSON endpoint. Closing an HTTP/1.0 connection
+            # with an unread POST body can reset it before the relay sees EOF.
+            assert not self.headers.get('Transfer-Encoding')
+            assert self.headers.get_all('Content-Length')==['2']
+            assert self.rfile.read(2)==b'{}'
             hits.append(self.path)
+            payload=b'{"value":{"root":"fixture"}}'
             self.send_response(200)
             self.send_header('content-type','application/json')
+            self.send_header('content-length',str(len(payload)))
             self.end_headers()
-            self.wfile.write(b'{"value":{"root":"fixture"}}')
+            self.wfile.write(payload)
 
     def register(method,path,data,**_):
         assert method=='POST'
@@ -103,7 +123,8 @@ def verify(code,node,home):
             site=SimpleNamespace(origin=lambda:'http://127.0.0.1:'+str(port),
                                  _get=lambda token:account if token=='ok' else None,_request=register)
             binding.call({'op':'selection','provider':'DeekSuck'},site,'ok')
-            assert ws.stdout.readline().strip()=='recovered',binding.state(site,'ok').get('reason')
+            recovered=ws.stdout.readline().strip()
+            assert recovered=='recovered',(ws.poll(),len(hits),binding.state(site,'ok').get('reason'))
             assert binding.state(site,'ok')['online'] and len(hits)==2
             binding.call({'op':'selection','provider':'oMLX'},site,'ok')
             assert not binding.authorize(auth)
