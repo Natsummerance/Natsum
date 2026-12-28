@@ -3,6 +3,7 @@ import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {existsSync} from 'node:fs';
 import {mkdir,writeFile,unlink,rename} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import {createInterface} from 'node:readline';
 import {dirname,join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
@@ -240,9 +241,27 @@ try{
  // Per-actor MCP URLs belong to native create/resume, never global config.
  const pluginPath=fileURLToPath(new URL('./plugin-path.cjs',import.meta.url));
  const preload=process.env.NATSUM_ZCODE_HOME?['--require',pluginPath]:[];
+ const probe=confinedWindows&&process.env.NATSUM_REQUIRE_SANDBOX==='1'&&process.env.NATSUM_TEST_KERNELS==='zcode';
+ if(probe)preload.push('--import',new URL('./windows-probe.mjs',import.meta.url).href);
+ // ZCode expands ~/.zcode/cli through os.homedir(), which reads USERPROFILE
+ // on Windows. Align it with the management process, keeping the ledger,
+ // provider config and other storage private to this session.
+ const home=process.env.NATSUM_ZCODE_HOME??runtime.profile;
  child=spawn(process.execPath,[...preload,cli,'app-server','--cwd',runtime.workspace,'--surface','desktop'],{cwd:runtime.workspace,env:{...process.env,
   ...(confinedWindows?{NATSUM_SANDBOX_SHELL_OWNER:'zcode'}:{}),
-  HOME:process.env.NATSUM_ZCODE_HOME??runtime.profile,ZCODE_DATA_BASE_DIR:runtime.profile,ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:configFile,...(builtin?{ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:builtin}:{}),ZCODE_STORAGE_DIR:runtime.profile+'/storage',ZCODE_SESSION_DB_PATH:runtime.profile+'/sessions.db'},stdio:['pipe','pipe',process.env.NATSUM_NATIVE_DEBUG==='1'?'inherit':'ignore']});
+  HOME:home,...(process.platform==='win32'?{USERPROFILE:home}:{}),
+  ZCODE_DATA_BASE_DIR:runtime.profile,ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:configFile,...(builtin?{ZCODE_BUILTIN_PROVIDER_CONFIG_FILE:builtin}:{}),
+  ZCODE_STORAGE_DIR:join(runtime.profile,'storage'),ZCODE_SESSION_DB_PATH:join(runtime.profile,'sessions.db')},
+  stdio:['pipe','pipe',probe?'pipe':process.env.NATSUM_NATIVE_DEBUG==='1'?'inherit':'ignore']});
+ if(probe){
+  const steps=new Set(['transport.ready']);
+  const report=()=>process.stderr.write('ZCode stages '+[...steps].join(',')+'\n');
+  report();
+  createInterface({input:child.stderr,crlfDelay:Infinity}).on('line',line=>{
+   if(!/^NATSUM_ZCODE_STAGE (?:probe|spawn|git|taskkill|where|bash|sh|cmd|powershell|node|reg)\.(?:ready|rejected|start|pipe|file|long|short|wrote|slow|failed|success|failure|closed)$/.test(line))return;
+   steps.add(line.slice('NATSUM_ZCODE_STAGE '.length));report();
+  });
+ }
  const toolCalls=new Map();
  const childMirrors=new Map();
  const launches=new Map();
