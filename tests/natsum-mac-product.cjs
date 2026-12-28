@@ -42,10 +42,11 @@ async function checkSessionWrites(page,call,data,checks){
       lines=(await Promise.all(names.map(n=>fs.readFile(path.join(folder,n),'utf8')))).join('\n').split('\n')
     }while(!lines.some(row=>row.includes('E2E_WRITES_DONE seq='+seq))&&Date.now()<end)
     assert(lines.some(row=>row.includes('E2E_WRITES_DONE seq='+seq)),'no plugin result for '+seq)
-    return ops.map(({name,subscribeRows},i)=>{
+    return ops.map(({name,subscribeRows,openImmediately},i)=>{
       const tag='seq='+seq+' index='+i+' op='+name
       const row=lines.find(item=>item.includes('E2E_WRITES_RESULT '+tag))
       assert(row?.includes(' ok='),name+' '+row?.split(' error=')[1])
+      if(openImmediately)assert(lines.some(item=>item.includes('E2E_WRITES_OPEN '+tag+' status=opened')),'open immediately after create')
       if(subscribeRows)assert(lines.some(item=>item.includes('E2E_WRITES_ROWS '+tag)&&item.includes('kind=reset')),'initial session rows')
       return JSON.parse(row.slice(row.indexOf(' ok=')+4))
     })
@@ -72,14 +73,13 @@ async function checkSessionWrites(page,call,data,checks){
   const model=selected.provider+'/'+selected.id+(selected.defaultEffort?'$'+selected.defaultEffort:'')
   const marker=String(randomInt(10000000,99999999))
   const create={name:'createSession',input:{project,prompt:'请记住数字 '+marker+'。只回复这个数字。不要使用工具。',requestId:'mac-write-1',model}}
-  const [first,again]=await step([{...create,subscribeRows:true},create])
+  const [first,again]=await step([{...create,subscribeRows:true,openImmediately:true},create])
   assert.equal(first.creation,'created')
   assert.equal(first.firstInput,'accepted')
   const sessionId=first.session.sessionId
   assert.equal(again.session.sessionId,sessionId)
   assert.equal(first.session.project.projectId,project.projectId)
-  const [opened]=await step([{name:'openSession',input:{sessionId}}])
-  assert.equal(opened.status,'opened')
+  console.log('PASS created session opened from the plugin before subscribing or retrying')
   const settled=async count=>{
     const end=Date.now()+100000
     let runs
@@ -505,6 +505,7 @@ async function main(){
   }catch(error){
     if(out&&page&&page.url().startsWith(url+'/'))await page.screenshot({path:path.join(out,'failed.png'),timeout:3000}).catch(()=>{})
     console.error('Completed',checks,'errors',errors.slice(-3),'external',external)
+    console.error(error.message)
     if(cancelProbe)await cancelProbe().catch(()=>{})
     throw error
   }finally{

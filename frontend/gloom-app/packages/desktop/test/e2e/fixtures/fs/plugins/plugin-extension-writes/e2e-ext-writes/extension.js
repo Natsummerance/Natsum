@@ -84,6 +84,11 @@ export async function activate(ctx) {
         const result = await runOp(ctx, op);
         ctx.log.info(`E2E_WRITES_RESULT ${label} ok=${JSON.stringify(result ?? null)}`);
         const sessionId = result?.session?.sessionId;
+        if (op.openImmediately && sessionId) {
+          // 在创建回执和打开之间不等待轮询或下一次插件点击。
+          const opened = await ctx.sessions.openSession({ sessionId });
+          ctx.log.info(`E2E_WRITES_OPEN ${label} status=${opened.status}`);
+        }
         if (op.subscribeRows && sessionId) await probeRows(ctx, sessionId, label);
         if (op.watchRows && sessionId) watchRows(ctx, sessionId);
       } catch (error) {

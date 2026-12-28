@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
+import { useOptionalProjectDirectoryActions } from "@/project-sidebar/ProjectDirectoryProvider.js";
+import { onTaskNavigationCommitted } from "@/store/gloomSessionStoreNavigation.js";
 import type {
   AppNavigationHandler,
   ProjectSidebarProps,
@@ -14,6 +16,7 @@ export function useAppControlNavigation(
   navigate: ProjectTaskNavigation,
 ): void {
   const platform = useOptionalPlatform();
+  const commitCreatedTask = useOptionalProjectDirectoryActions()?.commitCreatedTask;
   const latest = useRef({ tree, navigate });
   useLayoutEffect(() => {
     latest.current = { tree, navigate };
@@ -21,19 +24,50 @@ export function useAppControlNavigation(
   useEffect(() => {
     if (!props.isDesktop || props.isWebRemoteControl || !platform?.onAppControlNavigation) return;
     const lifetime = new AbortController();
+    let waiting: AbortController | undefined;
     const handler: AppNavigationHandler = async (target, signal) => {
       const activeSignal = AbortSignal.any([signal, lifetime.signal]);
       if (activeSignal.aborted)
         return { status: "unavailable", reason: "project.navigation-cancelled" };
-      const { tree, navigate } = latest.current;
-      const task = tree.tasks.find(
-        (task) =>
-          task.taskId === target.taskId &&
-          (task.workspaceIdentity || task.workspacePath) ===
-            (target.workspaceIdentity || target.workspacePath),
-      );
+      waiting?.abort();
+      const findTask = () =>
+        latest.current.tree.tasks.find(
+          (task) =>
+            task.taskId === target.taskId &&
+            (task.workspaceIdentity || task.workspacePath) ===
+              (target.workspaceIdentity || target.workspacePath),
+        );
+      // 插件创建完成时，侧栏可能还在读取上一份目录。沿用首发的目录提交，
+      // 只打开已出现在本地项目树的任务，等待期间让位于用户的新导航。
+      if (!findTask() && !target.workspaceIdentity && commitCreatedTask) {
+        const pending = new AbortController();
+        waiting = pending;
+        const observer = onTaskNavigationCommitted(() => pending.abort());
+        const waitSignal = AbortSignal.any([
+          activeSignal,
+          pending.signal,
+          AbortSignal.timeout(6000),
+        ]);
+        let published = false;
+        try {
+          await commitCreatedTask(
+            target,
+            () => {
+              published = true;
+            },
+            waitSignal,
+          );
+        } finally {
+          observer.dispose();
+          if (waiting === pending) waiting = undefined;
+        }
+        if (activeSignal.aborted || pending.signal.aborted)
+          return { status: "unavailable", reason: "project.navigation-cancelled" };
+        if (!published) return { status: "unavailable", reason: "project.task-not-found" };
+      }
+      const task = findTask();
       if (!task) return { status: "unavailable", reason: "project.task-not-found" };
-      const result = await navigate(
+      const result = await latest.current.navigate(
         target.workspacePath,
         target.taskId,
         target.workspaceIdentity,
@@ -50,5 +84,5 @@ export function useAppControlNavigation(
       lifetime.abort();
       unregister();
     };
-  }, [platform, props.isDesktop, props.isWebRemoteControl]);
+  }, [commitCreatedTask, platform, props.isDesktop, props.isWebRemoteControl]);
 }
