@@ -93,16 +93,18 @@ test('Windows PowerShell evaluates the complete transport and clears the script 
   });
 
 // Run the native PowerShell baseline and both ZCode output transports
-// under one restricted token. Publish only the result and wall time.
+// under one restricted token. Return only the pass/fail markers.
 async function verifyWindowsCommands(){
   const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
   const psHome=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0');
+  const [work,temp,destination]=process.argv.slice(1);
+  if(work!==process.cwd()||temp!==process.env.TEMP)throw Error('Unexpected fixture directory');
   const run=async kind=>{
-    const checkpoint=path.join(process.env.TEMP,'zcode-'+require('node:crypto').randomUUID()+'-cwd');
-    const script=['echo local > '+kind+'.txt','set "__zcode_status=%ERRORLEVEL%"',
+    const checkpoint=path.join(temp,'zcode-'+require('node:crypto').randomUUID()+'-cwd');
+    const change=kind==='file'?"; Set-Location -LiteralPath '"+destination.replaceAll("'","''")+"'":'';
+    const script=["[Console]::Write('fixture-output'); echo local > "+kind+'.txt'+change,'set "__zcode_status=%ERRORLEVEL%"',
       'if "%__zcode_status%"=="0" cd > "'+checkpoint+'"','exit /b %__zcode_status%'].join('\r\n');
     const fd=fs.openSync(kind+'.out','w+');
-    const start=Date.now();
     const child=kind==='plain'?
       spawn(path.join(psHome,'powershell.exe'),
         ['-NoLogo','-NoProfile','-NonInteractive','-Command','echo local > plain.txt'],
@@ -110,73 +112,29 @@ async function verifyWindowsCommands(){
       spawn(script,[],{shell:process.env.COMSPEC,windowsHide:true,
         stdio:kind==='file'?['ignore',fd,fd]:['ignore','pipe','pipe']});
     fs.closeSync(fd);
-    child.stdout?.resume();child.stderr?.resume();
-    const timeout=setTimeout(()=>child.kill(),40000);
+    let output='';
+    child.stdout?.setEncoding('utf8').on('data',chunk=>{output+=chunk;});
+    child.stderr?.resume();
+    const timeout=setTimeout(()=>child.kill(),65000);
     const state=await new Promise(done=>{
       child.once('error',()=>done('failed'));
       child.once('close',code=>done(child.killed?'slow':code===0?'success':'failure'));
     });
     clearTimeout(timeout);
     const wrote=fs.existsSync(kind+'.txt')&&fs.readFileSync(kind+'.txt','utf16le').trim()==='local';
-    const captured=fs.existsSync(checkpoint)&&fs.readFileSync(checkpoint,'utf8')===process.cwd();
-    process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+'.'+(Date.now()-start)+'ms\n');
+    const captured=fs.existsSync(checkpoint)&&fs.readFileSync(checkpoint,'utf8')===(kind==='file'?destination:work);
+    if(kind==='file')output=fs.readFileSync(kind+'.out','utf8');
+    process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+(output.includes('fixture-output')?'.output':'')+'\n');
   };
-  // Disposable fixture only. All variants use the same restricted token,
-  // an empty home, and pre-existing system binaries. Never log paths,
-  // environment values, exception text, or any arbitrary child output.
-  const timing=async kind=>{
-    const env=Object.fromEntries(Object.entries(process.env).map(([key,value])=>[key.toUpperCase(),value]));
-    if(kind==='profile'||kind==='local'){
-      const dir=path.join(env.HOME,kind);
-      env.HOME=env.USERPROFILE=dir;
-      env.APPDATA=path.join(dir,'AppData','Roaming');
-      env.LOCALAPPDATA=path.join(dir,'AppData','Local');
-      for(const folder of [env.APPDATA,env.LOCALAPPDATA,path.join(dir,'Documents','WindowsPowerShell','Modules')])
-        fs.mkdirSync(folder,{recursive:true});
-    }
-    if(kind==='cache'||kind==='local')env.PSMODULEANALYSISCACHEPATH=path.join(env.TEMP,kind+'.cache');
-    if(kind==='system'||kind==='local')env.PSMODULEPATH=path.join(psHome,'Modules');
-    if(kind==='local')env.PATH=[psHome,path.join(env.SYSTEMROOT,'System32'),env.SYSTEMROOT].join(';');
-    const command=[
-      "[Console]::WriteLine('A')",
-      "[IO.File]::WriteAllText('"+kind+".raw','local')",
-      "[Console]::WriteLine('B')",
-      "$null=Write-Output 'local'",
-      "[Console]::WriteLine('C')",
-      "echo local > "+kind+".txt",
-      "[Console]::WriteLine('D')",
-      "Set-Content -LiteralPath '"+kind+".utf8' -Encoding UTF8 -Value 'local'",
-      "[Console]::WriteLine('E')",
-      "$null=Get-Location",
-      "[Console]::WriteLine('F')"
-    ].join(';');
-    const start=Date.now(),marks=[];
-    const child=spawn(path.join(psHome,'powershell.exe'),
-      ['-NoLogo','-NoProfile','-NonInteractive','-Command',command],
-      {env,windowsHide:true,stdio:['ignore','pipe','pipe']});
-    child.stdout.setEncoding('utf8').on('data',chunk=>{
-      for(const id of chunk)if('ABCDEF'.includes(id)&&marks.length<6)marks.push(id+String(Date.now()-start));
-    });
-    child.stderr.resume();
-    const timeout=setTimeout(()=>child.kill(),40000);
-    const code=await new Promise(done=>{
-      child.once('error',()=>done(-1));child.once('close',done);
-    });
-    clearTimeout(timeout);
-    const ok=code===0&&['.raw','.txt','.utf8'].every(ext=>fs.existsSync(kind+ext));
-    process.stdout.write('stage.'+kind+'.'+(ok?'ok':'failed')+'.'+marks.join('.')+'.'+(Date.now()-start)+'ms\n');
-  };
-  const availability=['PSModulePath','ProgramFiles','APPDATA','LOCALAPPDATA','PSModuleAnalysisCachePath','HOME','USERPROFILE']
-    .map(key=>!process.env[key]?'0':process.env[key].split(';').filter(Boolean).every(p=>/^[a-z]:\\/i.test(p)&&fs.existsSync(p))?'2':'1').join('');
-  process.stdout.write('present.'+availability+'\n');
-  await Promise.all([...['plain','pipe','file'].map(run),...['original','cache','profile','system','local'].map(timing)]);
+  await Promise.all(['plain','pipe','file'].map(run));
 }
 
 test('restricted PowerShell and both ZCode output transports execute the approved command and preserve cwd',
-  {skip:process.platform!=='win32'||process.env.NATSUM_TEST_KERNELS!=='zcode'||process.env.NATSUM_REQUIRE_SANDBOX!=='1'},async()=>{
+  {skip:process.platform!=='win32'||!(process.env.NATSUM_TEST_KERNELS??'zcode').split(',').includes('zcode')||process.env.NATSUM_REQUIRE_SANDBOX!=='1'},async()=>{
     const root=realpathSync.native(mkdtempSync(join(tmpdir(),'natsum-zcode-fixture-')));
-    const home=join(root,'profile'),work=join(root,'workspace'),temp=join(root,'temp');
-    for(const dir of [home,work,temp])mkdirSync(dir);
+    const home=join(root,'profile'),work=join(root,"Lin's 中文工作区"),temp=join(root,"Lin's 临时目录");
+    const destination=join(work,"文档 A's");
+    for(const dir of [home,work,temp,destination])mkdirSync(dir);
     const helper=fileURLToPath(new URL('../backend/natsum-dsh/sandbox-runner.mjs',import.meta.url));
     const pipes=new URL('../backend/natsum-dsh/sandbox-pipes.mjs',import.meta.url).href;
     const env={...process.env,HOME:home,USERPROFILE:home,APPDATA:join(home,'AppData','Roaming'),
@@ -190,16 +148,12 @@ test('restricted PowerShell and both ZCode output transports execute the approve
       let markers;
       try{
         markers=execFileSync(process.execPath,[helper,'run',lease,process.execPath,
-          '--import',pipes,'--input-type=commonjs','-e','('+verifyWindowsCommands.toString()+')().catch(()=>{process.exitCode=1})'],
-          {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:50000,stdio:['ignore','pipe','ignore']});
+          '--import',pipes,'--input-type=commonjs','-e','('+verifyWindowsCommands.toString()+')().catch(()=>{process.exitCode=1})',
+          work,temp,destination],
+          {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:75000,stdio:['ignore','pipe','ignore']});
       }catch{throw Error('ZCode ACL command failed');}
-      const steps=markers.trim().split(/\r?\n/).filter(x=>/^(plain|pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?\.\d+ms$/.test(x)).sort();
-      for(const line of markers.trim().split(/\r?\n/)){
-        if(/^(?:present\.[012]{7}|stage\.(?:original|cache|profile|system|local)\.(?:ok|failed)\.(?:[A-F]\d{1,6}\.){0,6}\d{1,6}ms)$/.test(line))
-          console.log('ZCode timing',line);
-      }
-      console.log('ZCode ACL',steps.join(','));
-      assert.deepEqual(steps.map(step=>step.replace(/\.\d+ms$/,'')),['file.success.wrote.checkpoint','pipe.success.wrote.checkpoint','plain.success.wrote']);
+      const steps=markers.trim().split(/\r?\n/).filter(x=>/^(plain|pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?(\.output)?$/.test(x)).sort();
+      assert.deepEqual(steps,['file.success.wrote.checkpoint.output','pipe.success.wrote.checkpoint.output','plain.success.wrote']);
     }finally{
       if(owner.exitCode===null&&owner.signalCode===null){
         const closed=once(owner,'close');
