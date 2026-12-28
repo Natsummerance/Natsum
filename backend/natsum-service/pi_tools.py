@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import json
-import shutil
+from host_platform import node_executable
 import subprocess
 import host_process
 import threading
@@ -19,7 +19,7 @@ MAX_FRAME = 48 * 1024 * 1024
 def run_pi_tools(entry, bridge, active, payload):
     """Pi schedules subsequent model/tool requests. The host enforces the binding for each call."""
     agent = active.agent
-    proc = host_process.spawn([shutil.which("node") or "node", str(entry)], cwd=entry.parent,
+    proc = host_process.spawn([node_executable(), str(entry)], cwd=entry.parent,
                             env={"LANG": "en_US.UTF-8"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL)
     stopped = threading.Event()

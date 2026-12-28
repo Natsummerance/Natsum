@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'backend/natsum-service'))
 import host_process
+from host_platform import EXE, node_executable
 import native_sandbox
 import native_windows
 
@@ -122,6 +123,22 @@ class NativeSandbox(unittest.TestCase):
 
     def test_workspace(self):
         self.proof('workspace-write',[True,True,True,False])
+
+    def test_node_prefers_desktop_runtime_and_never_implicitly_searches_cwd(self):
+        local=self.work/('node'+EXE)
+        packaged=self.profile/('node'+EXE)
+        for candidate in (local,packaged):
+            candidate.touch()
+            candidate.chmod(0o700)
+        with patch.dict(os.environ,{'NATSUM_NODE':str(packaged)}):
+            self.assertEqual(node_executable(path=str(self.work)),str(packaged))
+            packaged.unlink()
+            with self.assertRaises(FileNotFoundError):
+                node_executable(path=str(self.work))
+        with patch.dict(os.environ,{'NATSUM_NODE':''}):
+            with self.assertRaises(FileNotFoundError):
+                node_executable(path='.'+os.pathsep+'relative')
+            self.assertEqual(node_executable(path=str(self.work)),str(local))
 
     def test_windows_loop_delegates_only_to_the_original_transport(self):
         script=str(native_sandbox.BACKEND/'natsum-loop/main.py')

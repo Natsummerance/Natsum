@@ -1,7 +1,7 @@
 // Pi's Windows Bash transport puts the exact command in PI_BASH_COMMAND to
 // avoid MSYS argv truncation. Preserve the native process/stdio lifecycle,
 // replacing only that carrier inside the already confined Windows CLI.
-import {windowsShell} from '../natsum-dsh/windows-command.mjs'
+import {windowsShell,payload,commandFromEnvironment} from '../natsum-dsh/windows-command.mjs'
 
 export function piWindowsShell(options,shell=windowsShell) {
  const argv=options.args
@@ -12,6 +12,9 @@ export function piWindowsShell(options,shell=windowsShell) {
  const source=pair.slice(pair.indexOf('=')+1)
  const {command,args}=shell()
  const envPairs=options.envPairs.filter(value=>!/^(?:PI_BASH_COMMAND=|SHELL=|NATSUM_|OPENAI_|ANTHROPIC_|BASH_ENV=)/i.test(value))
- return {...options,file:command,args:[command,...args,source],windowsVerbatimArguments:false,
+ const fields=payload(source)
+ const script=commandFromEnvironment(fields)
+ for(const [key,value] of Object.entries(fields))envPairs.push(key+'='+value)
+ return {...options,file:command,args:[command,...args,script],windowsVerbatimArguments:false,
   windowsHide:true,envPairs:[...envPairs,'SHELL='+command]}
 }

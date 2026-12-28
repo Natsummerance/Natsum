@@ -2,12 +2,12 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import threading
 import warnings
 
 import host_process
+from host_platform import node_executable
 
 
 _runner = Path(__file__).resolve().parents[1]/'natsum-dsh'/'sandbox-runner.mjs'
@@ -53,8 +53,11 @@ class _Owner:
 def acl_launcher(roots, temporary, env, leases):
     """Acquire a fresh capability for this process, never a reusable user grant."""
     global _owner
-    node = shutil.which('node', path=env.get('PATH'))
-    if not node or not _runner.is_file():
+    try:
+        node = node_executable(path=env.get('PATH'))
+    except FileNotFoundError:
+        return None
+    if not _runner.is_file():
         return None
     key = str(temporary)
     request = dict(id=key, roots=[str(root) for root in roots])

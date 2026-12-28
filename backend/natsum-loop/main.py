@@ -20,7 +20,7 @@ import time
 from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend/natsum-service'))
-from host_platform import EXE, LOOP_TRIPLE, WINDOWS
+from host_platform import EXE, LOOP_TRIPLE, WINDOWS, node_executable
 if WINDOWS:
     # Bundled Python also starts in isolated mode without the script path.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +37,7 @@ def windows_prefix(profile, workspace, permission, env):
     try:
         prefix = json.loads(raw)
         if (not isinstance(prefix, list) or len(prefix) != 4 or not all(isinstance(i,str) for i in prefix)
-                or not Path(prefix[0]).is_absolute() or Path(prefix[0]).name.lower() not in ('node','node.exe')
+                or Path(prefix[0]) != Path(node_executable(path=env.get('PATH')))
                 or Path(prefix[1]) != ROOT/'backend/natsum-dsh/sandbox-runner.mjs'
                 or prefix[2] != 'run'):
             raise ValueError
@@ -474,7 +474,14 @@ def run(data):
                 env['SSL_CERT_FILE']=str(ca)
     # A project can be nested inside a larger Git checkout. The GUI grants
     # this directory only, even when Loop discovers a parent .git directory.
-    if WINDOWS:env['NATSUM_LOOP_WORKSPACE']=str(workspace)
+    if WINDOWS:
+        env['NATSUM_LOOP_WORKSPACE']=str(workspace)
+        env.pop('NATSUM_LOOP_POWERSHELL',None)
+        if prefix:
+            root=Path(os.environ.get('SYSTEMROOT',''))
+            if not root.is_absolute():
+                raise ValueError('Loop 无法定位 Windows 系统目录')
+            env['NATSUM_LOOP_POWERSHELL']=str(root/'System32/WindowsPowerShell/v1.0/powershell.exe')
     io_mode=subprocess.PIPE if WINDOWS else subprocess.DEVNULL
     try:
         proc=subprocess.Popen([*prefix,str(LOOP),'--cwd',str(workspace),'--provider','natsum','--model',data['model'],
@@ -484,12 +491,12 @@ def run(data):
     except OSError as error:
         raise startup_error('启动原生运行时',error) from None
     # 长任务需持续排空 stderr，保留启动失败时的一小段信息即可。
-    startup_error=bytearray()
+    stderr_tail=bytearray()
     def drain_stderr():
         with proc.stderr as stream:
             while block:=stream.read1(8192):
-                startup_error.extend(block)
-                del startup_error[:-2400]
+                stderr_tail.extend(block)
+                del stderr_tail[:-2400]
     drain=threading.Thread(target=drain_stderr,daemon=True);drain.start()
     sock=None if WINDOWS else socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
     stream=None;session=None;sequence=0
@@ -593,6 +600,13 @@ def run(data):
             state={'completed':'succeeded','failed':'failed','cancelled':'cancelled'}.get(u.get('status'),'running')
             args=u.get('raw_input',u.get('rawInput',u.get('input',u.get('arguments',prior.get('input')))))
             row={'name':name,'summary':u.get('title') or prior.get('summary') or name}
+            # Loop completes the invocation even when its shell reports a
+            # non-zero process exit. Keep the original wire update intact.
+            output=u.get('raw_output')
+            if name=='bash' and isinstance(output,dict) and type(output.get('exitCode')) is int:
+                row['exitCode']=output['exitCode']
+                if state=='succeeded' and row['exitCode']!=0:
+                    state='failed'
             if 'started' in prior:row['started']=prior['started']
             elif state=='running':row['started']=int(time.time()*1000)
             if args is not None:row['input']=args
@@ -638,7 +652,7 @@ def run(data):
             try:proc.wait(timeout=.25)
             except subprocess.TimeoutExpired:pass
         if proc.returncode is not None:drain.join(timeout=.25)
-        return ValueError(runtime_failure(method,transport_issue,proc.returncode,startup_error))
+        return ValueError(runtime_failure(method,transport_issue,proc.returncode,stderr_tail))
     def reader():
         nonlocal transport_issue
         try:
@@ -870,6 +884,8 @@ def run(data):
         # 没有 interact 协商时 Loop 会永久保留待批请求而不发 host/interact。
         initial=rpc('initialize',{'protocol_version':1,'client_info':{'name':'Natsum','version':'0.2.0'},'client_capabilities':{'interact':True}})
         system='\n\n'.join(m['content'] for m in data['messages'] if m['role']=='system')
+        if prefix:
+            system+='\n\nThe bash tool in this workspace runs Windows PowerShell without a profile. Use PowerShell syntax.'
         spec={'cwd':str(workspace),'options':{'provider':'natsum','model':data['model'],'permission_mode':permission,'append_system_prompt':system}}
         if state.get('session'):
             ref={**state['session'],'instance':initial['instance']}

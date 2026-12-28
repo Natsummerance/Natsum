@@ -465,6 +465,19 @@ class KernelApprovals(unittest.TestCase):
     def test_automatic_command_stays_in_workspace(self):
         self.command_boundary("workspace-write")
 
+    @unittest.skipUnless("loop" in KERNELS, "Loop Wire exit status")
+    def test_loop_completed_invocation_reports_failed_process(self):
+        with isolated("loop","workspace-write") as (owner,f):
+            if f.files_only:
+                self.skipTest("Loop OS sandbox unavailable, no shell offered")
+            call=shell_tool("loop","exit 5")
+            f.server.tool_selector=lambda b: call if b.get("tools") and not getattr(f.server,"tool_sequence",0) else None
+            owner.complete()
+            self.assertTrue(any(e.get("kind")=="tool" and e.get("name")=="bash"
+                                and e.get("state")=="failed" and e.get("exitCode")
+                                for e in owner.frames))
+            self.assertFalse(requests(f))
+
     def command_boundary(self,permission):
         for kernel in KERNELS:
             with self.subTest(kernel=kernel), isolated(kernel, permission) as (owner, f):
@@ -488,7 +501,7 @@ class KernelApprovals(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows program and argument handling")
     def test_bundled_windows_shell_receives_exact_script(self):
-        for kernel in set(KERNELS).intersection({"opencode","claude"}):
+        for kernel in set(KERNELS).intersection({"opencode","claude","loop"}):
             with self.subTest(kernel=kernel), isolated(kernel,"workspace-write") as (owner,f):
                 command = "Set-Content -LiteralPath '结果 1.txt' -Value '中文 🚀' -Encoding UTF8; # " + "a"*38000
                 def choose(body):
@@ -527,7 +540,10 @@ class KernelApprovals(unittest.TestCase):
     def test_full_access_has_no_client_prompts(self):
         for kernel in KERNELS:
             with self.subTest(kernel=kernel), isolated(kernel, "danger-full-access") as (owner, f):
-                call = shell_tool(kernel, "printf full > ../outside.txt")
+                command = "printf full > ../outside.txt"
+                if os.name == "nt" and kernel == "loop":
+                    command = 'test -n "$BASH_VERSION" && ' + command
+                call = shell_tool(kernel, command)
                 f.server.tool_selector = lambda b: offered_tool(b, call) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
                 owner.complete()
                 self.assertEqual(text_file(f.root / "outside.txt"), "full")

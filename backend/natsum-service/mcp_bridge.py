@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import select
 import shlex
-import shutil
+from host_platform import node_executable
 import signal
 import stat
 import subprocess
@@ -26,7 +26,7 @@ from omlx import ModelError
 
 ROOT = Path(__file__).resolve().parents[2]
 MCP = ROOT / "backend/natsum-mcp"
-NODE = shutil.which("node") or "/usr/bin/node"
+NODE = node_executable()
 DEMO = "natsum-demo"
 MAX_FRAME = 2 * 1024 * 1024
 MAX_CONFIG = 128 * 1024

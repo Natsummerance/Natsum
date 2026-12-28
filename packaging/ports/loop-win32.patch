@@ -1,0 +1,1317 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index afa1ef9..14378b5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2306,6 +2306,7 @@ dependencies = [
+  "tracing-subscriber",
+  "uuid",
+  "walkdir",
++ "windows-sys 0.61.2",
+  "zip",
+ ]
+
+@@ -2349,6 +2350,7 @@ dependencies = [
+  "loop-protocol",
+  "loop-store",
+  "loop-telemetry",
++ "loop-wire",
+  "parking_lot",
+  "ratatui",
+  "regex",
+@@ -2602,6 +2604,7 @@ dependencies = [
+  "tokio-tungstenite",
+  "tokio-util",
+  "tracing",
++ "windows-sys 0.61.2",
+ ]
+
+ [[package]]
+diff --git a/crates/core/loop-wire/Cargo.toml b/crates/core/loop-wire/Cargo.toml
+index 6a9c47e..0ade0bf 100644
+--- a/crates/core/loop-wire/Cargo.toml
++++ b/crates/core/loop-wire/Cargo.toml
+@@ -17,11 +17,14 @@ loop-protocol = { workspace = true }
+ parking_lot = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-tokio = { workspace = true }
++tokio = { workspace = true, features = ["io-std"] }
+ tokio-tungstenite = { workspace = true }
+ tokio-util = { workspace = true }
+ tracing = { workspace = true }
+
++[target.'cfg(windows)'.dependencies]
++windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
++
+ [dev-dependencies]
+ jsonschema = { workspace = true }
+ loop-protocol = { workspace = true, features = ["schema"] }
+diff --git a/crates/core/loop-wire/src/lib.rs b/crates/core/loop-wire/src/lib.rs
+index 62c7ae7..5f5ac06 100644
+--- a/crates/core/loop-wire/src/lib.rs
++++ b/crates/core/loop-wire/src/lib.rs
+@@ -19,6 +19,9 @@ pub mod server;
+ pub mod socket;
+ #[cfg(unix)]
+ pub mod token;
++#[cfg(windows)]
++#[path = "token_windows.rs"]
++pub mod token;
+ pub mod transport;
+
+ pub use client::RemoteBackend;
+diff --git a/crates/core/loop-wire/src/pipe_windows.rs b/crates/core/loop-wire/src/pipe_windows.rs
+new file mode 100644
+index 0000000..cfd323d
+--- /dev/null
++++ b/crates/core/loop-wire/src/pipe_windows.rs
+@@ -0,0 +1,96 @@
++//! The private local transport on Windows. A GUI-owned foreground Runtime uses
++//! inherited pipes (`--socket -`); standalone CLI clients use an owner-only pipe.
++use super::Transport;
++use std::hash::{DefaultHasher, Hash, Hasher};
++use std::io;
++use std::os::windows::io::AsRawHandle;
++use std::path::Path;
++use std::sync::atomic::{AtomicBool, Ordering};
++use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer};
++use tokio::sync::Mutex;
++
++fn pipe_name(path: &Path) -> io::Result<String> {
++    let mut id = DefaultHasher::new();
++    std::path::absolute(path)?.hash(&mut id);
++    Ok(format!(r"\\.\pipe\loop-{:016x}", id.finish()))
++}
++
++/// One local connection, independent of the stream framing.
++pub struct LocalStream(Endpoint);
++enum Endpoint {
++    Inherited,
++    Server(NamedPipeServer),
++    Client(NamedPipeClient),
++}
++
++impl LocalStream {
++    /// Open an existing, same-user Runtime pipe.
++    pub async fn connect(path: impl AsRef<Path>) -> io::Result<Self> {
++        let pipe = ClientOptions::new().open(pipe_name(path.as_ref())?)?;
++        crate::token::verify_principal(pipe.as_raw_handle(), true)?;
++        Ok(Self(Endpoint::Client(pipe)))
++    }
++}
++
++/// Private loopback or one inherited client for an embedded Runtime.
++pub struct Listener {
++    name: String,
++    next: Mutex<Option<NamedPipeServer>>,
++    claimed: AtomicBool,
++}
++
++/// Bind without accepting network clients. The explicit '-' uses neither a socket nor a pipe name.
++pub fn listen(path: &Path) -> io::Result<Listener> {
++    let (name, server) = if path == Path::new("-") {
++        (String::new(), None)
++    } else {
++        let name = pipe_name(path)?;
++        let server = crate::token::create_pipe(&name, true)?;
++        (name, Some(server))
++    };
++    Ok(Listener {
++        name,
++        next: Mutex::new(server),
++        claimed: AtomicBool::new(false),
++    })
++}
++
++impl Listener {
++    /// The inherited end has a single owner. Dropping it ends the foreground Runtime.
++    pub fn inherited(&self) -> bool {
++        self.name.is_empty()
++    }
++
++    /// Cancellation-safe accept for the native Runtime's select loop.
++    pub async fn accept(&self) -> io::Result<(LocalStream, ())> {
++        if self.inherited() {
++            if self.claimed.swap(true, Ordering::AcqRel) {
++                return std::future::pending().await;
++            }
++            return Ok((LocalStream(Endpoint::Inherited), ()));
++        }
++        let mut guard = self.next.lock().await;
++        let server = guard
++            .as_mut()
++            .ok_or_else(|| io::Error::other("missing named pipe"))?;
++        let connected = server.connect().await;
++        let current = std::mem::replace(server, crate::token::create_pipe(&self.name, false)?);
++        connected?;
++        Ok((LocalStream(Endpoint::Server(current)), ()))
++    }
++}
++
++/// The wire protocol and message limit are the original Loop line transport.
++pub fn transport(stream: LocalStream) -> Transport {
++    match stream.0 {
++        Endpoint::Inherited => crate::transport::lines(tokio::io::stdin(), tokio::io::stdout()),
++        Endpoint::Server(pipe) => {
++            let (read, write) = tokio::io::split(pipe);
++            crate::transport::lines(read, write)
++        }
++        Endpoint::Client(pipe) => {
++            let (read, write) = tokio::io::split(pipe);
++            crate::transport::lines(read, write)
++        }
++    }
++}
+diff --git a/crates/core/loop-wire/src/socket.rs b/crates/core/loop-wire/src/socket.rs
+index 930a8ea..2d42da2 100644
+--- a/crates/core/loop-wire/src/socket.rs
++++ b/crates/core/loop-wire/src/socket.rs
+@@ -10,6 +10,14 @@
+
+ use std::io;
+
++#[cfg(windows)]
++#[path = "pipe_windows.rs"]
++mod pipe;
++#[cfg(windows)]
++pub use pipe::{LocalStream, listen as unix_listen, transport as unix};
++#[cfg(unix)]
++pub use tokio::net::UnixStream as LocalStream;
++
+ use futures::{SinkExt, StreamExt};
+ use tokio::io::{AsyncRead, AsyncWrite};
+ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+diff --git a/crates/core/loop-wire/src/token_windows.rs b/crates/core/loop-wire/src/token_windows.rs
+new file mode 100644
+index 0000000..d31ec49
+--- /dev/null
++++ b/crates/core/loop-wire/src/token_windows.rs
+@@ -0,0 +1,274 @@
++//! Native Windows ownership checks for the existing Runtime and private token files.
++use std::fs::{File, OpenOptions};
++use std::io::{self, Read, Write};
++use std::os::windows::{
++    fs::OpenOptionsExt,
++    io::{AsRawHandle, FromRawHandle, OwnedHandle},
++};
++use std::path::{Path, PathBuf};
++use std::ptr::null_mut;
++use windows_sys::Win32::{
++    Foundation::LocalFree,
++    Security::{
++        Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
++        Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG},
++        *,
++    },
++    Storage::FileSystem::*,
++    System::Threading::{GetCurrentProcess, OpenProcessToken},
++};
++
++fn denied() -> io::Error {
++    io::Error::new(
++        io::ErrorKind::PermissionDenied,
++        "Runtime files must be private, owned by the current user and free of links",
++    )
++}
++
++struct Descriptor(PSECURITY_DESCRIPTOR);
++impl Drop for Descriptor {
++    fn drop(&mut self) {
++        // SAFETY: GetSecurityInfo returns a LocalAlloc descriptor on success.
++        unsafe {
++            LocalFree(self.0);
++        }
++    }
++}
++
++fn verify(file: &File, directory: bool, private: bool) -> io::Result<()> {
++    let handle = file.as_raw_handle();
++    // SAFETY: the file, owner descriptor and process token remain alive while their
++    // respective pointers are borrowed. TOKEN_USER storage is aligned for pointers.
++    unsafe {
++        let mut info = BY_HANDLE_FILE_INFORMATION::default();
++        if GetFileInformationByHandle(handle, &mut info) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
++            || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) != directory
++            || (!directory && info.nNumberOfLinks != 1)
++        {
++            return Err(denied());
++        }
++    }
++    verify_principal(handle, private)
++}
++
++fn principal(store: &mut [usize; 128]) -> io::Result<()> {
++    // SAFETY: The current process token is held until GetTokenInformation completes.
++    unsafe {
++        let mut token = null_mut();
++        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let token = OwnedHandle::from_raw_handle(token);
++        let mut size = 0;
++        if GetTokenInformation(
++            token.as_raw_handle(),
++            TokenUser,
++            store.as_mut_ptr().cast(),
++            std::mem::size_of_val(store) as u32,
++            &mut size,
++        ) == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++        Ok(())
++    }
++}
++
++pub(crate) fn verify_principal(
++    handle: std::os::windows::io::RawHandle,
++    private: bool,
++) -> io::Result<()> {
++    // SAFETY: the SID resides in the caller's aligned token buffer and the returned
++    // descriptor is kept until both SID and ACL verification have completed.
++    unsafe {
++        let mut store = [0usize; 128];
++        principal(&mut store)?;
++        let user = (*store.as_ptr().cast::<TOKEN_USER>()).User.Sid;
++        let mut owner = null_mut();
++        let mut acl = null_mut();
++        let mut descriptor = null_mut();
++        let status = GetSecurityInfo(
++            handle,
++            SE_FILE_OBJECT,
++            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
++            &mut owner,
++            null_mut(),
++            &mut acl,
++            null_mut(),
++            &mut descriptor,
++        );
++        if status != 0 {
++            return Err(io::Error::from_raw_os_error(status as i32));
++        }
++        let _descriptor = Descriptor(descriptor);
++        if owner.is_null() || EqualSid(owner, user) == 0 || acl.is_null() {
++            return Err(denied());
++        }
++        if private {
++            for i in 0..(*acl).AceCount {
++                let mut ace = null_mut();
++                if GetAce(acl, u32::from(i), &mut ace) == 0 {
++                    return Err(denied());
++                }
++                match (*ace.cast::<ACE_HEADER>()).AceType {
++                    1 => continue, // ACCESS_DENIED_ACE_TYPE
++                    0 => {}        // ACCESS_ALLOWED_ACE_TYPE
++                    _ => return Err(denied()),
++                }
++                let sid =
++                    std::ptr::addr_of_mut!((*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast();
++                if EqualSid(sid, user) == 0
++                    && IsWellKnownSid(sid, WinLocalSystemSid) == 0
++                    && IsWellKnownSid(sid, WinBuiltinAdministratorsSid) == 0
++                {
++                    return Err(denied());
++                }
++            }
++        }
++    }
++    Ok(())
++}
++
++/// Open a Runtime lock, pid or log without following the final reparse point.
++pub fn runtime_file(path: &Path, append: bool) -> io::Result<File> {
++    let file = OpenOptions::new()
++        .read(true)
++        .write(true)
++        .append(append)
++        .create(true)
++        .truncate(false)
++        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
++        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
++        .open(path)?;
++    verify(&file, false, false)?;
++    Ok(file)
++}
++
++/// Verify the real owner of the run or logs directory.
++pub fn runtime_directory(path: &Path) -> io::Result<File> {
++    let dir = OpenOptions::new()
++        .read(true)
++        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
++        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
++        .open(path)?;
++    verify(&dir, true, false)?;
++    Ok(dir)
++}
++
++fn open(path: &Path, create: bool) -> io::Result<File> {
++    let dir = runtime_directory(path.parent().ok_or_else(denied)?)?;
++    verify(&dir, true, true)?;
++    let file = OpenOptions::new()
++        .read(true)
++        .write(create)
++        .create(create)
++        .truncate(false)
++        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
++        .share_mode(FILE_SHARE_READ)
++        .open(path)?;
++    verify(&file, false, true)?;
++    Ok(file)
++}
++
++/// Generate the same 256-bit bearer as the Unix Runtime, using the Windows system RNG.
++pub fn create(agent_dir: &Path) -> io::Result<(String, PathBuf)> {
++    let run = agent_dir.join("run");
++    std::fs::create_dir_all(&run)?;
++    let path = run.join("runtime.token");
++    let mut file = open(&path, true)?;
++    let mut bytes = [0u8; 32];
++    // SAFETY: the system provider takes no algorithm handle; bytes has the stated capacity.
++    if unsafe {
++        BCryptGenRandom(
++            null_mut(),
++            bytes.as_mut_ptr(),
++            bytes.len() as u32,
++            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
++        )
++    } != 0
++    {
++        return Err(io::Error::other("system RNG unavailable"));
++    }
++    let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
++    file.set_len(0)?;
++    writeln!(file, "{token}")?;
++    file.sync_all()?;
++    Ok((token, path))
++}
++/// Read a private token file without following its final directory or file symlink.
++/// Invalid, empty, oversized and non-header-safe tokens are refused without logging them.
++pub fn read(path: &Path) -> io::Result<String> {
++    let file = open(path, false)?;
++    let mut token = String::new();
++    file.take(4097).read_to_string(&mut token)?;
++    if token.len() > 4096 {
++        return Err(io::Error::new(
++            io::ErrorKind::InvalidData,
++            "token file is too large",
++        ));
++    }
++    let token = token.trim();
++    if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) {
++        return Err(io::Error::new(
++            io::ErrorKind::InvalidData,
++            "invalid token file",
++        ));
++    }
++    Ok(token.to_owned())
++}
++
++pub(crate) fn create_pipe(
++    name: &str,
++    first: bool,
++) -> io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
++    use windows_sys::Win32::Security::Authorization::{
++        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
++        SDDL_REVISION_1,
++    };
++    let mut store = [0usize; 128];
++    principal(&mut store)?;
++    // SAFETY: Windows allocates NUL-terminated SID/descriptor buffers with LocalAlloc.
++    // Their owners outlive the CreateNamedPipe call and release them on every exit.
++    unsafe {
++        let mut sid = null_mut();
++        if ConvertSidToStringSidW((*store.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut sid) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let _allocation = Descriptor(sid.cast());
++        let mut len = 0;
++        while *sid.add(len) != 0 {
++            len += 1;
++        }
++        let user = String::from_utf16_lossy(std::slice::from_raw_parts(sid, len));
++        let sddl: Vec<u16> = format!("O:{user}D:P(A;;GA;;;{user})")
++            .encode_utf16()
++            .chain([0])
++            .collect();
++        let mut descriptor = null_mut();
++        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
++            sddl.as_ptr(),
++            SDDL_REVISION_1,
++            &mut descriptor,
++            null_mut(),
++        ) == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++        let _allocation = Descriptor(descriptor);
++        let mut attrs = SECURITY_ATTRIBUTES {
++            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
++            lpSecurityDescriptor: descriptor,
++            bInheritHandle: 0,
++        };
++        tokio::net::windows::named_pipe::ServerOptions::new()
++            .reject_remote_clients(true)
++            .first_pipe_instance(first)
++            .create_with_security_attributes_raw(
++                name,
++                (&mut attrs as *mut SECURITY_ATTRIBUTES).cast(),
++            )
++    }
++}
+diff --git a/crates/extend/loop-acp/src/process.rs b/crates/extend/loop-acp/src/process.rs
+index 27c7d78..ebeb9be 100644
+--- a/crates/extend/loop-acp/src/process.rs
++++ b/crates/extend/loop-acp/src/process.rs
+@@ -109,7 +109,10 @@ impl Connector for ProcessConnector {
+             .stderr(Stdio::piped())
+             .kill_on_drop(true);
+         // Own process group, so killing the agent also kills what it started.
++        #[cfg(unix)]
+         command.process_group(0);
++        #[cfg(windows)]
++        command.creation_flags(0x08000200); // no console, independent process group
+
+         let mut child = command.spawn()?;
+         let missing = || std::io::Error::other("agent stdio was not captured");
+diff --git a/crates/loop-agent/Cargo.toml b/crates/loop-agent/Cargo.toml
+index 0e5a533..79e5c28 100644
+--- a/crates/loop-agent/Cargo.toml
++++ b/crates/loop-agent/Cargo.toml
+@@ -72,6 +72,9 @@ required-features = ["telemetry"]
+ rustix = { version = "1", features = ["fs"] }
+ libc = "0.2"
+
++[target.'cfg(windows)'.dependencies]
++windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
++
+ [dev-dependencies]
+ tempfile = { workspace = true }
+ loop-test-support = { workspace = true }
+diff --git a/crates/loop-agent/src/harness/env/host.rs b/crates/loop-agent/src/harness/env/host.rs
+index 15e8886..7c2d4e8 100644
+--- a/crates/loop-agent/src/harness/env/host.rs
++++ b/crates/loop-agent/src/harness/env/host.rs
+@@ -121,6 +121,11 @@ pub(crate) fn open_confined(
+             return Err(outside());
+         }
+     }
++    #[cfg(windows)]
++    if crate::harness::windows::file_info(&file)
++        .map_err(HostExecutionEnv::map_io)?.nNumberOfLinks != 1 {
++        return Err(outside());
++    }
+     match opened_path(&file) {
+         Some(real) if real.starts_with(folder) => {}
+         _ => return Err(outside()),
+@@ -151,8 +156,21 @@ pub(crate) fn opened_path(file: &std::fs::File) -> Option<PathBuf> {
+     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()
+ }
+
++#[cfg(windows)]
++pub(crate) fn opened_path(file: &std::fs::File) -> Option<PathBuf> {
++    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
++    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
++    let mut name = vec![0u16; 32768];
++    // SAFETY: the writable buffer is exactly the specified number of WCHARs.
++    let count = unsafe {
++        GetFinalPathNameByHandleW(file.as_raw_handle(), name.as_mut_ptr(), name.len() as u32, 0)
++    } as usize;
++    if count == 0 || count >= name.len() { return None; }
++    Some(PathBuf::from(std::ffi::OsString::from_wide(&name[..count])))
++}
++
+ /// Loop cannot name an open file's path here, so a confined read fails.
+-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
++#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+ pub(crate) fn opened_path(_file: &std::fs::File) -> Option<PathBuf> {
+     None
+ }
+@@ -419,8 +437,16 @@ impl Shell for HostExecutionEnv {
+     ) -> Result<ShellOutput, ExecutionError> {
+         let cwd = options.cwd.clone().unwrap_or_else(|| self.cwd.clone());
+
+-        let mut cmd = Command::new("sh");
+-        cmd.args(["-c", command]);
++        // The Git Bash runtime uses named signal pipes that a Windows
++        // WRITE_RESTRICTED process cannot create. Keep Loop's command owner
++        // and its normal sh in every other mode, including full access.
++        #[cfg(windows)]
++        let powershell = std::env::var_os("NATSUM_LOOP_POWERSHELL")
++            .map(PathBuf::from)
++            .filter(|path| path.is_absolute());
++        #[cfg(not(windows))]
++        let powershell: Option<PathBuf> = None;
++        let mut cmd = Command::new(powershell.as_deref().unwrap_or_else(|| Path::new("sh")));
+         cmd.current_dir(&cwd);
+         if !options.inherit_env {
+             cmd.env_clear();
+@@ -431,6 +457,29 @@ impl Shell for HostExecutionEnv {
+         for name in &options.remove_env {
+             cmd.env_remove(name);
+         }
++        if powershell.is_some() {
++            // Only the restricted PowerShell child parses the approved input.
++            // Preserve quotes, line breaks and long Unicode arguments. No
++            // temporary scripts or changes to system execution policy.
++            let mut chars = command.chars().peekable();
++            let mut count = 0;
++            while chars.peek().is_some() {
++                let part: String = chars.by_ref().take(8000).collect();
++                cmd.env(format!("NATSUM_PART_{count}"), part);
++                count += 1;
++            }
++            cmd.env("NATSUM_PARTS", count.to_string());
++            cmd.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", concat!(
++                "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);",
++                "$parts=for($i=0;$i -lt [int]$env:NATSUM_PARTS;$i++){",
++                "[Environment]::GetEnvironmentVariable('NATSUM_PART_'+$i);",
++                "[Environment]::SetEnvironmentVariable('NATSUM_PART_'+$i,$null)};",
++                "$env:NATSUM_PARTS=$null;",
++                "& ([ScriptBlock]::Create(($parts -join '')))"
++            )]);
++        } else {
++            cmd.args(["-c", command]);
++        }
+         exec_command(cmd, options, false, None).await
+     }
+ }
+@@ -446,6 +495,9 @@ pub(crate) async fn exec_command(
+         .stdout(Stdio::piped())
+         .stderr(Stdio::piped())
+         .kill_on_drop(true);
++    #[cfg(windows)]
++    cmd.creation_flags(0x08000200);
++    #[cfg(unix)]
+     if stop_background {
+         // SAFETY: setsid is async-signal-safe and no allocator/locks are used
+         // between fork and exec. Do not setpgid first: a group leader cannot setsid.
+@@ -479,6 +531,9 @@ pub(crate) async fn exec_command(
+     // Kills the tree if this future is dropped before the command ends.
+     let mut tree = TreeKiller {
+         pid: child.id(),
++        #[cfg(windows)]
++        job: crate::harness::windows::job_for_child(&child, None)
++            .map_err(|e| ExecutionError::new(ExecutionErrorCode::SpawnFailed, e.to_string()))?,
+         #[cfg(target_os = "macos")]
+         descendants,
+     };
+@@ -645,6 +700,8 @@ async fn drain(stdout: &mut PipeTask, stderr: &mut PipeTask) {
+ /// in `sh -c "sleep 60; echo"` keeps the output pipes open after a timeout.
+ struct TreeKiller {
+     pid: Option<u32>,
++    #[cfg(windows)]
++    job: std::os::windows::io::OwnedHandle,
+     #[cfg(target_os = "macos")]
+     descendants: Option<super::process_tree::Descendants>,
+ }
+@@ -658,6 +715,13 @@ impl TreeKiller {
+         };
+         // SAFETY: child PIDs fit pid_t; a negative PID targets its dedicated
+         // process group. Never launch a PATH-resolved cleanup helper on the host.
++        #[cfg(windows)]
++        {
++            let _ = pid;
++            crate::harness::windows::terminate_job(&self.job)
++                .map_err(|e| ExecutionError::new(ExecutionErrorCode::Io, e.to_string()))?;
++        }
++        #[cfg(unix)]
+         unsafe {
+             libc::kill(-(pid as i32), libc::SIGKILL);
+         }
+diff --git a/crates/loop-agent/src/harness/mod.rs b/crates/loop-agent/src/harness/mod.rs
+index 91a7e18..9a6e0fb 100644
+--- a/crates/loop-agent/src/harness/mod.rs
++++ b/crates/loop-agent/src/harness/mod.rs
+@@ -12,6 +12,8 @@ pub mod system_prompt;
+ pub mod tools;
+ pub mod types;
+ pub mod utils;
++#[cfg(windows)]
++pub(crate) mod windows;
+
+ #[cfg(feature = "orchestration")]
+ pub mod orchestration;
+diff --git a/crates/loop-agent/src/harness/sandbox/seatbelt.rs b/crates/loop-agent/src/harness/sandbox/seatbelt.rs
+index c411432..f36b205 100644
+--- a/crates/loop-agent/src/harness/sandbox/seatbelt.rs
++++ b/crates/loop-agent/src/harness/sandbox/seatbelt.rs
+@@ -194,6 +194,12 @@ fn project_git_writes(project: &Path) -> Result<Vec<PathBuf>, FileError> {
+ /// directory is in use. A directory whose lock can be taken is stale.
+ const TEMP_LOCK: &str = ".loop-lock";
+
++#[cfg(windows)]
++fn hold_lock(dir: &Path) -> std::io::Result<std::fs::File> {
++    use std::os::windows::fs::OpenOptionsExt;
++    std::fs::OpenOptions::new().write(true).create_new(true).share_mode(0).open(dir.join(TEMP_LOCK))
++}
++
+ /// Create and hold the lock of `dir`, a fresh temporary directory.
+ #[cfg(unix)]
+ fn hold_lock(dir: &Path) -> std::io::Result<std::fs::File> {
+diff --git a/crates/loop-agent/src/harness/session/lease.rs b/crates/loop-agent/src/harness/session/lease.rs
+index 68f7631..16c0700 100644
+--- a/crates/loop-agent/src/harness/session/lease.rs
++++ b/crates/loop-agent/src/harness/session/lease.rs
+@@ -80,6 +80,37 @@ impl LeaseEnvironment for SystemLeaseEnvironment {
+     }
+ }
+
++#[cfg(windows)]
++fn pid_liveness(pid: u32) -> PidLiveness {
++    use std::os::windows::io::{FromRawHandle, OwnedHandle};
++    use windows_sys::Win32::{
++        Foundation::{GetLastError, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0, WAIT_TIMEOUT},
++        System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
++    };
++    if pid == 0 {
++        return PidLiveness::Unknown;
++    }
++    // SAFETY: the handle has only SYNCHRONIZE access. A zero timeout observes
++    // process termination without sending any signal or modifying the process.
++    unsafe {
++        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
++        if handle.is_null() {
++            return if GetLastError() == ERROR_INVALID_PARAMETER {
++                PidLiveness::Dead
++            } else {
++                PidLiveness::Unknown
++            };
++        }
++        let _owner = OwnedHandle::from_raw_handle(handle);
++        match WaitForSingleObject(handle, 0) {
++            WAIT_OBJECT_0 => PidLiveness::Dead,
++            WAIT_TIMEOUT => PidLiveness::Alive,
++            _ => PidLiveness::Unknown,
++        }
++    }
++}
++
++#[cfg(unix)]
+ fn pid_liveness(pid: u32) -> PidLiveness {
+     // Reject process-group semantics and values that cannot fit pid_t.
+     let Ok(pid) = i32::try_from(pid) else {
+diff --git a/crates/loop-agent/src/harness/tools/documents/child.rs b/crates/loop-agent/src/harness/tools/documents/child.rs
+index 43da60e..74f3c9d 100644
+--- a/crates/loop-agent/src/harness/tools/documents/child.rs
++++ b/crates/loop-agent/src/harness/tools/documents/child.rs
+@@ -87,6 +87,22 @@ struct ExeIdentity {
+     mtime_nsec: i64,
+ }
+
++#[cfg(windows)]
++fn identity_of(path: &Path) -> Option<ExeIdentity> {
++    let file = std::fs::File::open(path).ok()?;
++    let info = crate::harness::windows::file_info(&file).ok()?;
++    let time = (u64::from(info.ftLastWriteTime.dwHighDateTime) << 32)
++        | u64::from(info.ftLastWriteTime.dwLowDateTime);
++    Some(ExeIdentity {
++        dev: info.dwVolumeSerialNumber.into(),
++        ino: (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
++        size: (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow),
++        mtime: (time / 10_000_000) as i64,
++        mtime_nsec: ((time % 10_000_000) * 100) as i64,
++    })
++}
++
++#[cfg(unix)]
+ fn identity_of(path: &Path) -> Option<ExeIdentity> {
+     use std::os::unix::fs::MetadataExt as _;
+     let m = std::fs::metadata(path).ok()?;
+@@ -339,6 +355,9 @@ async fn run_child(
+     let _memory = limits.memory;
+     // SAFETY: setrlimit is async-signal-safe; nothing between fork and exec
+     // allocates or takes a lock.
++    #[cfg(windows)]
++    cmd.creation_flags(0x08000000);
++    #[cfg(unix)]
+     unsafe {
+         cmd.pre_exec(move || {
+             set_limit(libc::RLIMIT_CORE, 0)?;
+@@ -352,6 +371,10 @@ async fn run_child(
+     let mut child = cmd
+         .spawn()
+         .map_err(|e| format!("{UNSAFE}: could not start the reader: {e}"))?;
++    // Do not deliver any document bytes until CPU and memory limits are active.
++    #[cfg(windows)]
++    let _job = crate::harness::windows::job_for_child(&child, Some((cpu, _memory)))
++        .map_err(|e| format!("{UNSAFE}: could not constrain the reader: {e}"))?;
+     let pid = child.id();
+     let mut stdin = child.stdin.take().expect("piped stdin");
+     let mut stdout = child.stdout.take().expect("piped stdout");
+@@ -460,7 +483,11 @@ async fn kill(child: &mut tokio::process::Child) {
+ }
+
+ fn describe_exit(status: std::process::ExitStatus, stderr: &[u8]) -> String {
++    #[cfg(windows)]
++    let what = format!("the reader failed ({status})");
++    #[cfg(unix)]
+     use std::os::unix::process::ExitStatusExt as _;
++    #[cfg(unix)]
+     let what = match status.signal() {
+         Some(libc::SIGXCPU) => "the reader ran out of CPU time".to_owned(),
+         Some(signal) => format!("the reader crashed (signal {signal})"),
+@@ -485,6 +512,7 @@ fn describe_exit(status: std::process::ExitStatus, stderr: &[u8]) -> String {
+ }
+
+ /// Lower `resource` to `value`, never above the limits already set.
++#[cfg(unix)]
+ fn set_limit(resource: LimitResource, value: u64) -> std::io::Result<()> {
+     let mut current = libc::rlimit {
+         rlim_cur: 0,
+@@ -513,7 +541,7 @@ fn set_limit(resource: LimitResource, value: u64) -> std::io::Result<()> {
+ // (macOS) as `c_int`.
+ #[cfg(all(target_os = "linux", target_env = "gnu"))]
+ type LimitResource = libc::__rlimit_resource_t;
+-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
++#[cfg(all(unix, not(all(target_os = "linux", target_env = "gnu"))))]
+ type LimitResource = libc::c_int;
+
+ enum Watch {
+diff --git a/crates/loop-agent/src/harness/windows.rs b/crates/loop-agent/src/harness/windows.rs
+new file mode 100644
+index 0000000..60c9ccd
+--- /dev/null
++++ b/crates/loop-agent/src/harness/windows.rs
+@@ -0,0 +1,68 @@
++//! Win32 handles for the original confined reader and process-tree lifetime.
++use std::io;
++use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
++use windows_sys::Win32::Storage::FileSystem::{
++    GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
++};
++use windows_sys::Win32::System::JobObjects::*;
++
++pub(crate) fn file_info(file: &std::fs::File) -> io::Result<BY_HANDLE_FILE_INFORMATION> {
++    let mut info = BY_HANDLE_FILE_INFORMATION::default();
++    // SAFETY: file remains open and the structure is writable for this call.
++    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(info)
++}
++
++pub(crate) fn job_for_child(
++    child: &tokio::process::Child,
++    reader_limits: Option<(u64, u64)>,
++) -> io::Result<OwnedHandle> {
++    let process = child
++        .raw_handle()
++        .ok_or_else(|| io::Error::other("missing process handle"))?;
++    // SAFETY: no name or shared security attributes. The resulting handle is ours.
++    let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
++    if raw.is_null() {
++        return Err(io::Error::last_os_error());
++    }
++    // SAFETY: raw is a fresh, valid job handle and moved into exactly one owner.
++    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
++    if let Some((cpu_seconds, memory)) = reader_limits {
++        let mut policy = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
++        policy.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
++            | JOB_OBJECT_LIMIT_PROCESS_TIME
++            | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
++        policy.BasicLimitInformation.PerProcessUserTimeLimit =
++            cpu_seconds.saturating_mul(10_000_000).min(i64::MAX as u64) as i64;
++        policy.ProcessMemoryLimit = memory
++            .try_into()
++            .map_err(|_| io::Error::other("invalid memory limit"))?;
++        // SAFETY: policy type, class and size agree and its storage outlives the call.
++        if unsafe {
++            SetInformationJobObject(
++                raw,
++                JobObjectExtendedLimitInformation,
++                (&policy as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
++                std::mem::size_of_val(&policy) as u32,
++            )
++        } == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++    }
++    // SAFETY: both handles remain borrowed throughout the call.
++    if unsafe { AssignProcessToJobObject(raw, process) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(job)
++}
++
++pub(crate) fn terminate_job(job: &OwnedHandle) -> io::Result<()> {
++    // SAFETY: the job handle is owned and alive throughout this call.
++    if unsafe { TerminateJobObject(job.as_raw_handle(), 1) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(())
++}
+diff --git a/crates/loop-app-core/Cargo.toml b/crates/loop-app-core/Cargo.toml
+index 9bc6f7c..d27e5ae 100644
+--- a/crates/loop-app-core/Cargo.toml
++++ b/crates/loop-app-core/Cargo.toml
+@@ -41,6 +41,9 @@ parking_lot = { workspace = true }
+ tokio-util = { workspace = true }
+ ratatui = { workspace = true }
+
++[target.'cfg(windows)'.dependencies]
++loop-wire = { workspace = true }
++
+ [dev-dependencies]
+ tempfile = { workspace = true }
+
+diff --git a/crates/loop-app-core/src/config/paths.rs b/crates/loop-app-core/src/config/paths.rs
+index b4f5859..f08b3e8 100644
+--- a/crates/loop-app-core/src/config/paths.rs
++++ b/crates/loop-app-core/src/config/paths.rs
+@@ -117,6 +117,7 @@ pub fn run_dir(agent_dir: &Path) -> std::io::Result<PathBuf> {
+
+ /// Default Runtime socket, falling back to a short, user-owned directory.
+ /// Explicit socket overrides should be passed directly to the listener instead.
++#[cfg(unix)]
+ pub fn runtime_socket_path(agent_dir: &Path) -> std::io::Result<PathBuf> {
+     use std::os::unix::ffi::OsStrExt;
+     let candidate = std::path::absolute(agent_dir)?.join("run/runtime.sock");
+@@ -152,6 +153,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
+
+ /// Open the Runtime log for appending: owner-only (0600), refusing symlinks and foreign files.
+ /// Creates `logs/` as a private (0700) directory.
++#[cfg(unix)]
+ pub fn open_runtime_log(agent_dir: &Path) -> std::io::Result<(std::fs::File, PathBuf)> {
+     let path = runtime_log_path(agent_dir);
+     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+@@ -190,6 +192,7 @@ pub fn runtime_log_path(agent_dir: &Path) -> PathBuf {
+ }
+
+ /// Create a private directory, rejecting symlinks and foreign ownership.
++#[cfg(unix)]
+ pub(crate) fn ensure_private_runtime_dir(path: &Path) -> std::io::Result<()> {
+     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+     std::fs::DirBuilder::new()
+@@ -210,3 +213,23 @@ pub(crate) fn ensure_private_runtime_dir(path: &Path) -> std::io::Result<()> {
+     }
+     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+ }
++
++/// Local transport identity for the Windows Runtime.
++#[cfg(windows)]
++pub fn runtime_socket_path(agent_dir: &Path) -> std::io::Result<PathBuf> {
++    Ok(run_dir(agent_dir)?.join("runtime.sock"))
++}
++
++/// Append to a user-owned Windows Runtime log.
++#[cfg(windows)]
++pub fn open_runtime_log(agent_dir: &Path) -> std::io::Result<(std::fs::File, PathBuf)> {
++    let path = runtime_log_path(agent_dir);
++    ensure_private_runtime_dir(&agent_dir.join("logs"))?;
++    Ok((loop_wire::token::runtime_file(&path, true)?, path))
++}
++
++#[cfg(windows)]
++pub(crate) fn ensure_private_runtime_dir(path: &Path) -> std::io::Result<()> {
++    std::fs::create_dir_all(path)?;
++    loop_wire::token::runtime_directory(path).map(drop)
++}
+diff --git a/crates/loop-app-core/src/hook_command.rs b/crates/loop-app-core/src/hook_command.rs
+index 2b93006..005a9eb 100644
+--- a/crates/loop-app-core/src/hook_command.rs
++++ b/crates/loop-app-core/src/hook_command.rs
+@@ -71,7 +71,10 @@ pub async fn run(
+     if cwd.is_dir() {
+         command.current_dir(cwd);
+     }
++    #[cfg(unix)]
+     command.process_group(0);
++    #[cfg(windows)]
++    command.creation_flags(0x08000200); // no console, independent process group
+
+     let mut child = command
+         .spawn()
+diff --git a/crates/loop-app-core/src/runtime_instance.rs b/crates/loop-app-core/src/runtime_instance.rs
+index feec49b..67c98b2 100644
+--- a/crates/loop-app-core/src/runtime_instance.rs
++++ b/crates/loop-app-core/src/runtime_instance.rs
+@@ -17,14 +17,9 @@ pub struct RuntimeInstanceLock {
+ impl RuntimeInstanceLock {
+     /// Probe the owner lock without publishing or removing a diagnostic pid.
+     pub fn is_held(agent_dir: &Path) -> io::Result<bool> {
+-        use std::os::fd::AsRawFd;
+         crate::config::paths::run_dir(agent_dir)?;
+         let file = private_file(&crate::config::paths::runtime_lock_path(agent_dir))?;
+-        // SAFETY: the descriptor is valid and the nonblocking probe retains no fd.
+-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+-            return Ok(false);
+-        }
+-        let error = io::Error::last_os_error();
++        let Err(error) = try_lock(&file) else { return Ok(false); };
+         if error.kind() == io::ErrorKind::WouldBlock {
+             Ok(true)
+         } else {
+@@ -36,13 +31,10 @@ impl RuntimeInstanceLock {
+     pub fn acquire(agent_dir: &Path) -> io::Result<Self> {
+         use crate::config::paths::{run_dir, runtime_lock_path, runtime_pid_path};
+         use std::io::Write;
+-        use std::os::fd::AsRawFd;
+
+         run_dir(agent_dir)?;
+         let file = private_file(&runtime_lock_path(agent_dir))?;
+-        // SAFETY: the fd is valid for this call; flock does not retain it.
+-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+-            let error = io::Error::last_os_error();
++        if let Err(error) = try_lock(&file) {
+             if error.kind() != io::ErrorKind::WouldBlock {
+                 return Err(error);
+             }
+@@ -81,13 +73,10 @@ impl SessionDatabaseLock {
+     /// Lock without waiting. Fails when another Runtime owns the database.
+     pub fn acquire(sessions_db: &Path) -> io::Result<Self> {
+         let sessions_db = std::path::absolute(sessions_db)?;
+-        use std::os::fd::AsRawFd;
+         let dir = sessions_db.parent().unwrap_or(Path::new("/"));
+         std::fs::create_dir_all(dir)?;
+         let file = private_file(&dir.join("runtime.lock"))?;
+-        // SAFETY: the fd is valid for this call; flock does not retain it.
+-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+-            let error = io::Error::last_os_error();
++        if let Err(error) = try_lock(&file) {
+             if error.kind() != io::ErrorKind::WouldBlock {
+                 return Err(error);
+             }
+@@ -111,6 +100,28 @@ impl SessionDatabaseLock {
+     }
+ }
+
++#[cfg(unix)]
++fn try_lock(file: &std::fs::File) -> io::Result<()> {
++    use std::os::fd::AsRawFd;
++    // SAFETY: the fd is valid for the duration of the call.
++    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
++        Ok(())
++    } else {
++        Err(io::Error::last_os_error())
++    }
++}
++
++#[cfg(windows)]
++fn try_lock(file: &std::fs::File) -> io::Result<()> {
++    file.try_lock().map_err(io::Error::from)
++}
++
++#[cfg(windows)]
++fn private_file(path: &Path) -> io::Result<std::fs::File> {
++    loop_wire::token::runtime_file(path, false)
++}
++
++#[cfg(unix)]
+ fn private_file(path: &Path) -> io::Result<std::fs::File> {
+     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+     let file = std::fs::OpenOptions::new()
+diff --git a/crates/loop-cli/src/main.rs b/crates/loop-cli/src/main.rs
+index 282b5b2..cb83f67 100644
+--- a/crates/loop-cli/src/main.rs
++++ b/crates/loop-cli/src/main.rs
+@@ -1,7 +1,7 @@
+ //! Loop — interactive coding agent CLI by Soket AI.
+
+-#[cfg(not(unix))]
+-compile_error!("Loop supports Linux and macOS only");
++#[cfg(not(any(unix, windows)))]
++compile_error!("Loop requires a supported desktop platform");
+
+ use std::path::PathBuf;
+
+diff --git a/crates/loop-cli/src/runtime_cmd.rs b/crates/loop-cli/src/runtime_cmd.rs
+index 19783f4..6afdfe5 100644
+--- a/crates/loop-cli/src/runtime_cmd.rs
++++ b/crates/loop-cli/src/runtime_cmd.rs
+@@ -204,6 +204,11 @@ fn user_homes() -> Vec<PathBuf> {
+ }
+
+ /// This user's home directory in the password database.
++#[cfg(windows)]
++fn passwd_home() -> Option<PathBuf> {
++    std::env::var_os("USERPROFILE").map(PathBuf::from)
++}
++#[cfg(unix)]
+ fn passwd_home() -> Option<PathBuf> {
+     use std::os::unix::ffi::OsStrExt;
+     let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+@@ -244,6 +249,7 @@ fn edge_token(
+     runtime_token: Option<&str>,
+ ) -> anyhow::Result<String> {
+     use anyhow::Context;
++    #[cfg(unix)]
+     use std::os::unix::fs::MetadataExt;
+     let named = || {
+         format!(
+@@ -262,6 +268,12 @@ fn edge_token(
+         }
+     }
+     let runtime_file = run_dir.join(RUNTIME_TOKEN_FILE);
++    // Windows token::read rejects hardlinks and reparse points on the open handle.
++    #[cfg(windows)]
++    if runtime_file.canonicalize().ok().as_ref() == Some(&file) {
++        anyhow::bail!("the edge token file is the Runtime token file; use a separate file");
++    }
++    #[cfg(unix)]
+     if let (Ok(edge), Ok(runtime)) = (std::fs::metadata(&file), std::fs::metadata(&runtime_file)) {
+         if (edge.dev(), edge.ino()) == (runtime.dev(), runtime.ino()) {
+             anyhow::bail!("the edge token file is the Runtime token file; use a separate file");
+@@ -573,8 +585,12 @@ pub async fn start(args: StartArgs) -> anyhow::Result<()> {
+                         info.clone(),
+                         ServeOptions { owns_backend: false, authority: loop_wire::Authority::HostLocal, },
+                     );
++                    #[cfg(windows)]
++                    let embedded_stop = listener.inherited().then(|| stop.clone());
+                     connections.spawn(async move {
+                         let _ = served.done.await;
++                        #[cfg(windows)]
++                        if let Some(stop) = embedded_stop { stop.cancel(); }
+                     });
+                 }
+                 Err(e) => {
+@@ -648,12 +664,14 @@ pub async fn start(args: StartArgs) -> anyhow::Result<()> {
+     runtime.shutdown().await;
+     // This process is exiting: whatever host process is left anywhere in it
+     // ends now (the Runtime's shutdown ended its own).
++    #[cfg(unix)]
+     let _ = tokio::task::spawn_blocking(|| {
+         loop_agent::harness::sandbox::kill_all_host_processes(Duration::from_secs(3));
+     })
+     .await;
+     connections.abort_all();
+     // The Lock is still held, so the socket is ours to remove.
++    #[cfg(unix)]
+     if let Err(e) = std::fs::remove_file(&socket) {
+         if e.kind() != std::io::ErrorKind::NotFound {
+             tracing::warn!(error = %e, "could not remove the Runtime socket");
+@@ -1063,7 +1081,7 @@ fn socket_or_default(socket: Option<PathBuf>) -> anyhow::Result<PathBuf> {
+ async fn control_client(
+     socket: &std::path::Path,
+ ) -> anyhow::Result<Option<Arc<loop_wire::RemoteBackend>>> {
+-    let Ok(stream) = tokio::net::UnixStream::connect(socket).await else {
++    let Ok(stream) = loop_wire::socket::LocalStream::connect(socket).await else {
+         return Ok(None);
+     };
+     let backend = tokio::time::timeout(
+@@ -1113,9 +1131,14 @@ pub async fn stop(socket: Option<PathBuf>) -> anyhow::Result<()> {
+     // No `shutdown` RPC: the Runtime is already closing this connection.
+     drop(backend);
+     let gone = tokio::time::timeout(STOP_WAIT, async {
++        #[cfg(unix)]
+         while socket.exists() {
+             tokio::time::sleep(Duration::from_millis(50)).await;
+         }
++        #[cfg(windows)]
++        while loop_wire::socket::LocalStream::connect(&socket).await.is_ok() {
++            tokio::time::sleep(Duration::from_millis(50)).await;
++        }
+     })
+     .await
+     .is_ok();
+diff --git a/crates/loop-cli/src/runtime_launch.rs b/crates/loop-cli/src/runtime_launch.rs
+index 566cf5b..a7c0d74 100644
+--- a/crates/loop-cli/src/runtime_launch.rs
++++ b/crates/loop-cli/src/runtime_launch.rs
+@@ -32,7 +32,7 @@ impl Target {
+ /// inventory so additional registries can supply the same reachable targets.
+ pub async fn discover(agent_dir: &Path) -> anyhow::Result<Vec<Target>> {
+     let socket = crate::config::paths::runtime_socket_path(agent_dir)?;
+-    if tokio::net::UnixStream::connect(&socket).await.is_err() {
++    if loop_wire::socket::LocalStream::connect(&socket).await.is_err() {
+         return Ok(vec![]);
+     }
+     let target = Target::Unix(socket);
+@@ -162,7 +162,7 @@ pub async fn connect(
+     tokio::time::timeout(CONNECT_WAIT, async {
+         let transport = match target {
+             Target::Unix(socket) => {
+-                loop_wire::socket::unix(tokio::net::UnixStream::connect(socket).await?)
++                loop_wire::socket::unix(loop_wire::socket::LocalStream::connect(socket).await?)
+             }
+             Target::WebSocket(url) => {
+                 let token = websocket_token(
+@@ -268,7 +268,10 @@ fn spawn_owner(
+     auto_started: bool,
+     flags: &ModelFlags,
+ ) -> anyhow::Result<std::process::Child> {
++    #[cfg(unix)]
+     use std::os::unix::process::CommandExt;
++    #[cfg(windows)]
++    use std::os::windows::process::CommandExt;
+     crate::config::paths::ensure_agent_dirs(agent_dir)?;
+     let (log, _) = crate::config::paths::open_runtime_log(agent_dir)?;
+     let mut command = std::process::Command::new(executable);
+@@ -291,6 +294,9 @@ fn spawn_owner(
+         command.args(["--model", model]);
+     }
+     // SAFETY: setsid is async-signal-safe and uses no Rust locks after fork.
++    #[cfg(windows)]
++    command.creation_flags(0x08000200);
++    #[cfg(unix)]
+     unsafe {
+         command.pre_exec(|| {
+             if libc::setsid() == -1 {
+@@ -475,7 +481,7 @@ pub async fn launch(
+         Err(error) => return Err(error.into()),
+     }
+     tokio::time::timeout(CONNECT_WAIT, async {
+-        while tokio::net::UnixStream::connect(&socket).await.is_ok() {
++        while loop_wire::socket::LocalStream::connect(&socket).await.is_ok() {
+             tokio::time::sleep(Duration::from_millis(50)).await;
+         }
+     })
+diff --git a/crates/loop-cli/src/runtime_signals.rs b/crates/loop-cli/src/runtime_signals.rs
+index 107f170..466945f 100644
+--- a/crates/loop-cli/src/runtime_signals.rs
++++ b/crates/loop-cli/src/runtime_signals.rs
+@@ -2,6 +2,19 @@
+ //! terminal `loop`'s release of its Session leases on SIGTERM and SIGHUP.
+
+ /// Wait for SIGINT or SIGTERM. Registration failures are returned to the caller.
++#[cfg(windows)]
++pub async fn shutdown_signal() -> std::io::Result<()> {
++    let mut ctrl_break = tokio::signal::windows::ctrl_break()?;
++    let mut close = tokio::signal::windows::ctrl_close()?;
++    tokio::select! {
++        result = tokio::signal::ctrl_c() => result?,
++        _ = ctrl_break.recv() => {},
++        _ = close.recv() => {},
++    }
++    Ok(())
++}
++
++#[cfg(unix)]
+ pub async fn shutdown_signal() -> std::io::Result<()> {
+     use tokio::signal::unix::{signal, SignalKind};
+     let mut interrupt = signal(SignalKind::interrupt())?;
+@@ -27,13 +40,16 @@ pub fn release_on_signals(
+     interrupt: bool,
+     restore_terminal: bool,
+ ) -> std::io::Result<()> {
+-    use tokio::signal::unix::{signal, SignalKind};
+-    let mut terminate = signal(SignalKind::terminate())?;
+-    let mut hangup = signal(SignalKind::hangup())?;
+-    let mut interrupted = if interrupt {
+-        Some(signal(SignalKind::interrupt())?)
+-    } else {
+-        None
++    #[cfg(unix)]
++    let (mut terminate, mut hangup, mut interrupted) = {
++        use tokio::signal::unix::{signal, SignalKind};
++        (signal(SignalKind::terminate())?, signal(SignalKind::hangup())?,
++            interrupt.then(|| signal(SignalKind::interrupt())).transpose()?)
++    };
++    #[cfg(windows)]
++    let (mut terminate, mut hangup, mut interrupted) = {
++        use tokio::signal::windows;
++        (windows::ctrl_break()?, windows::ctrl_close()?, interrupt.then(windows::ctrl_c).transpose()?)
+     };
+     tokio::spawn(async move {
+         let code = tokio::select! {
+diff --git a/crates/loop-cli/src/session_cmd.rs b/crates/loop-cli/src/session_cmd.rs
+index 3f7025e..7e2c531 100644
+--- a/crates/loop-cli/src/session_cmd.rs
++++ b/crates/loop-cli/src/session_cmd.rs
+@@ -49,7 +49,7 @@ pub async fn run(args: SessionArgs) -> anyhow::Result<()> {
+                 crate::config::paths::runtime_socket_path(&crate::config::paths::get_agent_dir())?
+             }
+         };
+-        let stream = tokio::net::UnixStream::connect(&socket)
++        let stream = loop_wire::socket::LocalStream::connect(&socket)
+             .await
+             .map_err(|e| {
+                 anyhow::anyhow!(
+@@ -104,12 +104,18 @@ mod unix {
+
+     pub struct StdioTerminal {
+         lines: mpsc::UnboundedReceiver<(std::time::Instant, std::io::Result<String>)>,
++        #[cfg(unix)]
+         interrupt: tokio::signal::unix::Signal,
++        #[cfg(windows)]
++        interrupt: tokio::signal::windows::CtrlC,
+         stdin_ended: bool,
+         typed: Option<std::time::Instant>,
+     }
+     impl StdioTerminal {
+         pub fn new() -> anyhow::Result<Self> {
++            #[cfg(windows)]
++            let interrupt = tokio::signal::windows::ctrl_c()?;
++            #[cfg(unix)]
+             let interrupt =
+                 tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+             let (tx, lines) = mpsc::unbounded_channel();
+diff --git a/crates/ops/loop-update/src/control.rs b/crates/ops/loop-update/src/control.rs
+index 57671cd..1832e47 100644
+--- a/crates/ops/loop-update/src/control.rs
++++ b/crates/ops/loop-update/src/control.rs
+@@ -59,6 +59,13 @@ pub async fn cancellable<T>(operation: impl Future<Output = Result<T>>) -> Resul
+     }
+ }
+
++#[cfg(windows)]
++async fn termination_signal() -> Result<()> {
++    tokio::signal::ctrl_c().await?;
++    Ok(())
++}
++
++#[cfg(unix)]
+ async fn termination_signal() -> Result<()> {
+     use tokio::signal::unix::{signal, SignalKind};
+     let mut hup = signal(SignalKind::hangup())?;
+diff --git a/crates/ops/loop-update/src/release.rs b/crates/ops/loop-update/src/release.rs
+index 67d4370..816f1fc 100644
+--- a/crates/ops/loop-update/src/release.rs
++++ b/crates/ops/loop-update/src/release.rs
+@@ -379,6 +379,7 @@ fn extract_binary(archive: &Path, binary: &Path, target: &str) -> Result<()> {
+             "Release archive does not contain the expected executable".into(),
+         ));
+     }
++    #[cfg(unix)]
+     {
+         use std::os::unix::fs::PermissionsExt;
+         std::fs::set_permissions(binary, std::fs::Permissions::from_mode(0o755))?;
+diff --git a/crates/loop-app-core/src/permissions/paths.rs b/crates/loop-app-core/src/permissions/paths.rs
+index 39b5c97..6dee59b 100644
+--- a/crates/loop-app-core/src/permissions/paths.rs
++++ b/crates/loop-app-core/src/permissions/paths.rs
+@@ -489,6 +489,12 @@ impl GatePaths {
+     /// `cwd`, or `cwd` itself, found through the env. An env error counts
+     /// as no `.git` there.
+     pub async fn workspace_root(&self, cwd: &Path) -> PathBuf {
++        #[cfg(windows)]
++        if self.namespace == PathNamespace::Host {
++            if let Some(root) = super::policy::natsum_workspace() {
++                return root;
++            }
++        }
+         for dir in cwd.ancestors() {
+             if self.env.exists(&dir.join(".git")).await.unwrap_or(false) {
+                 return dir.to_path_buf();
+diff --git a/crates/loop-app-core/src/permissions/policy.rs b/crates/loop-app-core/src/permissions/policy.rs
+index 06662a6..aba5cc0 100644
+--- a/crates/loop-app-core/src/permissions/policy.rs
++++ b/crates/loop-app-core/src/permissions/policy.rs
+@@ -383,10 +383,24 @@ fn resolve_at(lookup: &dyn Lookup, path: &Path, links: usize) -> Resolved {
+     }
+ }
+
++// Natsum can open only part of a monorepo. An enclosing Git repository
++// is not permission to edit its sibling projects. The standalone CLI
++// keeps the upstream Git-root rule when the Host has not bound a folder.
++#[cfg(windows)]
++pub(super) fn natsum_workspace() -> Option<PathBuf> {
++    std::env::var_os("NATSUM_LOOP_WORKSPACE")
++        .map(PathBuf::from)
++        .filter(|root| root.is_absolute())
++}
++
+ /// The directory `accept-edits` lets Loop edit: the git root containing
+ /// `cwd`, or `cwd` itself, on the Runtime host. A Session's gate finds it
+ /// through its Workspace env ([`super::paths::GatePaths::workspace_root`]).
+ pub fn workspace_root(cwd: &Path) -> PathBuf {
++    #[cfg(windows)]
++    if let Some(root) = natsum_workspace() {
++        return root;
++    }
+     cwd.ancestors()
+         .find(|dir| dir.join(".git").exists())
+         .unwrap_or(cwd)

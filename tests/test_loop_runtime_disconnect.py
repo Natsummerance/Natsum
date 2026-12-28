@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ENTRY = Path(__file__).resolve().parents[1] / 'backend/natsum-loop/main.py'
 bridge = runpy.run_path(str(ENTRY))
@@ -15,19 +16,23 @@ from host_platform import lock_exclusive
 
 class RuntimeDisconnect(unittest.TestCase):
     def test_confined_runtime_receives_exact_lease_only_once(self):
-        with tempfile.TemporaryDirectory(prefix='loop-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='loop-') as tmp, patch.dict(os.environ):
             home=Path(tmp).resolve()
             project=home/'project'
             private=home/'temp'
             project.mkdir()
             private.mkdir()
             env=dict(NATSUM_WORKSPACE_SANDBOX='1',NATSUM_NATIVE_PROFILE=str(home),TMPDIR=str(private))
-            launcher=[str(home/'node.exe'),str(ENTRY.parents[1]/'natsum-dsh/sandbox-runner.mjs'),'run']
+            node=home/'node.exe'
+            node.touch()
+            node.chmod(0o700)
+            os.environ['NATSUM_NODE']=str(node)
+            launcher=[str(node),str(ENTRY.parents[1]/'natsum-dsh/sandbox-runner.mjs'),'run']
             lease=dict(roots=list(map(str,(home,project,private))),id=str(private))
             prefix=[*launcher,json.dumps(lease)]
             grant='NATSUM_WINDOWS_SANDBOX_PREFIX'
             read=bridge['windows_prefix']
-            for bad in (None,[],[str(project/'other.exe'),*prefix[1:]],
+            for bad in (None,[],[str(project/'node.exe'),*prefix[1:]],
                         [launcher[0],str(project/'runner.mjs'),*prefix[2:]],
                         [*launcher,json.dumps({**lease,'roots':lease['roots']+[str(home.parent)]})]):
                 env[grant]=json.dumps(bad)
@@ -59,6 +64,15 @@ class RuntimeDisconnect(unittest.TestCase):
             self.assertIn('准备运行锁',message)
             self.assertNotIn('secret',message)
             self.assertNotIn(str(home),message)
+
+    def test_early_startup_error_reports_stage_without_user_path(self):
+        with tempfile.TemporaryDirectory(prefix='loop-') as tmp:
+            home=Path(tmp).resolve()
+            with patch.object(Path,'mkdir',side_effect=PermissionError(5,'secret',str(home))):
+                with self.assertRaisesRegex(ValueError,'准备会话目录') as caught:
+                    bridge['run']({'runtime':{'profile':str(home),'workspace':str(home)}})
+            self.assertNotIn('secret',str(caught.exception))
+            self.assertNotIn(str(home),str(caught.exception))
 
     @unittest.skipUnless(os.name == 'nt', 'Windows profile metadata')
     def test_metadata_creation_preserves_existing_files_and_session_directory(self):

@@ -5,7 +5,7 @@ import json
 import subprocess
 import host_process
 import sys
-import shutil
+from host_platform import node_executable
 import threading
 from pathlib import Path
 
@@ -153,7 +153,7 @@ def pi_stream(bridge, request_id, active, payload):
     proc = None
     feeder = None
     try:
-        proc = host_process.spawn([shutil.which("node") or "node", str(PI)], cwd=PI.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        proc = host_process.spawn([node_executable(), str(PI)], cwd=PI.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, bufsize=0, env={"LANG": "en_US.UTF-8"})
         def send(value):
             message = memoryview((json.dumps(value, ensure_ascii=False) + "\n").encode("utf-8"))

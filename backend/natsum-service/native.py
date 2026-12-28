@@ -25,7 +25,7 @@ import file_approval
 
 ROOT = Path(__file__).resolve().parents[2]
 from kernel_install import PLATFORM
-from host_platform import EXE, WINDOWS, CODEX_TRIPLE, LOOP_TRIPLE
+from host_platform import EXE, WINDOWS, CODEX_TRIPLE, LOOP_TRIPLE, node_executable
 WORKERS = {
     "pi": ("Pi", "native-runner.mjs", "native-runner.mjs"),
     "zcode": ("ZCode", "runner.mjs", "../../runtime/deps/zcode/zcode.cjs"),
@@ -564,7 +564,8 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     sandbox_leases = []
     name, script, _ = WORKERS[active.executor]
     folder = ROOT / "backend" / ("natsum-" + active.executor)
-    command = [sys.executable if script.endswith(".py") else shutil.which("node") or "node", str(folder / script)]
+    node = node_executable()
+    command = [sys.executable if script.endswith(".py") else node, str(folder / script)]
     server = ThreadingHTTPServer(("127.0.0.1", 0), InferenceHandler)
     server.daemon_threads = True
     server.token = secrets.token_hex(32)
@@ -593,7 +594,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     try:
         if context:
             web_script = ROOT / "backend/natsum-mcp/pi-web/native-server.mjs"
-            web_process = host_process.spawn([shutil.which("node") or "node", str(web_script)], stdin=subprocess.DEVNULL,
+            web_process = host_process.spawn([node, str(web_script)], stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"]})
             if not host_process.readable(web_process.stdout, 10):
@@ -610,7 +611,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                 # 浏览器缓存按平台默认位置解析（HOME 指向会话 profile，缓存不在其下）。
                 browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(
                     Path.home() / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright"))
-                candidate = host_process.spawn([shutil.which("node") or "node", str(tools_script)], stdin=subprocess.DEVNULL,
+                candidate = host_process.spawn([node, str(tools_script)], stdin=subprocess.DEVNULL,
                                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                              env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"],
                                                   "PLAYWRIGHT_BROWSERS_PATH": browsers})
@@ -643,7 +644,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             # their complete path to 104 bytes; persistent profiles can be much
             # deeper. Keep only transient IPC in a short owned directory.
             native_temporary = tempfile.mkdtemp(prefix="natsum-native-", dir=None if WINDOWS else "/tmp")
-            env = {"HOME": temp, "TMPDIR": native_temporary, "PATH": os.pathsep.join([str(Path(shutil.which("node") or "/usr/bin/node").parent),
+            env = {"HOME": temp, "TMPDIR": native_temporary, "PATH": os.pathsep.join([str(Path(node).parent),
                     str(ROOT / "runtime/deps/file-tools" / PLATFORM), str(ROOT / "runtime/deps/file-tools"),
                     str(ROOT / "backend/natsum-codex/node_modules" / ("@openai/codex-" + PLATFORM) / "vendor" / CODEX_TRIPLE / "codex-path"),
                     "/usr/bin", "/bin", "/usr/sbin", "/sbin", os.environ.get("PATH", "")]), "LANG": "en_US.UTF-8", "TERM": "dumb", "NO_COLOR": "1",

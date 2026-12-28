@@ -23,6 +23,23 @@ CODEX_TRIPLE = TRIPLE.replace('linux-gnu','linux-musl') if TRIPLE else None
 LOOP_TRIPLE = 'x86_64-pc-windows-gnu' if WINDOWS else TRIPLE
 
 
+def node_executable(*, path=None):
+    """Use the desktop runtime. Source checkouts may provide an explicit PATH."""
+    bundled = os.environ.get('NATSUM_NODE')
+    if bundled:
+        candidates = [Path(bundled)]
+    else:
+        # On Windows shutil.which may implicitly search the current directory
+        # before PATH. A project must never provide our privileged launcher.
+        search = os.environ.get('PATH', os.defpath) if path is None else path
+        candidates = (Path(part.strip('"')) / ('node' + EXE)
+                      for part in search.split(os.pathsep) if part)
+    for candidate in candidates:
+        if candidate.is_absolute() and candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    raise FileNotFoundError('Natsum Node 运行时不可用')
+
+
 def data_root():
     if WINDOWS:
         return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'Natsum'

@@ -3,7 +3,7 @@
 // split. Keep the native cwd checkpoint and the original process pipes.
 import {win32} from 'node:path'
 import {tmpdir} from 'node:os'
-import {windowsShell} from '../natsum-dsh/windows-command.mjs'
+import {windowsShell,payload,commandFromEnvironment} from '../natsum-dsh/windows-command.mjs'
 
 // The Windows CLI supports cmd or Git Bash as its transport. Select cmd via
 // the native preferences RPC so it never starts an MSYS login shell to build
@@ -40,6 +40,9 @@ export function zcodeWindowsShell(options,shell=windowsShell,temp=tmpdir()) {
  } else if(cmd&&!options.shell)return options // .cmd shim with literal argv
  const {command,args}=shell()
  const envPairs=options.envPairs.filter(value=>!/^(?:SHELL=|NATSUM_|OPENAI_|ANTHROPIC_|BASH_ENV=|ZCODE_PERSONAL_PROVIDER_CONFIG_FILE=)/i.test(value))
- return {...options,file:command,args:[command,...args,source],windowsVerbatimArguments:false,
+ const fields=payload(source)
+ const script=commandFromEnvironment(fields)
+ for(const [key,value] of Object.entries(fields))envPairs.push(key+'='+value)
+ return {...options,file:command,args:[command,...args,script],windowsVerbatimArguments:false,
   windowsHide:true,envPairs:[...envPairs,'SHELL='+command]}
 }

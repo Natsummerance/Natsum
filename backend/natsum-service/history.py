@@ -6,6 +6,7 @@ import os
 import host_fs as fs
 import subprocess
 import host_process
+from host_platform import node_executable
 import sys
 import threading
 from pathlib import Path
@@ -28,13 +29,12 @@ class LocalWorker:
         # The app-owned service inherits launchd's PATH, which has no node; the
         # application bundles node beside its portable python. Prefer an explicit
         # override, then the bundled binary, then PATH for developer launches.
-        override = os.environ.get("NATSUM_NODE")
-        if override:
-            return override
+        if os.environ.get("NATSUM_NODE"):
+            return node_executable()
         candidate = Path(sys.executable).resolve().parent.parent.parent / "bin" / "node"
         if candidate.is_file():
             return str(candidate)
-        return "node"
+        return node_executable()
 
     def _spawn(self):
         return host_process.spawn(

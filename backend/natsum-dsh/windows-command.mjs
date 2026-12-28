@@ -26,7 +26,7 @@ export function shellEnvironment(){
  return env;
 }
 
-function payload(command){
+export function payload(command){
  if(typeof command!=='string'||!command.trim()||command.includes('\0'))throw Error('Invalid workspace command');
  // Environment values may not exceed 32767 UTF-16 units. Keep surrogate
  // pairs intact, and never place user text in the outer launcher command.
