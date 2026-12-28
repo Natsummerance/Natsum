@@ -173,7 +173,7 @@ class NativeInteractionTests(unittest.TestCase):
     def test_claude_stop_only_child(self):self.child_stop('claude')
     def test_opencode_stop_only_child(self):self.child_stop('opencode')
 
-    def complete(self):
+    def complete(self, *, shell_invocations=1):
         self.start()
         # An unsigned Intel CLI may need a one-time translation on Apple
         # silicon. Keep the same actor-ready and terminal event requirements.
@@ -183,6 +183,10 @@ class NativeInteractionTests(unittest.TestCase):
         # This bound covers both operations, not a production command timeout.
         cold_zcode = os.name == 'nt' and self.fixture.fixture_kernel == 'zcode'
         timeout = 90 if cold_intel or cold_zcode else 45 if os.name == 'nt' else 20
+        # A replay has two separate approval cycles and starts two confined
+        # shells. Give each extra Windows invocation its own command budget.
+        if os.name == 'nt':
+            timeout += 45 * (shell_invocations - 1)
         self.wait_for(lambda e:e['kind']=='actor_ready', timeout=timeout)
         self.assertTrue(any(e['kind']=='done' for e in self.frames))
         return [body['questions'][0] for path,body in self.fixture.server.calls if path=='/native/question']

@@ -23,7 +23,7 @@ class PermissionReceipts(unittest.TestCase):
                 return offered_tool(body, call)
 
         fixture.server.tool_selector = select
-        owner.complete()
+        owner.complete(shell_invocations=repeats)
         return [event for event in owner.frames
                 if event.get("kind") == "tool" and event.get("state") in ("succeeded", "failed")]
 
