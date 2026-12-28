@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -178,16 +179,31 @@ class NativeInteractionTests(unittest.TestCase):
         # An unsigned Intel CLI may need a one-time translation on Apple
         # silicon. Keep the same actor-ready and terminal event requirements.
         cold_intel=sys.platform=='darwin' and os.uname().machine=='x86_64'
-        # Every test starts with an empty profile. On Windows ZCode seeds
-        # its builtin plugins before the first restricted PowerShell process.
-        # This bound covers both operations, not a production command timeout.
-        cold_zcode = os.name == 'nt' and self.fixture.fixture_kernel == 'zcode'
+        # Each fixture creates empty databases and a fresh plugin installation.
+        # Include that cold start and the first confined shell in the CI budget.
+        # This does not change any production command timeout.
+        cold_zcode = (os.name == 'nt' or sys.platform == 'linux') and self.fixture.fixture_kernel == 'zcode'
         timeout = 90 if cold_intel or cold_zcode else 45 if os.name == 'nt' else 20
         # A replay has two separate approval cycles and starts two confined
         # shells. Give each extra Windows invocation its own command budget.
         if os.name == 'nt':
             timeout += 45 * (shell_invocations - 1)
-        self.wait_for(lambda e:e['kind']=='actor_ready', timeout=timeout)
+        started = time.monotonic()
+        try:
+            self.wait_for(lambda e:e['kind']=='actor_ready', timeout=timeout)
+        finally:
+            if cold_zcode and os.environ.get("NATSUM_REQUIRE_SANDBOX") == "1":
+                # Keep runner diagnostics independent of workspace and account data.
+                storage = {}
+                for frame in self.frames:
+                    if frame.get("method") != "startup/storageState":
+                        continue
+                    update = frame.get("params") or {}
+                    storage[update.get("databaseKind")] = tuple(update.get(field) for field in
+                        ("phase", "sequence", "elapsedMs", "completed", "total", "errorCode"))
+                remaining = shutil.disk_usage(self.fixture.root).free // (1024 * 1024)
+                print("Isolated ZCode", round(time.monotonic()-started,1), "s", remaining, "MiB free",
+                      "storage", storage, file=sys.stderr, flush=True)
         self.assertTrue(any(e['kind']=='done' for e in self.frames))
         return [body['questions'][0] for path,body in self.fixture.server.calls if path=='/native/question']
 
