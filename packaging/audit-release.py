@@ -12,6 +12,7 @@ OUT = ROOT / '.release'
 CORE_REQUIRED = (
     'backend/native-runtime.mjs', 'backend/native-cc-switch.mjs', 'backend/natsum-service/service.py',
     'backend/natsum-service/native.py', 'backend/natsum-service/executors.py',
+    'backend/natsum-service/kernel_install.py', 'backend/natsum-service/kernel_archive.py',
     'backend/natsum-service/runs.py', 'backend/natsum-core/src/runs-jsonl.mjs',
     'backend/natsum-service/remote.py', 'backend/natsum-service/native_actors.py',
     'backend/natsum-service/auxiliary.py', 'backend/natsum-service/pi_config.py',

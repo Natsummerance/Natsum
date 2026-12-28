@@ -1,12 +1,15 @@
 """Install the locked official Claude SDK into Natsum's private kernel cache."""
 from host_platform import EXE, WINDOWS, TARGET as PLATFORM, lock_exclusive
 import hashlib
+from http.client import HTTPException
+import kernel_archive
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from omlx import ModelError
 
 MANIFEST = Path(__file__).resolve().parents[1] / "natsum-claude/runtime"
@@ -64,13 +67,28 @@ def prepare(kernel):
                 env["HOME"] = temp
                 if WINDOWS:
                     env.update(USERPROFILE=temp, LOCALAPPDATA=temp, APPDATA=temp, PYTHONUTF8="1")
-                result = subprocess.run([node, cli, "ci", "--omit=dev", "--include=optional",
-                    "--ignore-scripts", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org",
-                    "--cache", str(home/"npm-cache")], cwd=stage, env=env, timeout=850,
-                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+                deadline = time.monotonic() + 850
+
+                def npm(*args):
+                    return subprocess.run([node, cli, *args, "--ignore-scripts", "--no-audit", "--no-fund",
+                        "--registry=https://registry.npmjs.org", "--cache", str(home/"npm-cache")],
+                        cwd=stage, env=env, timeout=max(1, deadline-time.monotonic()),
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+
+                # Seed npm's private content cache. npm ci still checks the
+                # unmodified lockfile, including the platform package integrity.
+                archive = None
+                try:
+                    archive = kernel_archive.fetch(home, MANIFEST, PLATFORM, deadline - 310)
+                    npm("cache", "add", archive.absolute(), "--offline")
+                except (OSError, HTTPException, ValueError):
+                    pass  # Proxies without byte ranges still work via npm ci.
+                result = npm("ci", "--omit=dev", "--include=optional", "--prefer-offline")
                 if result.returncode or not os.access(stage/BINARY,os.X_OK):
                     raise ValueError("incomplete SDK")
+                if archive is not None:
+                    archive.unlink(missing_ok=True)
                 stage.rename(dest)
                 attach_windows(MANIFEST.parent, home)
         except (OSError,ValueError,subprocess.SubprocessError) as error:

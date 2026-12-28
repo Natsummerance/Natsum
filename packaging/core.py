@@ -185,6 +185,7 @@ def main(argv=None):
         required+=product['requiredFiles']+[
             'backend/natsum-version.json','backend/natsum-service/service.py',
             'backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js',
+            'backend/natsum-service/kernel_install.py', 'backend/natsum-service/kernel_archive.py',
             'backend/natsum-electron/dist/host/index.js','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html',
             *('node_modules/'+name+'/package.json' for name in product['externalNpmRoots'])]
     required += ['backend/natsum-mcp/pi-web/retrieval-client.mjs',
