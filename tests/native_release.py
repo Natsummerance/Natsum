@@ -137,6 +137,29 @@ def verify_start_link(app):
     assert not args and (not cwd or Path(cwd).samefile(app)), (args, cwd)
 
 
+def verify_receipt(app):
+    """Check exactly the same tree the updater will be asked to replace."""
+    res=app/'resources'
+    run(res/'python/python.exe','-I','-B','-X','utf8','-c',
+        """import json,sys
+from pathlib import Path
+app=Path(sys.argv[1])
+sys.path.insert(0,str(app/'resources'))
+import windows_locations as loc
+try:
+    loc.check_install(app,app)
+except Exception:
+    receipt=app/'resources/distribution.json'
+    if receipt.is_file():
+        known=set(json.loads(receipt.read_bytes())['files'])|{'resources/distribution.json','Uninstall.exe'}
+        extra=sorted(p.relative_to(app).as_posix() for p in app.rglob('*')
+                     if p.relative_to(app).as_posix() not in known)
+        print('Unexpected packaged paths:',len(extra),ascii(extra[:15]),flush=True)
+    raise
+print('Install inventory verified for upgrade',flush=True)
+""",app,timeout=120)
+
+
 def verify_windows():
     import winreg
     if not (APP/'.natsum-install').is_file() or (APP/'Windows.ps1').exists():
@@ -146,6 +169,7 @@ def verify_windows():
         assert Path(winreg.QueryValueEx(key,'InstallLocation')[0]).samefile(APP)
     assert STATE.read_text()=='preserve'
     verify_start_link(APP)
+    verify_receipt(APP)
 
 
 def install():
@@ -275,6 +299,7 @@ def relocate_windows():
     assert dest==ROOT/'安装 目录/Natsum/App'
     assert Path(expected['data'])==ROOT/'会话/.natsum'
     assert Path(expected['plugins'])==ROOT/'扩展/Natsum Plugins'
+    verify_receipt(dest)
     res=dest/'resources'
     run(res/'python/python.exe','-I','-B','-X','utf8',res/'desktop.py','--prepare')
     assert location(dest,'finish')['current']==expected
@@ -299,6 +324,7 @@ def relocate_windows():
 
 def uninstall():
     if IS_WIN and (APP/'.natsum-install').is_file():
+        verify_receipt(APP)
         with subprocess.Popen([sys.executable,'-I','-c','import time;time.sleep(4)']) as previous:
             run(ASSET,'/S','/NATSUM_UPDATE_PID='+str(previous.pid))
             assert previous.poll()==0
