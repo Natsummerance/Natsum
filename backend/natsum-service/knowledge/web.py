@@ -23,7 +23,8 @@ from urllib.robotparser import RobotFileParser
 
 from host_platform import node_executable
 from host_process import child_environment
-from . import web_evidence
+from . import publications, web_evidence
+from .publications import work_title
 from .documents import CHAPTER, MAX_BYTES, clean, parse
 from .chapter import label_id
 from .neural import gateway
@@ -187,8 +188,9 @@ def fetch(url,*,sites=(),limit=MAX_BYTES,timeout=22,cancel=None,check=None,redir
 
 class Crawl:
     """One domain policy cache per explicit collection, with bounded pacing."""
-    def __init__(self,cancel):
+    def __init__(self,cancel,*,excluded=()):
         self.cancel=cancel
+        self.excluded=tuple(excluded)
         self.rules={}
         self.last={}
         self.lock=threading.Lock()
@@ -196,6 +198,7 @@ class Crawl:
 
     def check(self,url):
         p=urlsplit(url)
+        if self.excluded and permitted(p.hostname,self.excluded):raise ValueError('所选网址在排除范围内')
         origin=p.scheme+'://'+p.netloc
         with self.lock:
             gate=self.gates.setdefault(origin,threading.Lock())
@@ -267,13 +270,6 @@ def portable(query,limit):
     return value['sources']
 
 
-def work_title(query):
-    titles=re.findall('《([^》]{1,100})》',query)
-    if titles:return titles[0]
-    key=re.sub(r'(?i)\b(project gutenberg|wikisource|novel|ebook|public domain|gutenberg|fiction)\b|\bsite:\S+','',query)
-    return key.strip(' "“”') or query
-
-
 def wiki(query,limit,sites,cancel):
     lang='zh' if re.search('[\u3400-\u9fff]',query) else 'en'
     domain=lang+'.wikisource.org'
@@ -302,9 +298,14 @@ def sites_for(query,sites):
 
 def search_channels(query,limit,mode='auto',cancel=lambda:False):
     response=gateway_search(query,limit,mode)
-    if response.get('results') or LOCAL.match(query) or cancel():return response
-    from .channels import search
-    rows=search(query,limit,mode,cancel)
+    if LOCAL.match(query) or cancel():return response
+    from . import channels
+    if response.get('results'):
+        if mode!='quick':
+            extra=channels.supplement(query,response['results'],cancel)
+            if extra:return {**response,'results':channels.ranked(query,[response['results'],extra],limit)}
+        return response
+    rows=channels.search(query,limit,mode,cancel)
     return {'results':rows,'mode':mode,'cache':False,'portable':True,'untrusted':True}
 
 
@@ -330,7 +331,7 @@ def discover(query,*,questions=None,sites=None,limit=8,cancel=lambda:False):
         if len(pieces)>1:queries+=pieces[:3]
     jobs=[]
     from .neural import gateway_path
-    if gateway_path() and (NOVEL.search(query) or any(s.endswith('wikisource.org') for s in scope)):
+    if gateway_path() and (NOVEL.search(query) or '《' in query or any(s.endswith('wikisource.org') for s in scope)):
         jobs.append((wiki,(query,min(10,limit),scope,cancel)))
     for i,q in enumerate(queries):
         qscope=scope if scope and not re.search(r'\bsite:',q,re.I) else []
@@ -342,7 +343,8 @@ def discover(query,*,questions=None,sites=None,limit=8,cancel=lambda:False):
     rank=Counter()
     errors=[]
     words=set(query_terms(query))
-    work=work_title(query) if NOVEL.search(query) or '《' in query else ''
+    wanted=publications.requested_work(query)
+    work=wanted or (publications.title_key(work_title(query)) if NOVEL.search(query) or '《' in query else '')
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures=[pool.submit(f,*args) for f,args in jobs[:9]]
         for index,future in enumerate(futures):
@@ -371,7 +373,8 @@ def discover(query,*,questions=None,sites=None,limit=8,cancel=lambda:False):
         match=len(words & set(terms(row['title']+' '+row['snippet'])))/max(1,len(words))
         rank[url]+=.55*match+.13*(row['evidence']=='passage')
         if row['channel']=='wikisource':rank[url]+=.3
-        if work and normal(row['title']).startswith(normal(work)):rank[url]+=1.1
+        if work:
+            rank[url]+=publications.match_work(work,row['title'],url)*(1.5 if wanted else .55)
     selected=[]
     domains=Counter()
     while len(selected)<limit and rank:
@@ -384,9 +387,13 @@ def discover(query,*,questions=None,sites=None,limit=8,cancel=lambda:False):
     return selected
 
 
-def chapters(doc,url,first,last):
+def validate_range(first,last):
     if any(type(n)!=int for n in (first,last)) or first<1 or last<first or last-first>=300:
         raise ValueError('章节范围无效，每次最多 300 章')
+
+
+def chapters(doc,url,first,last):
+    validate_range(first,last)
     host=urlsplit(url).hostname
     numbered=defaultdict(dict)
     bare=defaultdict(dict)
@@ -419,8 +426,11 @@ def is_index(doc):
             len(doc.links)>=18 and sum(bool(CHAPTER.match(t)) for t,_ in doc.links)>=8 and text<4000)
 
 
-def open_candidate(item,sites,topics,cancel,crawl):
-    page=fetch(item['url'],sites=sites,limit=12*1024**2,timeout=17,cancel=cancel,check=crawl.check)
+def open_candidate(item,sites,topics,cancel,crawl,excluded=()):
+    def check(url):
+        if excluded and permitted(urlsplit(url).hostname,excluded):raise ValueError('来源跳转到了排除的站点')
+        crawl.check(url)
+    page=fetch(item['url'],sites=sites,limit=12*1024**2,timeout=17,cancel=cancel,check=check)
     doc=page_document(page)
     if is_index(doc):
         return {'type':'index','url':page.url,'title':doc.title,
@@ -428,15 +438,35 @@ def open_candidate(item,sites,topics,cancel,crawl):
     return list(web_evidence.shortlist(page,doc,item['title'],topics)),(page,doc)
 
 
-def research(query,*,questions=None,sites=None,limit=5,encoder=None,cancel=lambda:False,crawl=None):
+def research(query,*,questions=None,sites=None,limit=5,urls=None,encoder=None,cancel=lambda:False,crawl=None,
+             include_candidates=False):
     if type(limit)!=int or not 1<=limit<=10:raise ValueError('深度检索支持 1–10 个来源')
+    query=public_query(query)
+    if LOCAL.match(query):raise ValueError('本地文档仅供离线查询，不能作为公网关键词')
+    if questions is not None:
+        if not isinstance(questions,list) or len(questions)>4:raise ValueError('一次最多四个子问题')
+        questions=[public_query(q) for q in questions]
+        if any(LOCAL.match(q) for q in questions):raise ValueError('本地文档仅供离线查询')
     scope,excluded=sites_for(query,sites)
-    pool=discover(query,questions=questions,sites=scope,limit=min(16,limit*2+2),cancel=cancel)
+    if urls is not None:
+        # A follow-up from an agent must only open the links it selected.
+        # Do not resubmit the query or add other URLs during this step.
+        if not isinstance(urls,list) or not 1<=len(urls)<=10:raise ValueError('请选择 1–10 个网页')
+        selected=dict.fromkeys(canonical(url,scope) for url in urls)
+        if excluded and any(permitted(urlsplit(url).hostname,excluded) for url in selected):
+            raise ValueError('所选网址在排除范围内')
+        pool=[{'url':url,'title':'','channel':'selected'} for url in selected]
+        limit=len(pool)
+    else:
+        pool=discover(query,questions=questions,sites=scope,limit=min(16,limit*2+2),cancel=cancel)
     if cancel():raise InterruptedError('已取消')
     crawl=crawl or Crawl(cancel)
     topics=web_evidence.aspects(query,questions)
+    wanted=publications.requested_work(query)
     documents={}
     directories={}
+    catalogs=[row for row in pool if publications.catalog_record(row['url'])]
+    pool=[row for row in pool if not publications.catalog_record(row['url'])]
     rejected=[]
     pools=[]
     accepted,leads=[],[]
@@ -446,7 +476,7 @@ def research(query,*,questions=None,sites=None,limit=5,encoder=None,cancel=lambd
         if not stage or len(accepted)>=limit:break
         candidates=[]
         with ThreadPoolExecutor(max_workers=4) as ex:
-            tasks=[(item,ex.submit(open_candidate,item,scope,topics,cancel,crawl)) for item in stage]
+            tasks=[(item,ex.submit(open_candidate,item,scope,topics,cancel,crawl,excluded)) for item in stage]
             for item,future in tasks:
                 if cancel():raise InterruptedError('已取消')
                 try:rows,data=future.result()
@@ -463,7 +493,37 @@ def research(query,*,questions=None,sites=None,limit=5,encoder=None,cancel=lambd
         pools.append((candidates,*web_evidence.semantic(query,candidates,encoder,cancel)))
         if cancel():raise InterruptedError('已取消')
         accepted,leads=web_evidence.select(pools,limit)
-    results={'untrusted':True,'items':accepted,'leads':leads,'directories':list(directories.values())[:4],
-             'unavailable':rejected[:6],'candidates':len(pool)}
+    # Catalogue links are for opening by the reader. They never become
+    # downloaded editions, chapter text or sources of paragraph quotations.
+    leads.extend({'url':row['url'],'title':row['title'] or row['url'],'evidence':'catalog',
+                  'author':row.get('snippet','')[:160]} for row in catalogs)
+    results={'untrusted':True,'items':accepted,'leads':leads[:limit+4],'directories':list(directories.values())[:4],
+             'unavailable':rejected[:6],'candidates':len(pool)+len(catalogs)}
+    if include_candidates:
+        # Ranking decides which pages to open first. It does not decide which
+        # works the model can consider. Keep alternatives clearly labelled,
+        # including weakly ranked readings and unvisited discovery records.
+        shown={row['url'] for row in [*accepted,*results['directories'],*results['leads']]}
+        samples={}
+        for passages,_,_ in pools:
+            for passage in passages:samples.setdefault(passage.source,passage)
+        for lead in results['leads']:
+            # Low lexical overlap can be a translation, alias or edition.
+            # Let the model inspect it without silently indexing it.
+            sample=samples.get(lead['url'])
+            if sample:
+                lead.update(evidence='preview',section=sample.section,page=sample.page,preview=sample.text[:500])
+        options=[]
+        for entry in pool:
+            url=entry['url']
+            if url in shown:continue
+            candidate={'url':url,'title':entry['title'] or url,'evidence':'lead'}
+            if entry.get('snippet'):candidate['preview']=entry['snippet'][:180]
+            options.append(candidate)
+        results['alternatives']=options
+        for row in (*accepted,*results['directories'],*results['leads'],*options):
+            if wanted:
+                match=publications.match_work(wanted,row.get('title',''),row['url'])
+                row['titleMatch']=('other','edition-or-part','exact')[match]
     # Never store a search snippet or a failed page.
     return results,[documents[r['url']] for r in accepted]

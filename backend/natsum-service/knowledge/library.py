@@ -254,7 +254,7 @@ class Library:
         if requested and not job.workspace:raise ValueError('文件须通过本机工作区选择')
         paths=file_paths(job.workspace,requested) if requested else []
         cancel=job.cancel.is_set
-        crawl=web.Crawl(cancel)
+        crawl=web.Crawl(cancel,excluded=opts.get('excludedSites',()))
         sites,_=web.sites_for('',opts.get('sites'))
         if opts.get('onion'):
             if opts.get('query') or opts.get('sites') or paths or not urls or opts.get('fromChapter') or opts.get('toChapter'):

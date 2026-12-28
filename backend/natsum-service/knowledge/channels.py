@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote, urlencode, unquote, urljoin, urlsplit
 from xml.etree import ElementTree as ET
 
-from . import web
+from . import web,publications
 from .documents import html_page
 from .retrieval import normal, query_terms, terms
 
@@ -128,6 +128,21 @@ def records(channel,query,cancel):
                       'query.bibliographic':query},cancel)
         return [row('https://doi.org/'+quote(x['DOI']),x['title'][0],x.get('abstract') or
                    ', '.join(x.get('container-title',[])),channel) for x in data['message']['items'] if x.get('title')]
+    if channel in ('openalex','openlibrary'):
+        # One bounded, anonymous metadata request. Never forward account
+        # state, links in metadata or an article's text to another provider.
+        title=web.work_title(query) if channel=='openlibrary' else query
+        if not title.strip():return []
+        with LOCK:
+            if PAUSED.get(channel,0)>time.monotonic():return []
+            PAUSED[channel]=time.monotonic()+1.2
+        if channel=='openalex':
+            data=read_api('https://api.openalex.org/works',
+                          {'search':title,'per_page':6,'select':'title,doi,locations'},cancel)
+            return [row(*fields,channel) for fields in publications.arxiv_records(data)]
+        data=read_api('https://openlibrary.org/search.json',
+                      {'title':title,'limit':8,'fields':'title,author_name,id_project_gutenberg'},cancel)
+        return [row(*fields,channel,'index') for fields in publications.book_records(data)]
     if channel=='arxiv':
         terms=re.findall(r'[\w-]+',query)[:10]
         if not terms:return []
@@ -158,9 +173,8 @@ def records(channel,query,cancel):
         return [row(x['link'],x['title'],', '.join(x.get('tags',[])),channel) for x in data['items']]
     if channel=='gutenberg':
         # Metadata only. Open and verify the actual page separately.
-        works=re.findall('《([^》]{1,100})》',query)
-        title=works[0] if works else re.sub(r'(?i)\b(project gutenberg|novel|ebook|public domain|gutenberg|fiction)\b','',query).strip(' "')
-        if not title:return []
+        title=web.work_title(query)
+        if not title or title==query and re.fullmatch(r'(?i)(project )?gutenberg',query):return []
         data=read_api('https://gutendex.com/books/',dict(search=title,copyright='false'),cancel)
         return [row('https://www.gutenberg.org/ebooks/'+str(x['id']),x['title'],
                 ', '.join(a['name'] for a in x['authors']),channel,'index')
@@ -173,7 +187,9 @@ def ranked(query,groups,limit):
     pool={}
     score=Counter()
     words=set(query_terms(SITE.sub('',query)))
-    work=web.work_title(query) if web.NOVEL.search(query) or '《' in query else ''
+    work=publications.requested_work(query)
+    if not work and (web.NOVEL.search(query) or '《' in query):
+        work=publications.title_key(web.work_title(query))
     for items in groups:
         seen=set()
         for pos,entry in enumerate(items[:12]):
@@ -193,8 +209,39 @@ def ranked(query,groups,limit):
         body=set(terms(str(r.get('snippet') or '')))
         score[key]+=(1.35*len(title & words)+.8*len(body & words))/max(1,len(words))
         if r.get('evidence') in ('record','index'):score[key]+=.3
-        if work and normal(r.get('title') or '').startswith(normal(work)):score[key]+=1.2
+        if work:score[key]+=.75*publications.match_work(work,r.get('title') or '',r['url'])
     return [pool[k] for k in sorted(score,key=score.get,reverse=True)[:limit]]
+
+
+def edition_channels(query,allowed):
+    if (PAPER.search(query) or 'site:arxiv.org' in query.lower()) and allowed('arxiv.org'):
+        yield 'openalex'
+    if re.search(r'(?i)gutenberg|public domain|novel|ebook',query) and allowed('www.gutenberg.org'):
+        yield 'openlibrary'
+
+
+def keywords(text):
+    return re.sub(r'(?i)\b(papers?|arxiv|preprint|crossref|doi)\b','',text).strip() or text
+
+
+def supplement(query,rows,cancel):
+    """Supplement an existing local gateway only for missing specialist sources."""
+    sites,excluded=web.sites_for(query,None)
+    def allowed(domain):return web.permitted(domain,sites) and not (excluded and web.permitted(domain,excluded))
+    existing=set()
+    for item in rows:
+        try:existing.add(urlsplit(web.canonical(item.get('url'),sites)).hostname)
+        except (ValueError,TypeError,AttributeError):continue
+    domains={'openalex':'arxiv.org','openlibrary':'www.gutenberg.org'}
+    extras=[]
+    for channel in edition_channels(query,allowed):
+        if cancel():raise InterruptedError('已取消')
+        if domains[channel] in existing:continue
+        try:
+            with LIMIT:extras.extend(records(channel,keywords(SITE.sub('',query).strip()),cancel))
+        except InterruptedError:raise
+        except (*web.ERRORS,LookupError,AttributeError):continue
+    return extras
 
 
 def search(query,limit,mode,cancel=lambda:False):
@@ -210,19 +257,20 @@ def search(query,limit,mode,cancel=lambda:False):
             jobs.append((channel,documents,(key,channel,cancel)))
     if mode!='quick':
         sources=[]
-        if PAPER.search(query):
+        if PAPER.search(query) or 'arxiv.org' in sites:
             if allowed('arxiv.org'):sources.append('arxiv')
             if allowed('doi.org'):sources.append('crossref')
         if MEDICAL.search(query) and allowed('europepmc.org'):sources.append('europe-pmc')
         if ISSUE.search(query) and allowed('stackoverflow.com'):sources.append('stackoverflow')
         if re.search(r'(?i)gutenberg|public domain|novel|ebook',query) and allowed('www.gutenberg.org'):
             sources.append('gutenberg')
+        sources.extend(edition_channels(query,allowed))
         if not sources and len(jobs)==1 and (not sites or any(s.endswith('wikipedia.org') for s in sites)):
             sources.append('wiki')
-        if web.NOVEL.search(query) or any(s.endswith('wikisource.org') for s in sites):
+        if web.NOVEL.search(query) or '《' in query or any(s.endswith('wikisource.org') for s in sites):
             jobs.append(('wikisource',web.wiki,(key,min(limit,8),sites,cancel)))
-        keywords=re.sub(r'(?i)\b(papers?|arxiv|preprint|crossref|doi)\b','',key).strip() or key
-        jobs.extend((channel,records,(channel,keywords,cancel)) for channel in sources)
+        query_text=keywords(key)
+        jobs.extend((channel,records,(channel,query_text,cancel)) for channel in sources)
     def run(channel,func,args):
         if cancel() or PAUSED.get(channel,0)>time.monotonic():return []
         try:

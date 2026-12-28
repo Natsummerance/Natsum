@@ -242,6 +242,62 @@ class Knowledge(unittest.TestCase):
         self.assertFalse((lib.store.staging/orphan).exists())
         self.assertEqual(other.job(job)['state'],'completed')
 
+    def test_model_picks_a_source_before_any_book_is_created(self):
+        lib=self.run_library()
+        owner=SimpleNamespace(knowledge=lib,data_root=self.root,workspace=self.workspace)
+        active=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'choose','permission':'workspace-write'},
+                               remote_client=False,cancelled=Event())
+        tools.prepare(active,'新建「原稿」知识库，收集《雾港》第一和二章')
+        selected='https://example.org/novel'
+        options={'directories':[{'url':selected},{'url':'https://example.org/adaptation'}]}
+        task={'query':'《雾港》目录 -site:review.example.org','sites':['example.org'],
+              'book':'原稿','create':True,'fromChapter':1,'toChapter':2}
+        with patch('knowledge.web.research',return_value=(options,[])) as look:
+            before=lib.store.list()['books']
+            result=tools.call(active,'knowledge_collect',task,lambda:active)
+            self.assertEqual(result['state'],'select_sources')
+            self.assertEqual(result['directories'],options['directories'])
+            self.assertEqual(result['arguments'],{'book':'原稿','create':True,'fromChapter':1,'toChapter':2,
+                                                  'sites':['example.org']})
+            for wrong in ('https://review.example.org/1','https://elsewhere.example/1'):
+                with self.assertRaises(ValueError):
+                    tools.call(active,'knowledge_collect',{'urls':[wrong]},lambda:active)
+            self.assertEqual(before,lib.store.list()['books'])
+            self.assertEqual(before,lib.store.list()['books'])
+            self.assertIsNone(lib.store.selection(self.workspace.root,'choose'))
+            self.assertTrue(look.call_args.kwargs['include_candidates'])
+            with self.assertRaisesRegex(ValueError,'章节范围'):
+                tools.call(active,'knowledge_collect',{'urls':[selected],'toChapter':8},lambda:active)
+            with patch.object(lib,'submit') as submit:
+                submit.return_value=SimpleNamespace(finished=Event(),id='stub')
+                submit.return_value.finished.set()
+                done=dict(id='stub',state='completed',done=2,total=2,detail={'items':[],'errors':[]})
+                with patch.object(lib,'job',return_value=done):
+                    tools.call(active,'knowledge_collect',{'book':'原稿','urls':[selected]},lambda:active)
+                    self.assertIsNone(active.knowledge_pending_source)
+                submitted=submit.call_args.args[1]
+                self.assertEqual(submitted['urls'],[selected])
+                self.assertEqual(submitted['excludedSites'],['review.example.org'])
+                self.assertNotIn('query',submitted)
+                self.assertEqual((submitted['fromChapter'],submitted['toChapter']),(1,2))
+                look.assert_called_once()
+
+    def test_read_full_reference_preserves_session_scope(self):
+        lib=self.run_library()
+        owner=SimpleNamespace(knowledge=lib,data_root=self.root,workspace=self.workspace)
+        active=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'source-ref','permission':'read-only'},
+                               remote_client=False,cancelled=Event())
+        lib.store.bind(self.workspace.root,'source-ref',self.book,[self.source])
+        tools.prepare(active,'铜火漆')
+        ref=lib.store.search(self.book,'铜火漆')['items'][0]['ref']
+        for field in ('ref','cid'):
+            result=tools.call(active,'knowledge_read',{field:ref},lambda:active)
+            self.assertTrue(any(r['ref']==ref for r in result['items']))
+        other=lib.store.ingest(self.book,'只用于另一个会话的版本'.encode(),'另一版.md')['id']
+        foreign=lib.store.search(self.book,'另一',sources=[other])['items'][0]['ref']
+        with self.assertRaises(ValueError):tools.call(active,'knowledge_read',{'ref':foreign},lambda:active)
+
+
     def test_session_not_account_scope_and_remote_disabled(self):
         service=self.run_library()
         owner=SimpleNamespace(knowledge=service,data_root=self.root,workspace=self.workspace)

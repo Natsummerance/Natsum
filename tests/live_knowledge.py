@@ -69,6 +69,13 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
         prompt=('帮我创建一个本机知识库「雾海档案」，从指定的维基文库公版《红楼梦》目录只导入第1回到第2回。'
                 '请直接调用 knowledge_collect，book 为雾海档案，create 为 true，urls 为 ["https://zh.wikisource.org/wiki/紅樓夢"]，'
                 'fromChapter=1，toChapter=2。只调用此工具，不要调用终端。提交后告诉我状态，不要转引原文。')
+    elif kind=='pick':
+        # Supply neither an edition URL nor an internal source id. The agent
+        # must distinguish a primary index from commentary and adaptations.
+        prompt=('请新建本机知识库「雾海档案」，从中文维基文库收集《三国演义》第一、二回供写作参考。'
+                '先用 web_research 检索《三国演义》目录，sites 为 ["zh.wikisource.org"]。'
+                '从目录、改编、书评和同名条目中自行辨别原著，选中正确的目录再调用 knowledge_collect 导入这两回。'
+                '只使用内置知识库和 web_research 工具，不运行命令，不导入其他内容。')
     elif kind=='web':
         prompt=('请用 web_research 工具深度检索公开资料，query 为 "SQLite FTS5 bm25 tokenizer"，'
                 'sites 为 ["sqlite.org"]，limit 为 2。核实 BM25 函数名，回答函数名并给出证据原网址。只使用这个工具。')
@@ -102,12 +109,21 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
     assert result['selection']['book']==result['books'][0]['id']
     assert result['jobs'] and all(r['state']=='completed' for r in result['jobs'])
     sources=result['sources']
-    if kind=='range':
+    if kind in ('range','pick'):
         assert [r['title'][:3] for r in sources]==['第一回','第二回']
         assert all(r['chars']>4000 for r in sources)
-        query=post('knowledge',dict(op='search',book=result['selection']['book'],query='賈雨村',start=2,end=2))
+        if kind=='pick':
+            from urllib.parse import unquote,urlsplit
+            completed=[name for name,status in calls if status=='succeeded']
+            searched=next(i for i,n in enumerate(completed) if n.endswith('web_research'))
+            assert any(n.endswith('knowledge_collect') for n in completed[searched+1:])
+            urls=[urlsplit(r['origin']) for r in sources]
+            assert all(u.hostname=='zh.wikisource.org' for u in urls)
+            assert [unquote(u.path) for u in urls]==['/wiki/三國演義/第001回','/wiki/三國演義/第002回']
+        query=post('knowledge',dict(op='search',book=result['selection']['book'],
+                                   query='劉備' if kind=='pick' else '賈雨村',start=2,end=2))
         assert query['items'] and {r['source'] for r in query['items']}=={sources[1]['id']}
-        print('range: exact chapters, full text and chapter-restricted query verified',flush=True)
+        print(kind+': exact chapters, full text and chapter-restricted query verified',flush=True)
     else:
         assert len(sources)==1 and sources[0]['title']=='河岸记'
         ids=re.findall(r'#natsum-source-([a-f0-9]{24})',answer)

@@ -136,6 +136,98 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(InterruptedError):evidence.semantic('key',parts,engine,lambda:True)
 
 
+class PublicationLookup(unittest.TestCase):
+    def test_book_title_is_a_ranking_signal_not_an_exclusion(self):
+        from knowledge import publications
+        root='https://zh.wikisource.org/wiki/'
+        base=root+'三國演義'
+        other=root+'反三國演義/楔子'
+        rows=[{'url':other,'title':'反三國演義/楔子'},{'url':root+'答錢玄同書','title':'答錢玄同書'},
+              {'url':base,'title':'三國演義'},{'url':base+'_(消歧義)','title':'三國演義 (消歧義)'}]
+        with patch.object(web,'lookup',return_value=rows),patch('knowledge.neural.gateway_path',return_value=None):
+            hits=web.discover('《三国演义》目录',sites=['zh.wikisource.org'])
+        self.assertEqual(hits[0]['title'],'三國演義')
+        self.assertEqual({r['title'] for r in hits},{r['title'] for r in rows})
+        self.assertEqual(publications.match_work('三国演义','三國演義',base+'/第001回'),1)
+        self.assertEqual(publications.match_work('三国演义','三國演義',other),0)
+        self.assertFalse(publications.requested_work('比较《三国演义》和《反三国演义》'))
+        self.assertFalse(publications.requested_work('《三国演义》书评'))
+        self.assertFalse(publications.requested_work('Linux 目录结构'))
+
+    def test_metadata_identifiers_are_validated_before_making_links(self):
+        from knowledge import publications
+        loc=lambda addr:{'landing_page_url':addr}
+        data={'results':[
+            {'title':'bad','locations':[loc('https://other.example/abs/1234.55551')]},
+            {'title':'paper','locations':[loc('http://arxiv.org/abs/2005.11401')]},
+            {'title':'same','doi':'https://doi.org/10.48550/arxiv.2005.11401'},
+            {'title':'not an ID','doi':'https://doi.org/10.48550/arXiv.2301.12345?other=1'},
+            {'title':'version','doi':'https://doi.org/10.48550/arXiv.2301.12345v2'}]}
+        self.assertEqual([r[0] for r in publications.arxiv_records(data)],
+                         ['https://arxiv.org/abs/2005.11401','https://arxiv.org/abs/2301.12345v2'])
+        books={'docs':[{'id_project_gutenberg':['../x','12?x','1342'],'title':'Pride and Prejudice',
+                        'author_name':['Jane Austen']},{'title':'not a book','id_project_gutenberg':'1342'}]}
+        self.assertEqual(list(publications.book_records(books)),
+                         [('https://www.gutenberg.org/ebooks/1342','Pride and Prejudice','Jane Austen')])
+
+    def test_model_can_open_only_chosen_candidates_without_another_search(self):
+        source='https://example.org/book'
+        data=web.Page(source,b'brass lighthouse. the old station. '*12,'txt','utf-8','','')
+        with patch.object(web,'fetch',return_value=data) as fetch,patch.object(web,'discover') as search:
+            report,opened=web.research('brass lighthouse',urls=[source,source+'#toc'],
+                                       sites=['example.org'],include_candidates=True)
+            self.assertEqual([p.url for p,_ in opened],[source])
+            self.assertEqual(report['items'][0]['type'],'passage')
+            fetch.assert_called_once()
+            search.assert_not_called()
+            for urls in ([],[source]*11,['https://elsewhere.example/'],['http://localhost/']):
+                with self.assertRaises(ValueError):web.research('brass',urls=urls,sites=['example.org'])
+            with self.assertRaises(ValueError):web.research('brass -site:example.org',urls=[source])
+            fetch.assert_called_once()
+
+    def test_model_reviews_weak_match_without_indexing_unverified_hit(self):
+        source='https://example.org/foreign'
+        data=web.Page(source,b'The violet symbol marks an outgoing tide. '*8,'txt','utf-8','','')
+        with patch.object(web,'fetch',return_value=data):
+            report,opened=web.research('退潮标记',urls=[source],include_candidates=True)
+        self.assertEqual(opened,[])
+        self.assertEqual(report['items'],[])
+        self.assertEqual(report['leads'][0]['evidence'],'preview')
+        self.assertIn('violet symbol',report['leads'][0]['preview'])
+
+
+    def test_discovery_preserves_alternatives_and_separates_catalogs(self):
+        source='https://zh.wikisource.org/wiki/'
+        pages=[dict(url=source+'三國演義',title='三國演義'),
+               dict(url=source+'反三國演義/楔子',title='反三國演義/楔子'),
+               dict(url='https://www.gutenberg.org/ebooks/1342',title='Pride and Prejudice',snippet='Jane Austen')]
+        def candidate(row,*args):
+            return ({'url':row['url'],'title':row['title'],'type':'index','chapters':50},None)
+        with patch.object(web,'discover',return_value=pages),patch.object(web,'open_candidate',side_effect=candidate) as opened:
+            report,docs=web.research('《三国演义》目录',include_candidates=True)
+        self.assertEqual(opened.call_count,2)
+        self.assertEqual([i['titleMatch'] for i in report['directories']],['exact','other'])
+        self.assertEqual(report['leads'][0]['evidence'],'catalog')
+        self.assertFalse(docs)
+
+    def test_unavailable_specialist_can_fall_back_to_metadata(self):
+        from knowledge import channels
+        sample={'url':'https://arxiv.org/abs/2401.12345','title':'Lighthouses','source':'openalex'}
+        calls=[]
+        def lookup(channel,q,cancel):
+            calls.append((channel,q))
+            if channel=='openalex':return [sample]
+            raise TimeoutError()
+        with patch.object(channels,'records',side_effect=lookup),patch.object(web,'portable',return_value=[]):
+            results=channels.search('Lighthouses arxiv site:arxiv.org',5,'deep')
+            self.assertEqual([r['url'] for r in results],[sample['url']])
+            self.assertIn(('openalex','Lighthouses'),calls)
+            calls.clear()
+            channels.search('Lighthouses arxiv site:example.org',5,'deep')
+            self.assertNotIn('openalex',[c[0] for c in calls])
+            self.assertEqual(channels.supplement('Lighthouses arxiv',[sample],lambda:False),[])
+
+
 class PrivateTransport(unittest.TestCase):
     def test_local_directory_only_returns_onion_records(self):
         with patch('socket.getaddrinfo', side_effect=AssertionError('Unexpected DNS')):
