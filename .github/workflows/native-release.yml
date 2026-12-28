@@ -24,6 +24,10 @@ on:
         required: true
         type: choice
         options: [windows, linux, portable, intel, silicon]
+      silicon_macos_26:
+        description: Use the standard macOS 26 runner for Apple silicon
+        type: boolean
+        default: false
       asset_id:
         required: true
         type: string
@@ -40,7 +44,9 @@ jobs:
     permissions:
       contents: write
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false
-    runs-on: ${{ fromJSON('{"windows":"windows-2022","linux":"ubuntu-24.04","portable":"ubuntu-22.04","intel":"macos-15-intel","silicon":"macos-15"}')[inputs.target] }}
+    runs-on: >-
+      ${{ inputs.target == 'silicon' && inputs.silicon_macos_26 && 'macos-26' ||
+      fromJSON('{"windows":"windows-2022","linux":"ubuntu-24.04","portable":"ubuntu-22.04","intel":"macos-15-intel","silicon":"macos-15"}')[inputs.target] }}
     timeout-minutes: 55
     env:
       NATSUM_VERIFY_TARGET: ${{ inputs.target }}
