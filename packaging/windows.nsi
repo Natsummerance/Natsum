@@ -48,6 +48,7 @@ LangString Unexpected ${LANG_ENGLISH} "The installation directory belongs to ano
 Var Stage
 Var Previous
 Var ErrorMessage
+Var FailureCode
 Var Mutex
 Var Registered
 Var Reopen
@@ -138,6 +139,7 @@ FunctionEnd
 
 Section "Natsum"
   SetRegView 64
+  StrCpy $FailureCode 5
   ${GetParent} "$INSTDIR" $Parent
   StrCmp $Parent "" unexpected
   StrCpy $0 $INSTDIR 2
@@ -180,6 +182,7 @@ create_stage:
   Pop $0
   Pop $1
   StrCmp $0 "0" ready_to_prepare
+  StrCpy $FailureCode 6
   StrCpy $ErrorMessage "$(Unexpected)"
   Goto failure
 ready_to_prepare:
@@ -191,15 +194,26 @@ ready_to_prepare:
   Pop $1
   StrCmp $0 "0" prepared
   DetailPrint "$1"
+  StrCpy $FailureCode 7
   Goto failure
 prepared:
   SetOutPath "$Parent"
   IfFileExists "$INSTDIR\*.*" 0 promote
+  ClearErrors
   GetTempFileName $Previous "$Parent"
+  IfErrors failure
   Delete "$Previous"
+  IfErrors failure
+  ; Electron's helpers may hold mapped files briefly after the main PID
+  ; exits. Never terminate anything or remove a still-running installation.
+  StrCpy $4 48
+wait_for_release:
   ClearErrors
   Rename "$INSTDIR" "$Previous"
-  IfErrors busy
+  IfErrors 0 promote
+  Sleep 250
+  IntOp $4 $4 - 1
+  IntCmp $4 0 busy busy wait_for_release
 promote:
   ClearErrors
   Rename "$Stage" "$INSTDIR"
@@ -226,17 +240,19 @@ startNatsum:
   Exec '"$INSTDIR\Natsum.exe"'
   Goto done
 restore:
+  StrCpy $FailureCode 8
   StrCmp $Previous "" failure
   Rename "$Previous" "$INSTDIR"
   Goto failure
 busy:
+  StrCpy $FailureCode 3
   StrCpy $ErrorMessage "$(Busy)"
 failure:
   SetOutPath "$Parent"
   StrCmp $Stage "" +2
   RMDir /r "$Stage"
   MessageBox MB_ICONSTOP|MB_OK "$ErrorMessage" /SD IDOK
-  SetErrorLevel 5
+  SetErrorLevel $FailureCode
   Quit
 done:
 SectionEnd

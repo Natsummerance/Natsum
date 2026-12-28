@@ -193,6 +193,7 @@ def main(argv=None):
                  'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
                  *('backend/natsum-service/knowledge/'+name for name in (
                      '__init__.py','chapter.py','channels.py','documents.py','e5.mjs','library.py',
+                     'kSimplifiedVariant.txt','UNICODE-LICENSE.txt',
                      'browser.py','neural.py','packs.json','pdf.mjs','plugin.py','public-search.mjs',
                      'relay.py','retrieval.py','store.py','tools.py','tor.py','tor-sources.json','web.py','web_evidence.py','dns.py'))]
     if args.electron:

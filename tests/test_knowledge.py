@@ -132,6 +132,58 @@ class Knowledge(unittest.TestCase):
         self.assertFalse(store.search(self.book,'密封')['items'])
         self.assertTrue(store.search(self.book,'气泡')['items'])
 
+    def test_simplified_traditional_and_noise(self):
+        book=self.store.create('珍本')['id']
+        text='女媧煉石補天，山間餘下多少奇石。'
+        old=self.store.ingest(book,text.encode(),'舊書.txt')
+        self.store.ingest(book,'小舟停在码头，渔火照亮了船舱。'.encode(),'新书.txt')
+        form=self.store.search(book,'女娲补天剩下的石头是什么来历？')['items']
+        self.assertEqual(form[0]['source'],old['id'])
+        self.assertEqual(form[0]['body'],text)
+        self.assertIn('码头',self.store.search(book,'碼頭')['items'][0]['body'])
+        self.assertFalse(self.store.search(book,'现代涡轮喷气式发动机的转速是多少？')['items'])
+        self.assertFalse(self.store.search(book,'女娲',mode='quote')['items'])
+        self.assertEqual(self.store.search(book,'女媧',mode='quote')['items'][0]['body'],text)
+        with self.store.db(True) as db:
+            db.execute("UPDATE index_state SET value='old' WHERE key='lexical'")
+            db.execute('DELETE FROM '+('lex' if self.store.fts else 'terms'))
+        reopened=Store(self.root,SimpleNamespace(name=None))
+        self.assertEqual(reopened.search(book,'女娲')['items'][0]['cid'],form[0]['cid'])
+
+    def test_role_evidence_is_scoped_and_not_a_fact(self):
+        book=self.store.create('行记')['id']
+        first=self.store.ingest(book,'陆清川曾遇见一位老师。清川的老师姓张。'.encode(),'游记.txt')
+        second=self.store.ingest(book,'旅客清川下车时，学生小宋撑着伞在车站外等他。'.encode(),'归途.txt')
+        self.store.ingest(book,'另一位学生曾在车站打过伞。'.encode(),'见闻.txt')
+        result=self.store.search(book,'陆清川是谁的老师？')
+        self.assertEqual(result['items'][0]['source'],second['id'])
+        self.assertIn('roles',result['methods'])
+        self.assertEqual(result['items'][0]['body'],'旅客清川下车时，学生小宋撑着伞在车站外等他。')
+        restricted=self.store.search(book,'陆清川是谁的老师？',sources=[first['id']])
+        self.assertNotIn('roles',restricted['methods'])
+        self.assertEqual({row['source'] for row in restricted['items']},{first['id']})
+
+
+    def test_multiview_retrieval_preserves_original_and_identity(self):
+        class Encoder:
+            name='multilingual-e5-test'
+            def embed(_,docs):
+                self.assertLessEqual(len(docs),16)
+                return [unit([int('棱镜' in doc),int('棱镜' not in doc)]) for doc in docs]
+            def query(_,text):return unit([1,0])
+            def rerank(_,query,docs):return None
+        self.store.encoder=Encoder()
+        book=self.store.create('长文档')['id']
+        body='天色将明。'*144+'棱镜'
+        for i in range(7):
+            self.store.ingest(book,((body if not i else '夜色已深。'*144)+str(i)).encode(),str(i)+'.txt')
+        self.assertEqual(embed_pending(self.store,batch=20),11)
+        results=self.store.search(book,'optical glass')['items']
+        self.assertEqual([row['body'] for row in results],[body+'0'])
+        self.assertEqual(self.store.read(results[0]['cid'])['focus'],0)
+        self.assertFalse(embed_pending(self.store))
+
+
     def test_stale_vectors_and_resilience(self):
         class Encoder:
             name='test-only'

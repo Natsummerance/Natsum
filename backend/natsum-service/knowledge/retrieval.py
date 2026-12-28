@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 import heapq
 import math
 import operator
+from pathlib import Path
 from statistics import median
 import re
 import unicodedata
@@ -13,7 +14,14 @@ from .neural import prefix
 
 WORDS = re.compile(r'[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\u3040-\u30ff\uac00-\ud7af]+|[^\W_]+',re.UNICODE)
 CJK = re.compile(r'[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\u3040-\u30ff\uac00-\ud7af]')
-STOP = frozenset('的是 了的 一个 什么 为什么 么样 哪个 我们 你们 他们 他的 她的 它的 关于 如何 请问 这个 小说 知识 识库 一下 以及 进行 所有 什么 哪些 里面 有关 可以 告诉 根据 原文 资料 中的 参考 是谁 时候 谁是 在哪 哪里 谁的 找到 the is and of to in for what when how why a an by as at which with it was this from'.split())
+STOP = frozenset((
+    '的是 了的 一个 什么 为什么 么样 哪个 我们 你们 他们 他的 她的 它的 关于 如何 请问 这个 '
+    '小说 知识 识库 一下 以及 进行 所有 哪些 里面 有关 可以 告诉 根据 原文 资料 中的 参考 是谁 '
+    '时候 谁是 在哪 哪里 谁的 找到 是否 是什 多少 几个 何时 这是 那个 么的 哪种 还是 怎样 '
+    'the is and of to in for what when how why a an by as at which with it was this from then where '
+    'who many much please tell about on does did do has had were are whose there me could would can'
+).split())
+QUESTION = re.compile(r'请问|为什么|(?:是|有)?多少(?:个)?|(?:是|有)?几[个次种年天]|是?什么(?:样的?)?|是谁的?|谁的|谁是|哪(?:个|些|种|位|里)|何时|怎么办|怎么样?|如何')
 QUOTED = re.compile(r'["“‘「『《\x60]([^"”’」』》\x60]{2,128})["”’」』》\x60]')
 BRIDGE = re.compile(r'谁|线索|伏笔|前后|关联|影响|变化|联系|关系|后来|真相|为什么|动机|因果|传给|结局|如何|\b(?:why|who|link|after|changed?|eventually|cause)\b',re.I)
 GLOBAL = re.compile(r'全书|整本|整篇|各章节|全部来源|整体|概览|大纲|主要内容|概括全文|章节梗概|overview|summari[sz]e (?:the |this )?(?:book|novel|collection)',re.I)
@@ -27,8 +35,28 @@ def normal(text):
     return unicodedata.normalize('NFKC',text).casefold()
 
 
+def _han_table():
+    # Unicode 17.0, kSimplifiedVariant from unicode-org/unicodetools.
+    # Fold only unambiguous one-to-one destinations in the *search index*.
+    # Source text, exact quotes, titles, identifiers and provider URLs never change.
+    result={}
+    for line in Path(__file__).with_name('kSimplifiedVariant.txt').read_text('utf-8').splitlines():
+        source,*targets=line.split()
+        if len(targets)!=1:continue
+        first,_,last=source.partition('..')
+        target=int(targets[0][2:],16)
+        for code in range(int(first,16),int(last or first,16)+1):
+            if code!=target:result[code]=target
+    return result
+
+
+HAN_FOLD=_han_table()
+
+
 def terms(text,*,index=False):
-    for word in WORDS.findall(normal(text)):
+    value=normal(text)
+    if not value.isascii():value=value.translate(HAN_FOLD)
+    for word in WORDS.findall(value):
         if not CJK.match(word):
             # Split very long tokens; never send unbounded literals to SQLite.
             if index or word not in STOP:
@@ -48,15 +76,46 @@ def tokenize(text):
 
 def query_terms(query,cap=48):
     quoted=[w for phrase in QUOTED.findall(query) for w in terms(phrase)]
-    words=list(dict.fromkeys([*quoted,*terms(query)]))
+    # Tokenize around question phrases. A cross-boundary bigram such as
+    # “的老” in “谁的老师” otherwise acts like an exact rare entity.
+    core=QUESTION.sub(' ',normal(query).translate(HAN_FOLD))
+    parts=[w for w in terms(core) if len(w)!=1 or w not in '的他她它了在有是和与吗呢']
+    words=list(dict.fromkeys([*quoted,*parts]))
     if len(words)>cap:
         words=words[:cap//2]+words[-(cap//2):]
     return words
 
 
+# A source may describe a relationship from either person's perspective.
+# These are search terms only. Do not create facts or links between people.
+_ROLE_PAIRS=(
+    ('老师 教师 导师 师长 恩师 夫子 师父 师傅', '学生 学徒 弟子 门生 徒弟 徒儿'),
+    ('母亲 父亲 爹娘 父母 生母 生父 娘亲', '孩子 儿女 儿子 女儿 子女 长子 次子 长女'),
+    ('祖父 祖母 爷爷 奶奶', '孙子 孙女'),
+    ('哥哥 姐姐 兄长 兄姐 长兄 长姐', '弟弟 妹妹 弟妹'),
+    ('丈夫 夫君 夫婿 相公', '妻子 夫人 娘子 太太'),
+    ('上级 上司 上官 首领', '下属 部下 属下 手下'),
+    ('雇主 雇佣 老板 东家', '雇员 员工 伙计'),
+)
+_INVERSE={word:tuple(other.split()) for left,right in _ROLE_PAIRS
+          for roles,other in ((left,right),(right,left)) for word in roles.split()}
+
+
+def _relationship(query):
+    text=normal(query).translate(HAN_FOLD)
+    match=re.search(r'([\u3400-\u9fff]{2,16})(?:是(?:谁|哪位人物)的|给谁当过)([\u3400-\u9fff]{2})',text)
+    if not match or match[2] not in _INVERSE:
+        return (),()
+    person=match[1].removeprefix('请问')
+    # Chinese fiction often switches from a full name to the given name.
+    anchors=(person,person[-2:]) if len(person)>2 else (person,)
+    return anchors,_INVERSE[match[2]]
+
+
 def mode_for(query):
+    folded=normal(query).translate(HAN_FOLD)
     for pattern,mode in ((TIME,'timeline'),(STYLE,'style'),(GLOBAL,'overview'),(BRIDGE,'connections')):
-        if pattern.search(query):return mode
+        if pattern.search(folded):return mode
     return 'answer'
 
 
@@ -91,6 +150,18 @@ def lexical(db,fts,where,params,keys,limit=96):
     return [x[0] for x in rows]
 
 
+def _similarity(blob,query):
+    # A single-vector index is the first (and most common) case. With
+    # multiple views, score the best window, never duplicate its citation.
+    size=len(query)
+    if not size or len(blob) not in (size*4,size*8,size*12):
+        return None
+    values=memoryview(blob).cast('f')
+    if len(values)==size:
+        return DOT(values,query)
+    return max(DOT(values[i:i+size],query) for i in range(0,len(values),size))
+
+
 def dense(db,where,params,encoder,query):
     """Two stages, normalized coarse vectors followed by full precision rescoring."""
     name=encoder.name
@@ -100,12 +171,13 @@ def dense(db,where,params,encoder,query):
     head=prefix(q)
     def candidates():
         for row in db.execute('SELECT c.idx,v.head'+items,[name,*params]):
-            if len(row[1])==len(head)*4:
-                yield DOT(memoryview(row[1]).cast('f'),head),row[0]
+            score=_similarity(row[1],head)
+            if score is not None:
+                yield score,row[0]
     top=[v for _,v in heapq.nlargest(192,candidates())]
     if not top:return {}
     rows=db.execute('SELECT idx,full FROM vectors WHERE encoder=? AND idx IN ('+','.join('?'*len(top))+')',[name,*top])
-    values=[(row[0],DOT(memoryview(row[1]).cast('f'),q)) for row in rows if len(row[1])==len(q)*4]
+    values=[(row[0],score) for row in rows if (score:=_similarity(row[1],q)) is not None]
     return dict(sorted(values,key=lambda x:-x[1])[:80])
 
 
@@ -224,7 +296,7 @@ def _mmr(rows,scored,query_words,limit,mode):
             section=(row['source'],row['section'])
             diversity=.29 if mode in ('overview','style','timeline','connections') else .11
             new=len(covered-seen)/max(1,len(query_words))
-            value=(score+.35*new-.38*repeat-diversity*min(2,sections[section])
+            value=(score+.20*new-.38*repeat-diversity*min(2,sections[section])
                    -.08*min(3,selected[row['source']]))
             if value>gain:
                 gain=value
@@ -286,6 +358,7 @@ def retrieve(store,db,book,sources,query,*,columns,quote,limit=8,mode='auto',
     phrases=[normal(p) for p in QUOTED.findall(query)]
     scores=Counter()
     methods=[]
+    anchors,roles=_relationship(query) if mode=='connections' else ((),())
     primary=lexical(db,store.fts,where,args,words)
     _add(scores,primary,1)
     if primary:methods.append('bm25' if store.fts else 'terms')
@@ -329,6 +402,17 @@ def retrieve(store,db,book,sources,query,*,columns,quote,limit=8,mode='auto',
     if cancel and cancel():raise InterruptedError('已取消')
     rows=_rows(db,list(scores),where,args,columns)
     related={}
+    relations=set()
+    if roles:
+        candidates=lexical(db,store.fts,where,args,list(roles),96)
+        extra=_rows(db,[k for k in candidates if k not in rows],where,args,columns)
+        for k,row in (*rows.items(),*extra.items()):
+            text=normal(row['body']).translate(HAN_FOLD)
+            if any(anchor in text for anchor in anchors) and any(role in text for role in roles):
+                relations.add(k)
+                rows[k]=row
+                scores[k]+=1
+        if relations:methods.append('roles')
     if mode=='connections' and rows:
         # A flat dense shortlist often contains partial answers. Only the
         # strongest pivots should seed the walk, never all those answers.
@@ -338,7 +422,9 @@ def retrieve(store,db,book,sources,query,*,columns,quote,limit=8,mode='auto',
             _add(scores,related,.75)
             methods.append('links')
     weights=_weights(query,set(words),rows)
-    total=sum(weights.values()) or 1
+    # A single coincidental hit is not full coverage when every other
+    # query term is absent. Keep the missing-term penalty bounded for prose.
+    total=sum(weights.values())+.5*min(8,len(set(words)-weights.keys())) or 1
     features={}
     for k,row in rows.items():
         body=normal(row['body'])
@@ -350,6 +436,7 @@ def retrieve(store,db,book,sources,query,*,columns,quote,limit=8,mode='auto',
         # Strong evidence for a rare spelling must survive a weak reranker.
         score=scores[k]*.37+lex+max(0,similarities.get(k,0))*.48+min(.4,related.get(k,0)*3)
         if k in nav:score+=.25
+        if k in relations:score+=.75
         features[k]=(score,coverage,phrase,exact)
     ranked=sorted(features,key=lambda k:(-features[k][0],k))
     relevance={}
@@ -373,12 +460,15 @@ def retrieve(store,db,book,sources,query,*,columns,quote,limit=8,mode='auto',
         else:
             center=median(values)
             mad=median(abs(v-center) for v in values)
-            cosine_floor=max(center+max(.011,1.3*mad),max(values)-.026)
+            # Low absolute baselines can be cross-language matches. Only
+            # accept them when they stand out from the rest of the corpus.
+            margin=.011 if max(values)>=.845 else .028
+            cosine_floor=max(center+max(margin,1.6*mad),max(values)-.026)
     keep=[]
     for k in ranked:
         score,coverage,phrase,exact=features[k]
         confidence=relevance.get(k,0)
-        if not (overview or exact or phrase or coverage>0 or k in related or confidence>.05 or
+        if not (overview or exact or phrase or coverage>0 or k in related or k in relations or confidence>.05 or
                 similarities.get(k,0)>=cosine_floor or k in primary):
             continue
         if not overview and not phrase and not exact and k not in related and k in relevance and (

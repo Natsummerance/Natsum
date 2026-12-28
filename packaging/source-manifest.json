@@ -227,6 +227,8 @@
     "tests/test_update_agent_017.py",
     "backend/natsum-service/knowledge/library.py",
     "backend/natsum-service/knowledge/packs.json",
+    "backend/natsum-service/knowledge/kSimplifiedVariant.txt",
+    "backend/natsum-service/knowledge/UNICODE-LICENSE.txt",
     "backend/natsum-service/knowledge/tor-sources.json",
     "backend/natsum-service/provider_wire/request.py",
     "backend/natsum-service/pocket-link.mjs",

@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile, BadZipFile
 
 from host_platform import node_executable
+from host_process import child_environment
 from .chapter import NUMS
 
 MAX_BYTES = 64 * 1024**2
@@ -258,9 +259,10 @@ def pdf(data):
     try:
         result=subprocess.run([node_executable(),'--max-old-space-size=512',str(runner)],input=data,
                               stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,
-                              cwd=runner.parent, env={k:os.environ[k] for k in
+                              cwd=runner.parent, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
+                              env=child_environment({k:os.environ[k] for k in
                                   ('PATH','SYSTEMROOT','WINDIR','TMP','TEMP','TMPDIR','LANG')
-                                  if k in os.environ})
+                                  if k in os.environ}))
         if result.returncode==0:
             pages=json.loads(result.stdout)
             for number,text in pages:

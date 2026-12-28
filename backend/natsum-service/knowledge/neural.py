@@ -90,6 +90,23 @@ class LocalEncoder:
         pass
 
 
+def passage_views(row, name):
+    """One citation can contain several E5 contexts. Keep offsets out of source IDs."""
+    body=row['body']
+    title=row['title'][:100]
+    heading=row['heading'][:100]
+    if not name.startswith('multilingual-e5') or len(body)<=400 or (
+            len(body)<750 and sum(ord(ch)>0x2ff for ch in body)<120):
+        return ['\n'.join(filter(None,(title,heading,body)))]
+    # Keep a complete sentence across window boundaries when possible. The
+    # chunks in documents.py are at most 800 characters, hence <=3 views.
+    width,overlap=360,64
+    count=math.ceil((len(body)-overlap)/(width-overlap))
+    header='\n'.join(dict.fromkeys(filter(None,(title,heading))))[:100]
+    starts=(round((len(body)-width)*i/(count-1)) for i in range(count))
+    return ['\n'.join(filter(None,(header,body[start:start+width]))) for start in starts]
+
+
 def embed_pending(store,*,source=None,batch=5,cancel=None):
     """Index one bounded batch. No transaction held while an encoder is running."""
     name=store.encoder.name
@@ -100,15 +117,25 @@ def embed_pending(store,*,source=None,batch=5,cancel=None):
                     WHERE v.idx IS NULL '''+('AND s.id=? ' if source else '')+
                     'ORDER BY c.idx LIMIT ?', [name,*([source] if source else []),batch]))
     if not rows or cancel and cancel():return 0
-    docs=['\n'.join(filter(None,(r['title'][:100],r['heading'][:100],r['body']))) for r in rows]
-    vectors=store.encoder.embed(docs)
-    if len(rows)!=len(vectors):raise ValueError('向量批次缺失')
+    views=[passage_views(row,name) for row in rows]
+    docs=[text for group in views for text in group]
+    vectors=[]
+    for start in range(0,len(docs),16):
+        if name!=store.encoder.name or cancel and cancel():return 0
+        inputs=docs[start:start+16]
+        encoded=store.encoder.embed(inputs)
+        if len(encoded)!=len(inputs):raise ValueError('向量批次缺失')
+        vectors.extend(encoded)
     if name!=store.encoder.name or cancel and cancel():return 0
-    written=0
+    written=offset=0
     with store.db(True) as db:
-        for row,vec in zip(rows,vectors):
+        for row,group in zip(rows,views):
+            batch_views=vectors[offset:offset+len(group)]
+            offset+=len(group)
+            head=b''.join(prefix(vec).tobytes() for vec in batch_views)
+            full=b''.join(vec.tobytes() for vec in batch_views)
             # A refresh, removal, or cancellation can race a long inference.
             written+=db.execute('''INSERT OR IGNORE INTO vectors(idx,encoder,head,full)
                       SELECT idx,?,?,? FROM chunks WHERE idx=? AND cid=?''',
-                      (name,prefix(vec).tobytes(),vec.tobytes(),row['idx'],row['cid'])).rowcount
+                      (name,head,full,row['idx'],row['cid'])).rowcount
     return written

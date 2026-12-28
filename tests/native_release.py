@@ -97,6 +97,22 @@ def run(*cmd, timeout=900):
     subprocess.run([str(s) for s in cmd], check=True, timeout=timeout, stdin=subprocess.DEVNULL)
 
 
+def verify_start_link(app):
+    # Ask the Windows shell for the Unicode path that Start will launch.
+    # WScript.Shell's automation wrapper can return an ANSI or 8.3 path.
+    output = subprocess.check_output(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+        "$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        "$dir=[Environment]::GetFolderPath('Programs');"
+        "$item=(New-Object -ComObject Shell.Application).NameSpace($dir).ParseName('Natsum.lnk');"
+        "if (!$item -or !$item.IsLink) {throw 'Start menu shortcut missing'};"
+        "$dst=$item.GetLink;"
+        "ConvertTo-Json -Compress -InputObject @([string]$dst.Path,[string]$dst.Arguments,[string]$dst.WorkingDirectory)"])
+    target, args, cwd = json.loads(output.decode('utf-8-sig'))
+    print('Shell link:', ascii(target), 'cwd:', ascii(cwd), flush=True)
+    assert target and Path(target).is_file() and Path(target).samefile(app/'Natsum.exe'), (target, app)
+    assert not args and (not cwd or Path(cwd).samefile(app)), (args, cwd)
+
+
 def verify_windows():
     import winreg
     if not (APP/'.natsum-install').is_file() or (APP/'Windows.ps1').exists():
@@ -105,11 +121,7 @@ def verify_windows():
         assert winreg.QueryValueEx(key,'DisplayVersion')[0]==VERSION
         assert Path(winreg.QueryValueEx(key,'InstallLocation')[0]).samefile(APP)
     assert STATE.read_text()=='preserve'
-    run('powershell.exe','-NoProfile','-NonInteractive','-Command',
-        "$link=Join-Path ([Environment]::GetFolderPath('Programs')) 'Natsum.lnk';"
-        "$dst=(New-Object -ComObject WScript.Shell).CreateShortcut($link);"
-        "if ($dst.TargetPath -ne (Join-Path $env:LOCALAPPDATA 'Programs\\Natsum\\Natsum.exe') "
-        "-or $dst.Arguments) {throw 'Invalid Start menu shortcut'}")
+    verify_start_link(APP)
 
 
 def install():
@@ -246,10 +258,7 @@ def relocate_windows():
         assert Path(winreg.QueryValueEx(key,'InstallLocation')[0])==dest
     run(ASSET,'/S')
     assert location(dest,'get')['current']==expected
-    run('powershell.exe','-NoProfile','-NonInteractive','-Command',
-        "$lnk=Join-Path ([Environment]::GetFolderPath('Programs')) 'Natsum.lnk';"
-        "$dst=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk);"
-        "if ($dst.TargetPath -ne '"+str(dest/'Natsum.exe').replace("'","''")+"' -or $dst.Arguments) {throw 'Stale shortcut'}")
+    verify_start_link(dest)
 
     def retained():
         assert (Path(expected['runtime'])/STATE.name).read_text()=='preserve'

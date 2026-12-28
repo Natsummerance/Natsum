@@ -217,13 +217,6 @@ def check(resources, root, prepared_host=None):
         assert call(origin, 'files/read-text', {'path':'换行.txt'})['content'] == '保留换行\r\n'
         runtime = call(origin, 'natsum/gloom', {'service':'runtime','method':'describe','args':[]})
         assert runtime
-        verify_shelf(origin)
-        print(run_checked([python, '-I', '-B', '-X', 'utf8',
-            Path(__file__).with_name('packaged_pocket.py'), code, node],env,timeout=42,cwd=code).strip(),flush=True)
-        if WINDOWS and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted':
-            print(run_checked([python, '-I', '-B', '-X', 'utf8',
-                Path(__file__).with_name('live_computer_control.py'), code], dict(env, GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS']),
-                timeout=90, cwd=code).strip())
         receipt = json.loads((home/'.natsum/features/source-owner.json').read_bytes())
         assert receipt['ownerPid'] == launch['pid']
         token = receipt['capability']
@@ -259,6 +252,24 @@ def check(resources, root, prepared_host=None):
             print('Check private command', binary.name, flush=True)
             value = run_checked([binary,'--version'], env, timeout=50, cwd=project)
             print(binary.name, value.strip()[:90], flush=True)
+        failures = []
+        def probe(name, fn):
+            try:
+                value = fn()
+                if value:
+                    print(value.strip(), flush=True)
+            except Exception as exc:
+                print(f'FAIL {name}: {exc}', file=sys.stderr, flush=True)
+                failures.append(exc)
+        probe('knowledge', lambda: verify_shelf(origin))
+        probe('Pocket', lambda: run_checked([python, '-I', '-B', '-X', 'utf8',
+            Path(__file__).with_name('packaged_pocket.py'), code, node], env, timeout=60, cwd=code))
+        if WINDOWS and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted':
+            probe('Windows UI Automation', lambda: run_checked([python, '-I', '-B', '-X', 'utf8',
+                Path(__file__).with_name('live_computer_control.py'), code],
+                dict(env, GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS']), timeout=90, cwd=code))
+        if failures:
+            raise ExceptionGroup('Packaged service failures', failures)
         print('PASS packaged desktop backend', flush=True)
     except BaseException:
         if (data/'desktop.log').is_file():

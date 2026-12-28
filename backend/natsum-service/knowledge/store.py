@@ -168,7 +168,7 @@ class Store:
         except sqlite3.OperationalError as error:
             if 'no such module' not in str(error):raise
             self.fts=False
-        method='fts5' if self.fts else 'terms'
+        method=('fts5' if self.fts else 'terms')+':unihan-17'
         previous=db.execute("SELECT value FROM index_state WHERE key='lexical'").fetchone()
         table='lex' if self.fts else 'terms'
         rebuild=(not previous or previous[0]!=method or

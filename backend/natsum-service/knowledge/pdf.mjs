@@ -13,11 +13,14 @@ const {getDocument,GlobalWorkerOptions,VerbosityLevel} = await import(new URL('l
 GlobalWorkerOptions.workerSrc = new URL('legacy/build/pdf.worker.mjs',root).href;
 const chunks=[];
 for await (const data of process.stdin) chunks.push(data);
+// PDF.js checks for a literal trailing '/' before reading the directory
+// with Node fs. Preserve drive letters, spaces and Unicode on Windows.
+const directory=name=>fileURLToPath(new URL(name+'/',root)).replaceAll('\\','/');
 const task=getDocument({
   data:Uint8Array.from(Buffer.concat(chunks)), isEvalSupported:false, useSystemFonts:false,
   disableFontFace:true, enableXfa:false, useWasm:false, verbosity:VerbosityLevel.ERRORS,
-  cMapUrl:fileURLToPath(new URL('cmaps/',root)), cMapPacked:true,
-  standardFontDataUrl:fileURLToPath(new URL('standard_fonts/',root)),
+  cMapUrl:directory('cmaps'), cMapPacked:true,
+  standardFontDataUrl:directory('standard_fonts'),
 });
 try {
   const doc=await task.promise, pages=[];

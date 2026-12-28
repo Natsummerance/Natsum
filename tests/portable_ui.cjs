@@ -142,9 +142,18 @@ async function verify() {
         await page.waitForFunction(next=>document.querySelector('[data-testid=computer-control-toggle]')?.getAttribute('aria-checked')===String(next),enabled,{timeout:15000})
       }
       await page.getByTestId('settings-section-nav-browser').first().click({timeout:12000})
-      await page.getByRole('switch',{name:'启用浏览器控制'}).first().waitFor({timeout:12000})
-      assert(!/安装扩展|安装插件|chrome:\/\/extensions/.test(await page.locator('body').innerText()))
-      await page.getByText('返回工作区',{exact:true}).first().click()
+      const browser=page.getByRole('switch',{name:/^(启用浏览器控制|Enable browser control)$/i}).first()
+      await browser.waitFor({timeout:12000})
+      const label=await browser.getAttribute('aria-label')
+      for(const enabled of [true,false]){
+        await browser.click({timeout:15000})
+        await page.waitForFunction(({label,next})=>{
+          const el=[...document.querySelectorAll('[role="switch"]')].find(s=>s.getAttribute('aria-label')===label)
+          return el?.getAttribute('aria-checked')===String(next)&&!el.disabled
+        },{label,next:enabled},{timeout:15000})
+      }
+      assert(!/安装扩展|安装插件|install (?:the )?(?:chrome )?extension|chrome:\/\/extensions/i.test(await page.locator('body').innerText()))
+      await page.getByText(/^(返回工作区|Back to workspace)$/i).first().click({timeout:15000})
       console.log('Device settings',process.platform,'browser + desktop control',win?'Windows storage roots':'')
     }
     for (const [key,pattern] of Object.entries(names)) {
