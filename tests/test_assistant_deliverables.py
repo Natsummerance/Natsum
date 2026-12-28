@@ -74,6 +74,19 @@ class AssistantDeliverables(unittest.TestCase):
             return [item['exists'] for item in value]
 
         self.assertEqual(check(outside, current, missing, self.work), [False, True, False, False])
+        broken = self.work / '损坏的片段.mp4'
+        broken.write_bytes(b'\0\0\0\x01moov\xff')
+        note = self.work / '笔记.md'
+        note.write_bytes(current.read_bytes())
+
+        def sizes():
+            return call('checkFilesExist', paths=[str(p) for p in (current, outside, missing, broken, note)],
+                        includeMediaDimensions=True)
+
+        results = sizes()
+        self.assertEqual([r['exists'] for r in results], [True, False, False, True, True])
+        self.assertEqual([r.get('dimensions') for r in results], [dict(width=1, height=1), None, None, None, None])
+        self.assertEqual(call('checkFilesExist', paths=[str(current)]), [{'path': str(current), 'exists': True}])
         self.assertEqual(call('readMediaPreview', path=str(current))['dataBase64'], PNG)
         with self.assertRaises(ModelError):
             call('readMediaPreview', path=str(outside))
@@ -85,6 +98,7 @@ class AssistantDeliverables(unittest.TestCase):
                 return
             raise
         self.assertEqual(check(current), [False])
+        self.assertEqual(sizes()[0], {'path': str(current), 'exists': False})
         with self.assertRaises(ModelError):
             call('readMediaPreview', path=str(current))
 
@@ -96,8 +110,9 @@ class AssistantDeliverables(unittest.TestCase):
         folder = self.work / '成果 目录'
         folder.mkdir()
         photo = folder / '海报 (终版).png'
+        jpeg = folder / '尺寸测试.jpg'
         subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=1:d=1',
-                        '-frames:v', '1', str(photo)], check=True, timeout=15)
+                        '-frames:v', '1', str(photo), '-frames:v', '1', str(jpeg)], check=True, timeout=15)
         portrait=folder/('竖图 '+('超长的文件名'*6)+'.png')
         subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','testsrc2=s=720x1280:r=1:d=1',
                         '-frames:v','1',str(portrait)],check=True,timeout=15)
@@ -105,8 +120,10 @@ class AssistantDeliverables(unittest.TestCase):
         (folder / '变更图.png').write_bytes(photo.read_bytes())
         (self.work / '图文.png').write_bytes(photo.read_bytes())
         video = folder / '短片 成果.mp4'
-        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x3057af:s=320x180:r=10:d=2',
-                        '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(video)],
+        # One fixture starts with the track metadata. The other keeps it after the media payload.
+        fast_start = [] if mobile else ['-movflags', '+faststart']
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=10:d=2',
+                        '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', *fast_start, str(video)],
                        check=True, timeout=15)
         with wave.open(str(self.work / '测 试.wav'), 'wb') as stream:
             stream.setnchannels(1)
@@ -139,7 +156,8 @@ class AssistantDeliverables(unittest.TestCase):
             provider='oMLX', effort='high', executor='pi', requestedExecutor='auto',
             state='completedSuccess', started=now, ended=now + 10,
             **change(edit('成果 目录/变更图.png', None, 'generated')))))
-        options = dict(origin=self.server.origin, sid=self.sid, mobile=mobile,portrait=portrait.name)
+        options = dict(origin=self.server.origin, sid=self.sid, mobile=mobile, portrait=portrait.name,
+                       headerSamples=[str(p) for p in (photo, jpeg, video)])
         subprocess.run(['node', 'tests/assistant-deliverables.cjs', json.dumps(options)], cwd=ROOT,
                        env=dict(os.environ, TMPDIR=self.temp.name), check=True, timeout=125)
         self.assertFalse(self.model.calls)

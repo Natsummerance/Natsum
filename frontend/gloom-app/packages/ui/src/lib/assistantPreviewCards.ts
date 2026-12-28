@@ -41,6 +41,8 @@ export interface AssistantPreviewCardsAutoOpenRequest {
   sources: CodeViewerSource[];
 }
 
+export type AssistantMediaDimensions = { width: number; height: number };
+
 export type AssistantPreviewCard =
   | {
       id: string;
@@ -63,6 +65,7 @@ export type AssistantPreviewCard =
       type: "file";
       kind: Exclude<AssistantPreviewFileKind, "markdown" | "html">;
       imageInBody?: boolean;
+      dimensions?: AssistantMediaDimensions;
       title: string;
       subtitleId: Exclude<
         AssistantPreviewFileSubtitleId,
@@ -72,7 +75,10 @@ export type AssistantPreviewCard =
     };
 
 export interface AssistantPreviewCardFileStatService {
-  checkFilesExist(params: { paths: string[] }): Promise<Array<{ path: string; exists: boolean }>>;
+  checkFilesExist(params: {
+    paths: string[];
+    includeMediaDimensions?: boolean;
+  }): Promise<Array<{ path: string; exists: boolean; dimensions?: AssistantMediaDimensions }>>;
 }
 
 /*

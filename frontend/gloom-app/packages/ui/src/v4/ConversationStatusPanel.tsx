@@ -460,10 +460,10 @@ function GoalStatusSection({
 
   if (!goal) return null;
 
-  const elapsed = formatDurationUnits(
-    getConversationGoalElapsedSeconds(goal, now),
-    intl.formatMessage,
-  );
+  const elapsedSeconds = getConversationGoalElapsedSeconds(goal, now);
+  // Some local kernels supply goal status without a clock. Don't display
+  // a zero timer for the entire life of one of those goals.
+  const timed = elapsedSeconds > 0 || goal.activeRunStartedAtMs != null;
   const control = isPausable && goalPauseSupported ? (
     <ControlHintTooltip title={intl.formatMessage({ id: "chat.target.pause" })}>
       <Button
@@ -506,15 +506,19 @@ function GoalStatusSection({
   return (
     <section data-status-section="goal" className="min-w-0">
       <div className="px-2 pt-2 text-ui-base break-words">{goal.objective}</div>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-2 py-2 text-ui-sm text-foreground-subtle">
-        <span
-          className="tabular-nums"
-          data-goal-elapsed-seconds={getConversationGoalElapsedSeconds(goal, now)}
-        >
-          {intl.formatMessage({ id: "chat.target.elapsed" }, { duration: elapsed })}
-        </span>
-        {control}
-      </div>
+      {timed || control ? (
+        <div className="flex min-h-8 items-center justify-end gap-2 px-2 py-2 text-ui-sm text-foreground-subtle">
+          {timed ? (
+            <span className="mr-auto tabular-nums" data-goal-elapsed-seconds={elapsedSeconds}>
+              {intl.formatMessage(
+                { id: "chat.target.elapsed" },
+                { duration: formatDurationUnits(elapsedSeconds, intl.formatMessage) },
+              )}
+            </span>
+          ) : null}
+          {control}
+        </div>
+      ) : null}
       <div className="space-y-0">
         {/* 首轮摘要是模型自动生成的占位；没有轮次数据时不重复展示目标短标题。 */}
         {iterationRows

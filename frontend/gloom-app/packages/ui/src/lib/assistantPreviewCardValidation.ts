@@ -62,9 +62,15 @@ export async function resolveValidatedAssistantPreviewCards(
   const paths = candidates
     .map(getAssistantPreviewCardFilePath)
     .filter((path): path is string => path !== null);
-  const results = await fileService.checkFilesExist({ paths });
-  const existingPaths = new Set(
-    results.filter((result) => result.exists).map((result) => result.path),
+  const inlineMedia = candidates.some(
+    (card) => card.type === "file" && !card.imageInBody && (card.kind === "image" || card.kind === "video"),
+  );
+  const results = await fileService.checkFilesExist({
+    paths,
+    ...(inlineMedia ? { includeMediaDimensions: true } : {}),
+  });
+  const existingPaths = new Map(
+    results.filter((result) => result.exists).map((result) => [result.path, result.dimensions]),
   );
 
   return candidates
@@ -75,5 +81,9 @@ export async function resolveValidatedAssistantPreviewCards(
       const path = getAssistantPreviewCardFilePath(card);
       return path === null || existingPaths.has(path);
     })
-    .slice(0, ASSISTANT_PREVIEW_CARD_VISIBLE_LIMIT);
+    .slice(0, ASSISTANT_PREVIEW_CARD_VISIBLE_LIMIT)
+    .map((card) => {
+      const dimensions = card.type === "file" && !card.imageInBody && existingPaths.get(card.path);
+      return dimensions ? { ...card, dimensions } : card;
+    });
 }

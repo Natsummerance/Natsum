@@ -6,6 +6,7 @@ import { cn } from "@/components/lib/utils.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import {
+  type AssistantMediaDimensions,
   type AssistantPreviewCard,
   type AssistantPreviewCardFileStatService,
   type AssistantPreviewCardsAutoOpenRequest,
@@ -271,7 +272,13 @@ export function AssistantPreviewCards({
   );
 }
 
-function AssistantInlineMedia({ source }: { source: FileCodeViewerSource }) {
+function AssistantInlineMedia({
+  source,
+  dimensions,
+}: {
+  source: FileCodeViewerSource;
+  dimensions?: AssistantMediaDimensions;
+}) {
   const { fileService, mediaPreviewService } = useWorkspaceServices(
     source.workspacePath,
     source.workspaceRemoteSessionId,
@@ -298,14 +305,27 @@ function AssistantInlineMedia({ source }: { source: FileCodeViewerSource }) {
     return () => observer.disconnect();
   }, []);
   const media = inferMediaPreview(source.path);
+  const audio = media?.kind === "audio";
+  const video = media?.kind === "video";
+  // 旧版 Host 和损坏的媒体可能没有尺寸。首帧就固定占位，解码、懒加载及续租
+  // 只替换框内的内容，不能再由图片加载态或 video 的浏览器默认宽高推开操作行。
+  const { width, height } = dimensions ?? { width: 240, height: video ? 135 : 144 };
+  const ratio = width / height;
+  const size = audio ? undefined : {
+    width: `min(${width}px, ${ratio * (video ? 20 : 12.5)}rem, ${ratio * (video ? 50 : 45)}svh)`,
+    aspectRatio: `${width} / ${height}`,
+  };
   return (
     <div
       ref={frame}
-      className={media?.kind === "audio" ? "min-w-0 flex-1" : "w-fit max-w-full min-w-0"}
+      style={size}
+      className={
+        audio
+          ? "h-9 min-w-0 flex-1"
+          : "relative max-w-full min-w-0 [&>*]:absolute [&>*]:inset-0 [&>*]:!size-full [&>*]:!min-h-0 [&>[role=status]]:invisible [&_video]:size-full"
+      }
     >
-      {!visible ? (
-        <div className={media?.kind === "audio" ? "h-9" : "h-36 w-60 max-w-full"} />
-      ) : media ? (
+      {!visible ? null : media ? (
         <PreviewPaneMediaContent
           inline
           mediaPreviewService={mediaPreviewService ?? null}
@@ -316,7 +336,7 @@ function AssistantInlineMedia({ source }: { source: FileCodeViewerSource }) {
           workspaceFile={{ path: source.path, fileService }}
           src={source.path}
           alt={source.title}
-          className="block h-auto max-h-[min(12.5rem,45svh)] w-auto max-w-full rounded-xl border-0 bg-transparent object-contain"
+          className="block size-full rounded-xl border-0 bg-transparent object-contain"
         />
       )}
     </div>
@@ -387,7 +407,9 @@ function AssistantPreviewCardRow({
             data-gloom-stream-animate="true"
             style={{ "--gloom-stream-animation-delay": `${animationDelayMs}ms` } as CSSProperties}
           >
-            {!card.imageInBody && fileSource ? <AssistantInlineMedia source={fileSource} /> : null}
+            {!card.imageInBody && fileSource ? (
+              <AssistantInlineMedia source={fileSource} dimensions={card.dimensions} />
+            ) : null}
             {/* 文件名承担打开操作，媒体自身保留图片放大和播放器控件。 */}
             <div
               className={cn(

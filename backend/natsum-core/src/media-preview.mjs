@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {isAbsolute,relative,sep} from 'node:path';
 import {createRemoteMediaPreviewProxy} from './upstream-local-extra.mjs';
 import {runtimeState} from './local-dispatch.mjs';
+import {previewDimensions} from './media-dimensions.mjs';
 
 export function createNatsumMediaPreview({workspace,fileService}){
  const workspaceId=createHash('sha256').update(workspace).digest('hex'),contexts=new Map(),tokens=new Map();
@@ -28,13 +29,19 @@ export function createNatsumMediaPreview({workspace,fileService}){
   stat:async({path})=>fileService.stat({path:await previewPath(path)}),
   readFileRange:async params=>fileService.readFileRange({...params,path:await previewPath(params.path)}),
  };
- async function checkWorkspaceFiles({paths}){
+ async function checkWorkspaceFiles({paths,includeMediaDimensions}){
   // 原生文件卡最多批量校验 15 项。一个不存在或未授权的引用不能吞掉同批有效成果。
   if(!Array.isArray(paths)||paths.length>15||paths.some(path=>typeof path!=='string'))throw Error('Invalid preview file list');
   const canonical=await Promise.all(paths.map(path=>previewPath(path).catch(()=>null)));
   const checked=await fileService.checkFilesExist({paths:canonical.filter(Boolean)});
   const present=new Set(checked.filter(item=>item.exists).map(item=>item.path));
-  return paths.map((path,i)=>({path,exists:present.has(canonical[i])}));
+  return Promise.all(paths.map(async (path,i)=>{
+   const exists=present.has(canonical[i]);
+   // 尺寸只在校验后按需获取。读取仍走同一个工作区守卫，未知或损坏的文件保留原入口。
+   const dimensions=exists&&includeMediaDimensions===true
+    ?await previewDimensions(scopedMediaFiles,canonical[i]).catch(()=>null):null;
+   return {path,exists,...(dimensions?{dimensions}:{})};
+  }));
  }
  async function readWorkspaceMedia(params){
   const path=await previewPath(params.path);

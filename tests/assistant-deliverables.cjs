@@ -3,12 +3,36 @@
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const {chromium} = require('../frontend/gloom-app/node_modules/playwright-core')
-const {origin, sid, portrait, mobile = false, live = false} = JSON.parse(process.argv[2])
+const {origin, sid, portrait, headerSamples, mobile = false, live = false} = JSON.parse(process.argv[2])
 assert.equal(new URL(origin).hostname, '127.0.0.1')
 assert.equal(new URL(origin).origin, origin)
 assert.equal(sid, 'owned-output-fixture')
 
+async function checkHeaderReads(samples) {
+  const {open} = require('node:fs/promises')
+  const {previewDimensions} = await import('../backend/natsum-core/src/media-dimensions.mjs')
+  for(const file of samples) {
+    const handle = await open(file,'r')
+    let requested = 0
+    try {
+      const dimensions = await previewDimensions({async readFileRange({path,offset,length}) {
+        assert.equal(path,file)
+        requested += length
+        assert(requested<=2048,'Preflight read past 2 KiB')
+        const {buffer,bytesRead} = await handle.read(Buffer.alloc(length),0,length,offset)
+        return buffer.subarray(0,bytesRead)
+      }},file)
+      assert.deepEqual(dimensions,{width:320,height:180})
+      assert(requested<(await handle.stat()).size)
+      if(file.endsWith('.png')) assert.equal(requested,24)
+    } finally {
+      await handle.close()
+    }
+  }
+}
+
 async function main() {
+  if(headerSamples) await checkHeaderReads(headerSamples)
   const browser = await chromium.launch({executablePath:process.env.NATSUM_CHROME || (process.platform === 'darwin'
     ? path.join(__dirname, 'chrome-mac-fixture.sh') : undefined), headless:true,
     args:['--disable-background-networking','--no-proxy-server','--disable-breakpad']})
@@ -31,7 +55,15 @@ async function main() {
   })
   let dropWorkspace = !mobile && !live
   let dropped = 0
-  await page.route('**/*', route => {
+  let startPreview, startStreaming
+  const previews = new Promise(resolve => { startPreview = resolve })
+  const streams = new Promise(resolve => { startStreaming = resolve })
+  const delayed = new Map([portrait, '海报 (终版).png', '变更图.png', '短片 成果.mp4'].map(name=>{
+    let reached
+    const arrival = new Promise(resolve => { reached = resolve })
+    return [name, {arrival,reached}]
+  }))
+  await page.route('**/*', async route => {
     const u = new URL(route.request().url())
     if (dropWorkspace && u.origin === origin && u.pathname.endsWith('/workspace/info')) {
       dropWorkspace = false
@@ -42,12 +74,46 @@ async function main() {
       requests.push(u.pathname)
       return route.abort()
     }
+    if(!live && u.pathname.endsWith('/gloom') && route.request().method()==='POST') {
+      const request = route.request().postDataJSON()
+      const name = request?.args?.[0]?.path
+      const pending = typeof name==='string' && delayed.get(path.basename(name))
+      if(pending && ((request?.service==='file' && request.method==='readMediaPreview') ||
+         (request?.service==='mediaPreview' && request.method==='prepare'))) {
+        pending.reached()
+        await previews
+      }
+    }
+    if(!live && u.pathname.includes('/natsum/media/')) await streams
     return route.continue()
   })
   const card = title => page.locator('[data-preview-card-title="'+title+'"]')
   const image = card('海报 (终版).png').locator('img[data-markdown-image]')
   const video = card('短片 成果.mp4').locator('video')
   const audio = card('测 试.wav').locator('audio')
+  const geometry = async () => page.locator('[data-inline-result]').evaluateAll(async cards => {
+    const boxes = {}
+    await Promise.allSettled(cards.flatMap(card => card.getAnimations().map(a => a.finished)))
+    for(const item of cards) {
+      const title = item.dataset.previewCardTitle
+      if(item.dataset.inlineResult==='audio' || title==='图文.png') continue
+      const group = item.closest('[data-markdown-image-gallery]').getBoundingClientRect()
+      const controls = item.lastElementChild.querySelectorAll('button')
+      if(controls.length!==2) throw Error('Missing open or menu action for ' + title)
+      for(const [key,node] of Object.entries({frame:item.firstElementChild,open:controls[0],menu:controls[1]})) {
+        const {left,top,width,height} = node.getBoundingClientRect()
+        boxes[title+' '+key] = [left-group.left,top-group.top,width,height]
+      }
+    }
+    return boxes
+  })
+  const unchanged = async (before, stage) => {
+    const after = await geometry()
+    for(const [name,box] of Object.entries(before)) {
+      assert(after[name]?.every((value,i) => Math.abs(value-box[i])<=1),
+        JSON.stringify({name,stage,before:box,after:after[name]}))
+    }
+  }
   const verify = async () => {
     await page.getByText('Output ready.',{exact:true}).first().waitFor()
     await card('海报 (终版).png').scrollIntoViewIfNeeded()
@@ -135,7 +201,37 @@ async function main() {
       assert.deepEqual(requests,[])
       return
     }
+    // Pause both the Host calls and the player's first byte request, without
+    // mocking responses. Compare positions relative to the gallery as it scrolls.
+    // In a narrow gallery not all rows intersect at once. Wait for each real
+    // lazy request rather than treating a scroll as a completed network event.
+    for(const [name, pending] of delayed) {
+      await card(name).scrollIntoViewIfNeeded()
+      let timeout
+      try {
+        await Promise.race([pending.arrival,new Promise((_,reject) => {
+          timeout=setTimeout(()=>reject(Error('No delayed request for '+name)),8000)
+        })])
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+    await page.waitForFunction(() => document.querySelector('img[data-markdown-image]')?.naturalWidth > 0)
+    const reserved = await geometry()
+    for (const [title, ratio] of [[portrait,9/16],['海报 (终版).png',16/9],['变更图.png',16/9],['短片 成果.mp4',16/9]]) {
+      const [, , width,height] = reserved[title+' frame']
+      assert(width>0 && height>0 && Math.abs(width/height-ratio)<0.02, JSON.stringify({title,width,height,ratio}))
+    }
+    assert.equal(await image.count(),0)
+    assert.equal(await video.count(),0)
+    startPreview()
+    await video.waitFor()
+    await image.waitFor()
+    assert.equal(await video.evaluate(el=>el.videoWidth),0)
+    await unchanged(reserved,'image decoded, video waiting for metadata')
+    startStreaming()
     await verify()
+    await unchanged(reserved,'all decoded')
     if(process.env.DBG) await page.screenshot({path:process.env.DBG+'/cards'+mobile+'.png'})
     const source = await video.evaluate(el => el.currentSrc)
     assert(source.startsWith(origin+'/natsum-files/v1/natsum/media/'))
@@ -160,6 +256,7 @@ async function main() {
       return player?.readyState>=1 && player.currentSrc!==old
     },source)
     assert(await video.evaluate(el=>el.paused))
+    await unchanged(reserved,'renewed playback lease')
     await image.click()
     await page.getByRole('dialog').first().waitFor()
     if(process.env.DBG) await page.screenshot({path:process.env.DBG+'/open'+mobile+'.png'})
@@ -196,6 +293,8 @@ async function main() {
       images:await page.locator('img[data-markdown-image]').count()})
     throw error
   } finally {
+    startPreview()
+    startStreaming()
     await browser.close()
   }
 }
