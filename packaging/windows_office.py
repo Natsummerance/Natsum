@@ -12,14 +12,14 @@ UPSTREAM = {
 }
 
 PATCHED = {
-    'index.js': 'c287c4ee128a182bf2337d06fb131787d99752f18277372833e0b0457aeee5af',
-    'editor.js': '31e347077be08c412302322da3d96944420a321ecfdd267fcfd3f2da88d6827c',
-    'cli.js': 'a6fbc62532c566681599129c5e5c625531e152818a315f2f0767e11d3ad51373',
+    'index.js': '54d6738f0b09446de3b131171f604a8f24bc8769773962dca829119e096273c0',
+    'editor.js': '982770119e128754c432808e80002143ab5154cb3957c83bb3e2b20084c61e5a',
+    'cli.js': '0fa3a4d8cea066da2025a86a8ad45ad913110a1d40ac52e3060233374c40b18c',
 }
 
 # The engine root can fit MAX_PATH while the resources below program/share
 # do not. Count the separator as well, in the same UTF-16 units as Win32.
-MAX_SUFFIX = 80
+MAX_SUFFIX = 88
 CHANGES = (
     (b'engine.executable.length < 260 && engine.programDirectory.length < 260',
      f'engine.root.length + {MAX_SUFFIX} < 260'.encode()),
