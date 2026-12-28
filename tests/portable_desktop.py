@@ -15,10 +15,14 @@ WINDOWS = os.name == 'nt'
 SUFFIX = '.exe' if WINDOWS else ''
 
 
-def run_checked(command, env, timeout=30, cwd=None):
+def run_checked(command, env, timeout=30, cwd=None, *, test_report=False):
     process = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True,
                              timeout=timeout, env=env, cwd=cwd)
     if process.returncode:
+        # Only the disposable Host probe emits the node:test failure to stdout.
+        # Normal launcher stdout can contain workspace metadata.
+        if test_report:
+            print(process.stdout.decode('utf-8', 'replace')[-3200:], flush=True)
         raise RuntimeError(f'{Path(command[0]).name}: {process.returncode} ' +
                            process.stderr.decode('utf-8', 'replace')[-1400:])
     return process.stdout.decode('utf-8', 'replace')
@@ -103,7 +107,7 @@ def check(resources, root):
         run_checked([git,'init','-q'], env, cwd=project)
         print('Private Git', run_checked([git, '--version'], env).strip())
         probe = Path(__file__).resolve().parent / 'natsum-host-native.cjs'
-        print(run_checked([node, probe, code, git, root], env, timeout=120, cwd=code).strip(), flush=True)
+        print(run_checked([node, probe, code, git, root], env, timeout=120, cwd=code, test_report=True).strip(), flush=True)
         print('Original modules', run_checked([node, '-e',
             "require('node-pty'); require('sharp'); console.log('node-pty + sharp')"],
             env, cwd=code/'backend/natsum-dsh').strip())

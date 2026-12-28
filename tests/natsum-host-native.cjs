@@ -88,7 +88,12 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
    const id=String(++counter);
    const reply=new Promise(done=>calls.set(id,done));
    child.stdin.write(JSON.stringify({id,...body})+'\n');
-   const result=await Promise.race([reply,delay(15000,{ok:false,error:{message:'Service reply timeout'}},{ref:false})]);
+   // The first describe also imports Gloom and its native modules. A fresh
+   // Intel installation can spend more than 15s on that one-time check.
+   const startup=counter===1&&file==='services-jsonl.mjs'&&body.method==='describe';
+   const started=Date.now();
+   const result=await Promise.race([reply,delay(startup?45000:15000,{ok:false,error:{message:'Service reply timeout'}},{ref:false})]);
+   if(startup)t.diagnostic('Cold Host describe '+(Date.now()-started)+'ms');
    assert.equal(result.ok,true,file+' '+body.method+' '+JSON.stringify(result.error));
    return result.value;
   };
