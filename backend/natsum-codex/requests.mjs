@@ -34,7 +34,11 @@ export function windowsRead(command,cmd,env=process.env){
  const roots=[system && win32.join(system,'System32/WindowsPowerShell/v1.0/powershell.exe'),
   programs && win32.join(programs,'PowerShell/7/pwsh.exe')];
  const match=command.match(/^"([^"]+)" (?:-NoProfile )?-Command '([^']+)'$/i);
- if(!match||match[2]!==cmd||!roots.some(x=>x&&x.toLowerCase()===match[1].toLowerCase()))return false;
+ if(!match||match[2]!==cmd)return false;
+ // app-server may render the executable with escaped separators, while
+ // commandActions and cwd remain raw. Match only these two exact encodings.
+ const executable=match[1].toLowerCase();
+ if(!roots.some(path=>path&&[path,path.replaceAll('\\','\\\\')].some(name=>name.toLowerCase()===executable)))return false;
  const [raw,...args]=cmd.split(/ +/), name=raw.toLowerCase();
  if(!['cat','type','get-content','gc','ls','dir','get-childitem','select-string','rg'].includes(name))return false;
  if(name==='rg'&&args.some(arg=>arg.startsWith('-')&&!/^(?:--files|--|-[nliSwF]+)$/.test(arg)))return false;
