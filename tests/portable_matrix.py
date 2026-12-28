@@ -27,6 +27,12 @@ def verify(code, resources):
                       PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8')
     if win:
         os.environ['CLAUDE_CODE_GIT_BASH_PATH'] = str(git/'usr/bin/bash.exe')
+    sys.path.insert(0,str(code/'backend/natsum-service'))
+    import kernel_install
+    os.environ.update(NATSUM_NPM_CLI=str(resources/'lib/node_modules/npm/bin/npm-cli.js'),
+                      NATSUM_KERNEL_HOME=str(code.parent.parent/'kernels'))
+    if not (kernel_install.MANIFEST.parent/kernel_install.BINARY).is_file():
+        kernel_install.prepare("claude")
     failures = []
     for name in ('test_native_sandbox_019.py','test_permissions_019.py'):
         print('Checking', name, 'using the packaged runtime', flush=True)

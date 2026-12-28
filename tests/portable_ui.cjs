@@ -53,7 +53,8 @@ async function verify() {
   const digest = async name => (await fs.readFile(path.join(resources,name+'.sha256'),'utf8')).trim().split(/\s+/)[0]
   const version = createHash('sha256').update(await digest('core')+await digest('kernels')).digest('hex')
   const code = path.join(data,'versions',version)
-  let app, page, released = false
+  const failures = [], notes = []
+  let app, page, released = false, ranSuite = false
   try {
     await promisify(execFile)(python,['-I','-B','-X','utf8',path.join(resources,'desktop.py'),'--prepare'],
       {env,timeout:600000,windowsHide:true})
@@ -65,8 +66,12 @@ async function verify() {
     assert.equal(identity.version,expected)
     assert(!path.relative(home,identity.user).startsWith('..'))
     page = await app.firstWindow({timeout:90000})
-    const failures = []
-    page.on('pageerror',e=>failures.push(e.message.slice(0,300)))
+    page.on('pageerror',e=>failures.push((e.stack || e.message).slice(0,600)))
+    page.on('response',r=>{
+      if(r.status()>=400)notes.push([r.status(),new URL(r.url()).pathname])
+    })
+    page.on('requestfailed',r=>notes.push([r.failure()?.errorText,new URL(r.url()).pathname]))
+    page.on('console',m=>{ if(m.type()==='error')notes.push(m.text().slice(0,300)) })
     await page.waitForURL('http://127.0.0.1:'+port+'/assets/electron/natsum.html**',{timeout:60000})
     const executor = page.getByTestId('natsum-executor').first()
     await executor.waitFor({timeout:45000})
@@ -112,12 +117,28 @@ async function verify() {
     if (withKernelSuite) {
       await app.close()
       app = null
+      ranSuite = true
       await verifyKernelSuite(env,code)
     }
   } catch (err) {
-    if(page && !page.isClosed())console.error('Renderer path',new URL(page.url()).pathname)
+    if(page && !page.isClosed()){
+      console.error('Startup in private profile', await page.evaluate(()=>({
+        path:location.pathname, width:innerWidth, height:innerHeight,
+        gloom:typeof window.gloom,plugin:typeof window.gloomPluginSandbox,
+        editor:!!document.querySelector('[contenteditable=true]'),mac:window.__NATSUM_MAC_DESKTOP__,
+        initial:document.body.innerText.slice(0,500),alerts:Array.from(document.querySelectorAll('[role=alert]')).map(e=>e.textContent.slice(0,180))
+      })).catch(()=>null),failures.slice(0,4),notes.slice(-12))
+    }
     const log=await fs.readFile(path.join(data,'desktop.log'),'utf8').catch(()=>'')
     if(log)console.error(log.slice(-1000))
+    // A failed GUI assertion must still be reported. Collect the separate
+    // kernel results in this same disposable installation when possible.
+    if(withKernelSuite && !ranSuite && page){
+      console.error('The window check failed. Running the independent kernel checks.',err.message)
+      await app?.close().catch(()=>{})
+      app = null
+      await verifyKernelSuite(env,code).catch(e=>console.error(e.message))
+    }
     throw err
   } finally {
     await app?.close().catch(()=>{})
