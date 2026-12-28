@@ -14,7 +14,8 @@ export function spawnGuarded(command,args,options={}){
   throw Error('Invalid Windows workspace sandbox');
  const env={...(options.env??process.env)};
  delete env.NATSUM_WINDOWS_SANDBOX_PREFIX;
- return spawn(prefix[0],[...prefix.slice(1),command,...args],{...options,env,windowsHide:true});
+ const preload=command===process.execPath?['--import',new URL('./natsum-dsh/sandbox-pipes.mjs',import.meta.url).href]:[];
+ return spawn(prefix[0],[...prefix.slice(1),command,...preload,...args],{...options,env,windowsHide:true});
 }
 let currentRequestId;
 let turnCancelled=false,turnAdmitted=false;

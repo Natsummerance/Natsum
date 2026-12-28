@@ -1,10 +1,14 @@
 # Natsum Loop 适配
 
-此入口使用本项目独立的官方 Loop CLI v0.7.1；源代码固定于
-`upstream/loop` commit `9eb790bdab337c2420172280378364fdb35ded5c`。
-发行包为 `loop-aarch64-apple-darwin.tar.gz`，官方 SHA-256 为
+适配器使用 Loop CLI v0.7.1，源码固定在
+[`9eb790bdab337c2420172280378364fdb35ded5c`](https://github.com/soketlabs/loop/tree/9eb790bdab337c2420172280378364fdb35ded5c)。
+macOS 和 Linux 使用[锁定的上游程序](../../docs/desktop-assets-lock.json)，通过本机 Unix 套接字通信。
+Windows x64 使用[同版源码的 Windows 构建](../../packaging/ports/loop-win32.md)，
+由 `--socket -` 在进程间传递 Loop Wire 消息。这条链路不另开端口，也不依赖 WSL。
+
+以 Apple Silicon 为例，`loop-aarch64-apple-darwin.tar.gz` 的 SHA-256 为
 `fb39691f156824d045a73ce74ee6a6a5523c5fdd8b633563a59c5d92169d260f`。
-可在项目根目录核对：
+可以在项目根目录运行以下核对命令。
 
 ```sh
 shasum -a 256 runtime/deps/loop/loop-v0.7.1-darwin-arm64.tar.gz
@@ -13,8 +17,8 @@ runtime/deps/loop/loop-aarch64-apple-darwin/loop --help
 python3 backend/natsum-loop/main.py --help
 ```
 
-调用：`python3 backend/natsum-loop/main.py`，stdin 逐行输入 Natsum 请求
-（`{model,messages,requestId?,limits?,runtime?}`）。单发模式读一行即完成一轮；
+运行 `python3 backend/natsum-loop/main.py` 后，从 stdin 逐行输入 Natsum 请求
+（`{model,messages,requestId?,limits?,runtime?}`）。单发模式读一行即完成一轮。
 `NATSUM_NATIVE_ACTOR=1` 时进入常驻原生 actor 协议（后续行继续投递轮次，
 支持 cancel/shutdown/native_request）。它启动 `loop runtime start --socket`
 并以 JSON-RPC 驱动 `initialize`、`session/new|load`、`session/prompt`、
@@ -22,6 +26,10 @@ python3 backend/natsum-loop/main.py --help
 `{kind:'tool',...}`、`{kind:'usage',usage}`、`{kind:'native_session',sessionId}`、
 `{kind:'done'}` 或 `{kind:'error',message}`，以及 `{kind:'native',executor:'loop',...}`
 原始帧，逐行刷新。支持字符串内容或仅含 text/input_text 块的数组，不支持图像。
+
+断开时，适配器报告失败的 RPC、已识别的原因以及可用的系统错误码和进程退出码。
+运行 `python3 tests/test_loop_runtime_disconnect.py -v`
+可在临时目录中验证原生实例锁冲突和错误脱敏。此检查不调用模型。
 
 设置 `NATSUM_OPENAI_BASE_URL=http://127.0.0.1:PORT/v1` 和
 `NATSUM_OPENAI_API_KEY`。每任务使用 runtime profile 下独立的 agent 目录

@@ -197,7 +197,21 @@ def isolated(kernel, permission):
         # Only emit synthetic tool errors from this disposable fixture.
         for event in getattr(owner,"frames",[]):
             if event.get("kind")=="tool" and event.get("state")=="failed":
-                print("Test tool failed:",event.get("name"),str(event.get("result",""))[:360],file=sys.stderr)
+                value=event.get("result")
+                if isinstance(value,str) and value.startswith("{"):
+                    import json
+                    try:
+                        item=json.loads(value)
+                        if isinstance(item,dict) and item.get("type")=="commandExecution":
+                            value={key:item.get(key) for key in ("processId","status","exitCode","aggregatedOutput","durationMs","error")}
+                    except ValueError: pass
+                print("Test tool failed:",event.get("name"),str(value)[:420],file=sys.stderr)
+        if kernel=="codex" and hasattr(owner,'fixture'):
+            for path,body in getattr(owner.fixture.server,"calls",[]):
+                if path.endswith("/responses"):
+                    for part in body.get("input",[]):
+                        if isinstance(part,dict) and part.get("type")=="function_call_output":
+                            print("Test CLI response:",str(part.get("output",""))[:440],file=sys.stderr)
         raise
     finally:
         owner.doCleanups()
@@ -394,7 +408,14 @@ class KernelApprovals(unittest.TestCase):
                 try:
                     owner.complete()
                 except AssertionError as exc:
-                    if kernel != "opencode" or "cancelled" not in str(exc):
+                    native_cancel=kernel=="opencode" and "cancelled" in str(exc)
+                    if kernel=="codex" and "Native turn interrupted" in str(exc):
+                        # Some Windows CLI builds offer only allow/cancel.
+                        # Confirm this came from the user's explicit refusal.
+                        prompts=requests(f)
+                        native_cancel=bool(prompts and
+                            [o["label"] for o in prompts[0]["questions"][0]["options"]]==["允许本次","取消"])
+                    if not native_cancel:
                         raise
                 self.assertEqual(len(requests(f)), 1)
                 self.assertFalse((f.work / "proof.txt").exists())

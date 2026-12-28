@@ -47,11 +47,23 @@ def descriptor(path):
     raw=c.create_string_buffer(size.value)
     if not library.GetFileSecurityW(str(path),4|0x10,raw,size.value,c.byref(size)):
         raise c.WinError(c.get_last_error())
+    # Check the complete discretionary ACL and actual integrity-label ACEs
+    # separately. The LABEL-only projection can return S:NO_ACCESS_CONTROL
+    # after Windows removes the last label. A missing SACL and a NULL SACL
+    # both have no label, unlike a NULL DACL, which would change access.
+    present,defaulted=c.c_int(),c.c_int()
+    label=c.c_void_p()
+    if not library.GetSecurityDescriptorSacl(raw,c.byref(present),c.byref(label),c.byref(defaulted)):
+        raise c.WinError(c.get_last_error())
+    integrity=None
+    if present.value and label.value:
+        size=c.c_uint16.from_address(label.value+2).value
+        integrity=c.string_at(label.value,size)
     result=c.c_wchar_p()
-    if not library.ConvertSecurityDescriptorToStringSecurityDescriptorW(raw,1,4|0x10,c.byref(result),None):
+    if not library.ConvertSecurityDescriptorToStringSecurityDescriptorW(raw,1,4,c.byref(result),None):
         raise c.WinError(c.get_last_error())
     try:
-        return result.value
+        return result.value,integrity
     finally:
         c.WinDLL('kernel32').LocalFree(result)
 
@@ -136,6 +148,17 @@ child.stdout.pipe(process.stdout);
 child.stderr.pipe(process.stderr);
 child.stdin.end();
 child.once("exit",code=>{process.exitCode=code??1});
+"""
+        if os.name=='nt':
+            # This time the *confined* CLI itself needs piped stdio, as
+            # Pi and ZCode do when executing a command or a Git helper.
+            cli="""
+const {spawn}=require("node:child_process");
+const nested=spawn(process.execPath,["-e",process.argv[1]],{stdio:"pipe",windowsHide:true});
+nested.stdin.end();
+nested.stdout.pipe(process.stdout);
+nested.stderr.pipe(process.stderr);
+nested.on("close",code=>{process.exitCode=code??1});
 """
         before=descriptor(self.work)
         _,command,env,leases=self.launch('workspace-write',cli=[node,'--input-type=module','-e',bridge,runtime,cli,grandchild])

@@ -144,6 +144,9 @@ function accessControl(){
     if(labels.length||!unchanged(aces,before.aces))return;
     if(!restore(path,4|0x10,before.descriptor))throw Error('Cannot restore original directory security');
    });
+   if(removed)inspect(path,(_,aces,labels)=>{
+    if(labels.length||aces.join(':')!==before.aces.join(':'))throw Error('Sandbox ACL was not restored');
+   });
   }
  };
 }

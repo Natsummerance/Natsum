@@ -2,7 +2,7 @@
 import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {projectTrust} from './project-trust.mjs';
@@ -80,6 +80,17 @@ try{
  const model={id:data.model,name:data.model,reasoning:!!data.reasoning_effort,thinkingLevelMap:{xhigh:'xhigh',max:'max'},input:(data.limits?.supportsImage||runtime.modelConfig?.properties?.inputFormat?.supportsImage)?['text','image']:['text'],contextWindow:data.limits?.contextWindow??262144,maxTokens:data.max_tokens??data.limits?.maxOutputTokens??65536,compat:{supportsReasoningEffort:true,supportsUsageInStreaming:true,maxTokensField:'max_tokens'}};
  await writeFile(runtime.profile+'/models.json',JSON.stringify({providers:{natsum:{baseUrl:base,api:protocol.piApi,apiKey:'$NATSUM_OPENAI_API_KEY',models:[model]}}}),{mode:0o600});
  const platform=process.platform+'-'+process.arch;
+ if(process.platform==='win32'){
+  // The native shell resolver otherwise executes "where" and can pick
+  // System32's WSL launcher. Respect valid explicitly configured shells.
+  const bash=fileURLToPath(new URL('../../runtime/deps/git/usr/bin/bash.exe',import.meta.url));
+  if(existsSync(bash)){
+   const path=runtime.profile+'/settings.json';
+   const settings=await readFile(path,'utf8').then(JSON.parse,error=>{if(error.code==='ENOENT')return {};throw error;});
+   if(!settings.shellPath||!existsSync(settings.shellPath))
+    await writeFile(path,JSON.stringify({...settings,shellPath:bash}),{mode:0o600});
+  }
+ }
  const tools=fileURLToPath(new URL('../../runtime/deps/file-tools/'+platform,import.meta.url));
  // 联网搜索去 MCP 化：web_search/web_fetch 由 pi-web 扩展经 pi.registerTool 原生注册
  // （内核原生工具，不再经过 natsum_web MCP 服务）；natsum_host 内核工具通道保留。

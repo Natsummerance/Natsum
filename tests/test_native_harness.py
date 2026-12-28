@@ -125,7 +125,9 @@ class MockModel(http.server.BaseHTTPRequestHandler):
 class NativeHarness(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='natsum-native-test-');self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name);self.work=self.root/'workspace';self.work.mkdir()
+        # Match the host Workspace, whose path is canonical even when the
+        # Windows TEMP variable originally used an 8.3 directory alias.
+        self.root=Path(self.temp.name).resolve();self.work=self.root/'workspace';self.work.mkdir()
         self.server=http.server.ThreadingHTTPServer(('127.0.0.1',0),MockModel);self.server.calls=[]
         threading.Thread(target=self.server.serve_forever,daemon=True).start();self.addCleanup(self.server.server_close);self.addCleanup(self.server.shutdown)
     def prepare(self,kernel):

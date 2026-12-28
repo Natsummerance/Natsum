@@ -53,6 +53,7 @@ async function askOpenCode(p){
  return {action:'accept',content};
 }
 let child,rpc,sessionId,backgroundTimer,settled,compactionFailure,goals,isCompact=false;
+let startupDiagnostic='';
 const submit=(text,images=[])=>rpc.call('session/prompt',{sessionId,prompt:[{type:'text',text},...images]});
 const descendants=new Map();
 let delegated=false,steerOwner;
@@ -134,6 +135,16 @@ try{
  goals=await createGoalBridge(runtime,readable,(method,p)=>update(method,p));
  config.plugins=[goals.plugin];
  child=spawn(binary,['acp'],{cwd:runtime.workspace,env:{...process.env,HOME:runtime.profile,XDG_CONFIG_HOME:runtime.profile+'/config',XDG_DATA_HOME:runtime.profile+'/data',XDG_STATE_HOME:runtime.profile+'/state',XDG_CACHE_HOME:runtime.profile+'/cache',OPENCODE_CONFIG_CONTENT:JSON.stringify(config),OPENCODE_DISABLE_AUTOUPDATE:'1',OPENCODE_DISABLE_MODELS_FETCH:'1',OPENCODE_DISABLE_FREE_MODELS:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
+ if(process.env.NATSUM_REQUIRE_SANDBOX==='1'){
+  // Only the release harness uses a synthetic model and disposable profile.
+  // Keep secrets and arbitrary model output out of transport diagnostics.
+  child.stderr.on('data',chunk=>{
+   const line=String(chunk).replace(/\x1b\[[0-9;]*m/g,'').split(/\r?\n/).find(s=>
+    /error|denied|EPERM|EACCES|ENOENT|windows-acl-run|blocked|failed/i.test(s)&&
+    !/bearer|authorization|secret|token|password|https?:\/\/|api.?key/i.test(s));
+   if(line)startupDiagnostic=line.slice(0,220);
+  });
+ }
  let replaying=true,lastActivity=Date.now();
  let availableCommands=[];
  const activeChildren=new Set(),backgroundPids=new Set(),denied=new Set(),toolNames=new Map(),toolTitles=new Map(),toolInputs=new Map();
@@ -296,7 +307,10 @@ try{
  if(result.stopReason!=='end_turn')throw Error('Native turn stopped: '+result.stopReason);
  if(!actorMode||delegated)await settled();
  emit({kind:'done'});
- }catch(error){emit({kind:'error',message:'OpenCode ACP: '+error.message});if(!actorMode){process.exitCode=1;break;}}
+ }catch(error){
+  const detail=process.env.NATSUM_REQUIRE_SANDBOX==='1'?' (exit '+child?.exitCode+' '+startupDiagnostic+')':'';
+  emit({kind:'error',message:'OpenCode ACP: '+error.message+detail});if(!actorMode){process.exitCode=1;break;}
+ }
  actorReady();
  }
 }finally{clearInterval(backgroundTimer);goals?.close();rpc?.close();child?.kill('SIGTERM');}

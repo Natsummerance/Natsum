@@ -166,7 +166,7 @@ class RemoteChat(unittest.TestCase):
         self.request('auth/login', {}, status=403)
         self.request('auth/logout', {}, status=403)
         headers = self.request('chat', dict(chat, requestId='phone'))
-        self.assertEqual(headers.get('X-Natsum-Permission'), 'read-only')
+        self.assertEqual(headers.get('X-Natsum-Permission'), 'workspace-write')
         self.assertTrue(self.server.runs.rows['phone']['remote'])
         ensure.assert_not_called()
         self.request('runs', dict(op='enqueue', sessionId=self.sid,
@@ -176,5 +176,6 @@ class RemoteChat(unittest.TestCase):
         self.settled()
         self.assertTrue(self.server.runs.rows['queue']['remote'])
         ensure.assert_not_called()
-        self.request('chat', dict(chat, requestId='desktop'), remote=False)
+        desktop = self.request('chat', dict(chat, requestId='desktop'), remote=False)
+        self.assertEqual(desktop.get('X-Natsum-Permission'),headers.get('X-Natsum-Permission'))
         ensure.assert_called_once_with(self.server.deeksuck, 'primary')

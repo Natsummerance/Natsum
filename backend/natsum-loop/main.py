@@ -25,6 +25,8 @@ LOOP = ROOT / 'runtime/deps/loop' / f'loop-{LOOP_TRIPLE}' / ('loop' + EXE)
 
 def runtime_failure(method, transport, status, tail):
     """Report the failed RPC and known native diagnostics without leaking stderr."""
+    if not isinstance(method, str) or not re.fullmatch(r'[a-z][a-z_]{0,24}(?:/[a-z_]{1,32})?', method):
+        method = 'RPC'
     details = bytes(tail).decode('utf-8', errors='replace').lower()
     reasons = (
         ('runtime files must be private', '运行目录所有者或权限不匹配'),
@@ -778,8 +780,7 @@ def run(data):
                 try:sock.connect(sock_path);break
                 except (FileNotFoundError,ConnectionRefusedError):
                     if proc.poll() is not None:
-                        drain.join(timeout=.5)
-                        raise ValueError('Loop Runtime startup failed: '+startup_error.decode(errors='replace')[-1200:])
+                        raise disconnected('initialize')
                     time.sleep(.05)
             else:raise ValueError('Loop Runtime startup timed out')
             stream=sock.makefile('rb')

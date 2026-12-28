@@ -218,6 +218,8 @@ class NatsumIntegratedRegressionTest(unittest.TestCase):
                 return params
 
         self.server_a.workflow = Worker()
+        # An explicit read-only choice cannot be raised by the caller.
+        self.assertEqual(self.mode(self.server_a,"permission","workflow_qa",value="read-only")[0],200)
         request = {"id": "a", "op": "start", "sessionId": "workflow_qa",
                    "workspaceRoot": "/wrong-directory", "permission": "danger-full-access"}
         status, body = self.post(self.server_a, "/v1/natsum/workflow", request)
@@ -335,12 +337,14 @@ class NatsumIntegratedRegressionTest(unittest.TestCase):
 
     def test_plan_applies_and_unsupported_goal_is_not_injected_with_current_revision(self):
         session = "mode-session"
-        status, _ = self.mode(self.server_a, "plan", session, active=True)
+        status, prior = self.mode(self.server_a, "plan", session, active=True)
         self.assertEqual(status, 200)
+        self.assertEqual(prior["value"]["permissions"]["currentValue"],"workspace-write")
         status, created = self.mode(self.server_a, "create", session, objective="synthetic goal objective")
         self.assertEqual(status, 200)
         state = created["value"]
-        self.assertEqual(state["permissions"]["currentValue"], "read-only", "goal must not elevate permissions")
+        self.assertEqual(state["permissions"], prior["value"]["permissions"], "goal must not change the selected permission")
+        self.assertEqual(state["permissions"]["effectiveValue"], "read-only", "plan must cap actual execution")
         status, frames = self.post(self.server_a, "/v1/natsum/chat", self.chat("goal-active", session, state["revision"], executor="codex"))
         self.assertEqual(status, 200)
         self.assertEqual(frames[-1]["kind"], "done")

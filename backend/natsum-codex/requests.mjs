@@ -1,5 +1,5 @@
 // Codex app-server v2 请求和应答。授权选项携带的原生策略对象必须原样返回。
-import {dirname,isAbsolute} from 'node:path';
+import {dirname,isAbsolute,win32} from 'node:path';
 import {lstat,realpath} from 'node:fs/promises';
 import {choosePermission,elicit,manualApproval,question,workspacePath} from '../native-runtime.mjs';
 
@@ -24,12 +24,29 @@ async function withinScope(runtime,permissions){
  return true;
 }
 
+// Windows Codex labels even a plain "cat file" as unknown. Require the
+// complete invocation from a system PowerShell installation, then allow
+// only simple read/list/search arguments. No expressions or redirection.
+export function windowsRead(command,cmd,env=process.env){
+ if(typeof command!=='string'||typeof cmd!=='string'||!/^[\p{L}\p{N}_.:/\\, -]+$/u.test(cmd))return false;
+ const roots=[env.SystemRoot && win32.join(env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),
+  env.ProgramFiles && win32.join(env.ProgramFiles,'PowerShell/7/pwsh.exe')];
+ const match=command.match(/^"([^"]+)" (?:-NoProfile )?-Command '([^']+)'$/i);
+ if(!match||match[2]!==cmd||!roots.some(x=>x&&x.toLowerCase()===match[1].toLowerCase()))return false;
+ const [raw,...args]=cmd.split(/ +/), name=raw.toLowerCase();
+ if(!['cat','type','get-content','gc','ls','dir','get-childitem','select-string','rg'].includes(name))return false;
+ if(name==='rg'&&args.some(arg=>arg.startsWith('-')&&!/^(?:--files|--|-[nliSwF]+)$/.test(arg)))return false;
+ return args.every(a=>!a.startsWith('\\')&&!a.startsWith('/')&&!a.includes(':')&&!a.split(/[\\/]/).includes('..'));
+}
+
 // Codex 的纯读取工具通过统一执行器上报。原生分类只用于选候选，
 // 再核对完整命令，管道、重定向、替换、可执行选项均走手动审批。
 async function nativeRead(p,runtime){
  if(!manualApproval(runtime)||p.kind!=='command'||p.reason||p.networkApprovalContext||
     p.additionalPermissions||p.commandActions?.length!==1)return false;
  const action=p.commandActions[0],cmd=action.command;
+ if(process.platform==='win32'&&windowsRead(p.command,cmd))
+  return await workspacePath(runtime.workspace,p.cwd)&&(!action.path||await workspacePath(runtime.workspace,action.path));
  if(!['read','listFiles','search'].includes(action.type)||typeof cmd!=='string'||
     !/^[\p{L}\p{N}_.:/@, -]+$/u.test(cmd))return false;
  const command=p.command??'';
