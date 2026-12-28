@@ -84,6 +84,30 @@ async function verifyBrowserImport(origin) {
 }
 
 
+async function verifyImportedPassage(page) {
+  // Exercise the installed Electron renderer, not only the web build. Use the
+  // in-app browser's actual import from this same disposable desktop.
+  await page.locator('[data-composer-action-menu] button:visible').first().click({timeout:15000})
+  await page.getByTestId('chat-composer-session-action-knowledge').first().click()
+  const dialog=page.getByTestId('knowledge-dialog')
+  const field=dialog.getByTestId('knowledge-search')
+  await field.fill('独立资料')
+  await field.press('Enter')
+  const hit=dialog.getByTestId('knowledge-hit').first()
+  assert.equal(await hit.locator('mark').first().innerText({timeout:15000}),'独立资料')
+  await hit.click()
+  assert.equal(await dialog.getByTestId('knowledge-passage').locator('mark').first().innerText(),'独立资料')
+  await dialog.getByTestId('knowledge-back').click()
+  await dialog.getByRole('button',{name:'清除',exact:true}).click()
+  await dialog.getByRole('button',{name:'检索方式'}).click()
+  await page.getByRole('menuitem',{name:'文风',exact:true}).click()
+  assert.match(await dialog.getByTestId('knowledge-style').innerText(),/样本\s+1\s+段/)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  console.log('Packaged knowledge UI opened the original, highlighted the match and showed style statistics')
+}
+
+
 async function verifyKernelSuite(env, code) {
   const child = spawn(python, ['-I','-u','-B','-X','utf8',path.join(__dirname,'portable_matrix.py'),code,resources],
     {env, stdio:'inherit', windowsHide:true})
@@ -209,6 +233,7 @@ async function verify() {
       assert(!/安装扩展|安装插件|install (?:the )?(?:chrome )?extension|chrome:\/\/extensions/i.test(await page.locator('body').innerText()))
       await page.getByText(/^(返回工作区|Back to workspace)$/i).first().click({timeout:15000})
       console.log('Device settings',process.platform,'browser + desktop control',win?'Windows storage roots':'')
+      await verifyImportedPassage(page)
     }
     for (const [key,pattern] of Object.entries(names)) {
       await executor.click()

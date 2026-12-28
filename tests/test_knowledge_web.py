@@ -21,6 +21,35 @@ INDEX='http://'+'a'*56+'.onion'
 
 
 class WebScope(unittest.TestCase):
+    def test_publisher_controls_do_not_become_chapter_evidence(self):
+        from knowledge.documents import parse
+        html="""<main><header>切换语言 下载本书 更多操作</header>
+          <div class="mw-content-ltr mw-parser-output">
+            <p><a href="/toc">回目录</a>　<a href="/2">下一回</a></p>
+            <div>第一回 春潮</div>
+            <p>“下一回”这几个字写在封面上。<sup class="reference">[注一]</sup></p>
+            <div class="poem">月色越过了旧墙。</div>
+            <ol class="references"><li>校勘说明。</li></ol>
+            <div class="licenseContainer">站点许可</div>
+            <p><a href="/toc">回目录</a> | <a href="/2">下一回</a></p>
+          </div><div class="catlinks">站点分类</div></main>"""
+        doc=parse(html.encode(),'chapter.html',url='https://zh.wikisource.org/wiki/Example')
+        self.assertEqual(len(doc.segments),1)
+        self.assertEqual(doc.segments[0].heading,'第一回 春潮')
+        self.assertEqual(doc.segments[0].body,'“下一回”这几个字写在封面上。\n月色越过了旧墙。')
+        self.assertIn(('下一回','https://zh.wikisource.org/2'),doc.links)
+        self.assertIn('校勘说明',parse(html.encode(),'chapter.html').segments[0].body)
+
+    def test_structured_body_keeps_links_and_text_not_sidebar(self):
+        from knowledge.documents import parse
+        markup="""<main>网站导航<div itemprop="articleBody"><p>第一行。</p>
+          <p><a href="author">作者</a>在这段里说，下一章见。</p>
+          <div class="pagination"><a href="/chapter2">第二章 春雷</a></div>
+          <p>最后一行。</p></div>其他故事</main>"""
+        doc=parse(markup.encode(),'novel.htm',url='https://example.org/chapter1')
+        self.assertEqual(doc.segments[0].body,'第一行。\n作者在这段里说，下一章见。\n最后一行。')
+        self.assertIn(('第二章 春雷','https://example.org/chapter2'),doc.links)
+
     def test_scope_and_numbered_chapters(self):
         url='https://example.org/book'
         links=[('第一章 雾港','/1?utm_campaign=social'),('第一章 雾港','/1'),

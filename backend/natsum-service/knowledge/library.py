@@ -438,8 +438,14 @@ class Library:
                                    before=params.get('before',1),after=params.get('after',1))
         if op=='outline':return self.store.outline(book,source,params.get('offset',0),params.get('limit',200))
         if op=='search':
-            return self.search(book,params.get('query'),**{k:params[k] for k in
+            from .retrieval import match_span
+            query=params.get('query','')
+            result=self.search(book,query,**{k:params[k] for k in
                 ('sources','questions','mode','limit','start','end') if k in params})
+            if query and result['mode'] not in ('overview','style'):
+                for item in result['items']:
+                    if match:=match_span(query,item['body']):item['match']=match
+            return result
         if op=='discover':
             return {'items':web.discover(params.get('query'),sites=params.get('sites'),limit=params.get('limit',8))}
         raise ValueError('未知的知识库操作')

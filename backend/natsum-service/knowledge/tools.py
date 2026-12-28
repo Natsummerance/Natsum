@@ -234,7 +234,7 @@ def call(active,name,args,current):
         return store.read(args.get('cid'),book=book,sources=sources,source=source,seq=args.get('seq',0),
                           before=args.get('before',1),after=args.get('after',1))
     if 'job' in args:return progress(service.job(args['job'],book=book))
-    if 'query' not in args and args.get('mode') not in ('style','overview'):
+    if 'query' not in args and args.get('mode') not in ('style','overview','timeline'):
         rows=[s for s in store.list(book)['sources'] if not sources or s['id'] in sources]
         return {'sources':rows[offset:offset+80],'total':len(rows)}
     options={k:args[k] for k in ('mode','questions','limit','start','end') if k in args}

@@ -91,12 +91,23 @@ class Reader(HTMLParser):
             'param','track','base'}
     breaks = {'div','p','br','li','blockquote','main','article','section','tr','pre',
               'h1','h2','h3','h4','h5','h6','dt','dd','hr','figure','table'}
+    # Prefer a publisher's specific reading region to a surrounding <main>
+    # that also contains menus, language switches, licenses and category bars.
+    reading = {'mw-parser-output','readcontent','chaptercontent','chapter-content','article-body'}
+    navigation = {'mw-editsection','mw-cite-backlink','licensecontainer','navbox',
+                  'printfooter','catlinks','pagination','chapter-nav','post-navigation'}
+    page_link = re.compile(
+        r'(?:回到?|返回|打開|打开)?(?:目[录錄]|章[节節]目[录錄]|[上下前后後]一?[回章页頁節节]|书架|書架|'
+        r'(?:next|previous)(?:\s+(?:page|chapter))?|(?:table of )?contents|index)',re.I)
+
     def __init__(self, url):
         super().__init__(convert_charrefs=True)
         self.base = url
         self.track = []
         self.text, self.main, self.links, self.title = [], [], [], []
-        self.skip = self.article = self.nav = 0
+        self.skip = self.article = self.nav = self.reading_depth = 0
+        self.prose = []
+        self.wikisource = (urlsplit(url).hostname or '').lower().endswith('.wikisource.org')
         self.anchor = None
         self.head = False
 
@@ -105,6 +116,8 @@ class Reader(HTMLParser):
             self.text.append(s)
             if self.article:
                 self.main.append(s)
+            if self.reading_depth:
+                self.prose.append(s)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -120,8 +133,12 @@ class Reader(HTMLParser):
             tag in ('div','section') and re.search(
                 r'(?:^|[\s_-])(?:chaptercontent|chapter-content|readcontent|mw-parser-output|正文|article-body|content)(?:$|[\s_-])',
                 (a.get('id') or '')+' '+(a.get('class') or ''),re.I) is not None)
-        nav = tag in ('nav','aside') or a.get('role')=='navigation'
-        self.track.append((tag,not visible,article,nav))
+        names=set(((a.get('id') or '')+' '+(a.get('class') or '')).casefold().split())
+        reading=bool(names & self.reading) or 'articlebody' in (a.get('itemprop') or '').casefold().split()
+        nav = (tag in ('nav','aside') or a.get('role')=='navigation' or bool(names & self.navigation)
+               or self.wikisource and (tag=='ol' and 'references' in names or tag=='sup' and 'reference' in names))
+        self.track.append((tag,not visible,article,nav,reading))
+        self.reading_depth+=reading
         self.skip += not visible
         self.article += article
         self.nav += nav
@@ -143,7 +160,7 @@ class Reader(HTMLParser):
         else:
             return
         while len(self.track)>n:
-            name,skip,article,nav=self.track.pop()
+            name,skip,article,nav,reading=self.track.pop()
             if name=='a' and self.anchor:
                 href,parts=self.anchor
                 text=SPACE.sub(' ',''.join(parts)).strip()
@@ -162,6 +179,7 @@ class Reader(HTMLParser):
             self.skip-=skip
             self.article-=article
             self.nav-=nav
+            self.reading_depth-=reading
 
     def handle_data(self, data):
         if self.skip:
@@ -173,8 +191,19 @@ class Reader(HTMLParser):
         self.write(data)
 
     def body(self):
+        # Drop lines made entirely of actual pager links. The links themselves
+        # remain discoverable for chapter selection. Keep prose and dialogue
+        # containing the same words, even if there is a matching link nearby.
+        prose=''.join(self.prose).strip()
         main=''.join(self.main).strip()
-        return main if len(main)>=32 else ''.join(self.text).strip()
+        body=prose if prose else main if len(main)>=32 else ''.join(self.text).strip()
+        labels={label for label,_ in self.links if self.page_link.fullmatch(label)}
+        if not labels:return body
+        pager=re.compile('|'.join(map(re.escape,sorted(labels,key=len,reverse=True))))
+        def controls(line):
+            if not line.strip() or len(line)>160 or not pager.search(line):return False
+            return not pager.sub('',line).strip(' \t\r\u00a0\u3000<>-—|·‹›«»←→【】[]/')
+        return '\n'.join(line for line in body.splitlines() if not controls(line))
 
 
 def html_page(data,url='',encoding=''):

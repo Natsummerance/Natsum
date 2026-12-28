@@ -10,9 +10,9 @@ import {
 import { Button } from "../../../ui/src/components/ui/button.js";
 import { toast } from "../../../ui/src/components/ui/toast.js";
 import { type Client, type Page, type Chapter, message } from "./client.js";
-import { ErrorLine, IconButton } from "./controls.js";
+import { ErrorLine, IconButton, PassageText, passageLabel } from "./controls.js";
 
-export type Location = { cid: string } | { source: string; seq: number };
+export type Location = { cid: string; match?: [number, number] } | { source: string; seq: number };
 export function Reader({ call, initial }: { call: Client; initial: Location }) {
   const [location, setLocation] = useState<Location>(initial);
   const [page, setPage] = useState<Page>();
@@ -26,7 +26,8 @@ export function Reader({ call, initial }: { call: Client; initial: Location }) {
     source = focused?.source;
   useEffect(() => {
     const request = new AbortController();
-    void call("read", { ...location, before: 2, after: 2 }, request.signal).then(
+    const address = "cid" in location ? { cid: location.cid } : location;
+    void call("read", { ...address, before: 2, after: 2 }, request.signal).then(
       (value) => {
         if (!request.signal.aborted) {
           setPage(value);
@@ -60,8 +61,9 @@ export function Reader({ call, initial }: { call: Client; initial: Location }) {
       view.scrollTop = 0;
       return;
     }
-    const top = node.getBoundingClientRect().top - view.getBoundingClientRect().top;
-    view.scrollTop += top - 24;
+    const target = node.querySelector("mark") ?? node;
+    const top = target.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    view.scrollTop += top - (target === node ? 24 : view.clientHeight / 3);
   }, [page, outline, chapters]);
   if (!page || !focused || error)
     return error ? <ErrorLine text={error} /> : <LoaderCircle className="size-4 animate-spin" />;
@@ -71,8 +73,7 @@ export function Reader({ call, initial }: { call: Client; initial: Location }) {
   };
   const hasNext = page.items.some((item) => item.seq > page.focus);
   const copy = async () => {
-    const text =
-      focused.body + "\n\n[" + focused.title + " · " + focused.location + "](" + focused.ref + ")";
+    const text = focused.body + "\n\n[" + passageLabel(focused) + "](" + focused.ref + ")";
     try {
       await navigator.clipboard.writeText(text);
       toast("已复制引文");
@@ -128,10 +129,17 @@ export function Reader({ call, initial }: { call: Client; initial: Location }) {
                 className="rounded-lg px-3 py-2 leading-relaxed break-words whitespace-pre-wrap aria-current:bg-secondary"
                 data-testid="knowledge-passage"
               >
-                {item.heading && page.items[i - 1]?.heading !== item.heading && (
-                  <div className="mb-2 font-medium">{item.heading}</div>
-                )}
-                {item.body}
+                {item.heading &&
+                  item.heading !== item.title &&
+                  page.items[i - 1]?.heading !== item.heading && (
+                    <div className="mb-2 font-medium">{item.heading}</div>
+                  )}
+                <PassageText
+                  body={item.body}
+                  match={
+                    "cid" in location && item.cid === location.cid ? location.match : undefined
+                  }
+                />
               </div>
             ))}
       </div>

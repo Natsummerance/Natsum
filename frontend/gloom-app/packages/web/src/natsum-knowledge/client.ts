@@ -25,6 +25,7 @@ export interface Source {
   indexed: number;
 }
 export interface Passage {
+  match?: [number, number];
   cid: string;
   book: string;
   seq: number;
@@ -64,6 +65,11 @@ export interface WebItem {
   snippet?: string;
 }
 export interface Matches {
+  style?: {
+    sampledPassages: number;
+    medianSentenceChars: number;
+    quotedCharShare: number;
+  };
   items: Passage[];
   methods: string[];
   degraded: boolean;

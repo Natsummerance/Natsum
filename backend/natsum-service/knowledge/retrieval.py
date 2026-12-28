@@ -101,6 +101,52 @@ _INVERSE={word:tuple(other.split()) for left,right in _ROLE_PAIRS
           for roles,other in ((left,right),(right,left)) for word in roles.split()}
 
 
+def match_span(query,body):
+    """Code-point offsets in original text for a desktop result, never a rewritten quote."""
+    query=query.strip()
+    if not query:return None
+    def fold(text):
+        return normal(text).translate(HAN_FOLD)
+    text=fold(body)
+    key=fold(query.strip('‘’“”「」"'))
+    choices=[fold(p) for p in QUOTED.findall(query)]+[key]
+    candidates=[(len(word),-text.find(word)) for word in choices if word and word in text]
+    if not candidates:
+        # Center the preview where distinct terms occur together. The first
+        # mention (often a title or running header) may be far from the answer.
+        tokens=[word for word in query_terms(query) if len(word)>=2 and word in text]
+        if not tokens:return None
+        best=None
+        for rank,token in enumerate(tokens):
+            pos=text.find(token)
+            while pos>=0:
+                size=len(token)
+                if CJK.match(token):
+                    origin=key.find(token)
+                    while (origin>=0 and size<64 and origin+size<len(key) and pos+size<len(text)
+                           and key[origin+size]==text[pos+size] and CJK.match(text[pos+size])):
+                        size+=1
+                near=text[max(0,pos-26):pos+size+26]
+                close=text[max(0,pos-9):pos+size+9]
+                support=sum((word in near)+(word in close) for word in tokens)
+                score=(support,min(size,20),-rank,-pos)
+                if best is None or score>best:
+                    best=score
+                    start,length=pos,size
+                if len(tokens)==1:break
+                pos=text.find(token,pos+1)
+        size=length
+    else:
+        size,negative=max(candidates)
+        start=-negative
+    # NFKC and case folding can expand a glyph. Never guess where a match
+    # belongs when a composed code point spans multiple original characters.
+    folded=[fold(c) for c in body]
+    if ''.join(folded)!=text:return None
+    offsets=[i for i,s in enumerate(folded) for _ in s]
+    return [offsets[start],offsets[start+size-1]+1]
+
+
 def _relationship(query):
     text=normal(query).translate(HAN_FOLD)
     match=re.search(r'([\u3400-\u9fff]{2,16})(?:是(?:谁|哪位人物)的|给谁当过)([\u3400-\u9fff]{2})',text)

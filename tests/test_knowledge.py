@@ -132,6 +132,26 @@ class Knowledge(unittest.TestCase):
         self.assertFalse(store.search(self.book,'密封')['items'])
         self.assertTrue(store.search(self.book,'气泡')['items'])
 
+    def test_desktop_match_offsets_use_original_codepoints(self):
+        from knowledge.retrieval import match_span
+        text='🌊　鐵錨停在碼頭，遠處有白帆。'
+        start,end=match_span('码头',text)
+        self.assertEqual(text[start:end],'碼頭')
+        self.assertIsNone(match_span('无关话题',text))
+        prose='《石頭記》'+'林中有條窄路。'*45+'先說來歷，女媧氏煉石補天。'
+        a,b=match_span('女娲补天剩下的石头是什么来历？',prose)
+        self.assertEqual(prose[a:b],'女媧')
+        self.assertEqual(match_span('ffi','✐ﬃ'),[1,2])
+        service=self.run_library()
+        def search(**kwargs):
+            return service.call(self.workspace,{'op':'search','book':self.book,**kwargs})
+        first=search(query='北岸')['items'][0]
+        a,b=first['match']
+        self.assertEqual(first['body'][a:b],'北岸')
+        self.assertNotIn('match',service.search(self.book,'北岸')['items'][0])
+        self.assertTrue(search(mode='timeline')['items'])
+        self.assertTrue(search(mode='style')['style']['sampledPassages'])
+
     def test_simplified_traditional_and_noise(self):
         book=self.store.create('珍本')['id']
         text='女媧煉石補天，山間餘下多少奇石。'

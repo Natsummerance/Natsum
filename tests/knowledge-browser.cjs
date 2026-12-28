@@ -47,11 +47,21 @@ module.exports = async ({ page, info, output, report }) => {
   await byId('search').press('Enter')
   const hit=byId('hit').filter({hasText:'守塔人'}).first()
   await hit.waitFor()
+  assert.equal(await hit.locator('mark').first().innerText(),'青铜钥匙')
   await hit.click()
+  assert.equal(await byId('passage').locator('mark').first().innerText(),'青铜钥匙')
   await byId('passage').filter({hasText:'守塔人'}).first().waitFor()
   await page.screenshot({path:path.join(output,'knowledge-passage.png')})
   await byId('back').click()
   await byId('search').clear()
+  for(const name of ['文风','时间线','自动']){
+    await dialog.getByRole('button',{name:'检索方式'}).click()
+    await page.getByRole('menuitem',{name,exact:true}).first().click()
+    if(name==='自动')continue
+    await byId('hit').first().waitFor()
+    if(name==='文风')assert.match(await byId('style').innerText(),/句长中位数.*|引语/)
+    await dialog.getByRole('button',{name:'清除',exact:true}).click()
+  }
   await byId('settings').click()
   await byId('engines').waitFor()
   assert.match(await byId('engines').innerText(), /自动选择/)

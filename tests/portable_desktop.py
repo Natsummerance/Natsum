@@ -65,7 +65,7 @@ def verify_document_kit(code, node, env, project):
         system = Path(os.environ['SYSTEMROOT'])/'System32'
         check = """
 $ErrorActionPreference = 'Stop'
-$files = @(Get-ChildItem -LiteralPath . -Filter '*140*.dll')
+$files = @(Get-ChildItem -LiteralPath $env:NATSUM_VERIFY_BIN -Filter '*140*.dll')
 if ($files.Count -ne 6) { throw 'VC runtime count' }
 foreach ($file in $files) {
   $s = Get-AuthenticodeSignature -LiteralPath $file.FullName
@@ -74,8 +74,15 @@ foreach ($file in $files) {
   }
 }
 """
+        # Windows PowerShell can fall back to a relative ModuleAnalysisCache
+        # under a clean test profile. Keep its writes outside the installed app
+        # and let the upgrade check reject every unowned installation file.
+        cache = Path(env['LOCALAPPDATA']) / 'Microsoft/Windows/PowerShell'
+        cache.mkdir(parents=True, exist_ok=True)
+        check_env = dict(env, NATSUM_VERIFY_BIN=str(node.parent.resolve()),
+                         PSModuleAnalysisCachePath=str(cache / 'ModuleAnalysisCache'))
         run_checked([system/'WindowsPowerShell/v1.0/powershell.exe', '-NoLogo', '-NoProfile',
-                     '-NonInteractive', '-Command', check], env, timeout=120, cwd=node.parent)
+                     '-NonInteractive', '-Command', check], check_env, timeout=120, cwd=project.parent)
         print('Six app-local Microsoft runtime signatures and all private hashes verified', flush=True)
     document = project/'验收 文件.docx'
     output = document.with_suffix('.pdf')

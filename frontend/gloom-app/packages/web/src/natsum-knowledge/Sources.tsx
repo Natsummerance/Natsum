@@ -27,7 +27,7 @@ import {
   busyJob,
   message,
 } from "./client.js";
-import { ErrorLine, IconButton } from "./controls.js";
+import { ErrorLine, IconButton, PassageText, passageLabel } from "./controls.js";
 import type { Location } from "./Reader.js";
 
 export function Tasks({
@@ -140,7 +140,8 @@ export function Sources({
     update(q, kind);
   };
   const submit = async (kind = mode) => {
-    if (!selection.length || (!query.trim() && kind !== "overview" && kind !== "style")) return;
+    if (!selection.length || (!query.trim() && !["overview", "style", "timeline"].includes(kind)))
+      return;
     const request = new AbortController();
     running.current?.abort();
     running.current = request;
@@ -216,6 +217,16 @@ export function Sources({
       <ErrorLine text={problem} />
       {results ? (
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="knowledge-results">
+          {results.style && (
+            <div
+              className="flex flex-wrap gap-x-4 gap-y-1 px-2 py-1 text-ui-sm tabular-nums text-foreground-subtle"
+              data-testid="knowledge-style"
+            >
+              <span>句长中位数 {results.style.medianSentenceChars} 字</span>
+              <span>引语 {(results.style.quotedCharShare * 100).toFixed(1)}%</span>
+              <span>样本 {results.style.sampledPassages} 段</span>
+            </div>
+          )}
           {!results.items.length && (
             <p className="py-8 text-center text-foreground-subtle">没有找到相关段落</p>
           )}
@@ -223,14 +234,20 @@ export function Sources({
             <button
               type="button"
               key={row.cid}
-              onClick={() => read({ cid: row.cid })}
+              onClick={() => read({ cid: row.cid, match: row.match })}
               className="block w-full min-w-0 rounded-lg p-2 text-left hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring"
               data-testid="knowledge-hit"
             >
-              <div className="mb-1 truncate text-ui-sm text-foreground-subtle">
-                {row.title} · {row.location}
+              <div
+                className="mb-1 flex min-w-0 gap-1 text-ui-sm text-foreground-subtle"
+                title={passageLabel(row)}
+              >
+                <span className="truncate">{passageLabel(row, false)}</span>
+                <span className="shrink-0">· 第 {row.seq + 1} 段</span>
               </div>
-              <span className="line-clamp-3 break-words">{row.body}</span>
+              <span className="line-clamp-3 break-words">
+                <PassageText body={row.body} match={row.match} preview />
+              </span>
             </button>
           ))}
         </div>
