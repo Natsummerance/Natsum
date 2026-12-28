@@ -57,6 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py download
       - name: Install and check native startup
+        id: install
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py install
       - name: Test adapter sources against packaged dependencies
         if: inputs.adapter_sources
@@ -67,7 +68,9 @@ jobs:
         if: '!inputs.adapter_sources'
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py service
       - name: Exercise Electron, Claude first use and seven native permission adapters
-        if: '!inputs.adapter_sources'
+        # Collect independent UI evidence even if the Host probe failed. A failed
+        # step still fails the full verification and blocks publication.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.adapter_sources }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py ui
       - name: Check upgrade and retained local state
         if: always() && inputs.target == 'windows' && !inputs.adapter_sources

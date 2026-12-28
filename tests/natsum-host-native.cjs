@@ -20,6 +20,8 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
  // the actual path before constructing Explorer arguments and workspace IDs.
  const dir=await realpath(await mkdtemp(join(resolve(process.argv[4]??tmpdir()),'natsum-原生 验收-')));
  const workers=new Set();
+ const begin=Date.now();
+ const mark=label=>{if(process.platform==='win32')t.diagnostic('Host +'+(Date.now()-begin)+'ms '+label);};
  t.after(async()=>{
   for(const child of workers)if(child.exitCode===null)child.kill();
   await rm(dir,{recursive:true,force:true,maxRetries:5});
@@ -74,7 +76,11 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
   assert.deepEqual(opened[3][0],['https://example.invalid/?a=1&b=2']);
  }
  function start(file,arg){
-  const child=spawn(process.execPath,[join(source,file),arg],{env,cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  // Diagnose post-EOF handles without pinning the child or changing exit behavior.
+  const inspect=windows?['--import','data:text/javascript,'+encodeURIComponent(
+   "process.stdin.once('end',()=>{for(const ms of [2000,10000])setTimeout(()=>console.error('After EOF',ms,JSON.stringify(process.getActiveResourcesInfo())),ms).unref();});"
+  )]:[];
+  const child=spawn(process.execPath,[...inspect,join(source,file),arg],{env,cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
   let errors='',counter=0;
   const calls=new Map();
   const exit=once(child,'exit');
@@ -96,11 +102,20 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
    const started=Date.now();
    const result=await Promise.race([reply,delay(startup?45000:15000,{ok:false,error:{message:'Service reply timeout'}},{ref:false})]);
    if(startup)t.diagnostic('Cold Host describe '+(Date.now()-started)+'ms');
+   mark([body.service,body.method||body.op,result.ok?'ok':'rejected'].filter(Boolean).join('.'));
    assert.equal(result.ok,true,file+' '+body.method+' '+JSON.stringify(result.error));
    return result.value;
   };
   return {send,call:(service,method,...args)=>send({service,method,args}),
-   close:async()=>{child.stdin.end();const [code]=await exit;assert.equal(code,0,errors);}};
+   close:async()=>{
+    mark(file+' closing');
+    child.stdin.end();
+    const result=await Promise.race([exit,delay(20000,null,{ref:false})]);
+    assert.ok(result,file+' did not terminate after EOF. '+errors);
+    const [code]=result;
+    assert.equal(code,0,errors);
+    mark(file+' closed');
+   }};
  }
  const host=start('services-jsonl.mjs',project);
  const catalog=await host.call('runtime','describe');
