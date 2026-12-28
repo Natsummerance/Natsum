@@ -10,22 +10,23 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {registerHooks} = require('node:module');
 const {pathToFileURL} = require('node:url');
+const {sameLinkTarget} = require('../natsum-core/src/native-paths.mjs');
 const {HOME, ZCODE_STORAGE_DIR:storage, ZCODE_DATA_BASE_DIR:profile}=process.env;
 const cli=process.argv[1];
-if (profile && HOME && storage===path.join(profile,'storage') &&
+if (profile && HOME && sameLinkTarget(storage,path.join(profile,'storage')) &&
     cli && path.basename(cli)==='zcode.cjs') {
   const base=path.join(storage,'cli');
   const alias=path.join(base,'plugins');
   const shared=path.join(HOME,'plugins');
   // Python has already checked every component of the app-owned link.
-  if (!fs.lstatSync(alias).isSymbolicLink() || fs.readlinkSync(alias)!==shared ||
-      !fs.lstatSync(shared).isDirectory() || fs.realpathSync(alias)!==fs.realpathSync(shared)) {
+  if (!fs.lstatSync(alias).isSymbolicLink() || !sameLinkTarget(fs.readlinkSync(alias),shared) ||
+      !fs.lstatSync(shared).isDirectory() || !sameLinkTarget(fs.realpathSync(alias),fs.realpathSync(shared))) {
     throw Error('ZCode plugin storage changed while the native session was opening');
   }
   const entry=pathToFileURL(fs.realpathSync(cli)).href;
   const adapter=pathToFileURL(__filename).href;
   module.exports={...path,join(...parts){
-    return parts.length===2 && parts[0]===base && parts[1]==='plugins'
+    return parts.length===2 && parts[1]==='plugins' && sameLinkTarget(parts[0],base)
       ? shared : path.join(...parts);
   }};
   registerHooks({resolve(specifier,context,next){

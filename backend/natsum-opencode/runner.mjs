@@ -243,7 +243,13 @@ try{
     return;
    }
    const output=u.content?.filter(v=>v.type==='content'&&v.content?.type==='text').map(v=>v.content.text).join('\n');
-   tool(u.toolCallId,name,rejected?'denied':({completed:'succeeded',failed:'failed',cancelled:'cancelled',denied:'denied'})[u.status]??'running',output||JSON.stringify(u.content??[]),{input});
+   // ACP reports successful delivery separately from the process outcome.
+   // Use only the native numeric result, never parse the command's output.
+   const exitCode=name==='shell'&&terminal?u.rawOutput?.metadata?.exit:undefined;
+   const state=rejected?'denied':({completed:'succeeded',failed:'failed',cancelled:'cancelled',denied:'denied'})[u.status]??'running';
+   const failed=state==='succeeded'&&Number.isInteger(exitCode)&&exitCode!==0;
+   tool(u.toolCallId,name,failed?'failed':state,output||JSON.stringify(u.content??[]),
+    {input,...(Number.isInteger(exitCode)?{exitCode}:{})});
   }
  };
  rpc=rpcProcess(child,update,async(method,p)=>{

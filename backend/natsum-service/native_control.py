@@ -8,7 +8,7 @@ import os
 import host_fs as fs
 import re
 from pathlib import Path
-import shutil
+from host_platform import node_executable
 import signal
 import subprocess
 import host_process
@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 from omlx import ModelError
 from native_plugin_live import PluginUiFeeds
+from github_skills import GithubSkills
 from zcode_home import prepare_zcode_home, official_sites, plugin_catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -137,6 +138,7 @@ class ZCodeControl:
         self.pending, self.counter = {}, 0
         self.sandbox_lock, self.sandbox_sessions = threading.RLock(), {}
         self.plugin_ui=PluginUiFeeds(self._exchange)
+        self.github_skills=GithubSkills(data_root)
         self.sandbox_aliases, self.sandbox_actions = {}, {}
         self.dead, self.closed = threading.Event(), threading.Event()
         self.notify = notify
@@ -182,11 +184,12 @@ class ZCodeControl:
             storage=profile/'review-storage'
             storage.mkdir(mode=0o700)
             env['ZCODE_STORAGE_DIR']=str(storage)
-        for key in ('TMPDIR', 'SSH_AUTH_SOCK'):
+        for key in ('TMPDIR', 'SSH_AUTH_SOCK', 'GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR', 'GIT_SSL_CAINFO',
+                    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS'):
             if os.environ.get(key):
                 env[key] = os.environ[key]
         plugin_path = ROOT / 'backend/natsum-zcode/plugin-path.cjs'
-        self.process = host_process.spawn([shutil.which('node') or 'node', '--require', str(plugin_path),
+        self.process = host_process.spawn([node_executable(), '--require', str(plugin_path),
                                          str(cli), 'app-server', '--cwd', workspace,
                                          '--surface', 'desktop'], cwd=workspace, env=env,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -294,7 +297,10 @@ class ZCodeControl:
         # this private manager. Apply product availability at their common owner.
         if method.startswith('plugins/') and official_sites(params):
             raise ModelError(409, 'retired_plugin', 'Natsum 不提供 ZCode Sites 发布服务')
-        result=self._exchange(method,params)
+        if method.startswith('plugins/marketplace/') or method in ('plugins/overview','plugins/list','plugins/cancelOperation'):
+            result=self.github_skills.request(method,params or {},self._exchange)
+        else:
+            result=self._exchange(method,params)
         if method in ('plugins/list','plugins/overview','plugins/referenceCatalog','skills/referenceCatalog'):
             return plugin_catalog(result)
         return result

@@ -35,7 +35,7 @@ def verify(code, resources):
             not (kernel_install.MANIFEST.parent/kernel_install.BINARY).is_file()):
         kernel_install.prepare("claude")
     failures = []
-    suites = ['test_native_sandbox_019.py', 'test_permissions_019.py']
+    suites = ['test_native_sandbox_019.py', 'test_github_skills.py', 'test_permissions_019.py']
     if win:
         # Both the installed application and the source overlay use verify().
         # A missing CLI would otherwise skip the real lock check in unittest.
@@ -44,6 +44,12 @@ def verify(code, resources):
         if not loop.is_file():
             raise FileNotFoundError(loop)
         suites.insert(0, 'test_loop_runtime_disconnect.py')
+        shell_test = test_dir / 'zcode-windows-shell.mjs'
+        shutil.copyfile(Path(__file__).with_name(shell_test.name), shell_test)
+        print('Checking Pi and ZCode command transport on native Windows', flush=True)
+        if subprocess.run([os.environ['NATSUM_NODE'], '--test', shell_test],
+                          cwd=code, stdin=subprocess.DEVNULL, timeout=90).returncode:
+            failures.append(shell_test.name)
     for name in suites:
         print('Checking', name, 'using the packaged runtime', flush=True)
         result = subprocess.run([sys.executable,'-B','-u','-X','utf8',test_dir/name,'-v'],
@@ -93,7 +99,7 @@ def from_source(resources):
         for part in ('','natsum-service','natsum-claude','natsum-codex','natsum-dsh',
                      'natsum-loop','natsum-opencode','natsum-pi','natsum-zcode','natsum-workflow'):
             for src in (root/part).iterdir():
-                if src.is_symlink() or not src.is_file() or src.suffix not in ('.py','.mjs','.ts','.yml','.json'):
+                if src.is_symlink() or not src.is_file() or src.suffix not in ('.py','.mjs','.cjs','.ts','.yml','.json'):
                     continue
                 target=code/'backend'/part/src.name
                 if target.is_symlink() or not target.resolve().is_relative_to(code):

@@ -465,18 +465,19 @@ class KernelApprovals(unittest.TestCase):
     def test_automatic_command_stays_in_workspace(self):
         self.command_boundary("workspace-write")
 
-    @unittest.skipUnless("loop" in KERNELS, "Loop Wire exit status")
-    def test_loop_completed_invocation_reports_failed_process(self):
-        with isolated("loop","workspace-write") as (owner,f):
-            if f.files_only:
-                self.skipTest("Loop OS sandbox unavailable, no shell offered")
-            call=shell_tool("loop","exit 5")
-            f.server.tool_selector=lambda b: call if b.get("tools") and not getattr(f.server,"tool_sequence",0) else None
-            owner.complete()
-            self.assertTrue(any(e.get("kind")=="tool" and e.get("name")=="bash"
-                                and e.get("state")=="failed" and e.get("exitCode")
-                                for e in owner.frames))
-            self.assertFalse(requests(f))
+    @unittest.skipUnless({"loop","opencode"}.intersection(KERNELS), "Loop Wire and ACP exit status")
+    def test_completed_invocation_reports_failed_process(self):
+        for kernel in set(KERNELS).intersection({"loop","opencode"}):
+            with self.subTest(kernel=kernel), isolated(kernel,"workspace-write") as (owner,f):
+                if f.files_only:
+                    self.skipTest(kernel+" OS sandbox unavailable, no shell offered")
+                call=shell_tool(kernel,"exit 5")
+                f.server.tool_selector=lambda b: call if b.get("tools") and not getattr(f.server,"tool_sequence",0) else None
+                owner.complete()
+                self.assertTrue(any(e.get("kind")=="tool" and e.get("name")==SHELL[kernel]
+                                    and e.get("state")=="failed" and e.get("exitCode")
+                                    for e in owner.frames))
+                self.assertFalse(requests(f))
 
     def command_boundary(self,permission):
         for kernel in KERNELS:

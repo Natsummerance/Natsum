@@ -1,5 +1,6 @@
 """Official management without a selected model; owned HOME/plugin persistence."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,22 @@ from zcode_home import prepare_zcode_home, shared_plugin_link
 class ZCodeControlTests(unittest.TestCase):
     setUp = fixture.NativeServicesTests.setUp
     call = fixture.NativeServicesTests.call
+
+    def test_all_draft_kernels_share_one_workspace_plugin_catalog(self):
+        scope = {"workspacePath": str(self.work)}
+        baseline = None
+        for executor in ("auto", "dsh", "codex", "loop", "pi", "claude", "opencode", "zcode"):
+            with self.subTest(executor=executor):
+                result = self.call("agent", "getPluginReferenceCatalog", scope, executor=executor)
+                self.assertEqual(result["authority"], "workspace")
+                identities = sorted(item.get("pluginId") or item.get("id") or item["name"]
+                                    for item in result["plugins"])
+                self.assertTrue(identities)
+                if baseline is None:
+                    baseline = identities
+                self.assertEqual(identities, baseline)
+        self.assertFalse(self.server.native_services.sessions)
+        self.assertFalse(self.model.calls)
 
     def test_parallel_profiles_publish_one_canonical_plugin_catalog(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -109,8 +126,15 @@ class ZCodeHomeTests(unittest.TestCase):
             (home / '.zcode/cli/config.json').write_text(json.dumps(configured))
             prepare_zcode_home(root, profile)
             self.assertFalse(json.loads((home / '.zcode/cli/config.json').read_text())['plugins']['synthetic']['enabled'])
-            old_plugins.unlink()
-            old_plugins.symlink_to(root)
+            if os.name == "nt":
+                import _winapi
+                old_plugins.rmdir()
+                other = root / "wrong-plugins"
+                other.mkdir()
+                _winapi.CreateJunction(str(other), str(old_plugins))
+            else:
+                old_plugins.unlink()
+                old_plugins.symlink_to(root)
             self.assertIsNone(shared_plugin_link(root, old_plugins))
             with self.assertRaises(ModelError):
                 prepare_zcode_home(root, profile)
