@@ -102,6 +102,12 @@ async function verifyImportedPassage(page) {
   await dialog.getByRole('button',{name:'检索方式'}).click()
   await page.getByRole('menuitem',{name:'文风',exact:true}).click()
   assert.match(await dialog.getByTestId('knowledge-style').innerText(),/样本\s+1\s+段/)
+  // The Radix menu retains the keyboard until its exit animation is over.
+  // Require the library to own focus again before testing its Escape action.
+  await page.waitForFunction(() => {
+    const el=document.querySelector('[data-testid="knowledge-dialog"]')
+    return el && !el.hasAttribute('aria-hidden') && el.contains(document.activeElement)
+  },undefined,{timeout:10000})
   await page.keyboard.press('Escape')
   await dialog.waitFor({state:'hidden'})
   console.log('Packaged knowledge UI opened the original, highlighted the match and showed style statistics')
