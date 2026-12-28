@@ -62,7 +62,7 @@ export function SessionControls({runtime}: {runtime:Runtime}) {
     ? (last?.state==="running" ? english?"Using ":"正在使用 " : english?"Last used ":"上次使用 ")+actual.name:undefined;
   const catalog=runtime.getCatalogState();
   return <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="natsum-session-controls" data-effective-executor={kernel?.id}>
-    <Select value={view.executor} onValueChange={id=>void select(id)} disabled={!!pending || view.phase==="running" || (runtime.info.modesEnabled&&mode.locked)}>
+    <Select value={view.executor} onValueChange={id=>void select(id)} disabled={!!pending || !view.canSelectExecutor}>
       <SelectTrigger variant="ghost" size="sm" className="min-w-0 max-w-full truncate" title={hint} aria-label={english?"Select kernel":"选择内核"} data-testid="natsum-executor"><SelectValue/></SelectTrigger>
       <SelectContent position="popper" align="start"><ExecutorOptions executors={runtime.info.executors}/></SelectContent>
     </Select>

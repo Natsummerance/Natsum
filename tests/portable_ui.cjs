@@ -38,6 +38,38 @@ async function verifyKernelSuite(env, code) {
   assert.equal(status,0,'native kernel suite')
 }
 
+// Reorder only the initial live requests. Use the actual service response,
+// including any restored plan and permissions. Never inject session data.
+async function verifyFirstSwitch(page, executor) {
+  await page.addInitScript(()=>{
+    const send=window.fetch.bind(window)
+    const gate=new Promise(resolve=>{window.releaseInitialRuns=resolve})
+    window.fetch=async (input,init)=>{
+      if(typeof input==='string' && input.endsWith('/natsum/runs') &&
+          typeof init?.body==='string' && JSON.parse(init.body).watch) {
+        window.waitingForInitialRuns=true
+        await gate
+      }
+      return send(input,init)
+    }
+  })
+  await page.reload({waitUntil:'domcontentloaded'})
+  try {
+    await page.waitForFunction(()=>window.waitingForInitialRuns===true)
+    await page.locator('[data-testid="natsum-composer-tools"][data-effective-permission]').first().waitFor()
+    await executor.waitFor()
+    assert(await executor.isDisabled(),'Kernel menu opened before session restore finished')
+  } finally {
+    await page.evaluate(()=>window.releaseInitialRuns())
+  }
+  await executor.click()
+  await page.getByRole('option',{name:names.dsh}).first().click()
+  await page.locator('[data-testid="natsum-composer-tools"][data-effective-executor="dsh"]').first().waitFor()
+  assert.match(await executor.innerText(),names.dsh)
+  assert.equal(await page.getByText('当前无法切换内核，请稍后重试',{exact:true}).count(),0)
+  console.log('PASS first switch after delayed session restore')
+}
+
 async function verify() {
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'natsum-ui-')))
   const data = path.join(home, mac?'Library/Application Support':win?'Local':'data','Natsum')
@@ -112,6 +144,7 @@ async function verify() {
       await plan.first().waitFor({state:'hidden',timeout:6000})
       console.log('Native switch',key,await tools.getAttribute('data-native-mode'))
     }
+    await verifyFirstSwitch(page,executor)
     assert.deepEqual(failures,[])
     assert.deepEqual(await page.evaluate(()=>({
       bridge:typeof window.gloom,sandbox:!!window.gloomPluginSandbox,mac:window.__NATSUM_MAC_DESKTOP__,

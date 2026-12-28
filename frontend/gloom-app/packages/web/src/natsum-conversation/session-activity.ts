@@ -256,7 +256,7 @@ export function sessionActivity(host:Host) {
     const mode={...base,...(ownsGoal()?{goal:goal??null}:{}),
       ...(permission?{permissions:{currentValue:permission,effectiveValue:permission}}:{}),
       plan:supported?{active,pending:base.plan?.pending===true}:undefined,
-      locked:base.locked||!!run};
+      locked:base.locked||host.busy||!!run};
     return {mode,activity:visible?{...visible,goalOwner:ownsGoal()?executor:undefined,
       plan:supported?visible.plan:null,
       nativeGoal:executor==="dsh" && goal!==null?visible.nativeGoal:null}:undefined};

@@ -90,6 +90,9 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     if (!canAttach()) selectedFile = undefined;
     publish();
   }, { executor:()=>executor,supports:(id,preset,feature)=>hasSessionFeature(info,id,preset,feature) });
+  // 恢复会话时，权限请求可能先于运行快照完成。菜单与提交共用同一个判断。
+  const canSelectExecutor=()=>!disposed&&!opening&&!active&&current.turns.at(-1)?.state!=="running"
+    &&(!info.modesEnabled||!modes.adapter.getSnapshot().locked);
   const plugins=watchCommandPlugins(preferences,publish);
   const {feature,refreshActivity,refreshGoal,goalAction,submitGoal,activityView,ownsGoal,exportSession,beforeSend}=sessionActivity({
     info,models,modes,saved,publish,restoreServerRuns,pluginEnabled:plugins.enabled,
@@ -107,7 +110,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     const queueItems = queueState?.items.filter(item => (item as {sessionId?: string}).sessionId === current.id) ?? [];
     return { sessionId: current.id, mode, selectionSideSessions:current.selectionSideSessions, ...(historyRevision>=0?{historyRevision}:{}), goalSupported:!side && feature("goals"),
       slashCommands:catalog.commands(current.id,executor,mode.preset??"standard",models.getSelection(),effectiveExecutor(executor,current.turns.at(-1)),feature),
-      activity, executor, selectedFile, ...interactions.first(), fileRevision, turns: [...current.turns], rows: sessionRows(current,workflowView.workflowRuns?.runs),
+      activity, executor, canSelectExecutor:canSelectExecutor(), selectedFile, ...interactions.first(), fileRevision, turns: [...current.turns], rows: sessionRows(current,workflowView.workflowRuns?.runs),
       ...(queueItems.length || queueState?.followupMode==="guide" ? {queue: {...queueState!, items: queueItems}} : {}),
       ...workflowView,...review.snapshot(current,saved.get(current.id)?.title),
       // queueable：turn 运行期间仍允许提交（新消息入队）；与 ready 的差别只在 active 锁。
@@ -783,8 +786,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     sharedSessions, sharedSession, searchSharedSessions, openSharedSession:openSession,
     async selectExecutor(value: string,sessionId=current.id):Promise<string|null> {
       const version=generation,from=executor;
-      const valid=(selected=from)=>!disposed&&!active&&!opening&&version===generation&&current.id===sessionId&&executor===selected
-        && (!info.modesEnabled||!modes.adapter.getSnapshot().locked)
+      const valid=(selected=from)=>canSelectExecutor()&&version===generation&&current.id===sessionId&&executor===selected
         && (value==="auto"||value==="model"||info.executors?.some(e=>e.ready&&e.id===value));
       if(!valid())return "当前无法切换内核，请稍后重试";
       if(modes.adapter.getSnapshot().plan?.active && value!==from){
