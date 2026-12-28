@@ -102,6 +102,8 @@ def check(resources, root):
                                       str(code/'runtime/deps/git/usr/bin'), env['PATH']])
         run_checked([git,'init','-q'], env, cwd=project)
         print('Private Git', run_checked([git, '--version'], env).strip())
+        probe = Path(__file__).resolve().parent / 'natsum-host-native.cjs'
+        print(run_checked([node, probe, code, git, root], env, timeout=120, cwd=code).strip(), flush=True)
         print('Original modules', run_checked([node, '-e',
             "require('node-pty'); require('sharp'); console.log('node-pty + sharp')"],
             env, cwd=code/'backend/natsum-dsh').strip())

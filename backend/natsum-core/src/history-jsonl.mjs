@@ -4,6 +4,7 @@ import {resolve,join,relative,isAbsolute} from 'node:path'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { ConversationHistory } from './history.mjs'
+import {sameLinkTarget} from './native-paths.mjs'
 
 const dbPath = process.argv[2]
 function removeOwnedProfile(request){
@@ -23,7 +24,7 @@ function removeOwnedProfile(request){
       const expected=links.get(relative(path,file));
       const target=join(resolve(request.dataRoot),'kernel-homes','zcode','plugins');
       const identity=lstatSync(file,{bigint:true});
-      if(!expected||expected.target!==target||readlinkSync(file)!==target||String(identity.dev)!==expected.device||String(identity.ino)!==expected.inode||String(identity.mtimeNs)!==expected.mtimeNs)throw Object.assign(Error('Owned profile link changed or is not authorized'),{code:'storage_symlink'});
+      if(!expected||!sameLinkTarget(expected.target,target)||!sameLinkTarget(readlinkSync(file),target)||String(identity.dev)!==expected.device||String(identity.ino)!==expected.inode||String(identity.mtimeNs)!==expected.mtimeNs)throw Object.assign(Error('Owned profile link changed or is not authorized'),{code:'storage_symlink'});
       let current=resolve(request.dataRoot);
       for(const name of ['kernel-homes','zcode','plugins']){
         if(lstatSync(current).isSymbolicLink())throw Object.assign(Error('Shared plugin ancestor changed'),{code:'storage_symlink'});

@@ -3,14 +3,19 @@
 import {app,dialog} from 'electron';
 import {spawn} from 'node:child_process';
 import {constants} from 'node:fs';
-import {open,readFile,realpath,stat} from 'node:fs/promises';
+import {open,readFile,realpath,stat,lstat,appendFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {homedir} from 'node:os';
-import {join,resolve,isAbsolute} from 'node:path';
+import {join,resolve,isAbsolute,delimiter} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const resources=process.resourcesPath;
-const data=process.platform==='darwin'?join(homedir(),'Library/Application Support/Natsum'):join(process.env.XDG_DATA_HOME??join(homedir(),'.local/share'),'Natsum');
+const windows=process.platform==='win32';
+const data=process.platform==='darwin'?join(homedir(),'Library/Application Support/Natsum'):
+ windows?join(process.env.LOCALAPPDATA||join(homedir(),'AppData/Local'),'Natsum'):
+ join(process.env.XDG_DATA_HOME||join(homedir(),'.local/share'),'Natsum');
+const python=join(resources,windows?'python/python.exe':'python/bin/python3.13');
+const node=join(resources,windows?'bin/node.exe':'bin/node');
 let owner,releasePromise;
 const release=()=>releasePromise??=owner?.owned?owner.release():Promise.resolve({stopped:false});
 const originalExit=app.exit.bind(app);
@@ -27,22 +32,29 @@ app.on('will-quit',event=>{event.preventDefault();app.exit(0);});
 async function privateJson(file,{secret=false}={}){
  let handle;
  try{
-  handle=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
+  if(windows&&(await lstat(file)).isSymbolicLink())throw Error('Natsum 启动记录不能是链接');
+  handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
   const info=await handle.stat();
-  if(!info.isFile()||info.size>65536||(typeof process.getuid==='function'&&info.uid!==process.getuid())||(secret&&(info.mode&0o077)))throw Error('Natsum 本机启动元数据归属无效');
+  if(!info.isFile()||info.size>65536||(typeof process.getuid==='function'&&info.uid!==process.getuid())||(secret&&!windows&&(info.mode&0o077)))throw Error('Natsum 本机启动元数据归属无效');
   return JSON.parse(await handle.readFile('utf8'));
  }finally{await handle?.close();}
 }
 async function desktopStart(){
- const child=spawn(join(resources,'python/bin/python3.13'),['-I','-B',join(resources,'desktop.py'),'--json','--electron-parent'],{
-  cwd:resources,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(python,['-I','-B','-X','utf8',join(resources,'desktop.py'),'--json','--electron-parent'],{
+  cwd:resources,windowsHide:true,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},stdio:['ignore','pipe','pipe']});
  let stdout='',stderr='',invalid=false;
  for(const [stream,key]of [[child.stdout,'stdout'],[child.stderr,'stderr']])stream.on('data',chunk=>{
   if(key==='stdout'){stdout+=chunk;invalid||=Buffer.byteLength(stdout)>65536;}
   else {stderr+=chunk;if(Buffer.byteLength(stderr)>65536)stderr=stderr.slice(-32768);}
  });
  const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
- if(code!==0||invalid)throw Error('Natsum 本机服务启动失败，请查看 '+join(data,'desktop.log'));
+ if(code!==0||invalid){
+  const log=join(data,'desktop.log');
+  // Keep Python startup failures in the same log as the service, never
+  // present an interpreter traceback in a Windows or macOS alert.
+  if(stderr)await appendFile(log,'\n'+new Date().toISOString()+' desktop\n'+stderr,{mode:0o600}).catch(()=>{});
+  throw Error('Natsum 本机服务启动失败，请查看 '+log);
+ }
  const result=JSON.parse(stdout);
  const url=new URL(result.url);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||url.search||url.hash||url.pathname!=='/'||!Number.isSafeInteger(result.pid)||result.pid<1||typeof result.owner!=='boolean')throw Error('Natsum 桌面启动结果无效');
@@ -55,6 +67,14 @@ async function initialize(){
  if(!/^[a-f0-9]{64}$/i.test(digest)||!/^[a-f0-9]{64}$/i.test(kernelDigest))throw Error('Natsum 安装版本摘要无效');
  const version=createHash('sha256').update(digest+kernelDigest).digest('hex');
  const codeRoot=join(data,'versions',version);
+ // A fresh install has no language toolchain on PATH. Both the Main/Host
+ // children and the service must resolve the exact same private executables.
+ const git=join(codeRoot,'runtime/deps/git');
+ const bins=[join(resources,'bin'),join(resources,windows?'python':'python/bin'),
+  join(codeRoot,'runtime/deps/file-tools'),join(git,windows?'cmd':'bin'),...(windows?[join(git,'usr/bin')]:[])];
+ process.env.PATH=[...bins,process.env.PATH].filter(Boolean).join(delimiter);
+ process.env.NATSUM_NODE=node;
+ process.env.NATSUM_PYTHON=python;
  const record=await privateJson(join(data,'process.json'));
  if(record.pid!==launched.pid||record.url!==launched.url||record.version!==version||typeof record.workspace!=='string'||!isAbsolute(record.workspace))throw Error('Natsum 安装实例与当前版本不一致');
  if(!(await stat(codeRoot)).isDirectory()||await realpath(codeRoot)!==join(await realpath(join(data,'versions')),version))throw Error('Natsum 当前版本目录无效');

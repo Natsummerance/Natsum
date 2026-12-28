@@ -199,8 +199,8 @@ async function checkInstalledModes(page,kernel,menu,checks){
     assert(Number.isInteger(value.revision)&&value.revision>0)
     return value
   }
-  await check('read-only')
-  for(const key of ['workspace-write','danger-full-access','read-only']){
+  await check('workspace-write')
+  for(const key of ['read-only','danger-full-access','workspace-write']){
     await button.click()
     let item=page.getByText(labels[key],{exact:true}).last()
     if(out&&kernel.id==='claude'&&key==='workspace-write'){
@@ -442,8 +442,8 @@ async function main(){
         assert.equal(turn?.state,'completedSuccess',id+' '+(turn?.error??''))
         assert.equal(turn.executor,id)
         const caps=info.executors.find(k=>k.id===id).capabilities
-        const binding=turn.approvalPrompts&&caps.approvalPermissionModes?.['read-only']||caps.permissionModes['read-only']
-        assert.equal(turn.permission,'read-only',id)
+        const binding=caps.permissionModes['workspace-write']
+        assert.equal(turn.permission,'workspace-write',id)
         assert.equal(turn.nativeMode,binding,id)
         assert.equal(turn.planActive,false,id)
         assert.equal(turn.modeRevision,input.modeRevision,id)

@@ -4,6 +4,8 @@
 import {join} from 'node:path';
 import {writeFile,unlink,mkdir} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {hostToolEnvironment} from './host-platform.mjs';
+export {natsumRevealPath,natsumAboutArtwork} from './host-platform.mjs';
 import {natsumElectronOwnerFromEnvironment} from './owner-transport.mjs';
 import {createElectronPrivateSettingProxy} from './private-setting-ports.mjs';
 import {createElectronPrivateRepository} from './private-repository-ports.mjs';
@@ -11,6 +13,8 @@ import {createNatsumElectronHostRegistry} from './host-registry.mjs';
 import {createNatsumServiceBridge} from '../natsum-core/src/upstream-window-controller.mjs';
 import {DatabaseStartupCoordinator,resolveStartupWindowBootstrap,HostResponseTypes} from './dist/upstream-host.mjs';
 export {createNatsumOriginalSourceRequire} from './dependency-resolution.mjs';
+export {createNatsumUpdates} from './update-controller.mjs';
+export {updateLabels as natsumUpdateLabels} from './update-copy.mjs';
 let transport,mainBridge,accountRevision=-1;
 const owners=new WeakMap();
 const hosted=new Set(),windowHosts=new Set();
@@ -81,7 +85,7 @@ export function natsumRendererUrl(page,query={}){
 export function isNatsumRendererUrl(value){
  try{const url=new URL(value);return url.origin===owner().context.origin&&url.pathname==='/assets/electron/natsum.html'&&!url.username&&!url.password;}catch{return false;}
 }
-export const natsumWindowHostEnvironment=()=>owner().childEnvironment();
+export const natsumWindowHostEnvironment=()=>({...hostToolEnvironment(process.env),...owner().childEnvironment()});
 export async function natsumAwaitHostAccountReady(){await globalThis[NATSUM_ELECTRON_ACCOUNT_READY];}
 export function trackNatsumWindowHostAccount(host){
  windowHosts.add(host);host.once('exit',()=>{windowHosts.delete(host);readyHosts.delete(host);});
@@ -102,7 +106,8 @@ export function acceptNatsumAccountContextMessage(message){
  return true;
 }
 export function natsumHostProcessEnvironment(){
- return Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(PATH|Path|LANG|LC_.+|TMPDIR|TEMP|TMP|SystemRoot|windir|GLOOM_.+|NATSUM_ELECTRON_.+)$/.test(key)&&!/(TOKEN|KEY|SECRET|PASSWORD|AUTHORIZATION)/.test(key)));
+ const runtime=Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(GLOOM_.+|NATSUM_ELECTRON_.+)$/.test(key)&&!/(TOKEN|KEY|SECRET|PASSWORD|AUTHORIZATION)/i.test(key)));
+ return {...runtime,...hostToolEnvironment(process.env)};
 }
 export function natsumCaptureLoginShellEnvironment(original,options){
  return process.env.NATSUM_ELECTRON_OWNER_FIXTURE?Promise.resolve(null):original(options);

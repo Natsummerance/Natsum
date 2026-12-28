@@ -1,7 +1,7 @@
 // Reuse the existing Natsum launcher/owner; never start a second model engine.
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
-import {open,access,mkdir,readFile} from 'node:fs/promises';
+import {lstat,open,access,mkdir,readFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
@@ -12,8 +12,9 @@ const exists=path=>access(path).then(()=>true,()=>false);
 function origin(value){const url=new URL(value);if(url.protocol!=='http:'||!['127.0.0.1','localhost'].includes(url.hostname)||!url.port||url.username||url.password||url.search||url.hash||!['','/'].includes(url.pathname))throw Error('Natsum Source upstream must be an exact loopback HTTP origin');return url.origin;}
 async function receipt(path){
  let file;try{
-  file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);const info=await file.stat();
-  if(!info.isFile()||info.size>65536||info.mode&0o077||typeof process.getuid==='function'&&info.uid!==process.getuid())throw Error('Natsum owner receipt must be private to the current OS user');
+  if(process.platform==='win32'&&(await lstat(path)).isSymbolicLink())throw Error('Owner receipt is a link');
+  file=await open(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0));const info=await file.stat();
+  if(!info.isFile()||info.size>65536||(process.platform!=='win32'&&(info.mode&0o077))||typeof process.getuid==='function'&&info.uid!==process.getuid())throw Error('Natsum owner receipt must be private to the current OS user');
   const row=JSON.parse(await file.readFile('utf8'));
   if(row.version!==1||!Number.isSafeInteger(row.ownerPid)||typeof row.capability!=='string'||row.capability.length<32||typeof row.workspace!=='string')throw Error('Invalid Natsum owner receipt');
   row.origin=origin(row.origin);return row;
@@ -35,7 +36,10 @@ function handle(row,owned=false,child){
     const activity=await request('platform',{method:'getDesktopSessionActivity',args:[]},AbortSignal.timeout(5000));
     const status=await request('sourceApiControl',{method:'status'},AbortSignal.timeout(5000));
     if(status.ownerPid!==row.ownerPid||activity.runningAgentSessionCount!==0||(status.worktreeActivities??[]).length||status.sourceApi)return {stopped:false,busy:true};
-    process.kill(row.ownerPid,'SIGTERM');
+    if(process.platform==='win32'){
+     const ack=await request('sourceApiControl',{method:'releaseDesktop',params:{ownerPid:row.ownerPid}},AbortSignal.timeout(5000));
+     if(ack.closing!==true)return {stopped:false,busy:true};
+    }else process.kill(row.ownerPid,'SIGTERM');
     // desktop.py returns after creating its detached backend, so an Electron
     // launcher has no ChildProcess for that PID. Observe this exact process
     // leaving before the next launch can try the same configured port. The

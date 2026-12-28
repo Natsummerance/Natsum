@@ -14,6 +14,10 @@ const resources = path.resolve(process.argv[2])
 const withKernelSuite = process.argv.includes('--kernel-suite')
 const win = process.platform === 'win32'
 const mac = process.platform === 'darwin'
+// Rosetta may translate the renderer and initialize the private browser
+// profile on the first launch. Log both stages and wait on the real UI.
+const coldIntel = mac && process.arch === 'x64'
+const elapsed = start => ((Date.now()-start)/1000).toFixed(1)+' s'
 const binary = path.resolve(resources, mac ? '../MacOS/Natsum' : win ? '../Natsum.exe' : '../natsum')
 const python = path.resolve(resources, win ? 'python/python.exe' : 'python/bin/python3.13')
 const names = {dsh:/DSH|DeepSeek/i, loop:/^Loop\b/i, zcode:/ZCode/i, pi:/^Pi\b/i,
@@ -60,6 +64,7 @@ async function verify() {
       {env,timeout:600000,windowsHide:true})
     const {_electron} = require(path.join(code,'backend/natsum-tools/node_modules/playwright-core'))
     const expected = JSON.parse(await fs.readFile(path.join(code,'backend/natsum-version.json'),'utf8')).version
+    const launchTime=Date.now()
     app = await _electron.launch({executablePath:binary, env, chromiumSandbox:true, args:['--user-data-dir='+profile,'--check-window'], timeout:120000})
     const identity = await app.evaluate(({app})=>({packaged:app.isPackaged,version:app.getVersion(),user:app.getPath('userData')}))
     assert.equal(identity.packaged,true)
@@ -73,12 +78,13 @@ async function verify() {
     page.on('requestfailed',r=>notes.push([r.failure()?.errorText,new URL(r.url()).pathname]))
     page.on('console',m=>{ if(m.type()==='error')notes.push(m.text().slice(0,300)) })
     await page.waitForURL('http://127.0.0.1:'+port+'/assets/electron/natsum.html**',{timeout:60000})
+    console.log('Native window URL ready in',elapsed(launchTime))
     const executor = page.getByTestId('natsum-executor').first()
-    await executor.waitFor({timeout:45000})
-    await page.locator('[contenteditable=true]:visible').last().waitFor({timeout:20000})
+    await executor.waitFor({timeout:coldIntel?180000:45000})
+    await page.locator('[contenteditable=true]:visible').last().waitFor({timeout:45000})
     const tools = page.getByTestId('natsum-composer-tools').first()
     const menu = page.getByTestId('chat-attachment-button').first()
-    console.log('Native composer ready',expected,process.platform,process.arch)
+    console.log('Native composer ready',expected,process.platform,process.arch,elapsed(launchTime))
     for (const [key,pattern] of Object.entries(names)) {
       await executor.click()
       const option = page.getByRole('option',{name:pattern}).first()
@@ -112,7 +118,15 @@ async function verify() {
       node:typeof window.require,loading:!!document.querySelector('.natsum-wait'),
       composer:!!document.querySelector('[contenteditable=true]'),
     })),{bridge:'object',sandbox:true,mac,node:'undefined',loading:false,composer:true})
-    if(mac) assert.equal(await fs.readFile(path.join(data,'window-check'),'utf8'),'ready')
+    await assert.doesNotReject(async()=>{
+      const end=Date.now()+5000
+      while(Date.now()<end) {
+        const ready=await fs.readFile(path.join(data,'window-check'),'utf8').catch(()=>undefined)
+        if(ready==='ready')return
+        await delay(100)
+      }
+      throw Error('Missing renderer readiness acknowledgement')
+    })
     console.log('PASS native Electron, launcher, composer, kernel switching, plan visibility')
     if (withKernelSuite) {
       await app.close()

@@ -33,7 +33,7 @@ void app.whenReady().then(async()=>{
   const window=await wait(()=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(owner.context.origin+'/assets/electron/natsum.html')));
   const rendered=await wait(async()=>{try{return await window.webContents.executeJavaScript('document.getElementById("root")?.childElementCount>0')}catch{return false;}});
   const bridge=await window.webContents.executeJavaScript('({gloom:typeof window.gloom,node:typeof window.require,desktop:window.__NATSUM_MAC_DESKTOP__})');
-  assert.equal(bridge.gloom,'object');assert.equal(bridge.node,'undefined');assert.equal(bridge.desktop,true);assert.equal(window.isVisible(),false);
+  assert.equal(bridge.gloom,'object');assert.equal(bridge.node,'undefined');assert.equal(bridge.desktop,process.platform==='darwin');assert.equal(window.isVisible(),false);
   const locale=await window.webContents.executeJavaScript('window.gloom.getSystemLocale()');
   const activity=await window.webContents.executeJavaScript('window.gloom.getDesktopSessionActivity()');
   await wait(async()=>{

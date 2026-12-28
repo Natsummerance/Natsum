@@ -2,7 +2,7 @@
 // Only an OS-private receipt can select that owner. No model/account credential
 // is copied into an Electron registry or sent to a remote source machine.
 import {constants} from 'node:fs';
-import {open,realpath} from 'node:fs/promises';
+import {lstat,open,realpath} from 'node:fs/promises';
 import {dirname,isAbsolute} from 'node:path';
 
 function validate(row){
@@ -51,9 +51,10 @@ export async function connectNatsumElectronOwner(receiptFile){
  if(typeof receiptFile!=='string'||!isAbsolute(receiptFile))throw Error('Explicit private Natsum receipt path required');
  let file;
  try{
-  file=await open(receiptFile,constants.O_RDONLY|constants.O_NOFOLLOW);
+  if(process.platform==='win32'&&(await lstat(receiptFile)).isSymbolicLink())throw Error('Owner receipt is a link');
+  file=await open(receiptFile,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
   const stat=await file.stat();
-  if(!stat.isFile()||stat.size>65536||stat.mode&0o077||typeof process.getuid==='function'&&stat.uid!==process.getuid())throw Error('Natsum owner receipt must belong exclusively to this OS user');
+  if(!stat.isFile()||stat.size>65536||(process.platform!=='win32'&&(stat.mode&0o077))||typeof process.getuid==='function'&&stat.uid!==process.getuid())throw Error('Natsum owner receipt must belong exclusively to this OS user');
   const row=JSON.parse(await file.readFile('utf8'));
   if(row.version!==1)throw Error('Unsupported Natsum owner receipt');
   const owner=createNatsumElectronOwnerTransport({...row,profile:await realpath(dirname(receiptFile))});

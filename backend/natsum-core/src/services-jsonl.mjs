@@ -2,6 +2,9 @@
 import {dispatchScheduled,runtimeState,localCall,withLocalAccount} from "./local-dispatch.mjs";
 import {createServiceEvents} from "./service-events.mjs";
 import {createNatsumFileWatcher} from "./file-watcher.mjs";
+import {bindNatsumTerminal} from './native-terminal.mjs';
+import {resolveOwnedPath} from './native-paths.mjs';
+import {openDesktopTarget} from './native-desktop.mjs';
 import {workspaceHookSettings} from './workspace-hooks.mjs'
 import {encodeServiceWire,decodeServiceWire} from "./service-wire.mjs";
 import {nativePlatformMethods,dispatchNativePlatform} from './platform.mjs';
@@ -32,10 +35,8 @@ import {createNativeStoragePolicy} from './native-storage-policy.mjs';
 import {createNativeAgentFacadeOwner} from './native-agent-facade.mjs';
 import {createLocalTasks,taskMethods} from "./local-tasks.mjs";
 import {createInterface} from "node:readline";
-import {execFile} from "node:child_process";
-import {promisify} from "node:util";
-import {mkdir,realpath,lstat,readFile} from "node:fs/promises";
-import {resolve,join,relative,isAbsolute,dirname,basename,win32} from "node:path";
+import {mkdir,realpath,readFile} from "node:fs/promises";
+import {resolve,join,relative,isAbsolute,win32} from "node:path";
 import {expandCustomCommandPrompt,createGloomSessionService,createFileService,createMemoryService,createSkillsService,createCommandsService,createPluginManagementService,createProjectService,createFileWatcherService,createGitService,GitCommitMessageGenerator,createGitCheckpointService,createSystemService,createOutputStyleService,createTaskGroupService,createSubagentsService,createTerminalService,createAppControlService,createAppControlDiscoveryDirectory,ProxyChannel,TaskIndexRepo,AutomationRepo,AutomationService,getWorkspaceHash,setDataBaseDir} from "./upstream-services.mjs";
 import {resolvePluginContext,mergeSkillContext} from "./plugin-context.mjs";
 // Original service loggers use console.log; reserve stdout for JSONL only.
@@ -173,10 +174,10 @@ services.taskGroup=createTaskGroupService({
  },
  afterChange:async()=>{runtimeState.historyRevision++;},
 });
-services.terminal=createTerminalService({isCwdBlocked:cwd=>worktreeRemovalGate.isRemoving(cwd),settingService:{get:async()=>{
+services.terminal=bindNatsumTerminal(createTerminalService({isCwdBlocked:cwd=>worktreeRemovalGate.isRemoving(cwd),settingService:{get:async()=>{
  const {value}=await (await localCall('settings',{})).json();
  return Object.fromEntries(Object.entries(value.values).filter(([key])=>key.startsWith('gloom.')).map(([key,item])=>[key.slice(6),item]));
-}}});
+}}}));
 Object.assign(services,createNatsumWorktreeServices({profile,workspace,repository:async()=>projectRepository,
  terminalService:services.terminal,removalGate:worktreeRemovalGate,
  afterChange:async()=>{runtimeState.historyRevision++;},
@@ -225,7 +226,6 @@ const shareOwner=createNatsumConversationShareServices({profile,workspace,resolv
  rawOrigin:process.env.NATSUM_LOCAL_ORIGIN});
 Object.assign(services,shareOwner.services);
 const schedulerListeners=new Set();
-const launch=promisify(execFile);
 const sendScheduler=data=>{for(const callback of schedulerListeners)callback({data});};
 process.parentPort={on(event,callback){if(event==="message")schedulerListeners.add(callback);return this;},postMessage(message){
  if(message.type==="cron-dispatch-request")void repo.markRunOutcome(message.runId,"running").then(()=>dispatchScheduled(message))
@@ -263,19 +263,7 @@ async function ownedPath(item,hostService=false){
   .filter(project=>!project.hostId||project.hostId==='local')
   .flatMap(project=>project.roots.map(root=>root.rootPath));
  const extraOwned=(process.env.NATSUM_EXTRA_OWNED_ROOTS||'').split('\n').filter(Boolean);
- const roots=(await Promise.all([workspace,profile,...registered,...extraOwned].map(async path=>{
-  try{return await realpath(path);}catch{return resolve(path);}  // 已删除的注册根也保留为根，否则历史工作区整批 400。
- }))).filter(Boolean);
- // 先做直接成员判定：scope 路径即使目录已删除也按注册根字符串认领，
- // 不走下面的爬升循环（爬升会把不存在的目录改判成祖先路径）。
- const resolvedTarget=resolve(item);
- if(roots.some(root=>{const child=relative(root,resolvedTarget);return child===""||(!child.startsWith("..")&&!isAbsolute(child));}))return;
- let current=resolve(item),suffix=[];
- for(;;){
-  try{current=join(await realpath(current),...suffix.reverse());break;}
-  catch(error){if(error.code!=="ENOENT")throw error;if((await lstat(current).catch(()=>null))?.isSymbolicLink())throw Error("Symbolic link target is unavailable");const parent=dirname(current);if(parent===current)throw error;suffix.push(basename(current));current=parent;}
- }
- if(!roots.some(root=>{const child=relative(root,current);return child==="" || (!child.startsWith("..")&&!isAbsolute(child));}))throw Error("Path is outside the active workspace and Natsum profile");
+ return resolveOwnedPath(item,[workspace,profile,...registered,...extraOwned]);
 }
 async function checkPaths(value,relativeTo,hostService=false){
  if(value instanceof Uint8Array || value instanceof ArrayBuffer)return;
@@ -330,6 +318,9 @@ async function dispatch({service,method,args=[]}){
   throw Object.assign(Error('data-sync.desktop-only'),{code:'desktop_only'});
  if(service==='providerProvisioningStatus'&&runtimeState.clientMode!=='desktop-continuous')throw Object.assign(Error('Provider synchronization controls require the local desktop'),{code:'feature_disabled'});
  if(service==="events")return serviceEvents.call(method,args);
+ // 预览来自回复文字，只允许当前工作区。媒体所有者逐项检查真实路径并保留原文件接口的返回值。
+ if(service==='file'&&method==='checkFilesExist')return mediaOwner.checkWorkspaceFiles(args[0]);
+ if(service==='file'&&method==='readMediaPreview')return mediaOwner.readWorkspaceMedia(args[0]);
  // The watcher validates canonical workspace paths and the one exact native
  // workflow directory; other shared file operations retain the normal guard.
  if(service==='fileWatcher'&&method==='watch')return services.fileWatcher.watch(...args);
@@ -384,18 +375,7 @@ async function dispatch({service,method,args=[]}){
  if(service==="tasks" && taskMethods.includes(method)&&!["previewArchivedTaskDeletion","previewArchivedTaskDeletions","permanentlyDeleteArchivedTask"].includes(method))return tasks(method,args);
  if(service==="platform"&&nativePlatformMethods.includes(method))return dispatchNativePlatform(method,args);
  if(service==="platform" && ["openInFileManager","openExternalFile","openExternal"].includes(method)){
-  const target=args[0];
-  if(typeof target!=="string" || target.includes("\0"))throw Error("Invalid open target");
-  if(method==="openExternal"){
-   const url=new URL(target);
-   if(!["https:","http:"].includes(url.protocol) || url.username || url.password)throw Error("Unsupported URL");
-  }else await ownedPath(target);
-  if(process.platform==="darwin")await launch("/usr/bin/open",[...(method==="openInFileManager"?["-R"]:[]),"--",target],{timeout:10000});
-  else if(process.env.WSL_DISTRO_NAME && method!=="openExternal"){
-   const result=await launch("wslpath",["-w",target],{timeout:3000});
-   await launch("explorer.exe",[result.stdout.trim()],{timeout:10000});
-  }else await launch("xdg-open",[target],{timeout:10000});
-  return {success:true};
+  return openDesktopTarget(method,args[0],{ownedPath});
  }
  if(service==="runtime"&&method==="promptContext"){
   let prompt=args[0]?.prompt;

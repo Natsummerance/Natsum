@@ -6,6 +6,7 @@ import {writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {connectNatsumElectronOwner,natsumElectronOwnerFromEnvironment} from './owner-transport.mjs';
 import {installSourceDependencyResolution} from './dependency-resolution.mjs';
+import {bundledGitEnvironment} from './host-platform.mjs';
 
 const fixture=process.env.NATSUM_ELECTRON_OWNER_FIXTURE;
 if(fixture&&(!resolve(fixture).includes('natsum-electron-owner-')||resolve(fixture)!==fixture))throw Error('Invalid isolated Electron fixture profile');
@@ -37,6 +38,7 @@ owner.bindAccountCookie('');
 globalThis[Symbol.for('natsum.electron.private-owner')]=owner;
 process.env.NATSUM_ELECTRON_OWNER_CONTEXT=owner.childEnvironment().NATSUM_ELECTRON_OWNER_CONTEXT;
 for(const key of Object.keys(process.env))if(key.startsWith('GLOOM_'))delete process.env[key];
+if(app.isPackaged)Object.assign(process.env,bundledGitEnvironment(resolve(import.meta.dirname,'../../runtime/deps/git')));
 delete process.env.ELECTRON_RENDERER_URL;
 Object.assign(process.env,{GLOOM_DATA_BASE_DIR:owner.context.profile,GLOOM_DESKTOP_HOME_DIR:owner.context.profile,
  GLOOM_DESKTOP_APPLICATION_NAME:'Natsum',GLOOM_BASE_URL:'https://ai.iphone5.cn',
@@ -85,9 +87,9 @@ if(!fixture&&process.argv.includes('--check-window')){
    if(!contents.getURL().startsWith(owner.context.origin+'/assets/electron/natsum.html'))return;
    let attempts=0;
    const timer=setInterval(async()=>{
-    if(contents.isDestroyed()||++attempts>100){clearInterval(timer);return;}
+    if(contents.isDestroyed()||++attempts>240){clearInterval(timer);return;}
     const stateReady=await contents.executeJavaScript(`Boolean(
-      window.gloom && window.gloomPluginSandbox && window.__NATSUM_MAC_DESKTOP__ &&
+      window.gloom && window.gloomPluginSandbox && window.__NATSUM_MAC_DESKTOP__ === ${process.platform==='darwin'} &&
       !window.require && document.querySelector('#root > *') && !document.querySelector('.natsum-wait') &&
       (document.querySelector('[contenteditable="true"]') || document.querySelector('input[type=password]'))
     )`).catch(()=>false);

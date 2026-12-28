@@ -27,6 +27,13 @@ export function createNatsumBotsServices({profile,workspace,projectService,remot
    if(body.service==='tasks'&&['createTask','resumeTask','forkTask'].includes(body.method)){
     const result=await response.clone().json();const id=result.value?.taskId??result.value?.session?.sessionId;
     if(typeof id==='string')taskWorkspaces.set(id,selected);
+    // A newly bound IM sender does not inherit the desktop user's automatic
+    // workspace grant. Resume/fork and explicit host choices are untouched.
+    if(body.method==='createTask'&&typeof id==='string'){
+     const state=(await(await request('modes',{sessionId:id,op:'get'},undefined,selected,signal)).json()).value;
+     if(state.revision===0&&state.permissions?.currentValue!=='read-only')
+      await request('modes',{sessionId:id,op:'permission',value:'read-only',expectedRevision:0},undefined,selected,signal);
+    }
    }
   }
   return response;
