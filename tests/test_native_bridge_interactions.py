@@ -182,7 +182,10 @@ class NativeInteractionTests(unittest.TestCase):
         # Each fixture creates empty databases and a fresh plugin installation.
         # Include that cold start and the first confined shell in the CI budget.
         # This does not change any production command timeout.
-        cold_zcode = (os.name == 'nt' or sys.platform == 'linux') and self.fixture.fixture_kernel == 'zcode'
+        # Fresh ZCode profiles also migrate storage on Apple silicon. A
+        # macOS 26 runner can still be in startup/storageState at 20 s,
+        # before the first tool is offered. Match the other cold platforms.
+        cold_zcode = self.fixture.fixture_kernel == 'zcode'
         timeout = 90 if cold_intel or cold_zcode else 45 if os.name == 'nt' else 20
         # A replay has two separate approval cycles and starts two confined
         # shells. Give each extra Windows invocation its own command budget.
