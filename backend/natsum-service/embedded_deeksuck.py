@@ -7,6 +7,8 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import host_process
+from host_platform import EXE, TARGET
 import sys
 import threading
 import time
@@ -53,12 +55,12 @@ def prepare():
         if not secret.exists():
             fd=os.open(secret,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"w") as stream:stream.write(secrets.token_urlsafe(48))
-        core=ROOT/"runtime/deps/new-api/new-api"
+        core=ROOT/"runtime/deps/new-api"/("new-api"+EXE)
         if not core.is_file():raise ModelError(503,"account_unavailable","账号内核未包含在当前构建中")
         core_port,gateway_port=port(),port()
         managed_core_port=core_port
         package=ROOT/"runtime/py-services"
-        platform="darwin-arm64" if sys.platform=="darwin" else "linux-x64"
+        platform=TARGET
         abi=f"cp{sys.version_info.major}{sys.version_info.minor}"
         paths=[package/(platform+"-"+abi),package/(platform+"-cp311"),ROOT/"backend/natsum-deeksuck/site"]
         env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","TMPDIR")}
@@ -71,7 +73,7 @@ def prepare():
         log=(state/"services.log").open("ab")
         try:
             from native import sandbox
-            children.append(subprocess.Popen(sandbox([str(core),"--port",str(core_port)]),cwd=state,env=core_env,stdin=subprocess.DEVNULL,stdout=log,stderr=log))
+            children.append(host_process.spawn(sandbox([str(core),"--port",str(core_port)]),cwd=state,env=core_env,stdin=subprocess.DEVNULL,stdout=log,stderr=log))
             for _ in range(160):
                 if ready(core_port,"/api/status"):break
                 if children[-1].poll() is not None:raise RuntimeError("account core stopped")
@@ -79,7 +81,7 @@ def prepare():
             else:raise RuntimeError("account core startup timeout")
             command=[sys.executable,"-m","uvicorn","backend.server:create_app","--factory",
                      "--host","127.0.0.1","--port",str(gateway_port),"--no-access-log"]
-            children.append(subprocess.Popen(sandbox(command),cwd=state,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log))
+            children.append(host_process.spawn(sandbox(command),cwd=state,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log))
             for _ in range(160):
                 if ready(gateway_port,"/api/health"):
                     managed_url=f"http://127.0.0.1:{gateway_port}"

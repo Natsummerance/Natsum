@@ -5,11 +5,13 @@ the official management methods below can cross this private JSONL connection.
 """
 import json
 import os
+import host_fs as fs
 import re
 from pathlib import Path
 import shutil
 import signal
 import subprocess
+import host_process
 import threading
 from uuid import uuid4
 from types import SimpleNamespace
@@ -164,7 +166,7 @@ class ZCodeControl:
             path = config / name
             if path.is_symlink():
                 raise ModelError(409, 'storage_symlink', '管理配置不能是链接')
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w') as stream:
+            with os.fdopen(fs.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | fs.O_NOFOLLOW, 0o600), 'w') as stream:
                 json.dump(value, stream)
         env = {'HOME': home, 'PATH': os.environ.get('PATH', ''), 'LANG': 'en_US.UTF-8',
                'DO_NOT_TRACK': '1', 'NO_COLOR': '1',
@@ -184,7 +186,7 @@ class ZCodeControl:
             if os.environ.get(key):
                 env[key] = os.environ[key]
         plugin_path = ROOT / 'backend/natsum-zcode/plugin-path.cjs'
-        self.process = subprocess.Popen([shutil.which('node') or 'node', '--require', str(plugin_path),
+        self.process = host_process.spawn([shutil.which('node') or 'node', '--require', str(plugin_path),
                                          str(cli), 'app-server', '--cwd', workspace,
                                          '--surface', 'desktop'], cwd=workspace, env=env,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -386,13 +388,13 @@ class ZCodeControl:
             for action in self.sandbox_actions.values():action.cancelled.set()
         if self.process.poll() is None:
             try:
-                os.killpg(self.process.pid, signal.SIGTERM)
+                host_process.stop_group(self.process)
             except ProcessLookupError:
                 pass
             try:
                 self.process.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                os.killpg(self.process.pid, signal.SIGKILL)
+                host_process.stop_group(self.process, force=True)
                 self.process.wait()
         self.reader.join(timeout=2)
         self.process.stdin.close()

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import codecs
 import errno
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -12,7 +11,9 @@ import signal
 import struct
 import subprocess
 import sys
-import termios
+if os.name != 'nt':
+    import fcntl
+    import termios
 import threading
 import time
 

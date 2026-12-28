@@ -1,8 +1,21 @@
 // Shared transport helpers only: scheduling, tools and compaction stay in each native kernel.
 import {createInterface} from 'node:readline';
+import {spawn} from 'node:child_process';
 import {lstat,mkdir,readFile,realpath,writeFile,rename} from 'node:fs/promises';
 import {dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {createHash} from 'node:crypto';
+// libuv opens its stdio pipes in the transport. DSH then starts the native
+// payload in a restricted token, inheriting those handles and its own Job.
+export function spawnGuarded(command,args,options={}){
+ const encoded=process.platform==='win32'&&process.env.NATSUM_WINDOWS_SANDBOX_PREFIX;
+ if(!encoded)return spawn(command,args,options);
+ const prefix=JSON.parse(encoded);
+ if(!Array.isArray(prefix)||prefix.length!==4||prefix[2]!=='run'||!prefix.every(s=>typeof s==='string'&&s))
+  throw Error('Invalid Windows workspace sandbox');
+ const env={...(options.env??process.env)};
+ delete env.NATSUM_WINDOWS_SANDBOX_PREFIX;
+ return spawn(prefix[0],[...prefix.slice(1),command,...args],{...options,env,windowsHide:true});
+}
 let currentRequestId;
 let turnCancelled=false,turnAdmitted=false;
 export const requestCancelled=()=>turnCancelled;
@@ -151,6 +164,14 @@ export function instructions(data){return data.messages.filter(m=>m.role==='syst
 // natsum_host 内核工具、natsum_browser 浏览器控制与 natsum_computer 电脑控制
 // （后两者由 backend/natsum-tools 每会话启动，native.py 注入端点）。
 export function mcpServers(){return Object.fromEntries([['natsum_web',process.env.NATSUM_WEB_MCP_URL],['natsum_host',process.env.NATSUM_KERNEL_MCP_URL],['natsum_browser',process.env.NATSUM_BROWSER_MCP_URL],['natsum_computer',process.env.NATSUM_COMPUTER_MCP_URL]].filter(([,url])=>url).map(([name,url])=>[name,{type:'http',url}]));}
+export function manualApproval(runtime){
+ return runtime.permission==='read-only'&&runtime.manualApproval===true&&!runtime.planMode&&!runtime.parentWorkflowSession;
+}
+// 仅限本机审批通道自己的单文件工具。它会核对当前轮并展示精确的目标与差异。
+// 不能把其它同名 MCP 或插件识别为已批准。
+export function hostFileApproval(name){
+ return /^(?:mcp__)?natsum_host(?:__|_)request_file_change$/.test(name);
+}
 export async function approve({id,name,summary,preview}){
  const base=process.env.NATSUM_OPENAI_BASE_URL;
  const response=await fetch(new URL('/native/approval',base),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.NATSUM_OPENAI_API_KEY},body:JSON.stringify({requestId:originOf({kind:'tool',id}),id,name,summary,preview:typeof preview==='string'?preview:JSON.stringify(preview,null,2)})});
@@ -183,11 +204,25 @@ export function rpcProcess(child,onNotification=()=>{},onRequest=async()=>({}),o
 // /var -> /private/var 别名和指向工作区以外的符号链接。
 export async function workspacePath(root,path){
  if(!root||typeof path!=='string'||!path.trim()||path.includes('\0')||/^~(?:\/|$)/.test(path))return false;
+ // path.resolve collapses '..' before realpath has followed a link or
+ // junction. Never let that rewrite move the checked target back in scope.
+ if(path.split(process.platform==='win32'?/[\\/]/:'/').includes('..'))return false;
+ if(process.platform==='win32'){
+  // 不让盘符相对路径、设备路径或 NTFS 备用数据流被 resolve 解释为普通文件。
+  if(/^(?:[\\/]|[A-Za-z]:(?![\\/])|~[\\/])/.test(path))return false;
+  const body=path.replace(/^[A-Za-z]:[\\/]/,'');
+  const device=/^(?:aux|con|conin\$|conout\$|prn|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i;
+  if(/[<>:"|?*\x00-\x1f]/.test(body)||body.split(/[\\/]/).some(part=>part!=='.'&&(/[. ]$/.test(part)||device.test(part))))return false;
+ }
  try{
   const base=await realpath(root);
   let candidate=resolve(root,path);
   while(true){
-   try{await lstat(candidate);break;}
+   try{
+    const info=await lstat(candidate);
+    if(info.isSymbolicLink()||info.isFile()&&info.nlink>1)return false;
+    break;
+   }
    catch(error){
     if(error.code!=='ENOENT'||dirname(candidate)===candidate)return false;
     candidate=dirname(candidate);

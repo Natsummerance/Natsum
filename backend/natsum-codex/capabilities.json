@@ -16,15 +16,13 @@
   "dumpsModes": false,
   "planMode": true,
   "permissionModes": {
-    "read-only": "read-only",
-    "workspace-write": "workspace-write",
-    "danger-full-access": "danger-full-access",
-    "plan": "plan + read-only"
-  },
-  "approvalPermissionModes": {
     "read-only": "read-only + on-request",
     "workspace-write": "workspace-write + on-request",
+    "danger-full-access": "danger-full-access",
     "plan": "plan + read-only + on-request"
+  },
+  "approvalPermissionModes": {
+    "read-only": "workspace-write + untrusted"
   },
   "goals": true,
   "runRecords": true,

@@ -1,8 +1,9 @@
 // Public Pi CLI RPC, retaining AgentSession, native tools, extensions and compaction.
-import {spawn} from 'node:child_process';
+import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {writeFile} from 'node:fs/promises';
+import {delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {projectTrust} from './project-trust.mjs';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,tool,question,mcpServers} from '../native-runtime.mjs';
@@ -64,7 +65,8 @@ try{
  if(runtime.planMode)throw Error('Pi 不支持原生计划模式，请切换到支持计划模式的内核');
  const permission=['workspace-write','danger-full-access'].includes(runtime.permission)?runtime.permission:'read-only';
  // --tools 与 tool_call 的环境变量均在启动时固定。禁止旧进程接手新权限的回合。
- const requestedPermission=JSON.stringify([permission,!!runtime.approvalPrompts]);
+ const manual=permission==='read-only'&&runtime.manualApproval===true&&!runtime.parentWorkflowSession;
+ const requestedPermission=JSON.stringify([permission,!!runtime.approvalPrompts,manual]);
  if(child&&actorPermission!==requestedPermission)throw Error('Pi 权限已变更，请重新连接本会话');
  const state=await loadState(runtime),cli=candidates.find(existsSync);failure=undefined;
  if(!cli)throw Error('Pi coding-agent CLI is unavailable; set NATSUM_PI_CLI');
@@ -77,7 +79,7 @@ try{
  const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai']}),base=protocol.baseURL;
  const model={id:data.model,name:data.model,reasoning:!!data.reasoning_effort,thinkingLevelMap:{xhigh:'xhigh',max:'max'},input:(data.limits?.supportsImage||runtime.modelConfig?.properties?.inputFormat?.supportsImage)?['text','image']:['text'],contextWindow:data.limits?.contextWindow??262144,maxTokens:data.max_tokens??data.limits?.maxOutputTokens??65536,compat:{supportsReasoningEffort:true,supportsUsageInStreaming:true,maxTokensField:'max_tokens'}};
  await writeFile(runtime.profile+'/models.json',JSON.stringify({providers:{natsum:{baseUrl:base,api:protocol.piApi,apiKey:'$NATSUM_OPENAI_API_KEY',models:[model]}}}),{mode:0o600});
- const platform=process.platform==='darwin'?'darwin-arm64':'linux-x64';
+ const platform=process.platform+'-'+process.arch;
  const tools=fileURLToPath(new URL('../../runtime/deps/file-tools/'+platform,import.meta.url));
  // 联网搜索去 MCP 化：web_search/web_fetch 由 pi-web 扩展经 pi.registerTool 原生注册
  // （内核原生工具，不再经过 natsum_web MCP 服务）；natsum_host 内核工具通道保留。
@@ -87,12 +89,13 @@ try{
  if(data.reasoning_effort)args.push('--thinking',data.reasoning_effort);
  if(state.sessionFile)args.push('--session',state.sessionFile);
  if(instructions(data))args.push('--append-system-prompt',instructions(data));
- if(permission==='read-only')args.push('--tools','read,grep,find,ls,web_search,web_fetch');
+ if(permission==='read-only'&&!manual)args.push('--tools','read,grep,find,ls,web_search,web_fetch');
+ else if(process.env.NATSUM_FILE_TOOLS_ONLY==='1')args.push('--tools','+edit,+write,-bash');
  // Pi 会从历史声明恢复工具集。移除只读白名单不会自动恢复写入工具。
  // 用原生增量选项补回内置工具，保留插件和 MCP 的动态注册。
  else if(state.sessionFile)args.push('--tools','+bash,+edit,+write');
- child=spawn(process.execPath,args,{cwd:runtime.workspace,env:{...process.env,PATH:tools+':'+process.env.PATH,HOME:runtime.profile,PI_CODING_AGENT_DIR:runtime.profile,
-  NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:base,NATSUM_PI_INPUT_TAG:inputTag,NATSUM_PERMISSION:permission,
+ child=spawn(process.execPath,args,{cwd:runtime.workspace,env:{...process.env,PATH:tools+delimiter+process.env.PATH,HOME:runtime.profile,PI_CODING_AGENT_DIR:runtime.profile,
+  NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:base,NATSUM_PI_INPUT_TAG:inputTag,NATSUM_PERMISSION:permission,NATSUM_MANUAL_APPROVAL:manual?'1':'0',
   NATSUM_WORKSPACE:runtime.workspace,NATSUM_APPROVAL_PROMPTS:runtime.approvalPrompts?'1':'0',NATSUM_MAIN_REQUEST_CONTEXT_TOKENS:String(data.limits?.backendContextWindow??data.limits?.contextWindow??262144),PI_SKIP_VERSION_CHECK:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
  let sequence=0,buffer='';
  const pending=new Map();

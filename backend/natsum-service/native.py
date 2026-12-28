@@ -10,6 +10,7 @@ import secrets
 import shutil
 import signal
 import subprocess
+import host_process
 import sys
 import tempfile
 import threading
@@ -20,19 +21,19 @@ from urllib.parse import urlsplit, parse_qs
 from omlx import ModelError
 from native_usage import UsageObserver, context_measurements
 from kernel_mcp import KernelTools, NativeMcp, serve_rpc
+import file_approval
 
 ROOT = Path(__file__).resolve().parents[2]
 from kernel_install import PLATFORM
-CODEX_TRIPLE = "aarch64-apple-darwin" if sys.platform == "darwin" else "x86_64-unknown-linux-musl"
-LOOP_TRIPLE = "aarch64-apple-darwin" if sys.platform == "darwin" else "x86_64-unknown-linux-gnu"
+from host_platform import EXE, WINDOWS, CODEX_TRIPLE, LOOP_TRIPLE
 WORKERS = {
     "pi": ("Pi", "native-runner.mjs", "native-runner.mjs"),
     "zcode": ("ZCode", "runner.mjs", "../../runtime/deps/zcode/zcode.cjs"),
     "dsh": ("DSH", "runner.mjs", "../../runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"),
-    "opencode": ("OpenCode", "runner.mjs", "../../runtime/deps/opencode/opencode"),
-    "loop": ("Loop", "main.py", f"../../runtime/deps/loop/loop-{LOOP_TRIPLE}/loop"),
-    "codex": ("Codex CLI", "run.mjs", f"node_modules/@openai/codex-{PLATFORM}/vendor/{CODEX_TRIPLE}/bin/codex"),
-    "claude": ("Claude Code · SDK", "run.mjs", f"node_modules/@anthropic-ai/claude-agent-sdk-{PLATFORM}/claude"),
+    "opencode": ("OpenCode", "runner.mjs", "../../runtime/deps/opencode/opencode" + EXE),
+    "loop": ("Loop", "main.py", f"../../runtime/deps/loop/loop-{LOOP_TRIPLE}/loop" + EXE),
+    "codex": ("Codex CLI", "run.mjs", f"node_modules/@openai/codex-{PLATFORM}/vendor/{CODEX_TRIPLE}/bin/codex" + EXE),
+    "claude": ("Claude Code · SDK", "run.mjs", f"node_modules/@anthropic-ai/claude-agent-sdk-{PLATFORM}/claude" + EXE),
 }
 ROUTES = {"/v1/responses", "/v1/responses/compact", "/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"}
 
@@ -546,8 +547,12 @@ def runtime_context(server, session_id, permission, *, preset="standard", plan=F
     if branch:
         profile=profile/'branches'/hashlib.sha256(branch.encode()).hexdigest()[:32]
     profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # 旧全局开关不能覆盖会话授权。保留 approvalPrompts 作为当轮回执，
+    # 内核只在普通手动轮次有主动请求单次授权的能力。
+    manual = permission == "read-only" and not plan and prompts is True
     return {**({'branch':branch} if branch else {}),"sessionId": safe_id, "workspace": workspace, "profile": str(profile), "dataRoot": str(server.data_root or ROOT / "runtime"),
-            "permission": permission, "preset": preset, "planMode": plan, "approvalPrompts": bool(prompts),
+            "permission": "read-only" if plan else permission, "preset": preset, "planMode": plan,
+            "approvalPrompts": manual, "manualApproval": manual,
             **({'nativeProfileOwner':profile_owner} if profile_owner != safe_id else {}),
             **({'nativeSessionId':metadata['nativeSessionId'],'nativeExecutor':metadata.get('executor')}
                if same_kernel and metadata.get('nativeSessionId') else {}),
@@ -556,6 +561,7 @@ def runtime_context(server, session_id, permission, *, preset="standard", plan=F
 
 
 def start_native(bridge, request_id, active, payload, *, actor=False, profile=None):
+    sandbox_leases = []
     name, script, _ = WORKERS[active.executor]
     folder = ROOT / "backend" / ("natsum-" + active.executor)
     command = [sys.executable if script.endswith(".py") else shutil.which("node") or "node", str(folder / script)]
@@ -572,7 +578,10 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     # Native kernels retain their complete tool registry and permission scheduler.
     mcp = getattr(getattr(agent, "server", None), "mcp", None)
     server.native_mcp = bool(context)
-    server.kernel = NativeMcp(mcp, active) if context and mcp else None if context else KernelTools(agent) if agent is not None else None
+    if context:
+        server.kernel = NativeMcp(mcp, active) if mcp or file_approval.available(active) else None
+    else:
+        server.kernel = KernelTools(agent) if agent is not None else None
     server.kernel_path = "/kernel/" + secrets.token_urlsafe(32)
     server.usage = {}
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
@@ -584,14 +593,11 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     try:
         if context:
             web_script = ROOT / "backend/natsum-mcp/pi-web/native-server.mjs"
-            web_process = subprocess.Popen([shutil.which("node") or "node", str(web_script)], stdin=subprocess.DEVNULL,
+            web_process = host_process.spawn([shutil.which("node") or "node", str(web_script)], stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"]})
-            import selectors
-            with selectors.DefaultSelector() as selector:
-                selector.register(web_process.stdout, selectors.EVENT_READ)
-                if not selector.select(10):
-                    raise OSError("Native web MCP startup timed out")
+            if not host_process.readable(web_process.stdout, 10):
+                raise OSError("Native web MCP startup timed out")
             web_endpoint = json.loads(web_process.stdout.readline())["url"]
             endpoint = urlsplit(web_endpoint)
             if endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or not endpoint.port:
@@ -604,14 +610,12 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                 # 浏览器缓存按平台默认位置解析（HOME 指向会话 profile，缓存不在其下）。
                 browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(
                     Path.home() / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright"))
-                candidate = subprocess.Popen([shutil.which("node") or "node", str(tools_script)], stdin=subprocess.DEVNULL,
+                candidate = host_process.spawn([shutil.which("node") or "node", str(tools_script)], stdin=subprocess.DEVNULL,
                                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                              env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"],
                                                   "PLAYWRIGHT_BROWSERS_PATH": browsers})
-                with selectors.DefaultSelector() as selector:
-                    selector.register(candidate.stdout, selectors.EVENT_READ)
-                    if not selector.select(15):
-                        raise OSError("Native tools startup timed out")
+                if not host_process.readable(candidate.stdout, 15):
+                    raise OSError("Native tools startup timed out")
                 endpoints = json.loads(candidate.stdout.readline())
                 for key in ("browser", "computer"):
                     tools_endpoint = urlsplit(str(endpoints.get(key) or ""))
@@ -638,7 +642,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             # Original kernels create Unix sockets below TMPDIR. macOS limits
             # their complete path to 104 bytes; persistent profiles can be much
             # deeper. Keep only transient IPC in a short owned directory.
-            native_temporary = tempfile.mkdtemp(prefix="natsum-native-", dir="/tmp")
+            native_temporary = tempfile.mkdtemp(prefix="natsum-native-", dir=None if WINDOWS else "/tmp")
             env = {"HOME": temp, "TMPDIR": native_temporary, "PATH": os.pathsep.join([str(Path(shutil.which("node") or "/usr/bin/node").parent),
                     str(ROOT / "runtime/deps/file-tools" / PLATFORM), str(ROOT / "runtime/deps/file-tools"),
                     str(ROOT / "backend/natsum-codex/node_modules" / ("@openai/codex-" + PLATFORM) / "vendor" / CODEX_TRIPLE / "codex-path"),
@@ -663,6 +667,13 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                     if os.environ.get(key):
                         env[key] = os.environ[key]
             env["NATSUM_NATIVE_PROFILE"] = temp
+            if WINDOWS:
+                bash = ROOT / "runtime/deps/git/usr/bin/bash.exe"
+                if bash.is_file():
+                    env["CLAUDE_CODE_GIT_BASH_PATH"] = str(bash)
+                    env["SHELL"] = str(bash)
+                env['PATH'] = os.pathsep.join(part for part in env['PATH'].split(os.pathsep)
+                                              if part and not part.startswith('/'))
             # Native shells keep the user's Git identity/helper and SSH agent.
             # Only configuration paths/socket are inherited, never file contents.
             env['GIT_CONFIG_GLOBAL'] = os.environ.get('GIT_CONFIG_GLOBAL') or str(Path.home() / '.gitconfig')
@@ -690,11 +701,20 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             if sys.platform == "darwin":
                 env["NATSUM_PARENT_SANDBOX"] = "1"
             from native_sandbox import workspace_command
-            launch = workspace_command(command, active.executor, context, env) if context else sandbox(command)
-            proc = subprocess.Popen(launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            launch = workspace_command(command, active.executor, context, env, leases=sandbox_leases) if context else sandbox(command)
+            # The Codex shell normally implements reads as well. On Linux
+            # without namespaces use this turn's existing Workspace tools.
+            if active.executor=='codex' and env.get('NATSUM_FILE_TOOLS_ONLY')=='1':
+                server.kernel=NativeMcp(mcp,active,workspace_tools=True)
+                env["NATSUM_KERNEL_MCP_URL"]="http://" + server.host + server.kernel_path
+            proc = host_process.spawn(launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     cwd=work, env=env, start_new_session=True)
-            return NativeResources(proc, server, web_process, temp, context, native_temporary, tools_process=tools_process)
+            return NativeResources(proc, server, web_process, temp, context, native_temporary, tools_process=tools_process,
+                                   sandbox_leases=sandbox_leases)
     except BaseException:
+        if sandbox_leases:
+            from native_windows import release
+            release(sandbox_leases)
         if native_temporary:
             shutil.rmtree(native_temporary, ignore_errors=True)
         if web_process:
@@ -713,8 +733,9 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
 
 
 class NativeResources:
-    def __init__(self, process, server, web_process, profile, context, temporary=None, tools_process=None):
+    def __init__(self, process, server, web_process, profile, context, temporary=None, tools_process=None, sandbox_leases=None):
         self.process, self.server, self.web_process = process, server, web_process
+        self.sandbox_leases = sandbox_leases
         self.tools_process = tools_process
         self.profile, self.context = profile, context
         self.temporary = temporary
@@ -760,6 +781,13 @@ class NativeResources:
                             "modelOptionValues": getattr(active, "model_option_values", None),
                             "runtimeOptionMapsApplied": active.executor == "zcode" and bool(getattr(active, "native_model_config", None)),
                             "modelApiBasePath": "/v1beta" if api_type in ("google-generative-ai", "google-interactions") else "/v1"})
+        if runtime and file_approval.available(active) and payload.get("messages"):
+            # 指向现有 MCP 审批工具。命令行沙箱永不为单个目标授予整个目录。
+            rule = {"role": "system", "content": (
+                "Use native tools in the workspace. For changes outside it, use the natsum_host "
+                "request_file_change tool with one exact absolute path per request. "
+                "Do not retry outside changes with an unrestricted shell.")}
+            payload = {**payload, "messages": [rule, *payload["messages"]]}
         return {**payload, "requestId": request_id, "limits": active.model_limits,
                 "nativeHooks": getattr(active, "native_hooks", {}),
                 "runtime": runtime}
@@ -773,7 +801,7 @@ class NativeResources:
         # Every owned CLI is launched in its own group. Its detached native jobs
         # live until this explicit owner teardown, never a turn's finally block.
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
+            host_process.stop_group(proc)
         except ProcessLookupError:
             pass
         except PermissionError:
@@ -783,7 +811,7 @@ class NativeResources:
         try:
             proc.wait(timeout=2)
         except subprocess.TimeoutExpired:
-            try: os.killpg(proc.pid, signal.SIGKILL)
+            try: host_process.stop_group(proc, force=True)
             except ProcessLookupError: pass
             except PermissionError:
                 if proc.poll() is None:proc.kill()
@@ -793,6 +821,9 @@ class NativeResources:
             except OSError: pass
         if proc.stdout:
             proc.stdout.close()
+        if self.sandbox_leases:
+            from native_windows import release
+            release(self.sandbox_leases)
         if self.web_process:
             self.web_process.terminate()
             try: self.web_process.wait(timeout=3)

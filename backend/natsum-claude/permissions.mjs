@@ -1,13 +1,12 @@
-// DSH-style policy for the Claude Agent SDK: the Natsum permission mode is the
-// sandbox. Operations inside it run silently; confirmation dialogs are opt-in via
-// runtime.approvalPrompts. Operations outside it are denied with a reason the
-// model can adapt to, never as a silent success.
+// Claude native modes remain authoritative. Manual confirmation can approve
+// a single action, never exit a plan or grant a session-wide exception.
 import {basename,dirname,isAbsolute,join} from 'node:path';
-import {choosePermission,elicit,question,workspacePath} from '../native-runtime.mjs';
+import {choosePermission,elicit,hostFileApproval,manualApproval,question,spawnGuarded,workspacePath} from '../native-runtime.mjs';
 const WRITE_TOOLS=new Set(['Write','Edit','MultiEdit','NotebookEdit']);
 const TEAM_TOOLS=['Agent','Task','TeamCreate','TeamDelete','SendMessage'];
 const READ_TOOLS=['Read','Glob','Grep','AskUserQuestion'];
-const EDIT_REQUESTS=[...WRITE_TOOLS,'Bash','PowerShell','EnterWorktree','ExitWorktree'];
+const COMMAND_TOOLS=['Bash','PowerShell','EnterWorktree','ExitWorktree'];
+const EDIT_REQUESTS=[...WRITE_TOOLS,...COMMAND_TOOLS];
 // The SDK may enter Plan in the middle of an ordinary turn. Its canUseTool
 // callback still points at the original runtime object. A native status may
 // narrow that grant and later restore it, but can never widen the initial one.
@@ -25,19 +24,24 @@ function authority(runtime){
 // 不能借用 plan，否则普通提问会触发写计划和远端 Auto 分类器。
 export function sdkPermissions(runtime,nativeHooks){
  const mode=authority(runtime),readonly=mode==='read-only',teams=runtime.teamEnabled!==false;
+ const manual=manualApproval(runtime);
+ const filesOnly=process.env.NATSUM_FILE_TOOLS_ONLY==='1';
  // SDK acceptEdits can admit a call without canUseTool. Apply the workspace
  // boundary in the SDK itself and keep requested confirmations as native rules.
  const options={
+  ...(process.platform==='win32'&&process.env.NATSUM_WINDOWS_SANDBOX_PREFIX?{
+   spawnClaudeCodeProcess:({command,args,cwd,env,signal})=>spawnGuarded(command,args,{cwd,env,signal,stdio:['pipe','pipe','ignore']})
+  }:{}),
   permissionMode:runtime.planMode?'plan':readonly?'default':mode==='danger-full-access'?'bypassPermissions':'acceptEdits',
   allowDangerouslySkipPermissions:mode==='danger-full-access',
   settings:{useAutoModeDuringPlan:false,...(nativeHooks&&Object.keys(nativeHooks).length?{hooks:nativeHooks}:{}),
-   ...(mode==='workspace-write'?{permissions:{blockWritesOutsideWorkingDirectories:true,
-      ...(runtime.approvalPrompts?{ask:EDIT_REQUESTS}:{})}}:{})},
-  disallowedTools:['WebSearch',...(!teams?TEAM_TOOLS:[]),...(readonly&&!runtime.planMode?EDIT_REQUESTS:[])],
+   ...(mode==='workspace-write'||manual?{permissions:{blockWritesOutsideWorkingDirectories:true,
+      ...(manual?{ask:EDIT_REQUESTS}:filesOnly?{ask:[...WRITE_TOOLS]}:{})}}:{})},
+  disallowedTools:['WebSearch',...(!teams?TEAM_TOOLS:[]),...(readonly&&!runtime.planMode&&!manual?EDIT_REQUESTS:filesOnly?COMMAND_TOOLS:[])],
   canUseTool:(name,args,context)=>nativePermission(name,args,context,runtime),
   onElicitation:(request,{signal})=>elicit(request.message,request.requestedSchema,request,{signal}),
  };
- if(readonly&&!runtime.planMode){
+ if(readonly&&!runtime.planMode&&!manual){
   if(runtime.parentWorkflowSession)return {...options,tools:READ_TOOLS,mcpServers:{},strictMcpConfig:true};
   options.tools=[...READ_TOOLS,'ToolSearch','LSP','ListMcpResourcesTool','ReadMcpResourceTool',
    'TaskGet','TaskList','TaskOutput',...(teams?TEAM_TOOLS:[])];
@@ -46,7 +50,7 @@ export function sdkPermissions(runtime,nativeHooks){
 }
 export async function nativePermission(name,args,context,runtime={}){
  const mode=authority(runtime);
- const prompts=runtime.approvalPrompts===true;
+ const manual=manualApproval(runtime)&&!activePlans.has(runtime);
  const allow=(classification='user_temporary',updatedPermissions)=>({behavior:'allow',updatedInput:args,toolUseID:context.toolUseID,decisionClassification:classification,...(updatedPermissions?{updatedPermissions}:{})});
  const deny=(message,interrupt=false)=>({behavior:'deny',message,toolUseID:context.toolUseID,decisionClassification:'user_reject',...(interrupt?{interrupt:true}:{})});
  const interaction={signal:context.signal};
@@ -72,8 +76,9 @@ export async function nativePermission(name,args,context,runtime={}){
  }
  if(runtime.teamEnabled===false&&TEAM_TOOLS.includes(name))return deny('Agent teams are disabled');
  if(mode==='danger-full-access')return allow('config');
+ if(process.env.NATSUM_FILE_TOOLS_ONLY==='1'&&COMMAND_TOOLS.includes(name))return deny('Command unavailable without a filesystem sandbox');
  const path=args?.file_path??args?.path??args?.notebook_path;
- if(mode==='read-only'){
+ if(mode==='read-only'&&!manual){
   // A workspace ask rule survives EnterPlanMode. The SDK still needs its
   // private plan document, and only ExitPlanMode asks to approve the plan.
   if((runtime.planMode||activePlans.has(runtime))&&runtime.profile&&WRITE_TOOLS.has(name)&&
@@ -81,21 +86,17 @@ export async function nativePermission(name,args,context,runtime={}){
      /^[\w-]+\.md$/.test(basename(path))&&await workspacePath(runtime.profile,path))return allow('config');
   if(EDIT_REQUESTS.includes(name))return deny('This Natsum session is read-only');
   if(!name.startsWith('mcp__')||name.startsWith('mcp__natsum_web__'))return allow('config');
-  if(!prompts)return deny('This MCP tool needs explicit permission in a read-only session');
+  return deny('This MCP tool needs explicit permission in a read-only session');
  }
- if(WRITE_TOOLS.has(name)&&!await workspacePath(runtime.workspace,path))return deny('Outside the authorized Natsum workspace');
- if(prompts){
-  // Never turn a tool confirmation into a mode change, an additional root
-  // or a permanent write to project/user settings. Preserve valid native
-  // session rules verbatim, or omit the complete suggestion as a unit.
-  const proposed=context.suggestions??[];
-  const suggestions=mode==='workspace-write'&&proposed.every(s=>s.destination==='session'&&
-   s.type==='addRules'&&s.behavior==='allow'&&s.rules?.length&&s.rules.every(rule=>rule.toolName===name))?proposed:[];
+ if(WRITE_TOOLS.has(name)&&!await workspacePath(runtime.workspace,path))return deny('Outside the workspace. Request one exact file change with natsum_host request_file_change.');
+ if(hostFileApproval(name)||name.startsWith('mcp__natsum_web__'))return allow('config');
+ if(READ_TOOLS.includes(name)&&!context.blockedPath)return allow('config');
+ if(manual||context.blockedPath||name.startsWith('mcp__')||
+    (['Bash','PowerShell'].includes(name)&&process.env.NATSUM_WORKSPACE_SANDBOX!=='1')){
   const decision=await choosePermission({id:context.toolUseID,name,summary:context.decisionReason??name,
-   preview:{input:args,blockedPath:context.blockedPath,suggestions},
-   options:[{id:'allow_once',label:'允许本次'},...(suggestions.length?[{id:'allow_native_suggestions',label:'允许并采用原生权限建议'}]:[]),{id:'deny',label:'拒绝'},{id:'cancel',label:'取消当前执行'}]},interaction);
+   preview:{input:args,blockedPath:context.blockedPath},
+   options:[{id:'allow_once',label:'允许本次'},{id:'deny',label:'拒绝'},{id:'cancel',label:'取消当前执行'}]},interaction);
   if(decision==='allow_once')return allow();
-  if(decision==='allow_native_suggestions')return allow('user_permanent',suggestions);
   return decision===undefined||decision==='cancel'?deny('用户取消此操作',true):deny('用户拒绝此操作');
  }
  return allow('config');

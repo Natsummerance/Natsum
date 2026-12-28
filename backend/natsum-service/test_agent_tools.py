@@ -74,10 +74,10 @@ class LocalToolsTest(unittest.TestCase):
         initial = modes.change(get)
         self.assertEqual([o["value"] for o in initial["permissionCatalog"]["options"]],
                          ["read-only", "workspace-write", "danger-full-access"])
-        self.assertEqual(initial["permissions"]["currentValue"], "read-only")
-        prefs = {"defaultPermission": "workspace-write"}
-        self.assertEqual(modes.change(get,prefs)["permissions"]["currentValue"], "read-only")
-        self.assertEqual(modes.change({**get,"sessionId":"new"},prefs)["permissions"]["currentValue"], "workspace-write")
+        self.assertEqual(initial["permissions"]["currentValue"], "workspace-write")
+        prefs = {"defaultPermission": "read-only"}
+        self.assertEqual(modes.change(get,prefs)["permissions"]["currentValue"], "workspace-write")
+        self.assertEqual(modes.change({**get,"sessionId":"new"},prefs)["permissions"]["currentValue"], "read-only")
         for invalid in ["selected","text","auto-edit"]:
             with self.assertRaises(ModelError):
                 modes.change({**get,"op":"permission","value":invalid})
@@ -135,7 +135,7 @@ class LocalToolsTest(unittest.TestCase):
         task = {"kind":"chat"}
         modes.apply({"executor":"codex","sessionId":"s", "modeRevision":state["revision"], "messages":[{"role":"user","content":"plan"}]},self.ws,task=task)
         self.assertEqual(task, {"kind":"plan","planRevision":state["revision"],"modeRevision":state["revision"],
-                                "planActive":True,"permission":"read-only","teamEnabled":True,"sessionId":"s",
+                                "planActive":True,"permission":"read-only","manualApproval":False,"teamEnabled":True,"sessionId":"s",
                                 "preset":"standard","requirements":["planMode","nativePlan"]})
         self.assertNotIn("write_file", self.agent(task["permission"],maxDepth=0).by_name)
         self.assertNotIn("delegate_tasks", self.active.agent.by_name)
@@ -146,8 +146,8 @@ class LocalToolsTest(unittest.TestCase):
 
     def test_rejection_replay_and_auto_edit(self):
         call = {"name":"write_file","arguments":json.dumps({"path":"a","content":"42"})}
-        # 弹窗是 approvalPrompts 的 opt-in 行为；本测试验证拒绝路径，必须显式开启。
-        agent = self.agent(approvalPrompts=True)
+        self.active.runtime_context={"manualApproval": True}
+        agent = self.agent("read-only")
         def respond(event):
             if event["kind"] == "approval":
                 args = {"requestId":event["requestId"], "id":event["id"], "allow":False}
@@ -162,7 +162,7 @@ class LocalToolsTest(unittest.TestCase):
         self.assertIn("error",json.loads(agent.execute(call)))
         self.assertEqual(sum(e["kind"]=="approval" for e in self.emitted),1)
         self.assertFalse((self.root / "a").exists())
-        self.assertTrue(json.loads(self.agent("danger-full-access").execute(call))["created"])
+        self.assertTrue(json.loads(self.agent("workspace-write",approvalPrompts=True).execute(call))["created"])
         self.assertEqual((self.root / "a").read_text(),"42")
 
     def test_autonomous_reads_followup_and_usage(self):

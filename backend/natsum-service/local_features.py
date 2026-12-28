@@ -2,6 +2,7 @@
 import os
 import json
 import re
+import sys
 from pathlib import Path
 from uuid import uuid4
 from service_worker import ServiceWorker
@@ -39,7 +40,13 @@ class LocalFeatures(ServiceWorker):
         root=Path(__file__).resolve().parents[2]
         profile=Path(profile)/"features"
         profile.mkdir(parents=True,exist_ok=True,mode=0o700)
-        env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","TMPDIR","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","WSL_DISTRO_NAME","NATSUM_VOICE_STUDIO_ORIGIN","SSH_AUTH_SOCK","GIT_SSH","GIT_SSH_COMMAND","GNUPGHOME")}
+        env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","TMPDIR","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","WSL_DISTRO_NAME","NATSUM_VOICE_STUDIO_ORIGIN","SSH_AUTH_SOCK","GIT_SSH","GIT_SSH_COMMAND","GNUPGHOME",
+                                                        "NATSUM_GIT","NATSUM_NODE","SHELL","GIT_EXEC_PATH","GIT_TEMPLATE_DIR",
+                                                        "SSL_CERT_FILE","SSL_CERT_DIR","GIT_SSL_CAINFO","NODE_EXTRA_CA_CERTS")}
+        # 系统文件入口可直接复用当前应用的解释器，无需用户安装 Python 或配置 PATH。
+        env['NATSUM_PYTHON']=sys.executable
+        if env.get('NATSUM_GIT'):
+            env['GLOOM_GIT_BINARY']=env['NATSUM_GIT']
         # ESM imports run before services-jsonl can set HOME. Give them the
         # owned profile up front, even for Linux users without a passwd entry.
         env.update(HOME=str(profile),NATSUM_AUX_ROOT=str(profile),GLOOM_DATA_BASE_DIR=str(profile),

@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import sqlite3
@@ -17,7 +18,38 @@ import queue
 import time
 from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
-LOOP = ROOT / 'runtime/deps/loop' / ('loop-aarch64-apple-darwin/loop' if sys.platform == 'darwin' else 'loop-x86_64-unknown-linux-gnu/loop')
+sys.path.insert(0, str(ROOT / 'backend/natsum-service'))
+from host_platform import EXE, LOOP_TRIPLE, WINDOWS
+LOOP = ROOT / 'runtime/deps/loop' / f'loop-{LOOP_TRIPLE}' / ('loop' + EXE)
+
+
+def runtime_failure(method, transport, status, tail):
+    """Report the failed RPC and known native diagnostics without leaking stderr."""
+    details = bytes(tail).decode('utf-8', errors='replace').lower()
+    reasons = (
+        ('runtime files must be private', '运行目录所有者或权限不匹配'),
+        ('shutdown signal handlers', '无法注册控制台关闭事件'),
+        ('already owns the session database', '会话数据库正在使用'),
+        ('runtime is already running', '当前配置已有运行实例'),
+        ('could not take the runtime lock', '无法锁定运行目录'),
+        ('could not open the event log', '无法打开事件日志'),
+        ('could not start the runtime', '会话存储初始化失败'),
+        ('unable to open database file', '无法打开会话数据库'),
+        ('database is locked', '会话数据库正在使用'),
+        ('access is denied', '访问被拒绝'),
+        ('permission denied', '访问被拒绝'),
+        ('panicked at', '内核异常退出'),
+        ('stack overflow', '内核栈空间不足'),
+    )
+    parts = [method, next((text for marker,text in reasons if marker in details), transport)]
+    match = re.search(r'\bos error (\d{1,10})\b', details)
+    if match:
+        parts.append('OS '+match[1])
+    if status is not None:
+        code = f'0x{status & 0xffffffff:08X}' if WINDOWS and (status<0 or status>=0x80000000) else str(status)
+        parts.append('退出码 '+code)
+    return 'Loop 连接中断（'+'，'.join(parts)+'）'
+
 
 _request_id=None
 _turn_cancelled=False
@@ -246,8 +278,33 @@ def permission_mode(runtime):
     if runtime.get('permission') == 'danger-full-access':
         return 'full-access'
     if runtime.get('permission') == 'workspace-write':
-        return 'ask' if runtime.get('approvalPrompts') else 'accept-edits'
+        return 'accept-edits'
+    if runtime.get('manualApproval') is True and runtime.get('permission')=='read-only' and not runtime.get('parentWorkflowSession'):
+        return 'ask'
     return 'read-only'
+
+
+def workspace_target(workspace, target):
+    """Loop may recognize a parent Git root. Preserve the selected project."""
+    if not isinstance(target,str) or not target.strip() or '\0' in target or target.startswith('~'):
+        return False
+    try:
+        path=Path(target)
+        if '..' in path.parts:
+            return False
+        if WINDOWS and (target.startswith(('\\','/')) or path.drive and not path.is_absolute()
+                        or any(os.path.isreserved(p) if hasattr(os.path,'isreserved') else
+                               ':' in p or p.endswith((' ','.')) or Path(p).is_reserved()
+                               for p in path.parts if p!=path.anchor)):
+            return False
+        resolved=(workspace/path).resolve()
+        if resolved==workspace or not resolved.is_relative_to(workspace):
+            return False
+        if resolved.is_file() and resolved.stat().st_nlink>1:
+            return False
+        return not resolved.is_dir()
+    except (OSError,ValueError,RuntimeError):
+        return False
 
 
 def sync_permission(rpc, session, permission, *, opening):
@@ -283,7 +340,11 @@ def run(data):
     if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or parsed.path != '/v1' or not parsed.port or not key:
         raise ValueError('Invalid Natsum relay')
     # 工作区权限保留 Loop 的目录边界。关闭逐项编辑提示不等于授予 full-access。
-    permission=permission_mode(runtime)
+    requested=permission_mode(runtime)
+    files_only=os.environ.get('NATSUM_FILE_TOOLS_ONLY')=='1'
+    # In the absence of a filesystem sandbox the native accept-edits gate
+    # can silently expand to a parent Git project. Ask our bridge every time.
+    permission='ask' if files_only and requested=='accept-edits' else requested
     settings = {'defaultThinkingLevel':data.get('reasoning_effort','high'), 'defaultProjectTrust':'ask',
                 'tracing':{'enabled':False}, 'providers':[{'id':'natsum','name':'Natsum','baseUrl':base}],
                 'permissionMode':permission, 'compaction':{'enabled':True}}
@@ -302,6 +363,8 @@ def run(data):
     # 服务缺席（无对应端点环境变量）时静默跳过，不阻断会话启动。
     if runtime.get('teamEnabled') is False:
         settings['toolPermissions']={'subagent':'deny'}
+    if files_only:
+        settings.setdefault('toolPermissions',{})['bash']='deny'
     settings['mcpServers']={name:{'url':os.environ[key]} for name,key in (('natsum_web','NATSUM_WEB_MCP_URL'),('natsum_host','NATSUM_KERNEL_MCP_URL'),('natsum_browser','NATSUM_BROWSER_MCP_URL'),('natsum_computer','NATSUM_COMPUTER_MCP_URL')) if os.environ.get(key)}
     (agent/'settings.json').write_text(json.dumps(settings))
     limits=data.get('limits') or {}
@@ -309,14 +372,33 @@ def run(data):
       'models':[{'id':data['model'],'reasoning':True,'contextWindow':limits.get('contextWindow',262144),'maxTokens':data.get('max_tokens') or limits.get('maxOutputTokens',65536)}]}]}))
     state_file=profile/'session.json'
     state=json.loads(state_file.read_text()) if state_file.exists() else {}
-    socket_dir=Path(os.environ.get('NATSUM_LOOP_SOCKET_DIR') or
-                    '/tmp/natsum-loop-'+str(os.getuid())+'-'+hashlib.sha256(str(profile).encode()).hexdigest()[:20])
-    socket_dir.mkdir(mode=0o700,exist_ok=True)
-    if socket_dir.is_symlink() or socket_dir.stat().st_uid!=os.getuid():raise ValueError('Unsafe Loop socket directory')
-    sock_path=str(socket_dir/'runtime.sock')
+    # Windows uses Loop Wire on inherited pipes. No listener, token or
+    # filesystem socket is exposed to a second Windows user.
+    sock_path='-'
+    if not WINDOWS:
+        socket_dir=Path(os.environ.get('NATSUM_LOOP_SOCKET_DIR') or
+                        '/tmp/natsum-loop-'+str(os.getuid())+'-'+hashlib.sha256(str(profile).encode()).hexdigest()[:20])
+        socket_dir.mkdir(mode=0o700,exist_ok=True)
+        if socket_dir.is_symlink() or socket_dir.stat().st_uid!=os.getuid():raise ValueError('Unsafe Loop socket directory')
+        sock_path=str(socket_dir/'runtime.sock')
     env={**os.environ,'HOME':str(profile),'LOOP_CODING_AGENT_DIR':str(agent),
          'LOOP_CODING_AGENT_SESSION_DIR':str(session_dir),'NATSUM_OPENAI_API_KEY':key}
-    proc=subprocess.Popen([str(LOOP),'--cwd',str(workspace),'--provider','natsum','--model',data['model'],'runtime','start','--socket',sock_path,'--permission-mode',permission],cwd=workspace,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    # Loop 构造本地 HTTP MCP 客户端时也初始化 TLS。精简 Linux 镜像
+    # 可能没有根证书，优先尊重已有的系统配置，再使用随 Git 分发的证书。
+    if sys.platform=='linux' and not env.get('SSL_CERT_FILE'):
+        ca=ROOT/'runtime/deps/git/ssl/cacert.pem'
+        if ca.is_file():
+            import ssl
+            if not ssl.create_default_context().cert_store_stats()['x509_ca']:
+                env['SSL_CERT_FILE']=str(ca)
+    # A project can be nested inside a larger Git checkout. The GUI grants
+    # this directory only, even when Loop discovers a parent .git directory.
+    if WINDOWS:env['NATSUM_LOOP_WORKSPACE']=str(workspace)
+    io_mode=subprocess.PIPE if WINDOWS else subprocess.DEVNULL
+    proc=subprocess.Popen([str(LOOP),'--cwd',str(workspace),'--provider','natsum','--model',data['model'],
+        'runtime','start','--socket',sock_path,'--permission-mode',permission],cwd=workspace,env=env,
+        stdin=io_mode,stdout=io_mode,stderr=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
     # 长任务需持续排空 stderr，保留启动失败时的一小段信息即可。
     startup_error=bytearray()
     def drain_stderr():
@@ -325,9 +407,14 @@ def run(data):
                 startup_error.extend(block)
                 del startup_error[:-2400]
     drain=threading.Thread(target=drain_stderr,daemon=True);drain.start()
-    sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+    sock=None if WINDOWS else socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
     stream=None;session=None;sequence=0
-    def send(value):sock.sendall((json.dumps({'jsonrpc':'2.0',**value})+'\n').encode())
+    def send(value):
+        frame=(json.dumps({'jsonrpc':'2.0',**value})+'\n').encode()
+        if sock is not None:sock.sendall(frame)
+        else:
+            proc.stdin.write(frame)
+            proc.stdin.flush()
     tools={};children={};child_logs={};tool_lock=threading.RLock()
     def interact(p,owner):
         kind=p.get('kind')
@@ -355,20 +442,29 @@ def run(data):
             matching=[(ident,row) for ident,row in tools.copy().items() if row.get('name')==name or plan and row.get('name')=='exit_plan']
             call_id,row=matching[0] if len(matching)==1 else (call.get('id') or p.get('id'),{})
             p={**p,'name':row.get('name') or name,'preview':{'rawInput':row.get('input') or call.get('raw_input'),'detail':detail},'callId':call_id}
+            if p['name']=='bash' and files_only:
+                return {'outcome':'rejected','reason':'Shell unavailable without a filesystem sandbox'}
+            if not plan and permission in ('ask','accept-edits'):
+                # 原生 accept-edits 默认仍询问每一条命令。只有工作区进程的文件
+                # 写入边界已真正生效才自动回应，永不把本次确认升级为会话授权。
+                options=[o for o in options if o.get('native_id') in ('accept','reject')]
+                p={**p,'options':options}
+                if (p['name']=='bash' and permission=='accept-edits'
+                        and os.environ.get('NATSUM_WORKSPACE_SANDBOX')=='1'
+                        and any(o['native_id']=='accept' for o in options)):
+                    return {'outcome':'selected','native_id':'accept'}
             if permission!='full-access' and p['name'] in ('write','edit'):
                 # Use the original tool arguments, never the path abbreviated in a
                 # translated approval title. Ambiguous parallel calls fail closed.
                 raw=p['preview']['rawInput']
                 target=raw.get('path') if isinstance(raw,dict) else None
-                try:
-                    allowed=(permission in ('ask','accept-edits') and isinstance(target,str)
-                             and target.strip() and (workspace/Path(target).expanduser()).resolve().is_relative_to(workspace))
-                except (OSError,ValueError,RuntimeError):
-                    allowed=False
+                allowed=permission in ('ask','accept-edits') and workspace_target(workspace,target)
                 if not allowed:
                     if any(o.get('native_id')=='reject' for o in options):
                         return {'outcome':'selected','native_id':'reject'}
                     return {'outcome':'rejected','reason':'Outside the authorized Natsum workspace'}
+                if files_only and requested=='accept-edits' and any(o.get('native_id')=='accept' for o in options):
+                    return {'outcome':'selected','native_id':'accept'}
             q={'id':'decision','question':call.get('title') or name or 'Loop',
                'options':[{'id':o['native_id'],'label':o['label']} for o in options],
                'detail':detail,'allowFreeText':plan}
@@ -450,7 +546,17 @@ def run(data):
     original_send=send
     def send(frame):
         with send_lock:original_send(frame)
+    transport_issue='内核关闭了通信通道'
+    def disconnected(method):
+        # With inherited Windows pipes there is no separate socket bootstrap.
+        # EOF can precede process exit and the stderr reader by a scheduling tick.
+        if proc.poll() is None:
+            try:proc.wait(timeout=.25)
+            except subprocess.TimeoutExpired:pass
+        if proc.returncode is not None:drain.join(timeout=.25)
+        return ValueError(runtime_failure(method,transport_issue,proc.returncode,startup_error))
     def reader():
+        nonlocal transport_issue
         try:
             while not stopped.is_set():
                 raw=stream.readline()
@@ -468,11 +574,14 @@ def run(data):
                 else:
                     with rpc_lock:slot=pending.get(frame.get('id'))
                     if slot:slot.put(frame)
-        except (OSError,ValueError):return
+        except OSError as error:
+            transport_issue='读取失败，OS '+str(getattr(error,'winerror',None) or error.errno)
+        except ValueError:
+            transport_issue='内核响应格式无效'
         finally:
             with rpc_lock:
                 stopped.set()
-                for slot in pending.values():slot.put({'error':{'message':'Loop Runtime disconnected'}})
+                for slot in pending.values():slot.put(None)
             input_queue.put(None)
     def rpc(method,params):
         nonlocal sequence,submitted
@@ -480,7 +589,7 @@ def run(data):
         foreground=method in ('session/prompt','session/compact')
         changing=method=='session/skill' or method=='workspace/trust' and 'trusted' in params
         with rpc_lock:
-            if stopped.is_set():raise ValueError('Loop Runtime disconnected')
+            if stopped.is_set():raise disconnected(method)
             sequence+=1;request_id=sequence;pending[request_id]=slot
         try:
             frame={'id':request_id,'method':method,'params':params}
@@ -490,9 +599,18 @@ def run(data):
                     send(frame)
                     submitted=foreground
             else:send(frame)
-            frame=slot.get()
+            try:
+                # A failing native MCP bootstrap can terminate a single Rust
+                # worker while leaving the runtime and its socket alive.
+                bootstrap=method in ('initialize','session/new','session/load')
+                frame=slot.get(timeout=45 if bootstrap else None)
+            except queue.Empty:
+                raise ValueError('Loop 初始化未完成，请检查本地 MCP 服务') from None
+            if frame is None:raise disconnected(method)
             if frame.get('error'):raise ValueError(frame['error'].get('message','Loop Runtime request failed'))
             return frame.get('result')
+        except (BrokenPipeError,ConnectionResetError):
+            raise disconnected(method) from None
         finally:
             if foreground:
                 with turn_lock:submitted=False
@@ -653,15 +771,18 @@ def run(data):
         raise SystemExit(128+signum)
     try:
         if actor:threading.Thread(target=input_reader,daemon=True).start()
-        for _ in range(200):
-            try:sock.connect(sock_path);break
-            except (FileNotFoundError,ConnectionRefusedError):
-                if proc.poll() is not None:
-                    drain.join(timeout=.5)
-                    raise ValueError('Loop Runtime startup failed: '+startup_error.decode(errors='replace')[-1200:])
-                time.sleep(.05)
-        else:raise ValueError('Loop Runtime startup timed out')
-        stream=sock.makefile('rb')
+        if sock is None:
+            stream=proc.stdout
+        else:
+            for _ in range(200):
+                try:sock.connect(sock_path);break
+                except (FileNotFoundError,ConnectionRefusedError):
+                    if proc.poll() is not None:
+                        drain.join(timeout=.5)
+                        raise ValueError('Loop Runtime startup failed: '+startup_error.decode(errors='replace')[-1200:])
+                    time.sleep(.05)
+            else:raise ValueError('Loop Runtime startup timed out')
+            stream=sock.makefile('rb')
         threading.Thread(target=reader,daemon=True).start()
         # 没有 interact 协商时 Loop 会永久保留待批请求而不发 host/interact。
         initial=rpc('initialize',{'protocol_version':1,'client_info':{'name':'Natsum','version':'0.2.0'},'client_capabilities':{'interact':True}})
@@ -698,7 +819,7 @@ def run(data):
                 turn_open=True
             _visible_text='';used_prompt=False;local_control=False
             try:
-                if permission_mode(data.get('runtime') or {})!=permission:
+                if permission_mode(data.get('runtime') or {})!=requested:
                     raise ValueError('Loop 权限已变更，请重新连接本会话')
                 if not opened and not _turn_cancelled:
                     sync_permission(rpc,session,permission,opening=False)
@@ -766,18 +887,24 @@ def run(data):
     finally:
         stopped.set()
         for sig,handler in previous.items():signal.signal(sig,handler)
-        try:sock.shutdown(socket.SHUT_RDWR)
-        except OSError:pass
-        if stream:stream.close()
-        sock.close()
-        proc.terminate()
+        if sock is None:
+            # EOF lets Loop cancel its workers and flush the native session.
+            try:proc.stdin.close()
+            except OSError:pass
+        else:
+            try:sock.shutdown(socket.SHUT_RDWR)
+            except OSError:pass
+            sock.close()
+            proc.terminate()
         try:proc.wait(timeout=3)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        if stream:stream.close()
         drain.join(timeout=.5)
-        try:Path(sock_path).unlink()
-        except FileNotFoundError:pass
-        try:socket_dir.rmdir()
-        except OSError:pass
+        if sock is not None:
+            try:Path(sock_path).unlink()
+            except FileNotFoundError:pass
+            try:socket_dir.rmdir()
+            except OSError:pass
         if isolated is not None:isolated.cleanup()
 
 def main():

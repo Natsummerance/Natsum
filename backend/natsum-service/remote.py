@@ -7,10 +7,12 @@ remote-control protocol is reimplemented here.
 import json
 import hmac
 import os
+import host_fs as fs
 from pathlib import Path
 import secrets
 import socket
 import subprocess
+import host_process
 import threading
 from urllib.parse import urlsplit
 from deeksuck_auth import AuthError
@@ -116,9 +118,9 @@ class RemoteBinding:
         root.mkdir(parents=True,exist_ok=True,mode=0o700)
         path=root/'install-id'
         try:
-            descriptor=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            descriptor=fs.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600)
         except FileExistsError:
-            if path.is_symlink() or path.stat().st_mode & 0o077:raise ValueError('Invalid installation identity permissions')
+            if not fs.private_file(path):raise ValueError('Invalid installation identity permissions')
             return path.read_text().strip()
         identity=secrets.token_urlsafe(24)
         with os.fdopen(descriptor,'w') as stream:stream.write(identity+'\n')
@@ -135,7 +137,7 @@ class RemoteBinding:
         registration=None
         published=False
         try:
-            binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel/chisel'))
+            binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel'/('chisel.exe' if fs.WINDOWS else 'chisel')))
             if not binary.is_file():raise ModelError(503,'remote_runtime_missing','远控运行组件尚未准备')
             registration,_=account._request('POST','/api/harness/devices/register',
                 {'installId':self._install_id(),'name':self.info['deviceName'],'localPort':self.server.server_port},
@@ -163,7 +165,7 @@ class RemoteBinding:
                 command=[str(binary),'client','--keepalive','20s']
                 if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
                 command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
-                self.process=subprocess.Popen(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                self.process=host_process.spawn(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
                                               text=True,start_new_session=True)
                 self.registration=(account,row,registration)
                 self.info.update(deviceId=device,pocketUrl=url,reason='正在连接 DeekSuck Pocket')

@@ -5,6 +5,7 @@ import threading
 from tool_wire import Round, request_stream
 from omlx import ModelError
 import codex_responses
+import file_approval
 
 
 class NativeMcp:
@@ -13,9 +14,22 @@ class NativeMcp:
     This adapter never changes the kernel's built-in registry or model requests.
     Native permission callbacks remain responsible for admitting each tool call.
     """
-    def __init__(self, bridge, active):
+    def __init__(self, bridge, active, *, workspace_tools=False):
         self.bridge, self.active = bridge, active
+        self.workspace_tools = workspace_tools
         self.actor = None
+
+    def current(self):
+        if self.actor is None:
+            return self.active
+        if self.actor.closing.is_set():
+            return None
+        if hasattr(self.actor, "file_owner"):
+            return self.actor.file_owner()
+        try:
+            return self.actor.lookup()[0]
+        except KeyError:
+            return None
 
     def rpc(self, req):
         if not isinstance(req, dict) or req.get("jsonrpc") != "2.0":
@@ -29,14 +43,30 @@ class NativeMcp:
                       "capabilities": {"tools": {"listChanged": False}},
                       "serverInfo": {"name": "natsum-host", "version": "1.0"}}
         elif method == "tools/list":
-            result = {"tools": self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
+            result = {"tools": [] if self.bridge is None else self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
                                   "inputSchema": f["parameters"]}
                                  for item in self.bridge.tools() for f in [item["function"]]]}
+            if file_approval.available(self.active):
+                result["tools"] = [*result["tools"], file_approval.TOOL]
+            if self.workspace_tools:
+                result["tools"] = [*result["tools"], *file_approval.workspace_tools(self.active)]
         elif method == "tools/call":
             cancelled = self.actor.closing if self.actor is not None else self.active.cancelled
             if cancelled.is_set():
                 raise ValueError("request cancelled")
             name, arguments = params.get("name"), params.get("arguments", {})
+            if name == file_approval.TOOL["name"] or self.workspace_tools and isinstance(name,str) and name in file_approval.WORKSPACE_TOOLS:
+                try:
+                    if name == file_approval.TOOL["name"]:
+                        value = file_approval.request_change(self.current(), arguments, self.current)
+                    else:
+                        value = file_approval.workspace_call(self.current(), name, arguments, self.current)
+                    result = {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
+                except (OSError, ValueError, ModelError) as error:
+                    result = {"content": [{"type": "text", "text": str(error)}], "isError": True}
+                return {**response, "result": result}
+            if self.bridge is None:
+                return {**response, "error": {"code": -32602, "message": "当前回合未提供此工具"}}
             try:
                 _, binding = self.bridge.binding(name)
                 result = self.bridge.call(name, arguments, cancelled=cancelled, approved_worker=binding, native=True)

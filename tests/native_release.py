@@ -152,6 +152,11 @@ def install():
     print('Installed',TARGET,VERSION)
 
 
+def adapters():
+    print('Source adapters only. No packaged application verdict.', flush=True)
+    run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_matrix.py','--from-source',RESOURCES,timeout=2200)
+
+
 def service():
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,timeout=1200)
 
@@ -178,4 +183,4 @@ if __name__=='__main__':
     action = sys.argv[1]
     if action!='download' and ('GH_TOKEN' in os.environ or 'GITHUB_TOKEN' in os.environ):
         raise SystemExit('Refuse to give repository credentials to the product')
-    {'download':download,'install':install,'service':service,'ui':ui,'uninstall':uninstall}[action]()
+    {'download':download,'install':install,'adapters':adapters,'service':service,'ui':ui,'uninstall':uninstall}[action]()

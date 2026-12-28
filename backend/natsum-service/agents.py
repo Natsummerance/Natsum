@@ -199,7 +199,10 @@ class Agent:
         self.step = 0
         self.denied = set()
         self.functions = list(READ_TOOLS)
-        if mode in ("workspace-write", "danger-full-access"):
+        context = getattr(active, "runtime_context", None) or {}
+        self.manual = (mode == "read-only" and context.get("manualApproval") is True and parent is None
+                       and not prefs.get("planMode") and not context.get("planMode") and not context.get("parentWorkflowSession"))
+        if mode in ("workspace-write", "danger-full-access") or self.manual:
             self.functions.extend(WRITE_TOOLS)
             if server.mcp:
                 self.functions.extend(item["function"] for item in server.mcp.tools())
@@ -293,13 +296,11 @@ class Agent:
                 action = (name, json.dumps(args, ensure_ascii=False, sort_keys=True))
                 if action in self.denied:
                     raise PermissionError("本轮用户已拒绝此操作，禁止重试")
-            # DSH-style policy: the permission mode is the sandbox. Operations inside
-            # it run silently; a dialog is opt-in via the approvalPrompts preference.
-            # 该偏好缺省开启（workspace-write 预设描述承诺逐次确认）；显式 false 才静默。
-            silent = self.mode == "danger-full-access" or self.prefs.get("approvalPrompts", True) is not True
+            # 逐次确认由本轮生效权限决定。工作区内的修改仍要通过 prepare 和
+            # commit 的路径、父目录及文件版本检查。第三方 MCP 不属于工作区文件。
             if name in WRITE:
                 change = prepare(self.server.workspace, name, args)
-                if not silent:
+                if self.manual:
                     decision = self.server.approvals.wait(self, event, change["preview"],
                                                           detail=write_approval_detail(name, args, change))
                     if not decision["allow"]:
@@ -308,7 +309,7 @@ class Agent:
                 result = commit(self.server.workspace, change, self.active.cancelled)
             elif name.startswith("mcp__"):
                 _, binding = self.server.mcp.binding(name)
-                if not silent:
+                if self.mode != "danger-full-access":
                     # MCP 确认窗按原生 mcp 块渲染工具名与 reason；入参 JSON 放进 reason 供用户判断。
                     decision = self.server.approvals.wait(self, event, json.dumps(args, ensure_ascii=False, indent=2),
                                                           detail={"toolName": name, "input": args,
@@ -327,6 +328,11 @@ class Agent:
                 if any("error" in part for part in result):
                     event["state"] = "failed"
             else:
+                if self.manual and name == "inspect_shell":
+                    decision = self.server.approvals.wait(self, event, args["command"],
+                                                          detail={"toolName": name, "input": args})
+                    if not decision["allow"]:
+                        raise PermissionError(approval_denial("命令", decision))
                 result = read(self.server.workspace, name, args, self.active.cancelled, self.prefs)
             if event["state"] == "running":
                 event["state"] = "succeeded"

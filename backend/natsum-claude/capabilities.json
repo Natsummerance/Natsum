@@ -21,7 +21,7 @@
     "plan": "plan"
   },
   "approvalPermissionModes": {
-    "workspace-write": "acceptEdits + 工作区限制 + ask"
+    "read-only": "default + ask"
   },
   "goals": true,
   "runRecords": true,

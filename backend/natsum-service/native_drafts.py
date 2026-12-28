@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 from uuid import uuid4
 from native_admission import admit
@@ -51,7 +52,7 @@ def create_unbound(services, params, sid, *, wire=None):
                 services.sessions[sid]=metadata
                 services._write_descriptor(sid)
             state=profile/'session.json'
-            with os.fdopen(os.open(state,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'w') as stream:
+            with os.fdopen(fs.open(state,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600),'w') as stream:
                 identity={'sessionId':native_sid}
                 if imported is not None:
                     identity['nativeImported']=True

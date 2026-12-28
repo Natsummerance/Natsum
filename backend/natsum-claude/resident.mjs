@@ -55,7 +55,7 @@ try{
      // Built-in official: no base/key override; the CLI authenticates on its own.
      ccSwitchProfile('claude',profile,cc);
     }
-    const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
+    const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude${process.platform==='win32'?'.exe':''}`,import.meta.url)),
      cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(!previous.draft?{resume:previous.sessionId}:{sessionId:previous.sessionId=randomUUID()}),
      mcpServers:mcpServers(),...sdkPermissions(runtime,data.nativeHooks),
      model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},enableFileCheckpointing:true,includePartialMessages:true,

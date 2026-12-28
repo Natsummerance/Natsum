@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import host_fs as fs
 import stat
 from contextlib import ExitStack,contextmanager
 from pathlib import Path
@@ -39,21 +40,21 @@ def _parent(stack,root,relative):
     parts=Path(relative).parts
     if not parts or Path(relative).is_absolute() or any(p in ('.','..','.git','.ssh','.gnupg') for p in parts):
         raise ValueError('file_read_failed')
-    flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
-    parent=os.open(root,flags)
-    stack.callback(os.close,parent)
+    flags=os.O_RDONLY|fs.O_DIRECTORY|fs.O_NOFOLLOW
+    parent=fs.open(root,flags)
+    stack.callback(fs.close,parent)
     for segment in parts[:-1]:
-        parent=os.open(segment,flags,dir_fd=parent)
-        stack.callback(os.close,parent)
+        parent=fs.open(segment,flags,dir_fd=parent)
+        stack.callback(fs.close,parent)
     return parent,parts[-1]
 
 
 def _read(parent,name):
     try:
-        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
+        fd=fs.open(name,os.O_RDONLY|fs.O_NOFOLLOW|fs.O_NONBLOCK,dir_fd=parent)
     except FileNotFoundError:return None,None
     with os.fdopen(fd,'rb') as file:
-        meta=os.fstat(fd)
+        meta=fs.fstat(fd)
         if not stat.S_ISREG(meta.st_mode) or meta.st_nlink!=1 or meta.st_size>512*1024:
             raise ValueError('unsupported_checkpoint')
         data=file.read(512*1024+1)
@@ -99,31 +100,31 @@ def _swap(parent,name,expected,value,mode):
     moved=created=False
     try:
         if value is not None:
-            fd=os.open(staged,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=parent)
+            fd=fs.open(staged,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600,dir_fd=parent)
             created=True
             with os.fdopen(fd,'wb') as writer:
                 writer.write(value.encode())
-                os.fchmod(fd,mode if mode is not None else 0o600)
+                fs.fchmod(fd,mode if mode is not None else 0o600)
                 writer.flush();os.fsync(fd)
         if expected is not None:
             if _read(parent,name)[0]!=expected:raise ValueError('external_modified')
-            os.rename(name,backup,src_dir_fd=parent,dst_dir_fd=parent)
+            fs.rename(name,backup,src_dir_fd=parent,dst_dir_fd=parent)
             moved=True
             if _read(parent,backup)[0]!=expected:raise ValueError('external_modified')
         elif _read(parent,name)[0] is not None:
             raise ValueError('external_modified')
-        if created:os.link(staged,name,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
+        if created:fs.link(staged,name,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
     except BaseException:
         if moved:
-            try:os.link(backup,name,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
+            try:fs.link(backup,name,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
             except OSError as error:
                 raise ModelError(409,'rewind_recovery_needed',f'文件同时被更改，原件已保留在同目录 {backup}') from error
-            else:os.unlink(backup,dir_fd=parent)
+            else:fs.unlink(backup,dir_fd=parent)
         raise
     else:
-        if moved:os.unlink(backup,dir_fd=parent)
+        if moved:fs.unlink(backup,dir_fd=parent)
     finally:
-        if created:os.unlink(staged,dir_fd=parent)
+        if created:fs.unlink(staged,dir_fd=parent)
 
 
 @contextmanager

@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import json
-import selectors
 import subprocess
+import host_process
 import sys
 import shutil
 import threading
@@ -153,7 +153,7 @@ def pi_stream(bridge, request_id, active, payload):
     proc = None
     feeder = None
     try:
-        proc = subprocess.Popen([shutil.which("node") or "node", str(PI)], cwd=PI.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        proc = host_process.spawn([shutil.which("node") or "node", str(PI)], cwd=PI.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, bufsize=0, env={"LANG": "en_US.UTF-8"})
         def send(value):
             message = memoryview((json.dumps(value, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -164,10 +164,8 @@ def pi_stream(bridge, request_id, active, payload):
                 message = message[written:]
 
         send(payload)
-        with selectors.DefaultSelector() as selector:
-            selector.register(proc.stdout, selectors.EVENT_READ)
-            if not selector.select(8):
-                raise ValueError("Pi startup timeout")
+        if not host_process.readable(proc.stdout, 8):
+            raise ValueError("Pi startup timeout")
         # A buffered reader is important for large prompts on the JSON-lines pipe.
         from io import BufferedReader
         reader = BufferedReader(proc.stdout)

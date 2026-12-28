@@ -12,6 +12,7 @@ import errno
 import json
 import mimetypes
 import os
+import host_fs as fs
 import re
 import shutil
 import stat
@@ -275,7 +276,7 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     active.session_id = native_sid
     active.runtime_context = runtime_context(server, native_sid, mode,
                                              preset=task.get("preset", "standard"), plan=task.get("planActive", task["kind"] == "plan"),
-                                             executor=active.executor, prompts=preferences.get("approvalPrompts", True) is True,
+                                             executor=active.executor, prompts=task.get("manualApproval", False),
                                              branch=params["requestId"] if replaces_turn else None)
     if (queue_config or {}).get('cwd'):
         active.runtime_context.update(ownerWorkspace=server.workspace.root,workspace=queue_config['cwd'])
@@ -334,15 +335,19 @@ def is_binary(data: bytes) -> bool:
 class Workspace:
     """All lookups walk from the retained root descriptor; symlinks are never followed."""
     def __init__(self, root: str):
-        if not all(hasattr(os, name) for name in ("O_NOFOLLOW", "O_DIRECTORY")):
+        if not all(hasattr(fs, name) for name in ("O_NOFOLLOW", "O_DIRECTORY")):
             raise RuntimeError("This platform lacks required secure directory-open flags")
         self.root = str(Path(root).resolve(strict=True))
-        self.fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        self.fd = fs.open(self.root, os.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW | fs.O_CLOEXEC)
 
     def close(self) -> None:
-        os.close(self.fd)
+        fs.close(self.fd)
 
     def _components(self, path: object) -> list[str]:
+        if fs.WINDOWS and isinstance(path, str):
+            path = path.replace("\\", "/")
+            if path.startswith("/") or (os.path.splitdrive(path)[0] and not os.path.isabs(path)):
+                raise RequestError(403, "outside_workspace", "Drive-relative and device paths are not allowed")
         if not isinstance(path, str) or not path or "\x00" in path or "\\" in path:
             raise RequestError(400, "invalid_path", "A valid workspace path is required")
         raw = path.split("/")
@@ -350,29 +355,32 @@ class Workspace:
             raise RequestError(403, "outside_workspace", "Path traversal is not permitted")
         if os.path.isabs(path):
             try:
-                if os.path.commonpath((self.root, path)) != self.root:
+                if os.path.normcase(os.path.commonpath((self.root, path))) != os.path.normcase(self.root):
                     raise RequestError(403, "outside_workspace", "Path is outside the authorized workspace")
             except ValueError as exc:
                 raise RequestError(403, "outside_workspace", "Path is outside the authorized workspace") from exc
             path = os.path.relpath(path, self.root)
-        return [part for part in path.split("/") if part not in ("", ".")]
+        parts = [part for part in path.replace(os.sep, "/").split("/") if part not in ("", ".")]
+        if fs.WINDOWS and any(not fs.valid_component(part) for part in parts):
+            raise RequestError(400, "invalid_path", "Invalid Windows file name")
+        return parts
 
     def _open(self, parts: list[str], directory: bool) -> int:
-        fd = os.dup(self.fd)
+        fd = fs.dup(self.fd)
         try:
             for index, part in enumerate(parts):
                 is_dir = index < len(parts) - 1 or directory
-                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+                flags = os.O_RDONLY | fs.O_NOFOLLOW | fs.O_CLOEXEC | fs.O_NONBLOCK
                 if is_dir:
-                    flags |= os.O_DIRECTORY
-                next_fd = os.open(part, flags, dir_fd=fd)
-                os.close(fd)
+                    flags |= fs.O_DIRECTORY
+                next_fd = fs.open(part, flags, dir_fd=fd)
+                fs.close(fd)
                 fd = next_fd
-            if not directory and not stat.S_ISREG(os.fstat(fd).st_mode):
+            if not directory and not stat.S_ISREG(fs.fstat(fd).st_mode):
                 raise RequestError(400, "not_file", "Path is not a regular file")
             return fd
         except BaseException:
-            os.close(fd)
+            fs.close(fd)
             raise
 
     def readdir(self, params: dict) -> list[dict]:
@@ -382,12 +390,12 @@ class Workspace:
         fd = self._open(parts, True)
         try:
             result = []
-            with os.scandir(fd) as entries:
+            with fs.scandir(fd) as entries:
                 for entry in entries:
                     if not params.get("includeHidden", False) and entry.name.startswith("."):
                         continue
                     # Refuse links and special files entirely: neither their targets nor a made-up type is exposed.
-                    if entry.is_symlink():
+                    if fs.is_link(entry):
                         continue
                     if entry.is_dir(follow_symlinks=False):
                         kind = "directory"
@@ -401,7 +409,7 @@ class Workspace:
                         raise RequestError(413, "too_many_entries", "Directory exceeds the listing limit")
             return sorted(result, key=lambda item: (item["type"] != "directory", item["name"].casefold(), item["name"]))
         finally:
-            os.close(fd)
+            fs.close(fd)
 
     def read_text(self, params: dict) -> dict:
         if set(params) - {"path", "offset", "length"}:
@@ -415,14 +423,14 @@ class Workspace:
         length = min(length, MAX_READ)
         fd = self._open(parts, False)
         try:
-            total = os.fstat(fd).st_size
-            data = os.pread(fd, min(length, max(total - offset, 0)), offset) if offset < total else b""
+            total = fs.fstat(fd).st_size
+            data = fs.pread(fd, min(length, max(total - offset, 0)), offset) if offset < total else b""
             binary = is_binary(data)
             return {"path": params["path"], "content": "" if binary else data.decode("utf-8", errors="replace"),
                     "offset": offset, "bytesRead": len(data), "totalBytes": total,
                     "truncated": offset + len(data) < total, "isBinary": binary}
         finally:
-            os.close(fd)
+            fs.close(fd)
 
 
 class Server(ThreadingHTTPServer):
@@ -784,7 +792,7 @@ class Handler(BaseHTTPRequestHandler):
             parts = frontend._components(path.lstrip("/"))
             fd = frontend._open(parts, False)
             try:
-                size = os.fstat(fd).st_size
+                size = fs.fstat(fd).st_size
                 content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
                 # The gateway explicitly negotiates gzip for immutable assets.
                 # Compress before the public device tunnel, never user data or
@@ -817,7 +825,7 @@ class Handler(BaseHTTPRequestHandler):
                     with os.fdopen(fd, "rb", closefd=False) as source:
                         shutil.copyfileobj(source, self.wfile)
             finally:
-                os.close(fd)
+                fs.close(fd)
         except RequestError as error:
             self._response(error.status, {"error": {"code": error.code, "message": error.message}})
         except OSError:
@@ -1031,6 +1039,20 @@ class Handler(BaseHTTPRequestHandler):
                                 scoped=self.server.omlx.for_account(self.server.deeksuck,self.server.account_token)
                         data=self._native_services().host_plugin_query({'method':'plugins/readUserOptions','params':args[0]},bridge=scoped)
                 elif self.api_path.endswith('/sourceApiControl'):
+                    if params == {'method': 'releaseDesktop', 'params': {'ownerPid': os.getpid()}}:
+                        # Windows SIGTERM is a hard termination. Close via the
+                        # existing private owner capability so journals, Pocket
+                        # device leases and native workers can be finalized.
+                        from provider_models import provider_worker
+                        from native_platform import NativePlatform
+                        status = provider_worker(self.server).source_server_call('status', {})
+                        activity = NativePlatform(self.server).call({'method': 'getDesktopSessionActivity'})
+                        if (status.get('ownerPid') != os.getpid() or status.get('sourceApi')
+                                or status.get('worktreeActivities') or activity['runningAgentSessionCount'] != 0):
+                            raise RequestError(409, 'desktop_busy', '仍有任务在运行，请稍后重试')
+                        self._response(200, {'value': {'closing': True}}, cors=True)
+                        threading.Thread(target=self.server.shutdown, daemon=True).start()
+                        return
                     if set(params)-{'method','params'} or params.get('method') not in ('serve','close','status') or not isinstance(params.get('params',{}),dict):
                         raise RequestError(400,'invalid_source_control','Source Server控制请求无效')
                     from provider_models import provider_worker
@@ -1510,7 +1532,7 @@ def main() -> int:
         if args.frontend_dir:
             frontend = Workspace(args.frontend_dir)
             check_fd = frontend._open(["natsum.html"], False)
-            os.close(check_fd)
+            fs.close(check_fd)
         bridge = LocalModelServices(args.omlx_port, args.omlx_settings, args.model_catalog, args.model_policy) if args.enable_omlx else None
         account = DeekSuckBridge(args.deeksuck_port)
         server = Server(args.port, workspace, args.origin, frontend, bridge, account)

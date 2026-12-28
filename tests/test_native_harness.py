@@ -133,6 +133,11 @@ class NativeHarness(unittest.TestCase):
         profile=self.root/kernel;profile.mkdir()
         data={'model':'fixture-model','messages':[{'role':'user','content':'Give the fixture response.'}],'stream':True,'max_tokens':2048,'limits':{'contextWindow':262144,'maxOutputTokens':2048},'runtime':{'workspace':str(self.work),'profile':str(profile),'sessionId':'fixture-session','permission':'danger-full-access','preset':getattr(self,'preset','standard'),'planMode':getattr(self,'plan',False)}}
         env={**os.environ,'NATSUM_OPENAI_BASE_URL':f'http://127.0.0.1:{self.server.server_port}/v1','NATSUM_OPENAI_API_KEY':'fixture-key','NATSUM_NATIVE_PROFILE':str(profile),'HOME':str(profile),'XDG_DATA_HOME':str(profile/'data'),'XDG_CONFIG_HOME':str(profile/'config'),'XDG_STATE_HOME':str(profile/'state'),'XDG_CACHE_HOME':str(profile/'cache')}
+        # Match start_native: do not inherit the test launcher's indexed Git
+        # config, especially if the child shell redacts *_KEY_* variables.
+        for key in tuple(env):
+            if key.startswith("GIT_CONFIG_") or key in ("GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE"):
+                del env[key]
         env['CLAUDE_CODE_TMPDIR']=str(self.root/'scratch')
         env.pop('NATSUM_CC_SWITCH_FILE',None)
         self.native_command,self.native_data,self.native_env,self.native_profile=command,data,env,profile

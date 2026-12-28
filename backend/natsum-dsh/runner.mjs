@@ -1,10 +1,11 @@
 // Full DSH SDK profile: native plugins, tools, persistence, compaction and permissions.
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {dshPackageFile} from './dsh-dependencies.mjs';
+import {dshPackageFile,dshRequire} from './dsh-dependencies.mjs';
 import {dshQuestion,dshApproval} from './native-admission.mjs';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {modelProtocol,requestOrigin,bindOrigin,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,tool,rpcProcess,waitForNativeIdle} from '../native-runtime.mjs';
+const {parseExitStatus}=await import(pathToFileURL(dshRequire.resolve('@deepseek-ai/dsh-shell')).href);
 const local=fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh/lib/bin.js',import.meta.url));
 const cli=process.env.NATSUM_DSH_CLI??(existsSync(local)?local:fileURLToPath(new URL('../../runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js',import.meta.url)));
 let child,rpc,sessionId,resolveTurn,rejectTurn,failure,activeJobs=[],mainRequestId;
@@ -95,14 +96,18 @@ try{
  const runtime={...data.runtime};
  if(runtime.planMode&&runtime.preset==='minimal')throw Error('DSH 极简预设不支持原生计划模式');
  if(runtime.planMode||!['workspace-write','danger-full-access'].includes(runtime.permission))runtime.permission='read-only';
- const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,runtime.preset??'standard']);
+ const manual=runtime.permission==='read-only'&&runtime.manualApproval===true&&!runtime.planMode&&!runtime.parentWorkflowSession;
+ const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,runtime.preset??'standard',manual]);
  if(child&&actorPermission!==requestedPermission)throw Error('DSH 权限或预设已变更，请重新连接本会话');
  const state=await loadState(runtime);mainRequestId=data.requestId;
  if(!child){
  actorPermission=requestedPermission;
+ // 手动模式与自动模式复用原生工作区沙箱。手动逐项审批挂在
+ // tools/pre-execute，读文件和检索仍走 DSH 自带的只读路径。
+ if(manual)runtime.permission='workspace-write';
  sessionId=runtime.nativeSessionId??state.sessionId??runtime.sessionId;
  const protocol=modelProtocol(runtime,{supported:['openai-chat-completions','openai-responses','anthropic-messages','google-generative-ai']});
- const env={...process.env,NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:protocol.baseURL,NATSUM_MODEL_INPUT:JSON.stringify((data.limits?.supportsImage||runtime.modelConfig?.properties?.inputFormat?.supportsImage)?['text','image']:['text']),NODE_PATH:fileURLToPath(new URL('./node_modules',import.meta.url)),HOME:runtime.profile,DSH_HOME:runtime.profile+'/dsh',NATSUM_MODEL:data.model,NATSUM_MAIN_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144),NATSUM_DSH_PRESET:runtime.preset??'standard',NATSUM_DSH_TEAM:runtime.teamEnabled===false?'0':'1',NATSUM_DSH_PLAN:runtime.planMode?'1':'0',DSH_PERMISSION_MODE:runtime.permission,NATSUM_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536)};
+ const env={...process.env,NATSUM_MODEL_API:protocol.piApi,NATSUM_MODEL_BASE_URL:protocol.baseURL,NATSUM_MODEL_INPUT:JSON.stringify((data.limits?.supportsImage||runtime.modelConfig?.properties?.inputFormat?.supportsImage)?['text','image']:['text']),NODE_PATH:fileURLToPath(new URL('./node_modules',import.meta.url)),HOME:runtime.profile,DSH_HOME:runtime.profile+'/dsh',NATSUM_MODEL:data.model,NATSUM_MAIN_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144),NATSUM_DSH_PRESET:runtime.preset??'standard',NATSUM_DSH_TEAM:runtime.teamEnabled===false?'0':'1',NATSUM_DSH_PLAN:runtime.planMode?'1':'0',DSH_PERMISSION_MODE:runtime.permission,NATSUM_WORKSPACE:runtime.workspace,NATSUM_MANUAL_APPROVAL:manual?'1':'0',NATSUM_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536)};
  child=spawn(process.execPath,[cli,'--profile','sdk','--patch',dshPackageFile('@deepseek-ai/dsh-web-app','cordis.patch.yml'),'--patch',fileURLToPath(new URL('./presets.patch.yml',import.meta.url)),...['standard','ptc','minimal','cordis'].flatMap(p=>['--patch',dshPackageFile('@deepseek-ai/dsh-web-app','presets/'+p+'.patch.yml')]),'--patch',fileURLToPath(new URL('./natsum.patch.yml',import.meta.url))],{cwd:runtime.workspace,env,stdio:['pipe','pipe',process.env.NATSUM_NATIVE_DEBUG==='1'?'inherit':'ignore']});
  const names=new Map(),inputs=new Map();
  rpc=rpcProcess(child,(method,p)=>{
@@ -161,7 +166,11 @@ try{
    const dispatched=p.sessionId===sessionId&&typeof id==='string'?stepFacts.pending.get(id):undefined;
    const content=d.message?.content??d.content??d;
    const result=Array.isArray(content)&&content.every(b=>b.type==='text')?content.map(b=>b.text).join('\n'):JSON.stringify(content);
-   const name=names.get(id)??'native_tool',failed=d.message?.isError||d.isError||d.error;
+   const name=names.get(id)??'native_tool';
+   // DSH records a successful tool transport even when the process failed.
+   // Use the same terminal status parser as its native Bash and pwsh cards.
+   const exit=['bash','pwsh'].includes(name)&&!inputs.get(id)?.run_in_background?parseExitStatus(result):null;
+   const failed=d.message?.isError||d.isError||d.error||exit?.signal||exit?.exitCode;
    const meta={input:inputs.get(id),requestId,...(Number.isSafeInteger(dispatched?.step)?{step:dispatched.step}:{})};
    const taskId=!failed&&d.meta?.kind==='activation'&&catalog.get(p.sessionId+'\0'+d.meta.name);
    if(taskId&&children.has(taskId)){

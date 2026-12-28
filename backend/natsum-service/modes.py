@@ -11,9 +11,9 @@ from kernel_modes import permission_modes
 from preferences import DEFAULT_PERMISSION, PERMISSION_PRESETS, default_permission
 
 PRESETS = [
-    {"value": "read-only", "name": "read-only", "description": "浏览、检索、只读命令、分派只读子代理"},
-    {"value": "workspace-write", "name": "workspace-write", "description": "可修改工作区文件，写入和执行 MCP 前逐次确认"},
-    {"value": "danger-full-access", "name": "danger-full-access", "description": "直接读写授权工作区，调用已启用的 MCP 工具，不再逐次询问"},
+    {"value": "read-only", "name": "read-only", "description": "读取和搜索自动放行，命令与修改逐次询问"},
+    {"value": "workspace-write", "name": "workspace-write", "description": "工作区内自动修改，越界操作单次授权"},
+    {"value": "danger-full-access", "name": "danger-full-access", "description": "允许内核直接执行命令、读写文件和调用已启用的工具"},
 ]
 TOOL_MODES = PERMISSION_PRESETS
 
@@ -40,7 +40,8 @@ def limit_permission(permission, mode):
 
 def queued_permission(state, config):
     # 模式、入队授权与当前授权三者均只能收紧权限。命令式目标与聊天共用。
-    permission=state.get("permissions",{}).get("effectiveValue", DEFAULT_PERMISSION)
+    # A missing dispatch receipt is not a new-session preference.
+    permission=state.get("permissions",{}).get("effectiveValue", "read-only")
     if not config:
         return permission
     return limit_permission(limit_permission(permission, config.get("mode")), config.get("permissionCeiling"))
@@ -196,7 +197,7 @@ class Modes:
     def change(self, params, preferences=None, *, expected_plan_revision=None, expected_activation=None,
                exit_permission=None, requested_executor=None):
         preferences = preferences or {}
-        default = DEFAULT_PERMISSION if preferences.get("plugin.ui-permission-presets") is False else default_permission(preferences)
+        default = "read-only" if preferences.get("plugin.ui-permission-presets") is False else default_permission(preferences)
         sid = self.check_id(params.get("sessionId"))
         op = params.get("op")
         executor = None
@@ -468,6 +469,13 @@ class Modes:
             task["modeRevision"] = state["revision"]
             permission = queued_permission(state,queue_config)
             task["permission"] = "read-only" if guarded and permission in ("workspace-write", "danger-full-access") else permission
+            # 只允许会话本身选择的手动模式逐次批准命令和修改。计划、工作流
+            # 角色和被队列上限压到只读的任务没有可临时扩大的授权。
+            task["manualApproval"] = (
+                permission == "read-only" and state["permissions"]["currentValue"] == permission
+                and not guarded and task["kind"] != "workflow"
+                and (preferences or {}).get("plugin.ui-permission-presets") is not False
+            )
         if plan_active:
             preamble.append("用户已开启计划模式。仅给出可执行的分步方案、约束、待确认项与验证方式。不要声称已执行操作。")
         if goal_active:

@@ -23,6 +23,9 @@
     "danger-full-access": "danger-full-access",
     "plan": "planMode"
   },
+  "approvalPermissionModes": {
+    "read-only": "workspace-write + tools/pre-execute"
+  },
   "featureScope": "native-runtime",
   "hooks": false,
   "nativeTools": true,

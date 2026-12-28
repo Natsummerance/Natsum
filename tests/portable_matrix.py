@@ -44,5 +44,45 @@ def verify(code, resources):
         raise RuntimeError('Native tests failed: ' + ', '.join(failures))
 
 
+def from_source(resources):
+    """Run adapter changes in a disposable copy. Never patch an installed application."""
+    import tempfile
+    if (os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted'
+            or os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch' or os.getenv('GITHUB_REF')!='refs/heads/main'
+            or 'GH_TOKEN' in os.environ or 'GITHUB_TOKEN' in os.environ):
+        raise RuntimeError('Source dependency test requires a disposable hosted runner')
+    with tempfile.TemporaryDirectory(prefix='natsum-ui-',ignore_cleanup_errors=True) as tmp:
+        home=Path(tmp).resolve()
+        keep={'SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','SYSTEMDRIVE','PROGRAMFILES','PROGRAMDATA',
+              'USERNAME','USERDOMAIN','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS','TMP','TEMP','TMPDIR'}
+        env={k:v for k,v in os.environ.items() if k.upper() in keep}
+        os.environ.clear()
+        os.environ.update(env,HOME=str(home),USERPROFILE=str(home),CFFIXED_USER_HOME=str(home),
+                          APPDATA=str(home/'Roaming'),LOCALAPPDATA=str(home/'Local'),XDG_DATA_HOME=str(home/'data'),
+                          PATH=str(Path(env['SYSTEMROOT'])/'System32') if os.name=='nt' else '/usr/bin:/bin')
+        sys.path.insert(0,str(resources))
+        import desktop
+        if not desktop.DATA.resolve().is_relative_to(home):
+            raise RuntimeError('Expected a temporary desktop')
+        code=desktop.install_code()
+        if not code.resolve().is_relative_to(home):
+            raise RuntimeError('Refuse to touch other directories')
+        root=Path(__file__).resolve().parents[1]/'backend'
+        assert (root/'natsum-service/native_sandbox.py').is_file()
+        for part in ('','natsum-service','natsum-claude','natsum-codex','natsum-dsh',
+                     'natsum-loop','natsum-opencode','natsum-pi','natsum-zcode'):
+            for src in (root/part).iterdir():
+                if src.is_symlink() or not src.is_file() or src.suffix not in ('.py','.mjs','.ts','.yml','.json'):
+                    continue
+                target=code/'backend'/part/src.name
+                if target.is_symlink() or not target.resolve().is_relative_to(code):
+                    raise RuntimeError('Refuse to replace linked files')
+                shutil.copyfile(src,target)
+        verify(code,resources)
+
+
 if __name__=='__main__':
-    verify(Path(sys.argv[1]),Path(sys.argv[2]))
+    if sys.argv[1]=='--from-source':
+        from_source(Path(sys.argv[2]))
+    else:
+        verify(Path(sys.argv[1]),Path(sys.argv[2]))

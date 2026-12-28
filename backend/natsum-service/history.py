@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import json
 import os
-import selectors
+import host_fs as fs
 import subprocess
+import host_process
 import sys
 import threading
 from pathlib import Path
@@ -36,7 +37,7 @@ class LocalWorker:
         return "node"
 
     def _spawn(self):
-        return subprocess.Popen(
+        return host_process.spawn(
             [self._node_executable(), str(self.worker), *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, encoding="utf-8", bufsize=1, env=self.env)
 
@@ -75,11 +76,9 @@ class LocalWorker:
                         raise OSError("Natsum worker exited")
                     self.process.stdin.write(json.dumps(request, ensure_ascii=True) + "\n")
                     self.process.stdin.flush()
-                    with selectors.DefaultSelector() as selector:
-                        selector.register(self.process.stdout, selectors.EVENT_READ)
-                        if not selector.select(18):
-                            self.process.terminate()
-                            raise OSError("Natsum worker timeout")
+                    if not host_process.readable(self.process.stdout, 18):
+                        self.process.terminate()
+                        raise OSError("Natsum worker timeout")
                     result = json.loads(self.process.stdout.readline())
                     if not isinstance(result, dict) or result.get("id") != key:
                         raise ValueError("Natsum response mismatch")
@@ -112,9 +111,9 @@ class History(LocalWorker):
         self.root = workspace
         self.filename = str(path)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        descriptor = fs.open(path, os.O_RDWR | os.O_CREAT | fs.O_NOFOLLOW, 0o600)
         os.close(descriptor)
-        if path.stat().st_mode & 0o077:
+        if not fs.private_file(path):
             raise ValueError("History database must be private to the current user")
         worker = Path(__file__).resolve().parents[1] / "natsum-core/src/history-jsonl.mjs"
         super().__init__("会话存储", worker, str(path))

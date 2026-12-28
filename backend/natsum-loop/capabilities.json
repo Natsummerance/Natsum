@@ -24,7 +24,7 @@
     "plan": "plan"
   },
   "approvalPermissionModes": {
-    "workspace-write": "ask"
+    "read-only": "ask"
   },
   "featureScope": "native-runtime",
   "hooks": false,

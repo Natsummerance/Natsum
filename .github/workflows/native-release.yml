@@ -3,6 +3,10 @@ run-name: 'Natsum ${{ inputs.version }} · ${{ inputs.target }} · asset ${{ inp
 on:
   workflow_dispatch:
     inputs:
+      adapter_sources:
+        type: boolean
+        default: false
+        description: Test current adapter sources with packaged dependencies only (not a release check)
       version:
         required: true
         type: string
@@ -39,7 +43,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          sparse-checkout: tests
+          sparse-checkout: |
+            tests
+            ${{ inputs.adapter_sources && 'backend' || 'tests' }}
           lfs: false
       - name: Verify release asset
         env:
@@ -47,10 +53,15 @@ jobs:
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py download
       - name: Install and check native startup
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py install
+      - name: Test adapter sources against packaged dependencies
+        if: inputs.adapter_sources
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py adapters
       - name: Test private runtimes, files and relaunch
+        if: '!inputs.adapter_sources'
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py service
       - name: Exercise Electron, Claude first use and seven native permission adapters
+        if: '!inputs.adapter_sources'
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py ui
       - name: Check upgrade and retained local state
-        if: always() && inputs.target == 'windows'
+        if: always() && inputs.target == 'windows' && !inputs.adapter_sources
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py uninstall

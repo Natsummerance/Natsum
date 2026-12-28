@@ -1,10 +1,11 @@
 """Own native runs independently of browser subscriptions, using NatsumStore."""
 import copy
-import fcntl
+from host_platform import lock_exclusive
 import hashlib
 import json
 import logging
 import os
+import host_fs as fs
 import re
 from pathlib import Path
 import threading
@@ -170,12 +171,12 @@ class Runs:
         self.closed=False
         self.idle=None
         self.workflows={}
-        try:os.close(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600))
+        try:os.close(fs.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600))
         except FileExistsError:
-            if Path(path).stat().st_mode & 0o077:raise ValueError('Run database must be private')
+            if not fs.private_file(path):raise ValueError('Run database must be private')
         lock_path=Path(str(path)+'.runs-'+hashlib.sha256(self.workspace.encode()).hexdigest()[:16]+'.lock')
         self.lease=lock_path.open('a+')
-        try:fcntl.flock(self.lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:lock_exclusive(self.lease,blocking=False)
         except BlockingIOError:
             self.lease.close()
             raise ModelError(409,'run_owner_busy','此工作区已有另一服务管理运行任务，请连接原服务')

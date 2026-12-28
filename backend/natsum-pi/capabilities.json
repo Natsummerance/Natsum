@@ -24,7 +24,7 @@
     "danger-full-access": "all tools"
   },
   "approvalPermissionModes": {
-    "workspace-write": "tool_call + approval"
+    "read-only": "tool_call + approval"
   },
   "featureScope": "native-runtime",
   "hooks": false,

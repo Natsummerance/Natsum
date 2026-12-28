@@ -1,10 +1,11 @@
 // The complete upstream ZCode Protocol runtime, not a reconstructed TurnMachine loop.
-import {spawn} from 'node:child_process';
+import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {existsSync} from 'node:fs';
 import {mkdir,writeFile,unlink,rename} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,workspacePath,tool,rpcProcess,question,choosePermission,mcpServers as nativeMcpServers,waitForNativeIdle,auxiliaryPhase,nativeStatus,bindOrigin} from '../native-runtime.mjs';
 const cli=process.env.NATSUM_ZCODE_CLI??fileURLToPath(new URL('../../runtime/deps/zcode/zcode.cjs',import.meta.url));
 let child,rpc,configFile,sessionId,finish,fail,answered=false,backgroundTimer,compactRequested=false,importedSession=false,ledgerSession=false;
@@ -67,11 +68,16 @@ const readOnlyTools=['Read','Glob','Grep','WebSearch','WebFetch','TodoRead','Tod
 function allowedTools(runtime){
  return runtime.planMode?[...readOnlyTools,'ExitPlanMode']:readOnlyTools;
 }
+const restrictToFiles=process.env.NATSUM_FILE_TOOLS_ONLY==='1';
+const shellTools=['Bash','PowerShell','Shell','Terminal','RunCommand'];
+function restrictInput(input){
+ if(restrictToFiles&&input)input.toolDisallowlist=[...new Set([...(input.toolDisallowlist??[]),...shellTools])];
+}
 function permissionMode(runtime,requested){
  if(runtime.planMode||runtime.permission==='read-only')return 'build';
  if(runtime.permission==='danger-full-access')return ['build','edit','guarded'].includes(requested)?requested:'yolo';
  // Guarded 可在宿主询问前直接写入。无文件沙箱时由 build 逐次检查路径。
- if(runtime.approvalPrompts||process.env.NATSUM_WORKSPACE_SANDBOX!=='1')return 'build';
+ if(process.env.NATSUM_WORKSPACE_SANDBOX!=='1')return 'build';
  return ['build','edit'].includes(requested)?requested:'guarded';
 }
 function restrictV4(message,runtime){
@@ -83,6 +89,7 @@ function restrictV4(message,runtime){
    throw Error('请先在会话权限菜单中授权此模式');
  }
  if(!['sendText','sendGoalCommand','editUserQuery','editQueueItem','applyQueueItemsConfig'].includes(type))return;
+ if(type==='sendText')restrictInput(payload);
  if(payload?.mode==='yolo'&&runtime.permission!=='danger-full-access'||
     runtime.planMode&&payload?.planEnabled===false)throw Error('输入模式与当前会话权限不符');
  if(['guarded','edit'].includes(payload?.mode)){
@@ -96,7 +103,7 @@ async function restoreMode(id,runtime){
  if(runtime.planMode)await rpc.call('session/setMode',{sessionId:id,mode:'plan'});
 }
 function restrictTools(message,runtime){
- if(runtime.permission==='read-only'){
+ if(runtime.permission==='read-only'&&!manualApproval(runtime)){
   const allowed=allowedTools(runtime);
   message.toolAllowlist=message.toolAllowlist?.filter(name=>allowed.includes(name))??allowed;
   if(message.mcpServers)message.mcpServers=message.mcpServers.filter(server=>server.name==='natsum_web');
@@ -177,7 +184,10 @@ try{
  try{
  const runtime={...data.runtime};
  if(runtime.planMode||!['workspace-write','danger-full-access'].includes(runtime.permission))runtime.permission='read-only';
- const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,!!runtime.approvalPrompts]);
+ // An allowlist also pre-approves the listed tools. Deny command tools at
+ // input instead, so build mode still asks for each manual Write/Edit.
+ restrictInput(runtime);
+ const requestedPermission=JSON.stringify([runtime.permission,!!runtime.planMode,manualApproval(runtime)]);
  if(child&&actorPermission!==requestedPermission)throw Error('ZCode 权限已变更，请重新连接本会话');
  const state=await loadState(runtime);forwardHostRequests=runtime.nativeHostRequests===true||forwardHostRequests;
  // The service always sends a requestId; standalone protocol tests do not.
@@ -381,17 +391,24 @@ try{
    });
   }
   if(method==='interaction/requestPermission')return respondOnce(method,p,async()=>{
-   if(runtime.permission==='read-only'&&!allowedTools(runtime).includes(p.toolName))return {decision:'deny'};
-   if(runtime.permission==='workspace-write'&&['Write','Edit','MultiEdit','NotebookEdit'].includes(p.toolName)){
+   const manual=manualApproval(runtime);
+   const edit=['Write','Edit','MultiEdit','NotebookEdit'].includes(p.toolName);
+   if(restrictToFiles&&shellTools.includes(p.toolName))return {decision:'deny'};
+   if(runtime.permission==='read-only'&&!manual&&!allowedTools(runtime).includes(p.toolName))return {decision:'deny'};
+   if((runtime.permission==='workspace-write'||manual)&&edit){
     const target=p.input?.file_path??p.input?.path??p.input?.notebook_path;
-    if(!await workspacePath(runtime.workspace,target))return {decision:'deny',reason:'Outside the authorized Natsum workspace'};
+    if(!await workspacePath(runtime.workspace,target))return {decision:'deny',reason:'Outside the workspace. Request one exact file change with natsum_host request_file_change.'};
    }
-   const options=p.options??[];if(!options.length)throw Error('Native permission options are missing');
+   const offered=p.options??[];if(!offered.length)throw Error('Native permission options are missing');
+   const options=runtime.permission==='danger-full-access'?offered:offered.filter(o=>
+     o.kind==='deny'||o.kind==='allow_once'&&o.response?.decision==='allow'&&!o.response.permissionUpdates?.length&&!o.response.modifiedInput);
    // Guarded 自行放行普通调用。内核仍发出的单次确认必须由用户回答。
    // 旧版 RPC 不转发 approvalMode，保留了只有 allow_once/deny 的选项集。
    const explicit=permissionMode(runtime)==='guarded'||p.approvalMode==='user-once'||
-    options.every(o=>o.kind==='allow_once'||o.kind==='deny');
-   const selected=!runtime.approvalPrompts&&!explicit
+    offered.every(o=>o.kind==='allow_once'||o.kind==='deny');
+   const automatic=hostFileApproval(p.toolName)||!explicit&&(readOnlyTools.includes(p.toolName)||
+      runtime.permission==='workspace-write'&&edit||runtime.permission==='danger-full-access');
+   const selected=automatic
      ?options.find(o=>o.kind==='allow_once'&&o.response?.decision==='allow'&&
         !o.response.permissionUpdates?.length&&!o.response.modifiedInput)?.optionId
      :await choosePermission({id:p.toolCallId??p.requestId,name:p.toolName??'native_tool',summary:p.reason??p.toolName,preview:p.input,options:options.map(o=>({id:o.optionId,label:o.name}))});
@@ -478,9 +495,10 @@ try{
    if(['session/create','session/resume'].includes(params.method)){attach(message);restrictTools(message,runtime);}
    if(params.method==='v4/command'&&message.type==='createSession'){
     message.payload={...message.payload};
-    if(runtime.permission==='read-only')return createRestrictedSession(message,runtime,workspace,attach,
+    if(runtime.permission==='read-only'&&!manualApproval(runtime))return createRestrictedSession(message,runtime,workspace,attach,
      {providerId:'natsum',modelId:data.model,options:selectedOptions});
     creating=true;
+    restrictInput(message.payload.firstInput);
     const mode=permissionMode(runtime,message.payload.firstInput?.mode??message.payload.config?.mode);
     message.payload.config={...message.payload.config,mode};
     if(message.payload.firstInput)message.payload.firstInput={...message.payload.firstInput,mode};

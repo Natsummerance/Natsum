@@ -8,11 +8,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 import re
-import selectors
+import shutil
+import sys
 import stat
 import subprocess
+import host_process
 import time
 
 from omlx import ModelError
@@ -22,7 +25,8 @@ MAX_FILE = 512 * 1024
 MAX_FILES = 750
 MAX_UNTRACKED = 100
 MAX_LINES = 60000
-GIT = "/Library/Developer/CommandLineTools/usr/bin/git"
+GIT = os.environ.get('NATSUM_GIT') or ("/Library/Developer/CommandLineTools/usr/bin/git"
+    if sys.platform == "darwin" else shutil.which('git') or '')
 SANDBOX = "/usr/bin/sandbox-exec"
 # Like terminal.py, limit reads to the workspace and the system runtime.
 # No write, network, child process, user profile, or arbitrary executable access.
@@ -142,8 +146,12 @@ class Checkout:
         self.flags = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
                       "-c", "core.quotePath=false", "-c", "core.attributesFile=/dev/null", "-c", "core.excludesFile=/dev/null",
                       "-c", "core.preloadIndex=false", "-c", "log.showSignature=false", "-c", "protocol.allow=never"]
-        if not all(os.path.isfile(path) and os.access(path, os.X_OK) for path in (GIT, SANDBOX)):
-            raise error("只读 Git 预览需要本机 Apple Command Line Tools 和沙盒", 503)
+        required = (GIT, SANDBOX) if sys.platform == 'darwin' else (GIT,)
+        if not all(os.path.isfile(path) and os.access(path, os.X_OK) for path in required):
+            raise error("Git 预览组件尚未就绪，请修复 Natsum 安装", 503)
+        self.flags.extend(['-c', 'core.hooksPath=' + os.devnull,
+                           '-c', 'core.attributesFile=' + os.devnull,
+                           '-c', 'core.excludesFile=' + os.devnull])
         # Like Dumps diffFilterOverrides, disable clean/process drivers before
         # asking Git to inspect any working-tree content. The OS denies exec too.
         config = self.git("config", "--null", "--name-only", "--get-regexp", r"^filter\.", allowed=(0, 1))
@@ -173,25 +181,28 @@ class Checkout:
                "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1", "GIT_NO_LAZY_FETCH": "1",
                "GIT_ALLOW_PROTOCOL": "", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_WORK_TREE": self.root,
                "GIT_DIR": os.path.join(self.root, ".git")}
-        cmd = [SANDBOX, "-D", "WORKSPACE=" + self.root, "-D", "GIT=" + GIT, "-p", self.profile, GIT,
-               "--no-pager", *self.flags, *args]
+        cmd = [GIT, "--no-pager", *self.flags, *args]
+        if sys.platform == 'darwin':
+            cmd = [SANDBOX, "-D", "WORKSPACE=" + self.root, "-D", "GIT=" + GIT, "-p", self.profile, *cmd]
+        else:
+            env.update(PATH=os.path.dirname(GIT), GIT_CONFIG_GLOBAL=os.devnull,
+                       HOME=os.path.join(self.root, '.git', '.natsum-empty-home'),
+                       GIT_CONFIG_NOSYSTEM='1', GIT_PAGER='', GIT_ASKPASS='', GIT_FLUSH='1')
         data = bytearray()
         try:
-            with subprocess.Popen(cmd, cwd=self.root, env=env, stdin=subprocess.DEVNULL,
+            with host_process.spawn(cmd, cwd=self.root, env=env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
                 try:
-                    with selectors.DefaultSelector() as poll:
-                        poll.register(child.stdout, selectors.EVENT_READ)
-                        while True:
-                            left = self.deadline - time.monotonic()
-                            if left <= 0 or not poll.select(left):
-                                raise error("Git 读取超时，请稍后重试", 504)
-                            chunk = os.read(child.stdout.fileno(), 65536)
-                            if not chunk:
-                                break
-                            data.extend(chunk)
-                            if len(data) > cap:
-                                raise too_large()
+                    while True:
+                        left = self.deadline - time.monotonic()
+                        if left <= 0 or not host_process.readable(child.stdout, left):
+                            raise error("Git 读取超时，请稍后重试", 504)
+                        chunk = os.read(child.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        data.extend(chunk)
+                        if len(data) > cap:
+                            raise too_large()
                     status = child.wait(timeout=max(0, self.deadline - time.monotonic()))
                 finally:
                     if child.poll() is None:
@@ -297,7 +308,7 @@ class Checkout:
                     omitted += 1
                     continue
                 try:
-                    if path.endswith("/") or not stat.S_ISREG(os.stat(path, dir_fd=self.workspace.fd, follow_symlinks=False).st_mode):
+                    if path.endswith("/") or not fs.regular_file_at(self.workspace.fd, path):
                         omitted += 1
                         continue
                     data = self.read_working(path, min(MAX_FILE, budget))
@@ -372,7 +383,7 @@ def forge_request(workspace, params):
             if op == "follow":
                 return panel
             raise error("当前工作区根目录没有 Git 仓库", 409)
-        if gitdir.is_symlink() or not gitdir.is_dir():
+        if gitdir.is_symlink() or (fs.WINDOWS and gitdir.is_junction()) or not gitdir.is_dir():
             raise error("为保持工作区隔离，暂不读取外部 Git 目录或链接工作树", 403)
         repo = Checkout(workspace)
         if op == "follow":

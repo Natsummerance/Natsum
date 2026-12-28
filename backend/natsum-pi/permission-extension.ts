@@ -1,9 +1,6 @@
 // A permission hook using Pi's public extension API; Pi still owns tool execution.
-// DSH-style policy: the Natsum permission mode is the sandbox. Inside it, writes and
-// commands run silently; outside it, the call is blocked with a reason the model can
-// adapt to. No confirmation dialog unless the user opts in via NATSUM_APPROVAL_PROMPTS.
 import {fileURLToPath} from 'node:url';
-import {workspacePath} from '../native-runtime.mjs';
+import {hostFileApproval,workspacePath} from '../native-runtime.mjs';
 
 // 与 Pi resolveToCwd 保持一致，避免前端写入相对路径时误拒绝，也不能用
 // @、文件 URL 或工作区目录中的软链绕过同一工作目录检查。
@@ -28,14 +25,19 @@ export default function(pi:any){
   // 联网工具已原生注册（pi-web 扩展），名称不再带 mcp__natsum_web__ 前缀。
   const readOnly=['read','grep','find','ls','web_search','web_fetch'].includes(event.toolName);
   if(readOnly)return;
-  if(mode==='read-only')return {block:true,reason:'This Natsum session is read-only'};
-  const prompts=process.env.NATSUM_APPROVAL_PROMPTS==='1';
+  const manual=mode==='read-only'&&process.env.NATSUM_MANUAL_APPROVAL==='1';
+  if(mode==='read-only'&&!manual)return {block:true,reason:'This Natsum session is read-only'};
+  if(mode==='danger-full-access'||hostFileApproval(event.toolName))return;
+  const fileTool=['edit','write'].includes(event.toolName);
+  const shell=event.toolName==='bash';
+  if(shell&&process.env.NATSUM_FILE_TOOLS_ONLY==='1')return {block:true,reason:'Shell unavailable without a filesystem sandbox'};
+  // 无宿主沙箱时，不能根据任意命令字符串推断它只涉及工作区。
+  const prompts=manual||(!fileTool&&!(shell&&process.env.NATSUM_WORKSPACE_SANDBOX==='1'));
   const root=process.env.NATSUM_WORKSPACE;
   const declared=[event.input?.path,event.input?.file_path,event.input?.filePath,event.input?.dir]
    .filter((value:any)=>typeof value==='string'&&value.trim().length>0) as string[];
-  if(mode==='danger-full-access')return;
-  // Acknowledging an individual operation cannot expand its workspace.
-  for(const path of declared)if(!await inside(root,path))return {block:true,reason:'Outside the authorized Natsum workspace'};
+  if(fileTool&&!declared.length)return {block:true,reason:'Missing file path'};
+  for(const path of declared)if(!await inside(root,path))return {block:true,reason:'Outside the workspace. Request one exact file change with natsum_host request_file_change.'};
   if(prompts){
    const summary=declared[0]??event.input?.command??event.toolName;
    const response=await fetch(new URL('/native/approval',process.env.NATSUM_OPENAI_BASE_URL),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.NATSUM_OPENAI_API_KEY},body:JSON.stringify({id:event.toolCallId,name:event.toolName,summary,preview:JSON.stringify(event.input,null,2)})});

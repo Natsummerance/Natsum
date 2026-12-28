@@ -47,6 +47,7 @@ def identity(bridge, active, payload, *, freeze_route=False):
         **({"branch":context["branch"]} if context.get("branch") else {}),
         # 授权交互策略随常驻进程初始化。更改时重建进程，原生账本归属不变。
         "approvalPrompts": bool(context.get("approvalPrompts")),
+        "manualApproval": bool(context.get("manualApproval")),
     }
     if active.executor in ("loop", "dsh"):
         # Loop 读取项目配置，DSH 会自主续跑目标。Pocket 与本机复用账本，
@@ -211,6 +212,12 @@ class NativeActor:
             if row is None:
                 raise KeyError("unknown native request")
             return row["active"], row["payload"]
+
+    def file_owner(self):
+        """An MCP call has no thread id. Never spend a previous turn's grant."""
+        with self.lock:
+            rows = [row["active"] for row in self.requests.values() if not row["settled"]]
+            return rows[0] if len(rows)==1 and not self.closing.is_set() else None
 
     def _send(self, message):
         raw = json.dumps(message, ensure_ascii=False).encode() + b"\n"

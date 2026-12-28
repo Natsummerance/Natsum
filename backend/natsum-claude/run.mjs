@@ -29,7 +29,7 @@ try{
   ccSwitchProfile('claude',runtime.profile,cc);
  }
  const controller=new AbortController();for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>controller.abort());
- const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,import.meta.url)),
+ const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude${process.platform==='win32'?'.exe':''}`,import.meta.url)),
   cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(previous.sessionId?{resume:previous.sessionId}:{}),
   mcpServers:mcpServers(),...sdkPermissions(runtime,data.nativeHooks),
   model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),

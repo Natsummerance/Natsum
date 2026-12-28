@@ -1,4 +1,10 @@
 # Configure the native SDK/base provider without replacing its tool pipeline.
+- id: sandbox
+  disabled: true
+- insert:
+    - id: natsum-workspace-sandbox
+      name: './sandbox-profile.mjs'
+
 - id: sdk-jsonrpc-server
   disabled: true
 

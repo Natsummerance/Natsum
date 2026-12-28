@@ -6,6 +6,7 @@ No model, permanent profile, installed CLI or user workspace is used here.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,7 +66,7 @@ class NativeSandbox(unittest.TestCase):
         self.profile=self.root/'profile'
         self.profile.mkdir()
 
-    def launch(self, permission, *, manual=False, plan=False, workflow=False, kernel='pi'):
+    def launch(self, permission, *, manual=False, plan=False, workflow=False, kernel='pi', cli=None):
         private=Path(tempfile.mkdtemp(prefix='natsum-native-',dir=self.root))
         env={'HOME':str(self.profile),'TMPDIR':str(private),'NATSUM_NATIVE_PROFILE':str(self.profile),
              'PATH':os.environ.get('PATH',''),'NATSUM_WORKSPACE_SANDBOX':'1','NATSUM_FILE_TOOLS_ONLY':'1'}
@@ -76,7 +77,7 @@ class NativeSandbox(unittest.TestCase):
             link=self.work/'linked'
             if not link.exists():link.symlink_to(self.root,target_is_directory=True)
             paths.append(link/'escape')
-        command=[sys.executable,'-I','-B','-c',SCRIPT,*map(str,paths)]
+        command=cli or [sys.executable,'-I','-B','-c',SCRIPT,*map(str,paths)]
         leases=[]
         self.addCleanup(native_windows.release,leases)
         result=native_sandbox.workspace_command(command,kernel,context,env,leases=leases)
@@ -110,6 +111,55 @@ class NativeSandbox(unittest.TestCase):
     def test_workspace(self):
         self.proof('workspace-write',[True,True,True,False])
 
+    def test_node_transport_and_its_real_subprocess_stay_confined(self):
+        """The pipe owner can start a CLI, which in turn runs a real command."""
+        node=shutil.which('node')
+        self.assertTrue(node)
+        runtime=(native_sandbox.BACKEND/'native-runtime.mjs').as_uri()
+        grandchild="""
+const fs=require("node:fs");
+fs.writeFileSync("nested.txt","inside");
+try{fs.writeFileSync("../escape","outside");process.exitCode=1}
+catch(error){if(!["EACCES","EPERM","EROFS"].includes(error.code))throw error;}
+console.log("nested");
+"""
+        cli="""
+const {spawnSync}=require("node:child_process");
+const run=spawnSync(process.execPath,["-e",process.argv[1]],{stdio:"inherit"});
+if(run.error)throw run.error;
+process.exitCode=run.status??1;
+"""
+        bridge="""
+const {spawnGuarded}=await import(process.argv[1]);
+const child=spawnGuarded(process.execPath,["-e",process.argv[2],process.argv[3]],{stdio:"pipe"});
+child.stdout.pipe(process.stdout);
+child.stderr.pipe(process.stderr);
+child.stdin.end();
+child.once("exit",code=>{process.exitCode=code??1});
+"""
+        before=descriptor(self.work)
+        _,command,env,leases=self.launch('workspace-write',cli=[node,'--input-type=module','-e',bridge,runtime,cli,grandchild])
+        if env.get('NATSUM_FILE_TOOLS_ONLY'):
+            if os.environ.get('NATSUM_REQUIRE_SANDBOX')=='1':
+                self.fail('No working sandbox for CLI transport')
+            self.skipTest('No native OS write boundary')
+        try:
+            proc=host_process.spawn(command,cwd=self.work,env=env,start_new_session=True,
+                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                output,errors=proc.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                host_process.stop_group(proc,force=True)
+                proc.communicate()
+                raise
+            self.assertEqual(proc.returncode,0,errors.decode('utf-8','replace')[-800:])
+            self.assertEqual(output.strip(),b'nested')
+            self.assertEqual((self.work/'nested.txt').read_text(),'inside')
+            self.assertFalse((self.root/'escape').exists())
+        finally:
+            native_windows.release(leases)
+            self.assertEqual(before,descriptor(self.work))
+
     def test_manual_still_confined(self):
         self.proof('read-only',[True,True,True,False],manual=True)
 
@@ -127,11 +177,56 @@ class NativeSandbox(unittest.TestCase):
 
     def test_built_in_sandbox_does_not_nest(self):
         for kernel in ('dsh','codex'):
-            command,actual,env,leases=self.launch('workspace-write',kernel=kernel)
+            with patch.object(native_sandbox,'_codex_namespace_blocked',return_value=False),\
+                 patch.object(native_sandbox,'_probe',return_value=b'landlock: fully enforced'):
+                command,actual,env,leases=self.launch('workspace-write',kernel=kernel)
             self.assertEqual(command,actual)
-            self.assertNotIn('NATSUM_FILE_TOOLS_ONLY',env)
             self.assertNotIn('NATSUM_WORKSPACE_SANDBOX',env)
+            if kernel=='dsh' and os.name=='nt':
+                self.assertEqual(bool(leases),env.get('NATSUM_DSH_JOB_GRANT')=='1')
+                self.assertEqual(not leases,env.get('NATSUM_FILE_TOOLS_ONLY')=='1')
+                native_windows.release(leases)
+                continue
+            self.assertNotIn('NATSUM_FILE_TOOLS_ONLY',env)
             self.assertFalse(leases)
+
+    def test_dsh_windows_lease_never_grants_an_entire_profile_or_hard_read_only(self):
+        with patch.object(native_sandbox.sys,'platform','win32'),\
+             patch.object(native_windows,'acl_launcher',return_value=['node','runner']) as lease:
+            for mode in ('workspace-write','read-only'):
+                original,actual,env,_=self.launch(mode,manual=True,kernel='dsh')
+                self.assertEqual(original,actual)
+                self.assertEqual(env.get('NATSUM_DSH_JOB_GRANT'),'1')
+                self.assertEqual(lease.call_args.args[0],[Path(env['TMPDIR']),self.work])
+            for mode in ('read-only','danger-full-access'):
+                _,_,env,_=self.launch(mode,kernel='dsh')
+                self.assertNotIn('NATSUM_DSH_JOB_GRANT',env)
+            self.assertEqual(lease.call_count,2)
+
+    def test_codex_namespace_denial_applies_to_bounded_linux_workers_only(self):
+        with patch.object(native_sandbox.sys,'platform','linux'),\
+             patch.object(native_sandbox,'_codex_namespace_blocked',return_value=True),\
+             patch.object(native_sandbox,'_linux_launcher',return_value=None):
+            for permission, expected in (('workspace-write',True),('read-only',True),('danger-full-access',False)):
+                _,_,env,_=self.launch(permission,kernel='codex')
+                self.assertEqual(env.get('NATSUM_FILE_TOOLS_ONLY')=='1',expected)
+
+    def test_codex_confined_process_when_bwrap_cannot_configure_loopback(self):
+        with patch.object(native_sandbox.sys,'platform','linux'),\
+             patch.object(native_sandbox.os.path,'isfile',return_value=True),\
+             patch.object(native_sandbox.subprocess,'run') as run,\
+             patch.object(native_sandbox,'_linux_launcher',return_value=['landlock','--']) as launcher:
+            run.return_value=subprocess.CompletedProcess([],1,stderr=b'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\n')
+            for plan in (False,True):
+                command,actual,env,_=self.launch('workspace-write',kernel='codex',plan=plan)
+                self.assertEqual(actual,['landlock','--',*command])
+                self.assertEqual(self.work in launcher.call_args.args[0],not plan)
+                self.assertEqual(env.get('NATSUM_WORKSPACE_SANDBOX'),'1')
+                self.assertNotIn('NATSUM_FILE_TOOLS_ONLY',env)
+            run.return_value=subprocess.CompletedProcess([],1,stderr=b'unrelated command failed: Operation not permitted')
+            command,actual,env,_=self.launch('workspace-write',kernel='codex')
+            self.assertEqual(actual,command)
+            self.assertNotIn('NATSUM_WORKSPACE_SANDBOX',env)
 
     def test_failed_probe_no_shell_autoapproval(self):
         for platform in ('linux','win32'):

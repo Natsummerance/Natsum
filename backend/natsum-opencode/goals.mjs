@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {emit,rpcProcess,question,choosePermission,elicit,workspacePath} from '../native-runtime.mjs';
 
 // ACP and the native goal plugin both need the resolved file, including
@@ -28,7 +29,7 @@ export async function planDirectory(runtime){
 export async function permittedEdit(runtime,input,locations){
  if(!runtime.planMode&&runtime.permission==='danger-full-access')return true;
  const root=runtime.planMode?join(runtime.profile,'.opencode','plan'):
-  runtime.permission==='workspace-write'?runtime.workspace:null;
+  runtime.permission==='workspace-write'||manualApproval(runtime)?runtime.workspace:null;
  if(!root)return false;
  if(runtime.planMode&&!await workspacePath(runtime.profile,root))return false;
  return workspaceEdit(root,input,locations);
@@ -150,19 +151,21 @@ export async function createGoalBridge(runtime,localRead,update){
   if(method==='form.created')return formAnswer(p);
   if(method!=='permission.asked')throw Error('未知的 OpenCode 权限请求');
   const tool=tools.get(p.source?.id),input=tool?.input??p.metadata;
-  const edit=p.action==='edit';
+  const edit=p.action==='edit',manual=manualApproval(runtime);
   if((edit&&!await permittedEdit(runtime,input,p.resources))||
-      (runtime.permission==='read-only'&&p.action==='shell')){
+      ((runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&p.action==='shell')){
    if(tool)tool.denied=true;
    return 'reject';
   }
-  if(!runtime.approvalPrompts){
+  if(hostFileApproval(p.action))return 'once';
+  if(runtime.permission==='workspace-write'&&edit)return 'once';
+  if(!manual&&!runtime.approvalPrompts&&runtime.permission!=='workspace-write'){
    if(edit)return 'once';
    if(runtime.permission==='danger-full-access')return 'once';
    if(p.action!=='read')return 'reject';
    return localRead({name:'read',kind:'read',rawInput:input,locations:p.resources?.map(path=>({path}))})?'once':'reject';
   }
-  const options=[{id:'once',label:'允许一次'},...(!edit&&p.save?.length?[{id:'always',label:'始终允许'}]:[]),{id:'reject',label:'拒绝'}];
+  const options=[{id:'once',label:'允许一次'},{id:'reject',label:'拒绝'}];
   const decision=await choosePermission({id:p.source?.id??p.id,name:p.action,summary:p.message||p.resources?.join(', '),preview:{input,resources:p.resources},options})??'reject';
   if(tool&&decision==='reject')tool.denied=true;
   return decision;

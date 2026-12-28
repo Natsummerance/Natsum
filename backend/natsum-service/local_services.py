@@ -1,8 +1,9 @@
 """Live, user-owned configuration for loopback services."""
-import fcntl
+from host_platform import WINDOWS, lock_exclusive
 import http.client
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 import tempfile
 from urllib.parse import urlsplit
@@ -41,6 +42,14 @@ def parse_endpoint(base,*,allow_remote=False):
     return {"scheme":parsed.scheme,"host":parsed.hostname,"port":port,"prefix":prefix,"url":base.rstrip("/")}
 
 def connection(target,timeout=10):
+    # Windows OpenSSL can miss SSL_CERT_FILE for non-ASCII profile paths.
+    # Explicit loading accepts Unicode and preserves the native Windows roots.
+    if WINDOWS and target['scheme']=='https' and os.environ.get('SSL_CERT_FILE'):
+        import ssl
+        context=ssl.create_default_context()
+        context.load_verify_locations(cafile=os.environ['SSL_CERT_FILE'])
+        context.set_alpn_protocols(['http/1.1'])
+        return http.client.HTTPSConnection(target['host'],target['port'],timeout=timeout,context=context)
     cls=http.client.HTTPSConnection if target["scheme"]=="https" else http.client.HTTPConnection
     return cls(target["host"],target["port"],timeout=timeout)
 
@@ -57,10 +66,10 @@ def manage(params):
         if not target:raise ModelError(409,"config_not_managed","请使用 Natsum 桌面启动器配置本地服务")
         path=Path(target);path.parent.mkdir(parents=True,exist_ok=True)
         with path.with_suffix(".lock").open("a+") as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX)
+            lock_exclusive(lock)
             cfg=settings();cfg.update(patch)
             with tempfile.NamedTemporaryFile(mode="w",dir=path.parent,delete=False) as temp:
-                os.fchmod(temp.fileno(),0o600);json.dump(cfg,temp,ensure_ascii=False,indent=2);temp.write("\n");name=temp.name
+                fs.fchmod(temp.fileno(),0o600);json.dump(cfg,temp,ensure_ascii=False,indent=2);temp.write("\n");name=temp.name
             os.replace(name,path)
     elif params.get("op","get")!="get":
         raise ModelError(400,"invalid_service_config","未知服务操作")

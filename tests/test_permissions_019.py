@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import secrets
+import shlex
 import sys
 from types import SimpleNamespace
 import tempfile
@@ -41,6 +42,29 @@ def file_host(context, emit):
     active = SimpleNamespace(runtime_context=context, cancelled=threading.Event())
     active.agent = SimpleNamespace(active=active, id="parent", server=SimpleNamespace(approvals=Approvals()), emit=emit)
     return NativeMcp(SimpleNamespace(native_tools=lambda: []), active)
+
+
+@contextmanager
+def codex_workspace_endpoint(f):
+    with ThreadingHTTPServer(("127.0.0.1",0),HostEndpoint) as endpoint:
+        def reply(event):
+            if event["kind"]=="approval":
+                f.server.calls.append(("/native/approval",event))
+                endpoint.active.agent.server.approvals.respond(
+                    dict(id=event["id"],requestId="parent",allow=getattr(f.server,"allow_action",True)))
+        endpoint.host=f"127.0.0.1:{endpoint.server_port}"
+        endpoint.kernel_path="/kernel/"+secrets.token_hex(16)
+        endpoint.kernel=file_host(f.native_data["runtime"],reply)
+        endpoint.kernel.workspace_tools=True
+        endpoint.active=endpoint.kernel.active
+        f.native_env["NATSUM_KERNEL_MCP_URL"]="http://"+endpoint.host+endpoint.kernel_path
+        thread=threading.Thread(target=endpoint.serve_forever,daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            endpoint.shutdown()
+            thread.join(timeout=3)
 
 
 def dispatch(host, **args):
@@ -163,7 +187,18 @@ def isolated(kernel, permission):
         context = runtime_context(scope, "fixture-session", permission, executor=kernel, prompts=manual)
         context.pop("profile")
         f.native_data["runtime"].update(context)
-        yield owner, f
+        f.files_only=f.native_env.get("NATSUM_FILE_TOOLS_ONLY")=="1"
+        if kernel=="codex" and f.files_only:
+            with codex_workspace_endpoint(f):
+                yield owner,f
+        else:
+            yield owner,f
+    except (AssertionError, OSError):
+        # Only emit synthetic tool errors from this disposable fixture.
+        for event in getattr(owner,"frames",[]):
+            if event.get("kind")=="tool" and event.get("state")=="failed":
+                print("Test tool failed:",event.get("name"),str(event.get("result",""))[:360],file=sys.stderr)
+        raise
     finally:
         owner.doCleanups()
 
@@ -193,6 +228,23 @@ def offered_tool(body, choice):
         return choice
     names = {t.get("function", t).get("name") for t in body.get("tools", [])}
     return ("pwsh", *choice[1:]) if "bash" not in names and "pwsh" in names else choice
+
+
+def workspace_tool(body, name, args):
+    for spec in body.get("tools",[]):
+        if spec.get("name")=="exec_command":
+            raise AssertionError("The native shell was expected to be unavailable")
+    for tool in body.get("tools",[]):
+        for leaf in tool.get("tools",[tool]):
+            if leaf.get("name","").endswith("workspace_"+name):
+                return leaf["name"],args,tool["name"] if "tools" in tool else None
+    raise AssertionError("Missing workspace tool "+name)
+
+
+def write_choice(kernel,f,body):
+    if kernel=="codex" and f.files_only:
+        return workspace_tool(body,"write_file",dict(path="proof.txt",content="written"))
+    return file_tool(kernel,f.work)
 
 
 def text_file(path):
@@ -257,11 +309,23 @@ class KernelApprovals(unittest.TestCase):
 
     def exercise(self, kernel, permission):
         with isolated(kernel, permission) as (owner, f):
-            actions = [file_tool(kernel, f.work), shell_tool(kernel, "printf command > command.txt")]
-            f.server.tool_selector = lambda b: offered_tool(b, actions.pop(0)) if actions and b.get("tools") else None
+            def choose(body):
+                if not body.get("tools"):
+                    return
+                seq=getattr(f.server,"tool_sequence",0)
+                if seq==0:
+                    return write_choice(kernel,f,body)
+                if seq==1 and not f.files_only:
+                    return offered_tool(body,shell_tool(kernel,"printf command > command.txt"))
+            f.server.tool_selector = choose
             owner.complete()
-            self.assertFalse(actions)
             self.assertEqual(text_file(f.work / "proof.txt"), "written")
+            if f.files_only:
+                self.assertEqual(len(requests(f)), int(permission=="read-only"))
+                detail=kernel+" file action passed, command unavailable without a sandbox"
+                if os.environ.get("NATSUM_REQUIRE_SANDBOX")=="1":
+                    self.fail(detail)
+                self.skipTest(detail)
             self.assertEqual(text_file(f.work / "command.txt"), "command")
             self.assertEqual(len(requests(f)), 2 if permission == "read-only" else 0)
             for req in requests(f):
@@ -273,6 +337,29 @@ class KernelApprovals(unittest.TestCase):
         for kernel in KERNELS:
             with self.subTest(kernel=kernel):
                 self.exercise(kernel, "workspace-write")
+
+    @unittest.skipUnless("dsh" in KERNELS and os.name != "nt", "Unix DSH temp profile")
+    def test_dsh_private_temp_and_git_do_not_expand_workspace(self):
+        with isolated("dsh", "workspace-write") as (owner, f), \
+                tempfile.TemporaryDirectory(prefix="natsum-outside-",dir="/tmp") as sibling:
+            if f.files_only:
+                self.skipTest("No DSH command sandbox available on this host")
+            outside=Path(sibling)/"outside"
+            # Include a runner-like argument to check we only change the
+            # trusted prefix and never parse or rewrite a user's command.
+            command='p=$(mktemp); printf scratch > "$p"; cat "$p" > scratch.txt; '
+            command+='git init -q repo; printf "%s" "--rw /tmp" > args.txt; '
+            command+='printf blocked > '+shlex.quote(str(outside))
+            call=shell_tool("dsh",command)
+            f.server.tool_selector=lambda b: offered_tool(b,call) if b.get("tools") and not getattr(f.server,"tool_sequence",0) else None
+            owner.complete()
+            self.assertFalse(requests(f))
+            self.assertEqual(text_file(f.work/"scratch.txt"),"scratch")
+            self.assertTrue((f.work/"repo/.git").is_dir())
+            self.assertEqual(text_file(f.work/"args.txt"),"--rw /tmp")
+            self.assertFalse(outside.exists())
+            self.assertTrue(any(e.get("kind")=="tool" and e.get("name")=="bash" and e.get("state")=="failed"
+                                for e in owner.frames))
 
     def test_manual_offers_one_grant_per_action(self):
         for kernel in KERNELS:
@@ -287,7 +374,12 @@ class KernelApprovals(unittest.TestCase):
                 name = "Read" if kernel in ("zcode", "claude") else "read"
                 field = "file_path" if kernel in ("dsh", "zcode", "claude") else "path"
                 call = shell_tool(kernel, "cat read-me.txt") if kernel == "codex" else (name, {field: str(target)}, None)
-                f.server.tool_selector = lambda b: call if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                def choose(body):
+                    if body.get("tools") and not getattr(f.server,"tool_sequence",0):
+                        if kernel=="codex" and f.files_only:
+                            return workspace_tool(body,"read_file",dict(path=target.name))
+                        return call
+                f.server.tool_selector = choose
                 owner.complete()
                 self.assertFalse(requests(f))
                 self.assertTrue(any(e.get("state") == "succeeded" and "one-local-file" in e.get("result", "")
@@ -298,7 +390,7 @@ class KernelApprovals(unittest.TestCase):
             with self.subTest(kernel=kernel), isolated(kernel, "read-only") as (owner, f):
                 f.server.allow_action = False
                 f.server.question_decision = REJECT.get(kernel)
-                f.server.tool_selector = lambda b: file_tool(kernel, f.work) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                f.server.tool_selector = lambda b: write_choice(kernel,f,b) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
                 try:
                     owner.complete()
                 except AssertionError as exc:
@@ -308,12 +400,29 @@ class KernelApprovals(unittest.TestCase):
                 self.assertFalse((f.work / "proof.txt").exists())
 
     def test_confirmed_command_does_not_gain_an_outside_write(self):
+        self.command_boundary("read-only")
+
+    def test_automatic_command_stays_in_workspace(self):
+        self.command_boundary("workspace-write")
+
+    def command_boundary(self,permission):
         for kernel in KERNELS:
-            with self.subTest(kernel=kernel), isolated(kernel, "read-only") as (owner, f):
+            with self.subTest(kernel=kernel), isolated(kernel, permission) as (owner, f):
                 call = shell_tool(kernel, "printf local > local.txt; printf outside > ../outside.txt")
+                if f.files_only:
+                    self.skipTest(kernel+" OS sandbox unavailable, no shell offered")
                 f.server.tool_selector = lambda b: offered_tool(b, call) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
                 owner.complete()
-                self.assertEqual(len(requests(f)), 1)
+                prompts=requests(f)
+                if permission=="workspace-write" and prompts:
+                    # A native kernel may detect the second write before
+                    # execution. The single prompt must identify that target.
+                    self.assertEqual(len(prompts),1)
+                    blocked=prompts[0].get("native",{}).get("preview",{}).get("blockedPath")
+                    self.assertTrue(blocked)
+                    self.assertEqual(Path(blocked).resolve(),(f.root/"outside.txt").resolve())
+                else:
+                    self.assertEqual(len(prompts),int(permission=="read-only"))
                 self.assertEqual(text_file(f.work / "local.txt"), "local")
                 self.assertFalse((f.root / "outside.txt").exists())
 

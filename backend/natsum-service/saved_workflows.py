@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import uuid4
 import json
 import os
+import host_fs as fs
 import re
 import threading
 import time
@@ -36,27 +37,27 @@ def install(server,name,source):
     source=re.sub(r'\A/\* zcode-workflow','/* gloom-workflow',source,count=1)
     inspect(server,definition=source)
     target=re.sub(r'\A/\* gloom-workflow','/* zcode-workflow',source,count=1)
-    fd=os.dup(server.workspace.fd)
+    fd=fs.dup(server.workspace.fd)
     try:
         for part in ('.zcode','workflows'):
-            try:os.mkdir(part,0o700,dir_fd=fd)
+            try:fs.mkdir(part,0o700,dir_fd=fd)
             except FileExistsError:pass
-            child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
-            os.close(fd)
+            child=fs.open(part,os.O_RDONLY|fs.O_DIRECTORY|fs.O_NOFOLLOW,dir_fd=fd)
+            fs.close(fd)
             fd=child
         tmp='.'+uuid4().hex
-        with os.fdopen(os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd),'wb') as out:
+        with os.fdopen(fs.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600,dir_fd=fd),'wb') as out:
             try:
                 out.write(target.encode())
                 out.flush()
                 os.fsync(out.fileno())
-                os.link(tmp,name+'.dwf.ts',src_dir_fd=fd,dst_dir_fd=fd,follow_symlinks=False)
-            finally:os.unlink(tmp,dir_fd=fd)
+                fs.link(tmp,name+'.dwf.ts',src_dir_fd=fd,dst_dir_fd=fd,follow_symlinks=False)
+            finally:fs.unlink(tmp,dir_fd=fd)
     except FileExistsError as exc:
         raise ModelError(409,'workflow_exists','项目已有同名工作流，请先重命名文件') from exc
     except OSError as exc:
         raise ModelError(409,'workflow_import_failed','无法写入当前项目工作流目录') from exc
-    finally:os.close(fd)
+    finally:fs.close(fd)
     return dict(name=name)
 
 
@@ -215,7 +216,7 @@ class SavedRun:
         root.mkdir(exist_ok=True,mode=0o700)
         tmp=root/(uuid4().hex+'.tmp')
         try:
-            with os.fdopen(os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as stream:
+            with os.fdopen(fs.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as stream:
                 json.dump(data,stream,ensure_ascii=False)
             os.replace(tmp,root/filename)
             if filename.endswith('.json') and data.get('parentSessionId')==self.sid:
@@ -298,7 +299,7 @@ class SavedRun:
                 path=directory(self.runs)/f'{self.key}-{index}.ndjson'
                 instance=event['instance']
                 item=dict(sequence=frame['sequence'],siteId=instance['siteId'],ordinal=instance['ordinal'],item=event['item'])
-                with os.fdopen(os.open(path,os.O_WRONLY|os.O_APPEND|os.O_CREAT|os.O_NOFOLLOW,0o600),'a') as stream:
+                with os.fdopen(fs.open(path,os.O_WRONLY|os.O_APPEND|os.O_CREAT|fs.O_NOFOLLOW,0o600),'a') as stream:
                     stream.write(json.dumps(item,ensure_ascii=False)+'\n')
                 entry['itemCount']+=1
                 break

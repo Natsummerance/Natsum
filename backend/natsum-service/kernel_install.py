@@ -1,5 +1,5 @@
 """Install the locked official Claude SDK into Natsum's private kernel cache."""
-import fcntl
+from host_platform import EXE, WINDOWS, TARGET as PLATFORM, lock_exclusive
 import hashlib
 import os
 from pathlib import Path
@@ -9,9 +9,8 @@ import sys
 import tempfile
 from omlx import ModelError
 
-PLATFORM = "darwin-arm64" if sys.platform == "darwin" else "linux-x64"
 MANIFEST = Path(__file__).resolve().parents[1] / "natsum-claude/runtime"
-BINARY = Path("node_modules/@anthropic-ai") / ("claude-agent-sdk-" + PLATFORM) / "claude"
+BINARY = Path("node_modules/@anthropic-ai") / ("claude-agent-sdk-" + PLATFORM) / ("claude" + EXE)
 
 def available(kernel):
     return (kernel == "claude" and bool(os.environ.get("NATSUM_KERNEL_HOME"))
@@ -22,6 +21,24 @@ def destination(home, manifest):
     digest = hashlib.sha256((manifest/"package-lock.json").read_bytes()).hexdigest()[:16]
     return Path(home) / ("claude-" + PLATFORM + "-" + digest)
 
+def attach_windows(claude, home):
+    """Connect an installed SDK without symlink privileges or Developer Mode."""
+    if not WINDOWS:
+        return
+    dest = destination(home, claude / 'runtime')
+    if not (dest / BINARY).is_file():
+        return
+    import _winapi
+    link = claude / 'node_modules'
+    source = (dest / 'node_modules').resolve(strict=True)
+    if not source.is_relative_to(Path(home).resolve(strict=True)):
+        raise ValueError('Claude SDK path is outside the private cache')
+    if not link.exists():
+        _winapi.CreateJunction(str(source), str(link))
+    if not link.is_junction() or link.resolve(strict=True) != source:
+        raise ValueError('Claude SDK link does not match its locked version')
+
+
 def prepare(kernel):
     if not available(kernel):
         raise ModelError(409, "kernel_unavailable", "该内核没有可用的安装源")
@@ -29,8 +46,10 @@ def prepare(kernel):
     dest = destination(home, MANIFEST)
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (home/"claude-install.lock").open("a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if (dest/BINARY).is_file(): return
+        lock_exclusive(lock)
+        if (dest/BINARY).is_file():
+            attach_windows(MANIFEST.parent, home)
+            return
         try:
             with tempfile.TemporaryDirectory(dir=home) as temp:
                 stage = Path(temp)/"runtime"
@@ -38,16 +57,21 @@ def prepare(kernel):
                 for name in ("package.json", "package-lock.json"):
                     shutil.copyfile(MANIFEST/name,stage/name)
                 cli = Path(os.environ["NATSUM_NPM_CLI"])
-                node = cli.parents[4]/"bin/node"
+                node = cli.parents[4] / "bin" / ("node" + EXE)
                 env = {k:v for k,v in os.environ.items() if k.lower() in
-                       ("path","lang","https_proxy","http_proxy","no_proxy","all_proxy","ssl_cert_file","node_extra_ca_certs")}
+                       ("path","lang","https_proxy","http_proxy","no_proxy","all_proxy","ssl_cert_file","node_extra_ca_certs",
+                        "systemroot","windir","comspec","pathext","temp","tmp")}
                 env["HOME"] = temp
+                if WINDOWS:
+                    env.update(USERPROFILE=temp, LOCALAPPDATA=temp, APPDATA=temp, PYTHONUTF8="1")
                 result = subprocess.run([node, cli, "ci", "--omit=dev", "--include=optional",
                     "--ignore-scripts", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org",
                     "--cache", str(home/"npm-cache")], cwd=stage, env=env, timeout=850,
-                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
                 if result.returncode or not os.access(stage/BINARY,os.X_OK):
                     raise ValueError("incomplete SDK")
                 stage.rename(dest)
+                attach_windows(MANIFEST.parent, home)
         except (OSError,ValueError,subprocess.SubprocessError) as error:
             raise ModelError(503,"kernel_download_failed","Claude Code 下载未完成，请检查网络后重新选择。") from error

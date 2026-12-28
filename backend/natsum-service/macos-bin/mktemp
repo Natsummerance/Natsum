@@ -1,0 +1,15 @@
+#!/bin/sh
+# macOS chooses _CS_DARWIN_USER_TEMP_DIR before TMPDIR for implicit
+# templates. Keep explicit paths and options under the caller's control.
+if [ -n "${TMPDIR:-}" ]; then
+    while getopts ':dqup:t:' option; do
+        case "$option" in
+            d|q|u|t) ;;
+            *) exec /usr/bin/mktemp "$@" ;;
+        esac
+    done
+    if [ "$OPTIND" -gt "$#" ]; then
+        exec /usr/bin/mktemp -p "$TMPDIR" "$@"
+    fi
+fi
+exec /usr/bin/mktemp "$@"

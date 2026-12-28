@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from native_projection import NativeProjection
 from omlx import ModelError
-from zcode_home import shared_plugin_link
+from zcode_home import shared_plugin_link, _linked
 
 
 def _inside(root, child):
@@ -28,7 +28,7 @@ def _bytes(path):
     """Actual regular-file bytes; symlinks are never followed or counted."""
     try:info=path.lstat()
     except FileNotFoundError:return 0
-    if stat.S_ISLNK(info.st_mode):return 0
+    if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400):return 0
     if stat.S_ISREG(info.st_mode):return info.st_size
     if not stat.S_ISDIR(info.st_mode):return 0
     return sum(_bytes(item) for item in path.iterdir())
@@ -44,7 +44,7 @@ def _owned_directory(base, path):
         if part:current=current/part
         try:info=current.lstat()
         except FileNotFoundError:continue
-        if stat.S_ISLNK(info.st_mode):
+        if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400):
             raise ModelError(409,'storage_symlink','数据目录包含符号链接，未删除')
     return path
 
@@ -135,9 +135,9 @@ class NativeStorage:
         if not base.exists():return []
         result=[]
         for bucket in base.iterdir():
-            if bucket.is_symlink() or not bucket.is_dir():continue
+            if _linked(bucket) or not bucket.is_dir():continue
             for directory in bucket.iterdir():
-                if directory.is_symlink() or not directory.is_dir():continue
+                if _linked(directory) or not directory.is_dir():continue
                 metadata=directory/'owner.json'
                 if not metadata.exists():continue
                 _owned_directory(base,metadata)
@@ -215,7 +215,7 @@ class NativeStorage:
         def visit(item):
             try:info=item.lstat()
             except FileNotFoundError:return
-            if stat.S_ISLNK(info.st_mode):
+            if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400):
                 identity=shared_plugin_link(self.server.data_root,item)
                 if identity is None:raise ModelError(409,'storage_symlink','会话数据包含未知链接，未删除')
                 links.append({'path':str(item.relative_to(path)),**{key:str(value) for key,value in identity.items()}})

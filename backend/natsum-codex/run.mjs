@@ -1,11 +1,14 @@
 // Codex app-server owns native tools, sandbox approvals, persistent threads and compaction.
 import {spawn} from 'node:child_process';
+import {manualApproval} from '../native-runtime.mjs';
 import {fileURLToPath} from 'node:url';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,tool,rpcProcess,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 import {codexAgents,codexCommands,codexInput,goalRun,reviewTarget,steer} from './session-controls.mjs';
 import {codexRequest,codexItemState} from './requests.mjs';
 import {ccSwitchTarget,ccSwitchProfile} from '../native-cc-switch.mjs';
-const binary=process.env.NATSUM_CODEX_BINARY??fileURLToPath(new URL(`./node_modules/@openai/codex-${process.platform}-${process.arch}/vendor/${process.platform==='darwin'?'aarch64-apple-darwin':'x86_64-unknown-linux-musl'}/bin/codex`,import.meta.url));
+const triple=process.platform==='win32'?'x86_64-pc-windows-msvc':
+ process.platform==='darwin'?(process.arch==='arm64'?'aarch64-apple-darwin':'x86_64-apple-darwin'):(process.arch==='arm64'?'aarch64-unknown-linux-musl':'x86_64-unknown-linux-musl');
+const binary=process.env.NATSUM_CODEX_BINARY??fileURLToPath(new URL(`./node_modules/@openai/codex-${process.platform}-${process.arch}/vendor/${triple}/bin/codex${process.platform==='win32'?'.exe':''}`,import.meta.url));
 let child,rpc,threadId,turnId,finish,fail,backgroundTimer,goalDriver,requestId,inTurn=false,reviewText=false,reviewExited=false,reviewing=false;
 try{
  for await(const data of requests()){
@@ -13,6 +16,10 @@ try{
  goalDriver?.dispose();goalDriver=undefined;requestId=data.requestId;reviewText=false;reviewExited=false;reviewing=false;
  const runtime={...data.runtime};
  if(runtime.planMode)runtime.permission='read-only';
+ const manual=manualApproval(runtime);
+ const filesOnly=process.platform==='linux'&&process.env.NATSUM_FILE_TOOLS_ONLY==='1'&&runtime.permission!=='danger-full-access';
+ const managed=process.platform==='linux'&&process.env.NATSUM_WORKSPACE_SANDBOX==='1'&&!filesOnly&&runtime.permission!=='danger-full-access';
+ runtime.hostFileToolsOnly=filesOnly;
  const previous=await loadState(runtime);inTurn=runtime.operation!=='initialize';turnId=undefined;
  let ended=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});ended.catch(()=>{});
  if(!child){
@@ -44,6 +51,27 @@ try{
  // Keep the private TMPDIR provided by the host. A second Seatbelt would
  // prevent the Codex app-server's own sandbox from starting on macOS.
  if(runtime.permission==='workspace-write')config['sandbox_workspace_write.exclude_slash_tmp']=true;
+ if(process.platform==='win32'&&runtime.permission!=='danger-full-access')config['windows.sandbox']='unelevated';
+ // 宿主按真实路径与完整差异逐次询问。仅对这一项免去 Codex 外层的
+ // 第二次 MCP 确认，不改变同一服务下任何其他工具的审批策略。
+ if(servers.natsum_host)config['mcp_servers.natsum_host.tools.request_file_change.approval_mode']='approve';
+ const fallbackNames={workspace_list_files:'ListFiles',workspace_read_file:'Read',workspace_search_files:'Grep',
+  workspace_write_file:'Write',workspace_edit_file:'Edit',workspace_make_directory:'MakeDirectory'};
+ if(filesOnly){
+  // bwrap explicitly failed its own namespace probe. Keep the thread's
+  // native read-only policy and let the host check each exact file action.
+  config['features.shell_tool']=false;
+  if(servers.natsum_host)for(const name of Object.keys(fallbackNames))
+   config['mcp_servers.natsum_host.tools.'+name+'.approval_mode']='approve';
+ }
+ if(localWeb)for(const name of ['web_search','web_fetch'])config['mcp_servers.natsum_web.tools.'+name+'.approval_mode']='approve';
+ if(manual&&!filesOnly&&!managed){
+  // 只允许命令写工作区与当前会话的临时目录。Windows 的非提权
+  // 受限令牌不支持 deny-read，不能提交这种规则，否则线程无法启动。
+  config.default_permissions='natsum_manual';
+  const profileRule=process.platform==='win32'?'':','+JSON.stringify(runtime.profile)+'="deny"';
+  args.push('-c','permissions.natsum_manual.filesystem={":root"="read",":workspace_roots"="write",":tmpdir"="write"'+profileRule+'}');
+ }
  for(const[k,v]of Object.entries(config))args.push('-c',k+'='+JSON.stringify(v));
  child=spawn(binary,args,{cwd:runtime.workspace,env:{...process.env,...childEnv,CODEX_HOME:runtime.profile},stdio:['pipe','pipe','pipe']});child.stderr.resume();
 
@@ -54,6 +82,8 @@ try{
   const type=item.type;
   if(type==='commandExecution'){const command=Array.isArray(item.command)?item.command.join(' '):String(item.command??'');return{name:'Bash',input:{command},summary:command};}
   if(type==='fileChange'){const paths=Array.isArray(item.changes)?item.changes.map(c=>c.path).filter(Boolean):Object.keys(item.changes??{});return{name:'ApplyPatch',input:{changes:item.changes??{}},summary:paths.join(', ')||'file change'};}
+  if(filesOnly&&type==='mcpToolCall'&&item.server==='natsum_host'&&Object.hasOwn(fallbackNames,item.tool))
+   return {name:fallbackNames[item.tool],input:item.arguments??{},summary:item.arguments?.path??item.arguments?.query??item.tool};
   if(type==='mcpToolCall')return{name:`mcp__${item.server??'mcp'}__${item.tool??'tool'}`,input:item.arguments??{},summary:item.tool??'mcp tool'};
   if(type==='dynamicToolCall')return{name:item.tool??'dynamic_tool',input:item.arguments??{},summary:item.tool??'dynamic tool'};
   if(type==='collabAgentToolCall'){
@@ -78,6 +108,7 @@ try{
  let observing=false;
  if(actorMode)backgroundTimer=setInterval(()=>{if(observing)return;observing=true;void observe().catch(()=>{}).finally(()=>{observing=false;});},500);
  let agents;
+ const patches=new Map(),patchKey=(p,id)=>JSON.stringify([p.threadId,p.turnId,id]);
  rpc=rpcProcess(child,(method,p)=>{
   const root=!p.threadId||p.threadId===threadId;
   if(!root)agents?.event(method,p);
@@ -88,6 +119,11 @@ try{
   else if(root&&(method==='item/reasoning/summaryTextDelta'||method==='item/reasoning/textDelta'))emit({kind:'reasoning',text:p.delta});
   else if(method==='item/started'||method==='item/completed'){
    const i=p.item??{};
+   if(i.type==='fileChange'){
+    const key=patchKey(p,i.id);
+    if(method==='item/started')patches.set(key,i.changes);
+    else patches.delete(key);
+   }
    if(root && reviewing && i.type==='exitedReviewMode' && method==='item/completed'){
      // Inline review opens a nested turn. Its terminal id can differ
      // from review/start. Only accept it after the root exit marker.
@@ -106,7 +142,7 @@ try{
    if(!goalDriver&&inTurn&&p.threadId===threadId&&(!turnId||turnId===p.turn?.id||reviewing&&reviewExited)){if(p.turn?.status==='completed')finish();else fail(Error(p.turn?.error?.message??'Native turn '+p.turn?.status));}
   }else if(root&&inTurn&&method==='error'&&!p.willRetry)fail(Error(p.error?.message??'Native error'));
   emit({kind:'native',executor:'codex',method,params:p});
- },(method,p)=>codexRequest(method,p,runtime));
+ },(method,p)=>codexRequest(method,p,runtime,patches.get(patchKey(p,p.itemId))));
  agents=codexAgents(rpc,()=>threadId,(agent,state,result,stopControl)=>{
   const {taskId,id,name,summary,input}=agent;
   tool(id,name,state,result,{summary,input,childSessionId:taskId,...(stopControl?{stopControl}:{})});
@@ -115,7 +151,9 @@ try{
  child.once('exit',code=>fail(Error('Codex app-server exited '+code)));
  await rpc.call('initialize',{clientInfo:{name:'natsum',title:'Natsum',version:'0.2.0'},capabilities:{experimentalApi:true}});rpc.notify('initialized');
  const sandbox=runtime.permission==='danger-full-access'?'danger-full-access':runtime.permission==='workspace-write'?'workspace-write':'read-only';
- const params={model:data.model,...(cc.mode==='official'?{}:{modelProvider:'natsum'}),cwd:runtime.workspace,approvalPolicy:!runtime.approvalPrompts||runtime.permission==='danger-full-access'?'never':'on-request',sandbox,...(instructions(data)?{developerInstructions:instructions(data)}:{})};
+ const params={model:data.model,...(cc.mode==='official'?{}:{modelProvider:'natsum'}),cwd:runtime.workspace,
+   approvalPolicy:manual?'untrusted':runtime.permission==='danger-full-access'?'never':'on-request',
+   ...(filesOnly||managed?{sandbox:'read-only'}:manual?{permissions:'natsum_manual'}:{sandbox}),...(instructions(data)?{developerInstructions:instructions(data)}:{})};
  const state=previous.sessionId&&!previous.draft?await rpc.call('thread/resume',{...params,threadId:previous.sessionId}):await rpc.call('thread/start',{...params,ephemeral:false});
  threadId=state.thread.id;
  // A prewarmed thread has no durable rollout before its first accepted turn.
@@ -160,6 +198,9 @@ try{
  }else if(compact){await rpc.call('thread/compact/start',{threadId});await ended;await settled();emit({kind:'text',text:'Codex 原生上下文压缩已完成。'});inTurn=false;emit({kind:'done'});}
  else {
  const turn=review?await rpc.call('review/start',{threadId,delivery:'inline',target:review}):await rpc.call('turn/start',{
+  // The host has already confined this process and all children. Ask
+  // Codex to use its native external-sandbox mode only in that case.
+  ...(managed?{sandboxPolicy:{type:'externalSandbox',networkAccess:'enabled'}}:{}),
   threadId,collaborationMode,input:await codexInput(rpc,data,!previous.sessionId||previous.draft===true,prompt),
   ...(data.reasoning_effort?{effort:data.reasoning_effort}:{})});
  turnId=turn.turn.id;

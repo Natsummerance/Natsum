@@ -9,8 +9,7 @@ def _check_launch(launch, permission, executor, policy):
             or bool(launch.get('planMode')) != bool(policy.get('planMode'))
             or launch.get('teamEnabled') and not policy.get('teamEnabled')
             or executor == 'dsh' and launch.get('preset', 'standard') != policy.get('preset', 'standard')
-            or executor == 'zcode' and permission == 'workspace-write'
-            and policy.get('approvalPrompts') and not launch.get('approvalPrompts')):
+            or launch.get('manualApproval') and not policy.get('manualApproval')):
         # Relabelling a running process cannot change its tool registry,
         # native plan state or OS write grant.
         raise ModelError(409, 'stale_mode', '原生进程的模式或权限已过期，请按当前设置继续任务')
@@ -42,9 +41,11 @@ def prepare_adoption(service, actor, sid, bridge, executor, selection, request_i
             _check_launch(launch, permission, executor, {
                 'permission': parent['permissions']['effectiveValue'], 'planMode': parent['plan']['active'],
                 'teamEnabled': parent['teamEnabled'], 'preset': parent['preset'],
-                'approvalPrompts': preferences.get('approvalPrompts', True) is True})
+                'manualApproval': parent['permissions']['effectiveValue'] == 'read-only' and not parent['plan']['active']
+                    and preferences.get('plugin.ui-permission-presets') is not False})
         runtime.update(permission=permission, planMode=bool(launch.get('planMode')),
                        approvalPrompts=bool(launch.get('approvalPrompts')),
+                       manualApproval=bool(launch.get('manualApproval')),
                        teamEnabled=bool(launch.get('teamEnabled')), preset=launch.get('preset', 'standard'))
         return active, payload
     except Exception:

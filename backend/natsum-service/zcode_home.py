@@ -7,6 +7,7 @@ unlink it without following or charging another session for the shared bytes.
 import hashlib
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 import shutil
 import threading
@@ -64,6 +65,10 @@ def _local_plugins(config):
     _write(config, data)
 
 
+def _linked(path):
+    return path.is_symlink() or (fs.WINDOWS and path.is_junction())
+
+
 def _directory(root, path):
     root, path = Path(root).absolute(), Path(path).absolute()
     if not path.is_relative_to(root):
@@ -72,7 +77,7 @@ def _directory(root, path):
     for part in ('', *path.relative_to(root).parts):
         if part:
             current /= part
-        if current.is_symlink():
+        if _linked(current):
             raise ModelError(409, 'storage_symlink', 'ZCode 配置目录包含未知链接')
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     return path
@@ -81,7 +86,7 @@ def _directory(root, path):
 def _write(path, value):
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
-        with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w') as stream:
+        with os.fdopen(fs.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | fs.O_NOFOLLOW, 0o600), 'w') as stream:
             json.dump(value, stream, ensure_ascii=False, separators=(',', ':'))
             stream.flush()
             os.fsync(stream.fileno())
@@ -101,20 +106,20 @@ def shared_plugin_link(data_root, path):
                parts[3:5] == ('zcode', 'native-state') and parts[6:] == ('storage', 'cli', 'plugins'))
     control = parts == ('native-controls', 'zcode', 'storage', 'cli', 'plugins')
     target = base / 'kernel-homes' / 'zcode' / 'plugins'
-    if not (session or control) or not path.is_symlink():
+    if not (session or control) or not _linked(path):
         return None
     current = base
     for part in (*path.parent.relative_to(base).parts,):
-        if current.is_symlink():
+        if _linked(current):
             return None
         current /= part
-    if current.is_symlink() or target.is_symlink() or not target.is_dir():
+    if _linked(current) or _linked(target) or not target.is_dir():
         return None
-    if os.readlink(path) != str(target):
+    if (path.resolve(strict=True) != target if fs.WINDOWS else os.readlink(path) != str(target)):
         return None
     current = base
     for part in target.relative_to(base).parts:
-        if current.is_symlink():
+        if _linked(current):
             return None
         current /= part
     info = path.lstat()
@@ -133,7 +138,7 @@ def prepare_zcode_home(data_root, profile):
         legacy = profile / '.zcode' / 'cli' / 'config.json'
         sources = home / 'migration-sources.json'
         if config.is_symlink() or legacy.is_symlink() or sources.is_symlink() or any(
-                directory.is_symlink() for directory in (profile / '.zcode', profile / '.zcode' / 'cli')):
+                _linked(directory) for directory in (profile / '.zcode', profile / '.zcode' / 'cli')):
             raise ModelError(409, 'storage_symlink', 'ZCode 用户配置不能是链接')
         provenance = json.loads(sources.read_text()) if sources.is_file() else {'version': 1, 'sources': {}}
         if legacy.is_file():
@@ -160,9 +165,12 @@ def prepare_zcode_home(data_root, profile):
         plugins = _directory(base, home / 'plugins')
         instructions = home / '.zcode' / 'AGENTS.md'
         instructions_target = _directory(base, base / 'features' / '.gloom') / 'AGENTS.md'
-        if instructions_target.is_symlink():
+        if _linked(instructions_target):
             raise ModelError(409, 'storage_symlink', '用户指令目标不能是链接')
-        if instructions.is_symlink():
+        if (fs.WINDOWS and instructions.is_file() and not _linked(instructions)
+                and instructions_target.is_file() and os.path.samefile(instructions, instructions_target)):
+            pass
+        elif _linked(instructions):
             if os.readlink(instructions) != str(instructions_target):
                 raise ModelError(409, 'storage_symlink', '用户指令包含未知链接')
         else:
@@ -173,17 +181,23 @@ def prepare_zcode_home(data_root, profile):
                 os.replace(instructions, backup)
                 provenance['sources'][str(backup)] = {'status': 'preserved-user-instructions'}
                 _write(sources, provenance)
-            os.symlink(str(instructions_target), instructions)
+            if fs.WINDOWS:
+                # A hard link stays in this private profile and requires
+                # neither elevation nor Windows Developer Mode.
+                instructions_target.touch(mode=0o600, exist_ok=True)
+                os.link(instructions_target, instructions)
+            else:
+                os.symlink(str(instructions_target), instructions)
         parent = _directory(base, profile / 'storage' / 'cli')
         link = parent / 'plugins'
-        if link.is_symlink():
+        if _linked(link):
             if shared_plugin_link(base, link) is None:
                 raise ModelError(409, 'storage_symlink', 'ZCode 插件目录包含未知链接')
         else:
             if link.exists():
                 # Preserve all legacy data; never overwrite a shared install.
                 for directory, subdirs, files in os.walk(link, followlinks=False):
-                    if any((Path(directory) / item).is_symlink() for item in (*subdirs, *files)):
+                    if any(_linked(Path(directory) / item) for item in (*subdirs, *files)):
                         raise ModelError(409, 'storage_symlink', '旧 ZCode 插件目录包含未知链接')
                     destination = _directory(base, plugins / Path(directory).relative_to(link))
                     for name in files:
@@ -195,5 +209,9 @@ def prepare_zcode_home(data_root, profile):
                 os.replace(link, backup)
                 provenance['sources'][str(backup)] = {'status': 'preserved-plugin-source'}
                 _write(sources, provenance)
-            os.symlink(str(plugins), link, target_is_directory=True)
+            if fs.WINDOWS:
+                import _winapi
+                _winapi.CreateJunction(str(plugins), str(link))
+            else:
+                os.symlink(str(plugins), link, target_is_directory=True)
         return str(home)

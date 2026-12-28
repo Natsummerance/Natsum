@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import host_fs as fs
 import re
 import tempfile
 import threading
@@ -119,7 +120,7 @@ def _write(data_root, state: dict) -> None:
     path = state_file(data_root)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
-        os.fchmod(temp.fileno(), 0o600)
+        fs.fchmod(temp.fileno(), 0o600)
         json.dump(state, temp, ensure_ascii=False, indent=2)
         temp.write("\n")
         name = temp.name

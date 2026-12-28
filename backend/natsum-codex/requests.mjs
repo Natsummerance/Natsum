@@ -1,6 +1,7 @@
 // Codex app-server v2 请求和应答。授权选项携带的原生策略对象必须原样返回。
-import {isAbsolute} from 'node:path';
-import {choosePermission,elicit,question,workspacePath} from '../native-runtime.mjs';
+import {dirname,isAbsolute} from 'node:path';
+import {lstat,realpath} from 'node:fs/promises';
+import {choosePermission,elicit,manualApproval,question,workspacePath} from '../native-runtime.mjs';
 
 // The native app-server can ask to retry a command without *any* sandbox.
 // A turn approval may authorize a narrower overlay, never change the mode.
@@ -23,14 +24,63 @@ async function withinScope(runtime,permissions){
  return true;
 }
 
-async function permittedApproval(method,p,runtime){
+// Codex 的纯读取工具通过统一执行器上报。原生分类只用于选候选，
+// 再核对完整命令，管道、重定向、替换、可执行选项均走手动审批。
+async function nativeRead(p,runtime){
+ if(!manualApproval(runtime)||p.kind!=='command'||p.reason||p.networkApprovalContext||
+    p.additionalPermissions||p.commandActions?.length!==1)return false;
+ const action=p.commandActions[0],cmd=action.command;
+ if(!['read','listFiles','search'].includes(action.type)||typeof cmd!=='string'||
+    !/^[\p{L}\p{N}_.:/@, -]+$/u.test(cmd))return false;
+ const command=p.command??'';
+ const shells=['/bin/zsh','/bin/bash','/bin/sh','/usr/bin/bash','/usr/bin/zsh','/usr/bin/sh'];
+ if(command!==cmd&&!shells.some(shell=>['-c','-lc'].some(flag=>
+    command===shell+' '+flag+" '"+cmd+"'"||!cmd.includes(' ')&&command===shell+' '+flag+' '+cmd)))return false;
+ const [name,...args]=cmd.split(/ +/);
+ if(action.type==='read'){
+  if(!['cat','head','tail','sed'].includes(name))return false;
+  if(name==='sed'&&!/^sed -n [0-9]+(?:,[0-9]+)?p [\p{L}\p{N}_.:/@-]+$/u.test(cmd))return false;
+ }else if(action.type==='listFiles'){
+  if(!['ls','rg'].includes(name))return false;
+ }else if(!['grep','rg'].includes(name))return false;
+ if(name==='rg'&&args.some(a=>a.startsWith('-')&&!/^(?:--files|--|-[nliSwF]+)$/.test(a)))return false;
+ return !action.path||workspacePath(runtime.workspace,action.path);
+}
+
+async function singleOutsidePath(path){
+ if(!isAbsolute(path)||path.includes('\0')||path.split(/[\\/]/).includes('..'))return false;
+ try{
+  const parent=dirname(path);
+  if(await realpath(parent)!==parent||!await workspacePath(parent,path))return false;
+  try{
+   const info=await lstat(path);
+   return info.isFile()&&info.nlink===1;
+  }catch(error){return error.code==='ENOENT';}
+ }catch{return false;}
+}
+
+async function permittedApproval(method,p,runtime,changes){
  if(!runtime||(!runtime.planMode&&runtime.permission==='danger-full-access'))return true;
+ if(runtime.hostFileToolsOnly)return false;
  if(method==='item/permissions/requestApproval')return withinScope(runtime,p.permissions);
  // Under on-request, file changes inside the sandbox need no override.
  // The callback has no patch paths and grantRoot is not the set of targets.
- if(method==='item/fileChange/requestApproval')return false;
+ if(method==='item/fileChange/requestApproval'){
+  // grantRoot 不是补丁目标。只接收同线程、同轮、同 item 已上报的实际变更。
+  if(!Array.isArray(changes)||!changes.length)return false;
+  if(runtime.planMode||(!manualApproval(runtime)&&runtime.permission!=='workspace-write'))return false;
+  for(const change of changes){
+   if(typeof change.path!=='string'||typeof change.diff!=='string'||!['add','update','delete'].includes(change.kind?.type))return false;
+   if(change.kind?.move_path||change.kind?.movePath)return false;
+   if(!await workspacePath(runtime.workspace,change.path)&&
+      (changes.length!==1||!await singleOutsidePath(change.path)))return false;
+  }
+  return true;
+ }
  if(method!=='item/commandExecution/requestApproval')return true;
  if(p.additionalPermissions)return withinScope(runtime,p.additionalPermissions);
+ if(manualApproval(runtime)&&!p.reason&&!p.networkApprovalContext&&p.command&&
+    await workspacePath(runtime.workspace,p.cwd))return true;
  // These two callbacks don't lift the underlying command's sandbox. A raw
  // command challenge carries no bounded grant, even on a network retry.
  return p.kind==='humanCommand'||p.kind==='writeStdin';
@@ -59,18 +109,23 @@ function describePermissions(permissions){
  if(fileSystem?.globScanMaxDepth!=null)lines.push('最大目录深度 '+fileSystem.globScanMaxDepth);
  return lines.join('\n');
 }
-export async function codexRequest(method,p,runtime){
- if(!await permittedApproval(method,p,runtime)){
+export async function codexRequest(method,p,runtime,changes){
+ if(!await permittedApproval(method,p,runtime,changes)){
   if(method==='item/permissions/requestApproval')return {permissions:{},scope:'turn'};
   // "cancel" interrupts the whole turn. A mode boundary declines this
   // operation only, so the native agent may continue with a scoped action.
   return {decision:'decline'};
  }
  if(method==='item/commandExecution/requestApproval'||method==='item/fileChange/requestApproval'){
-  const decisions=p.availableDecisions??['accept','acceptForSession','decline','cancel'];
-  const selected=await choosePermission({id:p.itemId,name:method,summary:p.command??p.reason??method,
-   detail:[p.command&&p.reason,p.grantRoot,p.additionalPermissions&&describePermissions(p.additionalPermissions)].filter(Boolean).join('\n'),
-   preview:p,options:decisions.map(approvalOption)});
+  const offered=p.availableDecisions??['accept','acceptForSession','decline','cancel'];
+  if(method==='item/commandExecution/requestApproval'&&runtime&&offered.includes('accept')&&await nativeRead(p,runtime))
+   return {decision:'accept'};
+  const decisions=runtime&&runtime.permission!=='danger-full-access'
+    ?offered.filter(value=>['accept','decline','cancel'].includes(value)):offered;
+  const patch=changes?.map(change=>change.path+'\n'+change.diff).join('\n');
+  const selected=await choosePermission({id:p.approvalId??p.itemId,name:method,summary:p.command??changes?.map(c=>c.path).join(', ')??p.reason??method,
+   detail:[p.command&&p.reason,patch,p.grantRoot,p.additionalPermissions&&describePermissions(p.additionalPermissions)].filter(Boolean).join('\n'),
+   preview:changes?{...p,changes}:p,options:decisions.map(approvalOption)});
   return {decision:selected===undefined?'cancel':decisions[Number(selected)]};
  }
  if(method==='item/permissions/requestApproval'){

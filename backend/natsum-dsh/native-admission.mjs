@@ -1,4 +1,4 @@
-import {choosePermission,question} from '../native-runtime.mjs';
+import {choosePermission,question,workspacePath} from '../native-runtime.mjs';
 
 // Preserve the original option labels on the wire. In DSH a missing custom
 // value means "approved", whereas even an empty custom value means "revise".
@@ -50,6 +50,24 @@ function backgroundNotice(messages,session){
 
 // Original Cordis admission/header hooks; this adapter never drives a turn.
 export function installNativeAdmission(ctx){
+ // 保留更严格的原生判定，不根据用户输入中的说明猜测这次操作的权限。
+ // PTC 内部调用同样经过工具管线，这里只拦截真正要执行的副作用。
+ const offManual=ctx.on('tools/pre-execute',async(exec,next)=>{
+  const decision=await next();
+  if(process.env.NATSUM_FILE_TOOLS_ONLY==='1'&&['bash','pwsh','write_stdin'].includes(exec.name))
+   return {kind:'deny',reason:'Shell sandbox unavailable. Use the native file tools.'};
+  const args=exec.arguments??{};
+  if(exec.name==='str_replace_editor'&&args.command==='view')return decision;
+  // DSH also treats every OS temp directory as writable. Narrow the model's
+  // file operations to the explicitly selected root, including symlink parents.
+  if(process.env.DSH_PERMISSION_MODE==='workspace-write'&&['edit','write','str_replace_editor'].includes(exec.name)){
+   if(!await workspacePath(process.env.NATSUM_WORKSPACE??process.cwd(),args.file_path??args.path))
+    return {kind:'deny',reason:'Outside the workspace. Request one exact file change with natsum_host request_file_change.'};
+  }
+  if(process.env.NATSUM_MANUAL_APPROVAL!=='1'||decision.kind!=='allow')return decision;
+  if(!['bash','pwsh','edit','write','str_replace_editor','write_stdin'].includes(exec.name))return decision;
+  return {kind:'ask',reason:String(args.command??args.file_path??args.path??exec.name)};
+ });
  const bindings=new Map(),admitted=new Map();
  const relay=new URL(process.env.NATSUM_OPENAI_BASE_URL);
  const bind=({sessionId,requestId,nativeRequestId,turn})=>{
@@ -134,5 +152,5 @@ export function installNativeAdmission(ctx){
    for(const key of admitted.keys())if(key.startsWith(prefix))admitted.delete(key);
   }
  });
- return {bind,dispose(){offHeaders();offQuestion();offApproval();offStep();offTurn();bindings.clear();admitted.clear();}};
+ return {bind,dispose(){offManual();offHeaders();offQuestion();offApproval();offStep();offTurn();bindings.clear();admitted.clear();}};
 }

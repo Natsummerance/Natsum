@@ -8,6 +8,7 @@ import hashlib
 import http.client
 import json
 import os
+import host_fs as fs
 import re
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
@@ -305,7 +306,7 @@ class NativeServices:
             active.native_hooks=kernel_hooks(self.server,active.executor,preferences,
                 continued=bool(self.sessions.get(sid,{}).get('nativeSessionId')))
             if imported is not None and active.executor!='zcode':raise ModelError(409,'native_import_adapter_incomplete','所选内核尚未提供此导入合同；原数据未丢弃，请使用 ZCode 原生导入')
-            active.runtime_context=runtime_context(self.server,sid,task.get('permission','read-only'),preset=task.get('preset','standard'),plan=task.get('planActive',task['kind']=='plan'),executor=active.executor,prompts=preferences.get("approvalPrompts", True) is True)
+            active.runtime_context=runtime_context(self.server,sid,task.get('permission','read-only'),preset=task.get('preset','standard'),plan=task.get('planActive',task['kind']=='plan'),executor=active.executor,prompts=task.get("manualApproval", False))
             active.plan_revision=task.get('planRevision')
             active.mode_revision=task.get('modeRevision')
             active.runtime_context['operation']=operation
@@ -437,7 +438,7 @@ class NativeServices:
             path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
             temporary=path.parent/('snapshot-'+uuid4().hex+'.tmp')
             try:
-                with os.fdopen(os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'w') as stream:
+                with os.fdopen(fs.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600),'w') as stream:
                     json.dump(value,stream,ensure_ascii=False,separators=(',',':'));stream.flush();os.fsync(stream.fileno())
                 os.replace(temporary,path)
             finally:temporary.unlink(missing_ok=True)
@@ -2233,7 +2234,7 @@ class NativeServices:
         value={key:copy.deepcopy(item) for key,item in self.sessions[sid].items() if key in {'executor','selection','createdAt','closed','parentSessionId','sessionKind','mode','cwd','workspacePath','nativeWorkspacePath','nativeWorktree','nativeSessionId','revision','commandReceipts','nativeProfileOwner','persistence','nativeImported','nativeImportDigest','importedHistorySource','title','titleSource','nativeUpdatedAt','nativeMessageCount','nativeAgentFacade','nativeCreateCommandId','nativeCreateReceipt','nativeCommandOwner','nativeUnboundProfile','nativeTitleOwner','nativeDeleted','nativeDeletionResult','projectId','nativeGoalExecutor','nativeGoalPicker','branch'}}
         value.setdefault('workspacePath',self.server.workspace.root)
         temporary=folder/('owner-'+uuid4().hex+'.tmp')
-        descriptor=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+        descriptor=fs.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600)
         with os.fdopen(descriptor,'w') as stream:json.dump(value,stream,ensure_ascii=False)
         os.replace(temporary,folder/'owner.json')
 

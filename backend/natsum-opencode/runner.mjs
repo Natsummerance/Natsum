@@ -1,5 +1,6 @@
 // Native ACP client. OpenCode retains tools, permission prompts and persisted sessions.
-import {spawn} from 'node:child_process';
+import {spawnGuarded as spawn} from '../native-runtime.mjs';
+import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
 import {createGoalBridge,permittedEdit,planDirectory} from './goals.mjs';
 import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,resolve,sep} from 'node:path';
@@ -77,14 +78,23 @@ try{
  restrict('question','allow');
  const plans=await planDirectory(runtime);
  const readable=call=>localRead(call,runtime.workspace,plans);
+ const manual=manualApproval(runtime);
  if(runtime.teamEnabled===false){restrict('task');restrict('subagent');}
- if(runtime.permission==='workspace-write'){
-  restrict('external_directory');
+ if(runtime.permission==='workspace-write'||manual){
+  // external_directory 在 edit 前检查。写入仍逐个解析真实路径，
+  // manual 的只读工具不需要再弹出一张通用权限卡。
+  restrict('external_directory','ask');
+  if(manual){
+   for(const action of ['read','grep','glob','webfetch','websearch','natsum_web_*','natsum_host_request_file_change'])restrict(action,'allow');
+   if(runtime.teamEnabled!==false)restrict('subagent','allow');
+  }
+  if(process.env.NATSUM_FILE_TOOLS_ONLY==='1')restrict('shell');
+  else if(manual||process.env.NATSUM_WORKSPACE_SANDBOX!=='1')restrict('shell','ask');
   // Ask the bridge for each path even in automatic mode. An in-tree symlink
   // may resolve outside the directory without triggering external_directory.
   restrict('edit','ask');
  }
- if(runtime.permission==='read-only'){
+ if(runtime.permission==='read-only'&&!manual){
   restrict('shell');
   restrict('edit');
   if(!runtime.approvalPrompts){
@@ -120,7 +130,7 @@ try{
   restrict('websearch');restrict('webfetch');
  }
  if(endpoints.length)config.mcp={servers:Object.fromEntries(endpoints.map(([name,server])=>[name,{type:'remote',url:server.url,oauth:false,codemode:false,protocol:'legacy',timeout:{startup:12000,execution:180000}}]))};
- const binary=process.env.NATSUM_OPENCODE_BINARY??fileURLToPath(new URL('../../runtime/deps/opencode/opencode',import.meta.url));
+ const binary=process.env.NATSUM_OPENCODE_BINARY??fileURLToPath(new URL('../../runtime/deps/opencode/opencode'+(process.platform==='win32'?'.exe':''),import.meta.url));
  goals=await createGoalBridge(runtime,readable,(method,p)=>update(method,p));
  config.plugins=[goals.plugin];
  child=spawn(binary,['acp'],{cwd:runtime.workspace,env:{...process.env,HOME:runtime.profile,XDG_CONFIG_HOME:runtime.profile+'/config',XDG_DATA_HOME:runtime.profile+'/data',XDG_STATE_HOME:runtime.profile+'/state',XDG_CACHE_HOME:runtime.profile+'/cache',OPENCODE_CONFIG_CONTENT:JSON.stringify(config),OPENCODE_DISABLE_AUTOUPDATE:'1',OPENCODE_DISABLE_MODELS_FETCH:'1',OPENCODE_DISABLE_FREE_MODELS:'1'},stdio:['pipe','pipe','pipe']});child.stderr.resume();
@@ -207,12 +217,12 @@ try{
    const edit=call?.kind==='edit'||['write','edit','patch','apply_patch'].includes(call?.name);
    const blocked=(edit&&!await permittedEdit(runtime,call.rawInput,
     [...(call.locations??[]).map(l=>l.path),...(call.content??[]).filter(c=>c.type==='diff').map(c=>c.path)]))||
-    (runtime.permission==='read-only'&&(call?.kind==='execute'||call?.name==='shell'));
-   const opts=(p.options??[]).filter(o=>!edit||o.kind!=='allow_always').map(o=>({id:o.optionId,label:o.name,kind:o.kind}));
-   // DSH-style: without the approvalPrompts preference the permission mode is the
-   // policy, so an in-policy request is answered silently instead of popping a dialog.
-   const decision=blocked||runtime.permission==='read-only'&&!edit&&!readable(call)?'reject_once':'allow_once';
-   const selected=blocked||!runtime.approvalPrompts
+    ((runtime.permission==='read-only'&&!manual||process.env.NATSUM_FILE_TOOLS_ONLY==='1')&&
+     (call?.kind==='execute'||call?.name==='shell'));
+   const opts=(p.options??[]).filter(o=>runtime.permission==='danger-full-access'||['allow_once','reject_once'].includes(o.kind)).map(o=>({id:o.optionId,label:o.name,kind:o.kind}));
+   const decision=blocked||runtime.permission==='read-only'&&!manual&&!edit&&!readable(call)?'reject_once':'allow_once';
+   const ask=manual||runtime.permission==='workspace-write'&&!edit||runtime.permission==='read-only'&&runtime.approvalPrompts;
+   const selected=blocked||!ask||hostFileApproval(call?.name)
      ?p.options?.find(o=>o.kind===decision)?.optionId
      :await choosePermission({intent:{kind:'acp-permission'},id:p.toolCall?.toolCallId,name:p.toolCall?.name??p.toolCall?.title??'native_tool',summary:p.toolCall?.title,preview:p.toolCall,options:opts});
    if(p.toolCall?.toolCallId&&(!selected||p.options?.some(o=>o.optionId===selected&&o.kind.startsWith('reject'))))

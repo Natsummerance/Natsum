@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import host_fs as fs
 import re
 import threading
 from pathlib import Path
@@ -159,8 +160,8 @@ def restore(run,row,state,amending,limit,model):
                 if not path.exists():continue
                 # Reports can be extended by the successor. They must not share
                 # an inode with a predecessor the user may still have open.
-                with path.open('rb') as source,os.fdopen(os.open(path.with_name(f'{run.key}-{i}{ext}'),
-                        os.O_CREAT|os.O_WRONLY|os.O_EXCL|os.O_NOFOLLOW,0o600),'wb') as dest:
+                with path.open('rb') as source,os.fdopen(fs.open(path.with_name(f'{run.key}-{i}{ext}'),
+                        os.O_CREAT|os.O_WRONLY|os.O_EXCL|fs.O_NOFOLLOW,0o600),'wb') as dest:
                     import shutil
                     shutil.copyfileobj(source,dest)
 

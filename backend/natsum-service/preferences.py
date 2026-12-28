@@ -14,14 +14,14 @@ DEFAULTS = {
 LIMITS = {k: (0 if k == "maxDepth" else 1, 600000 if k == "timeoutMs" else 2**53 - 1) for k in DEFAULTS}
 
 
-DEFAULT_PERMISSION = "read-only"
+DEFAULT_PERMISSION = "workspace-write"
 PERMISSION_PRESETS = ("read-only", "workspace-write", "danger-full-access")
 
 
 def default_permission(values):
     """Resolve the new-session default, including stores created before this preference."""
-    selected = values.get("defaultPermission")
-    return selected if selected in PERMISSION_PRESETS else DEFAULT_PERMISSION
+    selected = values.get("defaultPermission", DEFAULT_PERMISSION)
+    return selected if selected in PERMISSION_PRESETS else "read-only"
 
 
 CHAT_CHOICES = {
@@ -114,7 +114,7 @@ class Preferences:
                 elif key in CHAT_CHOICES:
                     valid = value in CHAT_CHOICES[key]
                 elif key == "approvalPrompts":
-                    # 写入/MCP 逐次确认弹窗开关（agents.py 门禁）；运行时缺省为 True。
+                    # 兼容旧客户端存储。审批随会话权限派发，旧值不能覆盖手动审批和越界确认。
                     valid = value is None or type(value) is bool
                 elif key in LIMITS:
                     low, high = LIMITS[key]

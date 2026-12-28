@@ -4,6 +4,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import os
+import host_fs as fs
 import secrets
 import selectors
 import signal
@@ -51,7 +52,7 @@ WRITE_TOOLS = [
 
 
 def relative(workspace, path, *, root_ok=False):
-    if not isinstance(path, str) or not path or path.startswith("/") or len(path) > 4096:
+    if not isinstance(path, str) or not path or path.startswith("/") or (fs.WINDOWS and os.path.splitdrive(path)[0]) or len(path) > 4096:
         raise ValueError("需要工作区相对路径")
     try:
         parts = workspace._components(path)
@@ -71,16 +72,16 @@ def lookup(workspace, parts):
     except FileNotFoundError:
         return None, None, None
     try:
-        info = os.fstat(fd)
+        info = fs.fstat(fd)
         if info.st_nlink != 1 or info.st_size > MAX_FILE or not stat.S_ISREG(info.st_mode):
             raise ValueError("写入只支持不超过 512 KiB 的普通单链接文本文件")
-        with os.fdopen(os.dup(fd), "rb") as handle:
+        with os.fdopen(fs.dup(fd), "rb") as handle:
             data = handle.read(MAX_FILE + 1)
         if len(data) > MAX_FILE or b"\0" in data:
             raise ValueError("文件过大或包含二进制数据")
         return data.decode("utf-8"), hashlib.sha256(data).hexdigest(), stat.S_IMODE(info.st_mode) & 0o777
     finally:
-        os.close(fd)
+        fs.close(fd)
 
 
 def prepare(workspace, name, args):
@@ -88,9 +89,9 @@ def prepare(workspace, name, args):
     path = "/".join(parts)
     parent = workspace._open(parts[:-1], True)
     try:
-        parent_id = os.fstat(parent)
+        parent_id = fs.fstat(parent)
     finally:
-        os.close(parent)
+        fs.close(parent)
     if name == "make_directory":
         return {"path": path, "directory": True, "parent": (parent_id.st_dev, parent_id.st_ino), "preview": "新建目录 " + path}
     old, digest, _ = lookup(workspace, parts)
@@ -119,11 +120,11 @@ def commit(workspace, change, cancelled):
         fd = workspace._open(parts[:-1], True)
         tmp = None
         try:
-            current = os.fstat(fd)
+            current = fs.fstat(fd)
             if (current.st_dev, current.st_ino) != change["parent"] or cancelled.is_set():
                 raise ValueError("操作已取消或父目录已变化")
             if change.get("directory"):
-                os.mkdir(parts[-1], mode=0o755, dir_fd=fd)
+                fs.mkdir(parts[-1], mode=0o755, dir_fd=fd)
                 return {"path": change["path"], "created": True}
             old, digest, mode = lookup(workspace, parts)
             if digest != change["digest"]:
@@ -131,32 +132,32 @@ def commit(workspace, change, cancelled):
             data = change["content"].encode()
             if old != change["content"]:
                 stage = ".natsum-write-" + secrets.token_hex(14)
-                f = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+                f = fs.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | fs.O_NOFOLLOW, 0o600, dir_fd=fd)
                 tmp = stage
                 with os.fdopen(f, "wb") as out:
                     out.write(data)
                     if mode is not None:
-                        os.fchmod(out.fileno(), mode)
+                        fs.fchmod(out.fileno(), mode)
                     out.flush()
                     os.fsync(out.fileno())
                 if cancelled.is_set():
                     raise ValueError("操作已取消")
                 if digest is None:
-                    os.link(stage, parts[-1], src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+                    fs.link(stage, parts[-1], src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
                 else:
                     if lookup(workspace, parts)[1] != digest:
                         raise ValueError("文件发生变化，未覆盖")
-                    os.replace(stage, parts[-1], src_dir_fd=fd, dst_dir_fd=fd)
+                    fs.replace(stage, parts[-1], src_dir_fd=fd, dst_dir_fd=fd)
                     tmp = None
             return {"path": change["path"], "created": digest is None, "changed": old != change["content"],
                     "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         finally:
             if tmp:
                 try:
-                    os.unlink(tmp, dir_fd=fd)
+                    fs.unlink(tmp, dir_fd=fd)
                 except FileNotFoundError:
                     pass
-            os.close(fd)
+            fs.close(fd)
 
 
 def inspect_shell(workspace, command, cancelled, settings):

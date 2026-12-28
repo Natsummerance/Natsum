@@ -5,6 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 import re
 import select
@@ -13,6 +14,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import host_process
 import tempfile
 import threading
 import time
@@ -62,19 +64,19 @@ def unique_object(pairs):
 
 def read_config(path):
     # Walk from the filesystem root. No links or special files, including .natsum itself.
-    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    fd = fs.open(path.anchor or "/", os.O_RDONLY | fs.O_DIRECTORY | fs.O_CLOEXEC)
     try:
         for directory in path.parts[1:-1]:
-            nxt = os.open(directory, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
-            os.close(fd)
+            nxt = fs.open(directory, os.O_RDONLY | fs.O_NOFOLLOW | fs.O_DIRECTORY | fs.O_CLOEXEC, dir_fd=fd)
+            fs.close(fd)
             fd = nxt
-        raw = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
+        raw = fs.open(path.name, os.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK | fs.O_CLOEXEC, dir_fd=fd)
         with os.fdopen(raw, "rb") as file:
-            if not stat.S_ISREG(os.fstat(raw).st_mode):
+            if not stat.S_ISREG(fs.fstat(raw).st_mode):
                 raise ValueError("not regular")
             data = file.read(MAX_CONFIG + 1)
     finally:
-        os.close(fd)
+        fs.close(fd)
     if len(data) > MAX_CONFIG:
         raise ValueError("config too large")
     source = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
@@ -144,7 +146,7 @@ class Worker:
                "PATH": os.pathsep.join([str(Path(NODE).parent), "/usr/bin", "/bin", "/usr/sbin", "/sbin"]),
                "NO_PROXY": "127.0.0.1,localhost,::1"}
         try:
-            self.proc = subprocess.Popen(sandbox([NODE, "--max-old-space-size=256", str(MCP / "client.mjs")]),
+            self.proc = host_process.spawn(sandbox([NODE, "--max-old-space-size=256", str(MCP / "client.mjs")]),
                 cwd=workspace, env=env, start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, bufsize=0)
             for pipe in (self.proc.stdin, self.proc.stdout):
@@ -167,9 +169,9 @@ class Worker:
                 pass
             # The adapter owns this new process group and its stdio descendants only.
             try:
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                host_process.stop_group(self.proc)
                 time.sleep(0.08)
-                os.killpg(self.proc.pid, signal.SIGKILL)
+                host_process.stop_group(self.proc, force=True)
             except ProcessLookupError:
                 pass
             self.proc.wait()
@@ -210,10 +212,16 @@ class Worker:
                     self.stopped.set()
                     raise failure("cancelled" if cancelled is not None and cancelled.is_set() else "timeout")
                 if request:
-                    if select.select([], [writer], [], 0.05)[1]:
-                        request = request[os.write(writer, request):]
+                    if fs.WINDOWS or select.select([], [writer], [], 0.05)[1]:
+                        try:
+                            written = os.write(writer, request[:4096] if fs.WINDOWS else request)
+                            request = request[written:]
+                            if not written:
+                                time.sleep(0.01)
+                        except BlockingIOError:
+                            time.sleep(0.01)
                     continue
-                if not select.select([reader], [], [], 0.05)[0]:
+                if not host_process.readable(reader, 0.05):
                     continue
                 block = os.read(reader, 65536)
                 if not block:
@@ -297,11 +305,13 @@ class McpBridge:
             if self.path.parent.resolve()!=self.path.parent or self.path.is_symlink():
                 raise ValueError('invalid path')
             if not self.path.exists() and not self.explicit:
-                with os.fdopen(os.open(self.path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'w') as f:
+                with os.fdopen(fs.open(self.path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|fs.O_NOFOLLOW,0o600),'w') as f:
                     json.dump({'mcpServers':{}},f,indent=2)
             if not self.path.is_file():raise ValueError('missing config')
             if sys.platform=='darwin':
                 subprocess.run(['/usr/bin/open','-t',str(self.path)],check=True,timeout=10)
+            elif fs.WINDOWS:
+                os.startfile(str(self.path.parent))
             else:
                 subprocess.run(['xdg-open',str(self.path.parent)],check=True,timeout=10)
         except (ValueError,OSError,subprocess.SubprocessError) as exc:

@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 import os
+import host_fs as fs
 from pathlib import Path
 import threading
 import time
@@ -41,7 +42,7 @@ class IdleTasks:
 
     def _save(self):
         path=self.path.with_suffix('.tmp')
-        with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600),'w') as stream:
+        with os.fdopen(fs.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|fs.O_NOFOLLOW,0o600),'w') as stream:
             json.dump(self.rows,stream,ensure_ascii=False)
             stream.flush()
             os.fsync(stream.fileno())
