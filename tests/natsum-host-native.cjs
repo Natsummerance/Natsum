@@ -9,14 +9,16 @@ const {pathToFileURL}=require('node:url');
 const {join,resolve,dirname,delimiter,toNamespacedPath}=require('node:path');
 const {createHash}=require('node:crypto');
 const {tmpdir}=require('node:os');
-const {mkdtemp,mkdir,rm,readFile,writeFile,symlink,lstat}=require('node:fs/promises');
+const {mkdtemp,mkdir,rm,readFile,writeFile,symlink,lstat,realpath}=require('node:fs/promises');
 const {setTimeout:delay}=require('node:timers/promises');
 
 test('原版 Host 项目切换、终端命令与本地会话持久化使用随包运行时',{
  skip:!process.argv[2]||!process.argv[3],timeout:80000,
 },async t=>{
  const root=resolve(process.argv[2]),git=resolve(process.argv[3]);
- const dir=await mkdtemp(join(resolve(process.argv[4]??tmpdir()),'natsum-原生 验收-'));
+ // A Windows %TEMP% value can use the short 8.3 alias. The host resolves
+ // the actual path before constructing Explorer arguments and workspace IDs.
+ const dir=await realpath(await mkdtemp(join(resolve(process.argv[4]??tmpdir()),'natsum-原生 验收-')));
  const workers=new Set();
  t.after(async()=>{
   for(const child of workers)if(child.exitCode===null)child.kill();

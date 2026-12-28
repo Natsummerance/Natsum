@@ -1,5 +1,6 @@
 """Exercise a packaged backend using *only* its own runtime on a clean profile."""
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from urllib.parse import urlsplit
 
 WINDOWS = os.name == 'nt'
@@ -42,6 +44,70 @@ def call(origin, path, params, capability=None):
         return body['value']
     finally:
         client.close()
+
+
+def verify_document_kit(code, node, env, project):
+    """Run DSH's real native converter with one synthetic, offline document."""
+    module = code/'backend/natsum-dsh'
+    if WINDOWS:
+        notice = code/'licenses/microsoft/windows-vc-runtime.json'
+        lock = json.loads(notice.read_bytes())
+        vendor = module/'node_modules/@deepseek-ai'
+        places = [node.parent, vendor/'libreoffice-kit-win32-x64/bin',
+                  vendor/'libreoffice-kit/frame-forwarding/prebuilds/win32-x64']
+        assert len(lock['dlls']) == 6
+        for directory in places:
+            for name, digest in lock['dlls'].items():
+                assert Path(name).name == name and name.endswith('.dll')
+                assert hashlib.sha256((directory/name).read_bytes()).hexdigest() == digest, name
+        # CI runners often also have a system CRT. Explicitly check the
+        # signature and hash of the private copies supplied to the app.
+        system = Path(os.environ['SYSTEMROOT'])/'System32'
+        check = """
+$ErrorActionPreference = 'Stop'
+$files = @(Get-ChildItem -LiteralPath . -Filter '*140*.dll')
+if ($files.Count -ne 6) { throw 'VC runtime count' }
+foreach ($file in $files) {
+  $s = Get-AuthenticodeSignature -LiteralPath $file.FullName
+  if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+    throw ('VC signature: ' + $file.Name + ' ' + $s.Status)
+  }
+}
+"""
+        run_checked([system/'WindowsPowerShell/v1.0/powershell.exe', '-NoLogo', '-NoProfile',
+                     '-NonInteractive', '-Command', check], env, timeout=120, cwd=node.parent)
+        print('Six app-local Microsoft runtime signatures and all private hashes verified', flush=True)
+    document = project/'验收 文件.docx'
+    output = document.with_suffix('.pdf')
+    with zipfile.ZipFile(document, 'x') as package:
+        package.writestr('[Content_Types].xml', (
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+            'wordprocessingml.document.main+xml"/></Types>'))
+        package.writestr('_rels/.rels', (
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+            'officeDocument" Target="word/document.xml"/></Relationships>'))
+        package.writestr('word/document.xml', (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body><w:p><w:r><w:t>Natsum document verification</w:t></w:r></w:p></w:body></w:document>'))
+    program = """
+import { createConverter } from '@deepseek-ai/libreoffice-kit';
+import { createRequire } from 'node:module';
+if(process.platform==='win32'){
+  createRequire(import.meta.url)('./node_modules/@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/win32-x64/frame-forwarding.node');
+}
+const converter=await createConverter({timeoutMs:90000});
+try{
+  const result=await converter.render({inputPath:process.argv[1], outputPath:process.argv[2]});
+  if(result.backend!=='native'||result.pageCount!==1)throw Error('Unexpected document backend or page count');
+} finally {await converter.dispose()}
+"""
+    run_checked([node, '--input-type=module', '-e', program, document, output], env, timeout=140, cwd=module)
+    data = output.read_bytes()
+    assert data.startswith(b'%PDF-') and b'%%EOF' in data[-128:]
+    print('DSH converted one DOCX page to PDF in a private workspace', len(data), flush=True)
 
 
 def check(resources, root):
@@ -111,6 +177,8 @@ def check(resources, root):
         print('Original modules', run_checked([node, '-e',
             "require('node-pty'); require('sharp'); console.log('node-pty + sharp')"],
             env, cwd=code/'backend/natsum-dsh').strip())
+        if WINDOWS:
+            verify_document_kit(code, node, env, project)
         bins = [*code.glob('backend/natsum-codex/node_modules/@openai/codex-*/vendor/*/bin/codex'+SUFFIX),
                 *code.glob('runtime/deps/loop/loop-*/loop'+SUFFIX),
                 code/'runtime/deps/opencode'/('opencode'+SUFFIX),
@@ -152,4 +220,4 @@ if __name__ == '__main__':
         check(values.resources.resolve(strict=True), values.work.resolve(strict=True))
     else:
         with tempfile.TemporaryDirectory(prefix='natsum-test-') as tmp:
-            check(values.resources.resolve(strict=True), Path(tmp))
+            check(values.resources.resolve(strict=True), Path(tmp).resolve(strict=True))
