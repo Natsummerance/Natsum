@@ -1,23 +1,30 @@
 // Host-side boundary for Gloom's files.*, git.* and artifact.file operations.
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseGitLog, parseGitStatusPorcelainV2 } from './workspace-io-git.mjs'
 import { WORLD_READ_CAPS } from './vendor/dynamic-workflow/dist/facade/world-read-caps.js'
 
 const bundledPython = fileURLToPath(new URL('../../../../toolchains/bin/python3', import.meta.url))
-const python = existsSync(bundledPython) ? bundledPython : '/usr/bin/python3'
 const helper = fileURLToPath(new URL('./workspace-io.py', import.meta.url))
 const helperDirectory = fileURLToPath(new URL('.', import.meta.url))
+const windows = process.platform==='win32'
+const appPython = join(dirname(process.execPath),'..','python',windows?'python.exe':'bin/python3.13')
+const python = [appPython,process.env.NATSUM_PYTHON,bundledPython].find(p=>p&&isAbsolute(p)&&existsSync(p))
+  ?? (windows?'python.exe':'/usr/bin/python3')
+const helperEnv = {PATH: windows?join(process.env.SystemRoot||'C:\\Windows','System32'):'/usr/bin:/bin',LC_ALL:'C'}
+for (const key of ['NATSUM_GIT', 'GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR',
+    ...(windows?['SYSTEMROOT','WINDIR','COMSPEC','TEMP','TMP','SYSTEMDRIVE','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS']:[])])
+  if(process.env[key]) helperEnv[key]=process.env[key]
 const operations = new Set(['read', 'glob', 'grep', 'git-changed-files', 'git-diff', 'git-status', 'git-log', 'artifact-file'])
 
 function exchange(root, op, args, signal) {
   return new Promise((resolve, reject) => {
-    const child = spawn(python, ['-I', '-B', helper], {
+    const child = spawn(python, ['-I', '-B', '-X','utf8',helper], {
       cwd: helperDirectory,
-      detached: true,
-      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+      detached: !windows,windowsHide:true,
+      env: helperEnv,
       stdio: ['pipe', 'pipe', 'ignore'],
     })
     const chunks = []
@@ -30,7 +37,7 @@ function exchange(root, op, args, signal) {
       if (stopped) return
       stopped = reason
       if (child.pid) {
-        try { process.kill(-child.pid, 'SIGKILL') } catch { /* The request already exited. */ }
+        try { if(windows) child.kill('SIGKILL'); else process.kill(-child.pid, 'SIGKILL') } catch { /* The request already exited. */ }
       }
     }
     const abort = () => stop(signal?.reason ?? new Error('工作流读取已取消'))

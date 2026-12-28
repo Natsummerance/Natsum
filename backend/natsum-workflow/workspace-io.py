@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import sys
 from collections import deque
@@ -14,6 +13,9 @@ from contextlib import ExitStack
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "natsum-service"))
 from service import Workspace
+import host_fs as fs
+import host_process
+from host_platform import TARGET, CODEX_TRIPLE, EXE
 from dumps_files import _rules, _ignored, _match, PRIVATE
 from forge import Checkout
 from omlx import ModelError
@@ -31,9 +33,10 @@ READ_BYTES = 512 * 1024
 PRIVATE_FILES = {".netrc", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".password-store",
                  "credentials.json", "secrets.json", ".secrets", ".bash_history", ".zsh_history",
                  ".bashrc", ".zshrc", ".profile", ".gitmodules"}
-RG = ("/opt/homebrew/bin/rg", "/usr/local/bin/rg",
-      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path/rg",
-      "/Applications/Codex.app/Contents/Resources/rg")
+_bundled_rg = (Path(__file__).resolve().parents[1] / "natsum-codex/node_modules"
+               / ("@openai/codex-" + TARGET) / "vendor" / (CODEX_TRIPLE or "unsupported")
+               / "codex-path" / ("rg" + EXE))
+RG = (str(_bundled_rg),) if fs.WINDOWS else (str(_bundled_rg), "/usr/bin/rg", "/opt/homebrew/bin/rg", "/usr/local/bin/rg")
 
 
 def private(parts):
@@ -46,10 +49,14 @@ def private(parts):
 
 
 def parts_of(ws, raw):
+    if fs.WINDOWS and isinstance(raw, str):
+        raw = raw.replace("\\", "/")
+        if raw.startswith("/") or (os.path.splitdrive(raw)[0] and not os.path.isabs(raw)):
+            raise ValueError("文件路径无效")
     if not isinstance(raw, str) or not raw or any(c in raw for c in ("\0", "\\")):
         raise ValueError("文件路径无效")
     if os.path.isabs(raw):
-        if any(part == ".." for part in raw.split("/")) or os.path.commonpath([raw, ws.root]) != ws.root:
+        if ".." in raw.split("/") or os.path.normcase(os.path.commonpath([raw, ws.root])) != os.path.normcase(ws.root):
             raise ValueError("只能读取当前工作区内的文件")
         raw = os.path.relpath(raw, ws.root)
     parts = relative(ws, raw)
@@ -156,10 +163,18 @@ def search_paths(ws, pattern):
 
 
 def grep_open_files(fds, rg, pattern, matches, cap, byte_cap, total):
-    args = [rg, "--no-config", "--color=never", "--no-heading", "--with-filename", "--line-number",
-            "--null", "--threads=1", "-e", pattern, "--", *("/dev/fd/" + str(fd) for fd in fds)]
-    with subprocess.Popen(args, pass_fds=tuple(fds), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}) as proc:
+    # Windows has no /dev/fd. Redirect the approved handle as rg's stdin.
+    # Never make rg reopen a name that may have changed since validation.
+    if fs.WINDOWS:
+        fd, filename = next(iter(fds.items()))
+        os.lseek(fd, 0, os.SEEK_SET)
+        inputs, inherited = ["--no-filename", "-e", pattern, "--", "-"], {"stdin": fd}
+    else:
+        inputs = ["--with-filename", "--null", "-e", pattern, "--", *("/dev/fd/" + str(fd) for fd in fds)]
+        inherited = {"pass_fds": tuple(fds), "stdin": subprocess.DEVNULL}
+    args = [rg, "--no-config", "--color=never", "--no-heading", "--line-number", "--threads=1", *inputs]
+    with host_process.spawn(args, **inherited, stdout=subprocess.PIPE, start_new_session=fs.WINDOWS,
+                            stderr=subprocess.DEVNULL, env={"PATH": os.path.dirname(rg), "LC_ALL": "C"}) as proc:
         try:
             while True:
                 data = proc.stdout.readline(byte_cap + 256)
@@ -167,17 +182,21 @@ def grep_open_files(fds, rg, pattern, matches, cap, byte_cap, total):
                     break
                 if len(data) > byte_cap:
                     raise ValueError("grep 命中内容超过 256 KiB，请缩小搜索范围")
-                path, separator, line = data.partition(b"\0")
-                if not separator:
-                    # rg can emit a binary-file notice after finding a late NUL.
-                    continue
+                if fs.WINDOWS:
+                    line = data
+                else:
+                    path, separator, line = data.partition(b"\0")
+                    if not separator:
+                        # rg can emit a binary-file notice after finding a late NUL.
+                        continue
+                    filename = fds[int(path.rsplit(b"/", 1)[1])]
                 number, sep, text = line.partition(b":")
                 if not sep or not number.isdigit():
                     continue
                 raw_text = text.removesuffix(b"\n").removesuffix(b"\r")
                 if b"\0" in raw_text or not is_utf8(raw_text):
                     continue
-                match = dict(path=fds[int(path.rsplit(b"/", 1)[1])], line=int(number), text=raw_text.decode("utf8"))
+                match = dict(path=filename, line=int(number), text=raw_text.decode("utf8"))
                 total += len(json.dumps(match, ensure_ascii=False, separators=(",", ":")).encode()) + (1 if matches else 0)
                 if len(matches) >= cap or total > byte_cap:
                     raise ValueError("grep 超过 2000 条或 256 KiB，请缩小搜索范围")
@@ -205,7 +224,7 @@ def search(ws, args, limits, grep=False):
     while not exhausted:
         with ExitStack() as stack:
             fds = {}
-            for _ in range(32):
+            for _ in range(1 if grep and fs.WINDOWS else 32):
                 parts = next(paths, None)
                 if parts is None:
                     exhausted = True
@@ -220,16 +239,16 @@ def search(ws, args, limits, grep=False):
                     found.append(path)
                     if len(found) > limits["globMaxFiles"]:
                         raise ValueError("glob 超过 2000 个文件，请缩小范围")
-                elif b"\0" not in os.pread(fd, 8192, 0):
+                elif b"\0" not in fs.pread(fd, 8192, 0):
                     fds[fd] = path
             if fds:
                 checked_regex = True
                 total = grep_open_files(fds, rg, needle, found, limits["grepMaxMatches"], limits["grepMaxSerializedBytes"], total)
     if grep and not checked_regex:
-        result = subprocess.run([rg, "--no-config", "-e", needle, "-"], stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode not in (0, 1):
-            raise ValueError("ripgrep 正则表达式无效")
+        with host_process.spawn([rg, "--no-config", "-e", needle, "-"], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+            if proc.wait() not in (0, 1):
+                raise ValueError("ripgrep 正则表达式无效")
     return sorted(found, key=(lambda v: (v["path"], v["line"])) if grep else None)
 
 
@@ -273,7 +292,7 @@ def path_batches(paths):
     batch, size = [], 0
     for path in paths:
         length = len(path.encode()) + 1
-        if batch and size + length > 96000:
+        if batch and size + length > (18000 if fs.WINDOWS else 96000):
             yield batch
             batch, size = [], 0
         batch.append(path)
@@ -284,11 +303,18 @@ def path_batches(paths):
 
 def git(ws, op, args, limits):
     try:
-        meta = os.stat(".git", dir_fd=ws.fd, follow_symlinks=False)
+        directory = ws._open([".git"], True)
     except FileNotFoundError:
         raise ValueError("当前工作区根目录不是 Git 仓库") from None
-    if not stat.S_ISDIR(meta.st_mode):
-        raise ValueError("仅支持 Git 目录位于当前工作区内的仓库")
+    except OSError:
+        raise ValueError("仅支持 Git 目录位于当前工作区内的仓库") from None
+    try:
+        return git_from_directory(ws, op, args, limits)
+    finally:
+        fs.close(directory)
+
+
+def git_from_directory(ws, op, args, limits):
     repo = Checkout(ws)
     if op == "git-log":
         count = args[0] if args else limits["gitLogDefaultCount"]

@@ -7,6 +7,11 @@ on:
         type: boolean
         default: false
         description: Test current adapter sources with packaged dependencies only (not a release check)
+      adapter_kernel:
+        description: Optional focused source test (packaged validation always covers all kernels)
+        type: choice
+        options: [all, codex, pi, dsh, claude, opencode, loop, zcode]
+        default: all
       version:
         required: true
         type: string
@@ -55,6 +60,8 @@ jobs:
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py install
       - name: Test adapter sources against packaged dependencies
         if: inputs.adapter_sources
+        env:
+          NATSUM_ADAPTER_KERNEL: ${{ inputs.adapter_kernel }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py adapters
       - name: Test private runtimes, files and relaunch
         if: '!inputs.adapter_sources'

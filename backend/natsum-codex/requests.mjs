@@ -29,8 +29,10 @@ async function withinScope(runtime,permissions){
 // only simple read/list/search arguments. No expressions or redirection.
 export function windowsRead(command,cmd,env=process.env){
  if(typeof command!=='string'||typeof cmd!=='string'||!/^[\p{L}\p{N}_.:/\\, -]+$/u.test(cmd))return false;
- const roots=[env.SystemRoot && win32.join(env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),
-  env.ProgramFiles && win32.join(env.ProgramFiles,'PowerShell/7/pwsh.exe')];
+ const system=env.SYSTEMROOT||env.SystemRoot||env.WINDIR;
+ const programs=env.PROGRAMFILES||env.ProgramFiles;
+ const roots=[system && win32.join(system,'System32/WindowsPowerShell/v1.0/powershell.exe'),
+  programs && win32.join(programs,'PowerShell/7/pwsh.exe')];
  const match=command.match(/^"([^"]+)" (?:-NoProfile )?-Command '([^']+)'$/i);
  if(!match||match[2]!==cmd||!roots.some(x=>x&&x.toLowerCase()===match[1].toLowerCase()))return false;
  const [raw,...args]=cmd.split(/ +/), name=raw.toLowerCase();

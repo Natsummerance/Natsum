@@ -1,4 +1,5 @@
-// The VM is a script facade. The OS enforces the actual file/network boundary around user .dwf.ts files.
+// macOS Seatbelt launcher. workflow-isolate.mjs selects a separate WASM cell
+// on Windows/Linux. Never execute a user .dwf.ts using node:vm alone.
 import {realpathSync} from 'node:fs'
 import {sep} from 'node:path'
 const entry=realpathSync(process.argv[2]), cwd=realpathSync(process.cwd()), node=realpathSync(process.execPath)

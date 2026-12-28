@@ -1,6 +1,5 @@
 // Codex app-server owns native tools, sandbox approvals, persistent threads and compaction.
-import {spawn} from 'node:child_process';
-import {manualApproval} from '../native-runtime.mjs';
+import {manualApproval,spawnGuarded} from '../native-runtime.mjs';
 import {fileURLToPath} from 'node:url';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,tool,rpcProcess,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 import {codexAgents,codexCommands,codexInput,goalRun,reviewTarget,steer} from './session-controls.mjs';
@@ -17,8 +16,9 @@ try{
  const runtime={...data.runtime};
  if(runtime.planMode)runtime.permission='read-only';
  const manual=manualApproval(runtime);
- const filesOnly=process.platform==='linux'&&process.env.NATSUM_FILE_TOOLS_ONLY==='1'&&runtime.permission!=='danger-full-access';
- const managed=process.platform==='linux'&&process.env.NATSUM_WORKSPACE_SANDBOX==='1'&&!filesOnly&&runtime.permission!=='danger-full-access';
+ const guardedPlatform=process.platform==='linux'||process.platform==='win32';
+ const filesOnly=guardedPlatform&&process.env.NATSUM_FILE_TOOLS_ONLY==='1'&&runtime.permission!=='danger-full-access';
+ const managed=guardedPlatform&&process.env.NATSUM_WORKSPACE_SANDBOX==='1'&&!filesOnly&&runtime.permission!=='danger-full-access';
  runtime.hostFileToolsOnly=filesOnly;
  const previous=await loadState(runtime);inTurn=runtime.operation!=='initialize';turnId=undefined;
  let ended=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});ended.catch(()=>{});
@@ -51,14 +51,14 @@ try{
  // Keep the private TMPDIR provided by the host. A second Seatbelt would
  // prevent the Codex app-server's own sandbox from starting on macOS.
  if(runtime.permission==='workspace-write')config['sandbox_workspace_write.exclude_slash_tmp']=true;
- if(process.platform==='win32'&&runtime.permission!=='danger-full-access')config['windows.sandbox']='unelevated';
+ if(process.platform==='win32'&&!managed&&runtime.permission!=='danger-full-access')config['windows.sandbox']='unelevated';
  // 宿主按真实路径与完整差异逐次询问。仅对这一项免去 Codex 外层的
  // 第二次 MCP 确认，不改变同一服务下任何其他工具的审批策略。
  if(servers.natsum_host)config['mcp_servers.natsum_host.tools.request_file_change.approval_mode']='approve';
  const fallbackNames={workspace_list_files:'ListFiles',workspace_read_file:'Read',workspace_search_files:'Grep',
   workspace_write_file:'Write',workspace_edit_file:'Edit',workspace_make_directory:'MakeDirectory'};
  if(filesOnly){
-  // bwrap explicitly failed its own namespace probe. Keep the thread's
+  // The host could not establish a write scope. Keep the thread's
   // native read-only policy and let the host check each exact file action.
   config['features.shell_tool']=false;
   if(servers.natsum_host)for(const name of Object.keys(fallbackNames))
@@ -73,7 +73,7 @@ try{
   args.push('-c','permissions.natsum_manual.filesystem={":root"="read",":workspace_roots"="write",":tmpdir"="write"'+profileRule+'}');
  }
  for(const[k,v]of Object.entries(config))args.push('-c',k+'='+JSON.stringify(v));
- child=spawn(binary,args,{cwd:runtime.workspace,env:{...process.env,...childEnv,CODEX_HOME:runtime.profile},stdio:['pipe','pipe','pipe']});child.stderr.resume();
+ child=spawnGuarded(binary,args,{cwd:runtime.workspace,env:{...process.env,...childEnv,CODEX_HOME:runtime.profile},stdio:['pipe','pipe','pipe']});child.stderr.resume();
 
  const activeThreads=new Set();
  // Gloom and Dumps render known tool families; a raw command line as tool name

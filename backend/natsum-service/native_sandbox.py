@@ -135,8 +135,11 @@ def workspace_command(command,executor,context,env,*,leases=None):
             if _linux_launcher([],env) is None:
                 env['NATSUM_FILE_TOOLS_ONLY']='1'
         return command
-    if executor=='codex' and (sys.platform!='linux' or not _codex_namespace_blocked(env)):
+    if executor=='codex' and sys.platform!='win32' and (sys.platform!='linux' or not _codex_namespace_blocked(env)):
         return command
+    # The Windows unelevated sandbox refuses split writable roots. Use the
+    # same per-session DSH restricted token for the app-server and children.
+    # Codex switches to externalSandbox only after the ACL probe succeeds.
     # Some distributions allow Electron's sandbox but deny bwrap a
     # namespace or a private loopback. Use the same tested OS write scope
     # as the other kernels for the whole app-server and its descendants.
@@ -174,7 +177,7 @@ def workspace_command(command,executor,context,env,*,leases=None):
             launcher=acl_launcher(roots,temporary,env,leases)
         if launcher:
             env['NATSUM_WORKSPACE_SANDBOX']='1'
-            if (sys.platform=='win32' and executor in ('pi','claude','opencode','zcode')
+            if (sys.platform=='win32' and executor in ('pi','claude','codex','opencode','zcode')
                     and len(command)>1 and Path(command[0]).name.lower() in ('node','node.exe')):
                 # libuv cannot open named pipes inside a WRITE_RESTRICTED
                 # token. Keep the trusted transport outside and have it

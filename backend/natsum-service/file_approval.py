@@ -86,9 +86,29 @@ def workspace_call(active, tool, args, current):
         return commit(scope, change, active.cancelled)
 
 
+def _canonical(path):
+    path = path.resolve(strict=path.exists())
+    if os.name == "nt" and "~" in str(path):
+        # Some volumes keep the short spelling even after resolving a
+        # handle. Expand the existing part before comparing or displaying
+        # a target, including the parent of a file that is about to be made.
+        import ctypes
+        existing = path if path.exists() else path.parent
+        buf = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetLongPathNameW(str(existing), buf, len(buf))
+        if not 0 < size < len(buf):
+            raise ValueError("无法核对 Windows 文件路径")
+        path = Path(buf.value) / path.relative_to(existing)
+    return path
+
+
+def _visible_path(raw):
+    return (isinstance(raw, str) and len(raw) <= 4096 and bool(raw.strip())
+            and not any(ord(c) < 32 or 0x202a <= ord(c) <= 0x202e or 0x2066 <= ord(c) <= 0x2069 for c in raw))
+
+
 def _target(raw, context):
-    if (not isinstance(raw, str) or len(raw) > 4096 or not raw.strip()
-            or any(ord(c) < 32 or 0x202a <= ord(c) <= 0x202e or 0x2066 <= ord(c) <= 0x2069 for c in raw)):
+    if not _visible_path(raw):
         raise ValueError("需要完整的绝对文件路径")
     path = Path(raw)
     if not path.is_absolute() or not path.name or ".." in path.parts:
@@ -120,14 +140,16 @@ def _target(raw, context):
     # Windows TEMP often contains a legal 8.3 directory alias. Expand it
     # only after checking every original component for reparse points.
     # Apply all privacy and workspace checks to the long spelling as well.
-    original=path
-    if os.name=="nt":
-        path=path.resolve(strict=path.exists())
+    original = path
+    if os.name == "nt":
+        path = _canonical(path)
+        if not _visible_path(str(path)):
+            raise ValueError("需要完整的绝对文件路径")
     private = {".git", ".natsum", ".ssh", ".gnupg", ".codex", ".claude", ".pi", ".loop", ".dsh", "keychains"}
-    if any(part.casefold() in private or part.casefold().startswith(".env") for part in (*original.parts,*path.parts)):
+    if any(part.casefold() in private or part.casefold().startswith(".env") for part in (*original.parts, *path.parts)):
         raise ValueError("不允许修改私有配置")
     for key in ("workspace", "profile", "dataRoot"):
-        if context.get(key) and path.is_relative_to(Path(context[key]).resolve()):
+        if context.get(key) and path.is_relative_to(_canonical(Path(context[key]))):
             raise ValueError("工作区请使用内核自带工具，不能通过单次授权改写私有数据")
     if path.parent.resolve(strict=True) != path.parent:
         raise ValueError("目标路径已改变")

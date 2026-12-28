@@ -5,6 +5,9 @@
 macOS 和 Linux 使用[锁定的上游程序](../../docs/desktop-assets-lock.json)，通过本机 Unix 套接字通信。
 Windows x64 使用[同版源码的 Windows 构建](../../packaging/ports/loop-win32.md)，
 由 `--socket -` 在进程间传递 Loop Wire 消息。这条链路不另开端口，也不依赖 WSL。
+部分 Windows 管理员进程会默认用管理员组作为文件所有者。`win_runtime.py` 在创建
+运行目录、锁、进程号和日志文件时指定当前用户为所有者，继承原目录的权限。
+适配器会跳过已有文件，交由 Loop 检查所有者和链接并维护运行状态。
 
 以 Apple Silicon 为例，`loop-aarch64-apple-darwin.tar.gz` 的 SHA-256 为
 `fb39691f156824d045a73ce74ee6a6a5523c5fdd8b633563a59c5d92169d260f`。
@@ -29,7 +32,7 @@ python3 backend/natsum-loop/main.py --help
 
 断开时，适配器报告失败的 RPC、已识别的原因以及可用的系统错误码和进程退出码。
 运行 `python3 tests/test_loop_runtime_disconnect.py -v`
-可在临时目录中验证原生实例锁冲突和错误脱敏。此检查不调用模型。
+可在临时目录中验证原生实例锁冲突、硬链接保护和错误脱敏。此检查不调用模型。
 
 设置 `NATSUM_OPENAI_BASE_URL=http://127.0.0.1:PORT/v1` 和
 `NATSUM_OPENAI_API_KEY`。每任务使用 runtime profile 下独立的 agent 目录

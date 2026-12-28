@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {workflowChild} from './workflow-isolate.mjs'
 import {inspect,prepare} from './dwf.mjs'
 import {runWorkflowCommand} from './workflow-run-command.mjs'
 import {savedJournal} from './saved-journal.mjs'
@@ -67,7 +67,6 @@ async function start(command, managed) {
   if (existing && !(managed?.restore === runId && existing.settled)) fail('RUN_CONFLICT', 'runId already exists')
   if (managed && (!dynamic || !Number.isSafeInteger(managed.limit) || managed.limit < 1)) fail('INVALID_INPUT','Invalid workflow settings')
   const program=dynamic?prepare(command.definition,command.digest,command.arguments??{}):null
-  if(dynamic && process.platform!=='darwin') fail('SANDBOX_UNAVAILABLE','本机脚本执行需要 macOS 沙盒。')
   const steps = dynamic?[]:checkSteps(command.steps)
   if(runs.size>=128) {
     for(const [id,prior] of runs) if(prior.settled) {runs.delete(id);break}
@@ -89,13 +88,16 @@ async function start(command, managed) {
   }
   const saved = managed && savedJournal(command, managed)
   const cwd = await mkdtemp(join(tmpdir(), 'natsum-workflow-'))
+  let childSpawn
+  try { if(dynamic) childSpawn=workflowChild(cwd) }
+  catch(error) { await rm(cwd,{recursive:true,force:true}); throw error }
   const run = { runId, sessionId, steps, cwd, events: [], waiters: new Set(), pending: new Map(), abort: new AbortController(), settled: false, sequence: saved?.sequence ?? 0, saved }
   runs.set(storeId, run)
   const specs = program?.askSpecs ?? new Map(steps.map((_, i) => [`ask#${i + 1}`, { typed: false }]))
   const sitePhases = program?.sitePhases ?? new Map(steps.map((_, i) => [`ask#${i + 1}`, `步骤 ${i + 1}`]))
   void runWorkflowScript({
     lowered: program?.lowered ?? loweredTemplate(steps.length), args: program?.args ?? {steps},runId,cwd,
-    ...(dynamic?{childSpawn:{argsPrefix:[fileURLToPath(new URL('./sandbox.mjs',import.meta.url))]},timeoutMs:30*60*1000}:{}),
+    ...(dynamic?{childSpawn,timeoutMs:30*60*1000}:{}),
     caps: { maxConcurrency: managed?.limit ?? 1 }, askSpecs: specs, sitePhases, validate: program?.validate ?? (() => []),
     ...(managed ? { parentSessionId: sessionId, scriptHash: command.digest, scriptText: program.inspection.script,
       name: managed.name, toolCallId: managed.toolCallId, resumedFrom: managed.resumedFrom,

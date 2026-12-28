@@ -9,11 +9,12 @@ import { readWorkspace } from './workspace-io.mjs'
 import { parseGitLog } from './workspace-io-git.mjs'
 
 const run = promisify(execFile)
+const windows=process.platform==='win32'
 
 async function fixture(t) {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'natsum-workflow-test-')))
   t.after(() => rm(path, { recursive: true, force: true }))
-  const root = join(path, 'workspace')
+  const root = join(path, '工作区 workspace')
   await mkdir(root)
   return { root, path, call: (op, ...args) => readWorkspace(root, op, args) }
 }
@@ -41,7 +42,14 @@ test('workspace path boundary, private files, links, inline limit and aborts', a
   const { root, path, call } = await fixture(t)
   const outside = join(path, 'outside.txt')
   await writeFile(outside, 'test fixture only')
-  await symlink(outside, join(root, 'link.txt'))
+  if(windows) {
+    const sub=join(path,'outside')
+    await mkdir(sub)
+    await writeFile(join(sub,'file'),'test fixture only')
+    await symlink(sub,join(root,'linked'),'junction')
+    for(const denied of ['linked/file','..\\outside.txt','report.pdf:hidden','C:outside.txt','\\\\server\\share\\x'])
+      await assert.rejects(call('read',denied))
+  } else await symlink(outside, join(root, 'link.txt'))
   await link(outside, join(root, 'hard.txt'))
   await writeFile(join(root, '.env.qa'), 'local fixture')
   await writeFile(join(root, 'report.pdf'), Buffer.alloc(1024 * 1024 + 1))
@@ -61,15 +69,16 @@ test('workspace path boundary, private files, links, inline limit and aborts', a
 test('read-only Git facade returns real staged, unstaged and untracked state in an unborn repository', async t => {
   const { root, path, call } = await fixture(t)
   await assert.rejects(call('git-status'))
-  const git = (...args) => run('/Library/Developer/CommandLineTools/usr/bin/git', args, {
-    cwd: root, env: { HOME: path, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }
+  const git = (...args) => run(process.env.NATSUM_GIT||'git', args, {
+    cwd: root, windowsHide:true, env: { HOME:path,PATH:process.env.PATH,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join(path,'empty.config'),
+      ...(windows?{SystemRoot:process.env.SystemRoot,TEMP:path,TMP:path,USERPROFILE:path}:{}) }
   })
   await git('init', '-q', '--template=', '-b', 'main')
   await writeFile(join(root, 'note with space.txt'), 'before\n')
   await writeFile(join(root, 'delete-me.txt'), 'created then removed\n')
   await writeFile(join(root, '.env.qa'), 'DO_NOT_PUBLISH\n')
-  await symlink('../outside', join(root, 'linked'))
-  await git('add', '--', 'note with space.txt', 'delete-me.txt', '.env.qa', 'linked')
+  if(!windows) await symlink('../outside', join(root, 'linked'))
+  await git('add', '--', 'note with space.txt', 'delete-me.txt', '.env.qa', ...(windows?[]:['linked']))
   await writeFile(join(root, 'note with space.txt'), 'updated contents\n')
   await unlink(join(root, 'delete-me.txt'))
   await writeFile(join(root, 'new.txt'), 'untracked\n')

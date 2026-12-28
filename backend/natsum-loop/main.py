@@ -20,6 +20,10 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend/natsum-service'))
 from host_platform import EXE, LOOP_TRIPLE, WINDOWS
+if WINDOWS:
+    # Bundled Python also starts in isolated mode without the script path.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from win_runtime import prepare_runtime_files
 LOOP = ROOT / 'runtime/deps/loop' / f'loop-{LOOP_TRIPLE}' / ('loop' + EXE)
 
 
@@ -30,6 +34,7 @@ def runtime_failure(method, transport, status, tail):
     details = bytes(tail).decode('utf-8', errors='replace').lower()
     reasons = (
         ('runtime files must be private', '运行目录所有者或权限不匹配'),
+        ('runtime lock and pid files must be regular files', '运行目录所有者或权限不匹配'),
         ('shutdown signal handlers', '无法注册控制台关闭事件'),
         ('already owns the session database', '会话数据库正在使用'),
         ('runtime is already running', '当前配置已有运行实例'),
@@ -361,6 +366,8 @@ def run(data):
             isolated=tempfile.TemporaryDirectory(prefix='guarded-loop-',dir=profile)
             agent=Path(isolated.name)
             settings.update(static_project_resources(workspace))
+    if WINDOWS:
+        prepare_runtime_files(agent, session_dir)
     # 与其余内核一致：联网工具、内置浏览器与 Computer Use 都经 HTTP MCP 通道接入；
     # 服务缺席（无对应端点环境变量）时静默跳过，不阻断会话启动。
     if runtime.get('teamEnabled') is False:

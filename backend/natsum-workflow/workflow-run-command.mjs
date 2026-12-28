@@ -1,5 +1,5 @@
-// Fixed, non-interpreting macOS utilities available to an approved Gloom world.run.
-// A verified snapshot is piped to stdin: commands never receive a workspace path to open.
+// Fixed non-interpreting operations for approved Gloom world.run. Consume
+// verified snapshots only. Neither a shell nor a workspace path is executed.
 import { execFile } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
@@ -71,9 +71,45 @@ function shape(bytes, mode) {
   return (typeof mode === 'number' ? bytes.subarray(-mode) : bytes).toString('utf8')
 }
 
+// Byte operations on the exact descriptor-checked snapshot. Windows and
+// portable Linux do not need a POSIX toolchain or a shell to count/slice it.
+function snapshotCommand(cmd,options,cwd,data) {
+  if(cmd==='pwd') return Buffer.from(cwd+'\n')
+  if(cmd==='wc') {
+    const flags=options.length?options.join(''):'-lwc'
+    const counts=[]
+    const lastBytes=flags.lastIndexOf('c'),lastChars=flags.lastIndexOf('m')
+    if(flags.includes('l')) counts.push(data.reduce((n,b)=>n+Number(b===10),0))
+    if(flags.includes('w')) {
+      let words=0,word=false
+      for(const char of data.toString('utf8')) {
+        const space=/\s/u.test(char)
+        if(!space&&!word) words++
+        word=!space
+      }
+      counts.push(words)
+    }
+    if(lastChars>lastBytes) {
+      let chars=0
+      for(const _ of data.toString('utf8')) chars++
+      counts.push(chars)
+    } else if(lastBytes>=0) counts.push(data.length)
+    return Buffer.from(counts.map(n=>String(n).padStart(8)).join('')+'\n')
+  }
+  let count=Number(options[1]??10)
+  if(!count) return Buffer.alloc(0)
+  if(options[0]==='-c') return cmd==='head'?data.subarray(0,count):data.subarray(-count)
+  if(cmd==='head') {
+    for(let i=0;i<data.length;i++) if(data[i]===10&&!--count) return data.subarray(0,i+1)
+  } else {
+    for(let i=data.length-2;i>=0;i--) if(data[i]===10&&!--count) return data.subarray(i+1)
+  }
+  return data
+}
+
 export async function runWorkflowCommand(root, args, signal) {
   signal?.throwIfAborted()
-  if (process.platform !== 'darwin' || typeof root !== 'string' || !isAbsolute(root)) throw new Error('需要 macOS 本机工作区')
+  if (typeof root !== 'string' || !isAbsolute(root)) throw new Error('需要本机工作区')
   if (!Array.isArray(args) || args.length < 1 || args.length > 3 || !programs.has(args[0]))
     throw new Error('工作流没有此固定只读命令')
   const [cmd, argv = [], opts = {}] = args
@@ -90,7 +126,9 @@ export async function runWorkflowCommand(root, args, signal) {
     const snapshot = await readWorkspace(cwd, 'artifact-file', [file], effective)
     data = Buffer.from(snapshot.base64, 'base64')
   }
-  const result = await execute(cmd, options, cwd, data, effective)
+  effective.throwIfAborted()
+  const result = process.platform==='darwin' ? await execute(cmd, options, cwd, data, effective)
+    : {exitCode:0,stdout:snapshotCommand(cmd,options,cwd,data),stderr:Buffer.alloc(0)}
   // BSD wc prints its one operand's name. Its actual input is stdin to pin exactly the permitted bytes.
   if (cmd === 'wc' && result.exitCode === 0)
     result.stdout = Buffer.concat([result.stdout.subarray(0, result.stdout.length - 1), Buffer.from(' ' + file + '\n')])

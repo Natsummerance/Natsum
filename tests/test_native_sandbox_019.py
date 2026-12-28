@@ -203,6 +203,12 @@ nested.on("close",code=>{process.exitCode=code??1});
             with patch.object(native_sandbox,'_codex_namespace_blocked',return_value=False),\
                  patch.object(native_sandbox,'_probe',return_value=b'landlock: fully enforced'):
                 command,actual,env,leases=self.launch('workspace-write',kernel=kernel)
+            if kernel=='codex' and os.name=='nt':
+                self.assertEqual(env.get('NATSUM_WORKSPACE_SANDBOX'),'1')
+                self.assertTrue(leases)
+                self.assertNotEqual(command,actual)
+                native_windows.release(leases)
+                continue
             self.assertEqual(command,actual)
             self.assertNotIn('NATSUM_WORKSPACE_SANDBOX',env)
             if kernel=='dsh' and os.name=='nt':

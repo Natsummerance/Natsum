@@ -122,6 +122,31 @@ class SingleUseFileApproval(unittest.TestCase):
         self.assertFalse(self.events)
         self.assertFalse(self.target.exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows short names")
+    def test_short_names_share_the_same_approval_boundary(self):
+        import ctypes
+        from file_approval import _target
+
+        def short(path):
+            buf = ctypes.create_unicode_buffer(32768)
+            size = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, len(buf))
+            self.assertTrue(0 < size < len(buf))
+            return Path(buf.value)
+
+        alias = short(self.root)
+        if alias == self.root:
+            self.skipTest("8.3 names are disabled on this volume")
+        self.assertEqual(_target(str(alias / self.target.name), self.context), self.target)
+        self.target.write_text("before")
+        self.assertEqual(_target(str(short(self.target)), self.context), self.target)
+        private = self.root / ".env.private"
+        private.write_text("before")
+        for path in (alias / "work" / "test", short(private)):
+            with self.assertRaises(ValueError):
+                _target(str(path), self.context)
+        with self.assertRaises(ValueError):
+            _target(str(self.root / "work" / "test"), dict(workspace=str(alias / "work")))
+
     def test_stale_revision_and_plan_while_waiting(self):
         self.target.write_text("original")
         self.choices.extend([lambda: bool(self.target.write_text("newer")),

@@ -4,17 +4,26 @@
 
 ## 在工作台使用
 
-1. 在聊天列右上角打开「工作区工具」，进入「工作流 → Gloom 工作流库」。载入示例，或者导入 [双角色审阅](../../examples/workflows/review.dwf.ts)、[只读命令统计行数](../../examples/workflows/line-count.dwf.ts)。导入、检查和保存定义不会运行脚本或请求模型。
-2. 检查定义，查看参数、阶段和角色。参数以 JSON 输入，未提供的值按原定义处理。需要 `files.*`、`git.*` 或发布文件时，面板会要求确认直接读取当前工作区。带 `world.run` 的脚本还会列出声明的只读命令，每次启动单独勾选。角色的工具审批继续使用当前聊天的权限。
-3. 点击「运行已检查的定义」。不同角色有独立消息历史和系统提示。角色可以传递结果、请求类型化 JSON，在校验失败时由原调度器要求修复。当前共享的本地聊天同一时间只运行一个模型步骤。文件或命令工作流没有模型步骤时无需选择模型。
-4. 面板展示运行时间线、图表、表格、指标、看板、报告、返回值和可下载的 Markdown／文件产物。切换面板后仍可回来看进度。定义、草稿及最近 24 次运行保存在当前浏览器此工作区的 IndexedDB。重要定义请导出。页面刷新、关闭或工作流进程重启后，没有继续推理或重发步骤的机制，记录会标记中断。
+1. 在工作流库检查定义、参数、阶段和角色。可以导入[双角色审阅](../../examples/workflows/review.dwf.ts)或[只读命令统计行数](../../examples/workflows/line-count.dwf.ts)。检查和保存定义不会运行脚本或请求模型。
+2. `files.*`、`git.*` 和文件产物只能读取已授权的工作区。手动审批时，运行前确认脚本声明的只读命令。角色工具沿用会话权限，计划期间保持只读。
+3. 启动工作流后，原调度器管理角色之间的数据传递、结构化回复校验和阶段事件。面板展示运行时间线、报告、返回值以及可下载的 Markdown 和文件。保存的任务通过宿主日志恢复，存在未确认的工具副作用时不自动重放。
 
 ## 宿主接口和边界
 
-`node backend/natsum-workflow/build.mjs` 复用本项目 Gloom 已安装的依赖编译执行器，无网络安装。macOS 上使用支持 `process.execve` 及 Node 权限模型的 Node 24。运行入口是 `node backend/natsum-workflow/runner.mjs`。先用 `op: "inspect"` 获取原版诊断、元数据、因果图和脚本摘要。通过 `op: "start"` 运行静态检查通过且摘要一致的 `templateId: "gloom-dwf-v1"`，或用 `sequential-v1` 启动快捷步骤。
+桌面版自带 Node.js 24。源码构建用 `node backend/natsum-workflow/build.mjs` 编译原版执行器，复用 Gloom 项目依赖。Windows 和 Linux 还需准备[随 Pi 发布的依赖](../../docs/pi-runtime-lock.json)。启动命令为 `node backend/natsum-workflow/runner.mjs`。
 
-所有命令以 stdin/stdout 单行 JSON 传输，`id` 是幂等键。宿主针对 `model_request` 发送 `resolve` 或 `reject`，`poll` 读取进度，`cancel` 中止当前运行。工作流不自行连接任何模型端点。停止时，前端会取消本流程拥有的聊天轮次。实际模型服务是否已结束计算以模型服务状态为准。
+宿主通过 stdin/stdout 发送单行 JSON，`id` 是幂等键。`inspect` 返回原版诊断、元数据、因果图和脚本摘要。`start` 只接受固定的 `sequential-v1` 或已检查且摘要一致的 `gloom-dwf-v1`。宿主以 `resolve` 或 `reject` 回复 `model_request`，用 `poll` 读取进度，`cancel` 中止当前运行。
 
-本地服务注入工作区及会话权限，不接收外部指定的目录。脚本进程不能自由读写文件或联网。由父进程处理经确认的工作区读取、Git 查询和命令。命令名必须在编译时固定，且属于宿主允许的四个只读工具（`pwd`、`wc`、`head`、`tail`），参数另行校验。没有 shell、管道或重定向。发布 Markdown 最大 256 KiB，发布既有文件最大 1 MiB。产物由用户点击下载，编辑工作区仍需通过常规会话工具。代码未接入远程 Gloom 账户、跨设备同步、执行中补写 `hole`、逐角色网络搜索预算或崩溃后重放。项目库当前存于浏览器，不扫描用户家目录。
+- macOS 使用系统 Seatbelt 与 Node 权限控制。Windows、Linux 在独立的限权 Node 进程中加载哈希已核对的 QuickJS WebAssembly。原版 Gloom `childMain` 负责消息和停滞检查。脚本在 WebAssembly 内执行，没有环境变量、文件描述符、网络、外部程序或模块加载器。隔离组件缺失或校验失败会中止运行。
+- Windows、Linux 上的脚本堆限制为 96 MiB，单次连续计算限时 5 秒。等待宿主回复不计入单次计算时限。所有平台动态工作流整次运行上限为 30 分钟。
+- 文件、搜索和 Git 由宿主处理。脚本内的 `world.run` 仅接受静态声明的 `pwd`、`wc`、`head` 和 `tail`，无 shell、管道或重定向。文件内容先通过工作区校验，再以快照传给 macOS 系统命令或 Windows、Linux 内置的计数与截取操作。即使会话为完全权限，工作流脚本也不获得任意命令执行权。
+- Markdown 产物上限为 256 KiB，既有文件产物上限为 1 MiB。执行中补写 `hole` 和逐角色联网预算暂不支持，检查定义时会说明原因。
 
-隔离验收可执行 `node --test backend/natsum-workflow/test-runner.mjs backend/natsum-workflow/workspace-io.test.mjs backend/natsum-workflow/workflow-run-command.test.mjs`。测试只创建临时文件并模拟角色回答，不连接模型。
+## 隔离测试
+
+下面的测试创建临时项目并运行真实执行器。角色回复使用固定字符串，不请求模型。第二条命令还可传入已展开的应用源码根目录。
+
+```sh
+node --test backend/natsum-workflow/test-runner.mjs backend/natsum-workflow/workspace-io.test.mjs backend/natsum-workflow/workflow-run-command.test.mjs
+node tests/natsum-workflow-portable.mjs
+```
