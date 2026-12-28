@@ -28,6 +28,7 @@ class NativeInteractionTests(unittest.TestCase):
         f.setUp()
         self.addCleanup(f.doCleanups)
         f.prepare(kernel)
+        f.fixture_kernel = kernel
         f.native_data.update(requestId='parent')
         f.native_data['runtime'].update(runtime)
         f.native_env.update(CLAUDE_CODE_TMPDIR=str(f.root/'scratch'))
@@ -177,7 +178,12 @@ class NativeInteractionTests(unittest.TestCase):
         # An unsigned Intel CLI may need a one-time translation on Apple
         # silicon. Keep the same actor-ready and terminal event requirements.
         cold_intel=sys.platform=='darwin' and os.uname().machine=='x86_64'
-        self.wait_for(lambda e:e['kind']=='actor_ready',timeout=90 if cold_intel else 45 if os.name=='nt' else 20)
+        # Every test starts with an empty profile. On Windows ZCode seeds
+        # its builtin plugins before the first restricted PowerShell process.
+        # This bound covers both operations, not a production command timeout.
+        cold_zcode = os.name == 'nt' and self.fixture.fixture_kernel == 'zcode'
+        timeout = 90 if cold_intel or cold_zcode else 45 if os.name == 'nt' else 20
+        self.wait_for(lambda e:e['kind']=='actor_ready', timeout=timeout)
         self.assertTrue(any(e['kind']=='done' for e in self.frames))
         return [body['questions'][0] for path,body in self.fixture.server.calls if path=='/native/question']
 

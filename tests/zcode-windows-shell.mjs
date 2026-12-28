@@ -96,14 +96,15 @@ test('Windows PowerShell evaluates the complete transport and clears the script 
 // under one restricted token. Publish only the result and wall time.
 async function verifyWindowsCommands(){
   const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
-  await Promise.all(['plain','pipe','file'].map(async kind=>{
+  const psHome=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0');
+  const run=async kind=>{
     const checkpoint=path.join(process.env.TEMP,'zcode-'+require('node:crypto').randomUUID()+'-cwd');
     const script=['echo local > '+kind+'.txt','set "__zcode_status=%ERRORLEVEL%"',
       'if "%__zcode_status%"=="0" cd > "'+checkpoint+'"','exit /b %__zcode_status%'].join('\r\n');
     const fd=fs.openSync(kind+'.out','w+');
     const start=Date.now();
     const child=kind==='plain'?
-      spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+      spawn(path.join(psHome,'powershell.exe'),
         ['-NoLogo','-NoProfile','-NonInteractive','-Command','echo local > plain.txt'],
         {windowsHide:true,stdio:['ignore','pipe','pipe']}):
       spawn(script,[],{shell:process.env.COMSPEC,windowsHide:true,
@@ -119,7 +120,56 @@ async function verifyWindowsCommands(){
     const wrote=fs.existsSync(kind+'.txt')&&fs.readFileSync(kind+'.txt','utf16le').trim()==='local';
     const captured=fs.existsSync(checkpoint)&&fs.readFileSync(checkpoint,'utf8')===process.cwd();
     process.stdout.write(kind+'.'+state+(wrote?'.wrote':'')+(captured?'.checkpoint':'')+'.'+(Date.now()-start)+'ms\n');
-  }));
+  };
+  // Disposable fixture only. All variants use the same restricted token,
+  // an empty home, and pre-existing system binaries. Never log paths,
+  // environment values, exception text, or any arbitrary child output.
+  const timing=async kind=>{
+    const env=Object.fromEntries(Object.entries(process.env).map(([key,value])=>[key.toUpperCase(),value]));
+    if(kind==='profile'||kind==='local'){
+      const dir=path.join(env.HOME,kind);
+      env.HOME=env.USERPROFILE=dir;
+      env.APPDATA=path.join(dir,'AppData','Roaming');
+      env.LOCALAPPDATA=path.join(dir,'AppData','Local');
+      for(const folder of [env.APPDATA,env.LOCALAPPDATA,path.join(dir,'Documents','WindowsPowerShell','Modules')])
+        fs.mkdirSync(folder,{recursive:true});
+    }
+    if(kind==='cache'||kind==='local')env.PSMODULEANALYSISCACHEPATH=path.join(env.TEMP,kind+'.cache');
+    if(kind==='system'||kind==='local')env.PSMODULEPATH=path.join(psHome,'Modules');
+    if(kind==='local')env.PATH=[path.dirname(psHome),psHome,path.join(env.SystemRoot,'System32'),env.SystemRoot].join(';');
+    const command=[
+      "[Console]::WriteLine('A')",
+      "[IO.File]::WriteAllText('"+kind+".raw','local')",
+      "[Console]::WriteLine('B')",
+      "$null=Write-Output 'local'",
+      "[Console]::WriteLine('C')",
+      "echo local > "+kind+".txt",
+      "[Console]::WriteLine('D')",
+      "Set-Content -LiteralPath '"+kind+".utf8' -Encoding UTF8 -Value 'local'",
+      "[Console]::WriteLine('E')",
+      "$null=Get-Location",
+      "[Console]::WriteLine('F')"
+    ].join(';');
+    const start=Date.now(),marks=[];
+    const child=spawn(path.join(psHome,'powershell.exe'),
+      ['-NoLogo','-NoProfile','-NonInteractive','-Command',command],
+      {env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    child.stdout.setEncoding('utf8').on('data',chunk=>{
+      for(const id of chunk)if('ABCDEF'.includes(id)&&marks.length<6)marks.push(id+String(Date.now()-start));
+    });
+    child.stderr.resume();
+    const timeout=setTimeout(()=>child.kill(),40000);
+    const code=await new Promise(done=>{
+      child.once('error',()=>done(-1));child.once('close',done);
+    });
+    clearTimeout(timeout);
+    const ok=code===0&&['.raw','.txt','.utf8'].every(ext=>fs.existsSync(kind+ext));
+    process.stdout.write('stage.'+kind+'.'+(ok?'ok':'failed')+'.'+marks.join('.')+'.'+(Date.now()-start)+'ms\n');
+  };
+  const availability=['PSModulePath','ProgramFiles','APPDATA','LOCALAPPDATA','PSModuleAnalysisCachePath','HOME','USERPROFILE']
+    .map(key=>!process.env[key]?'0':process.env[key].split(';').filter(Boolean).every(p=>/^[a-z]:\\/i.test(p)&&fs.existsSync(p))?'2':'1').join('');
+  process.stdout.write('present.'+availability+'\n');
+  await Promise.all([...['plain','pipe','file'].map(run),...['original','cache','profile','system','local'].map(timing)]);
 }
 
 test('restricted PowerShell and both ZCode output transports execute the approved command and preserve cwd',
@@ -144,6 +194,10 @@ test('restricted PowerShell and both ZCode output transports execute the approve
           {cwd:work,env:{...env,NATSUM_SANDBOX_SHELL_OWNER:'zcode'},encoding:'utf8',timeout:50000,stdio:['ignore','pipe','ignore']});
       }catch{throw Error('ZCode ACL command failed');}
       const steps=markers.trim().split(/\r?\n/).filter(x=>/^(plain|pipe|file)\.(success|failed|failure|slow)(\.wrote)?(\.checkpoint)?\.\d+ms$/.test(x)).sort();
+      for(const line of markers.trim().split(/\r?\n/)){
+        if(/^(?:present\.[012]{7}|stage\.(?:original|cache|profile|system|local)\.(?:ok|failed)\.(?:[A-F]\d{1,6}\.){0,6}\d{1,6}ms)$/.test(line))
+          console.log('ZCode timing',line);
+      }
       console.log('ZCode ACL',steps.join(','));
       assert.deepEqual(steps.map(step=>step.replace(/\.\d+ms$/,'')),['file.success.wrote.checkpoint','pipe.success.wrote.checkpoint','plain.success.wrote']);
     }finally{
