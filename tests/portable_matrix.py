@@ -78,7 +78,10 @@ def from_source(resources):
                 if target.is_symlink() or not target.resolve().is_relative_to(code):
                     raise RuntimeError('Refuse to replace linked files')
                 shutil.copyfile(src,target)
-        verify(code,resources)
+        # install_code imports modules from its temporary extraction tree
+        # before the atomic rename. Start the test with fresh module roots.
+        subprocess.run([sys.executable,'-I','-B','-u','-X','utf8',Path(__file__).resolve(),code,resources],
+                       cwd=code,stdin=subprocess.DEVNULL,check=True,timeout=2050)
 
 
 if __name__=='__main__':
