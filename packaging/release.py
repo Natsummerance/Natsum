@@ -1,125 +1,237 @@
-"""Build Mac arm64, Debian amd64 and Windows x64/WSL2 installers on macOS.
-Requires Xcode command line tools, ImageMagick, MinGW-w64, portable CPython 3.13 and the official Node archives in .release/cache.
+"""Build the native Natsum desktop installers from already verified inputs.
+
+Use the canonical Electron core on every OS. Build tools run on the publisher's
+machine, never from an installer on the customer's computer.
 """
-import gzip
-import hashlib
-import io
+import argparse
 import json
 import os
 from pathlib import Path
-import plistlib
 import shutil
 import subprocess
 import sys
 import tarfile
-import zipfile
-from core import ROOT, OUT
-from portable_python import stage_python
-PKG=ROOT/"packaging"
-CACHE=OUT/"cache"
-RELEASE=OUT/"artifacts"
-APP_VERSION=json.loads((ROOT/'backend/natsum-version.json').read_text())
-VERSION=APP_VERSION['version']
-NODE="24.22.3"
+import tempfile
 
-def call(*args,cwd=None):
-    subprocess.run([str(x) for x in args],cwd=cwd,check=True)
+from desktop_assets import ROOT, asset
+from desktop_bundle import digest, extract
 
-def runtime(dest, platform):
-    ext="tar.gz" if platform.startswith("darwin") else "tar.xz"
-    name=f"node-v{NODE}-{platform}"
-    path=CACHE/(name+"."+ext)
-    sums={l.split()[1]:l.split()[0] for l in (CACHE/"SHASUMS256.txt").read_text().splitlines() if l.strip()}
-    with path.open("rb") as file:
-        if hashlib.file_digest(file,"sha256").hexdigest()!=sums[path.name]: raise ValueError("Node archive checksum mismatch")
-    dest.mkdir(parents=True,exist_ok=True)
-    (dest/"bin").mkdir(exist_ok=True)
-    with tarfile.open(path) as t:
-        for src,out in [("bin/node","bin/node"),("LICENSE","LICENSE-Node")]:
-            with (dest/out).open("wb") as f: shutil.copyfileobj(t.extractfile(name+"/"+src),f)
-        prefix = name+"/lib/node_modules/npm/"
-        for member in t:
-            if member.isfile() and member.name.startswith(prefix):
-                out = dest/member.name[len(name)+1:]
-                out.parent.mkdir(parents=True,exist_ok=True)
-                with out.open("wb") as f: shutil.copyfileobj(t.extractfile(member),f)
-    for source,name in [(f"kernels-{platform}.tgz","kernels.tgz"),(f"kernels-{platform}.sha256","kernels.sha256")]:
-        shutil.copy2(CACHE/source,dest/name)
-    (dest/"bin/node").chmod(0o755)
-    for n in ["core.zip","core.sha256"]: shutil.copy2(OUT/n,dest/n)
-    for n in ["desktop.py"]: shutil.copy2(PKG/n,dest/n)
+PKG = ROOT / 'packaging'
+OUT = ROOT / '.release'
+RELEASE = OUT / 'artifacts'
+APP_VERSION = json.loads((ROOT/'backend/natsum-version.json').read_text())
+VERSION = APP_VERSION['version']
+BUILD = APP_VERSION['build']
+PRODUCT = f'Natsum-{VERSION}-'
+RUNTIME = ('bin', 'lib', 'python', 'LICENSE-Node', 'kernels.sha256', 'kernels.tgz')
+
+
+def run(*args, **kwargs):
+    subprocess.run([str(x) for x in args], check=True, **kwargs)
+
 
 def icon():
-    source=ROOT/"frontend/gloom-app/packages/ui/src/assets/natsum-product-logo.svg"
-    call("node",PKG/"render-logo.mjs")
-    source=OUT/"logo-master.png"
-    sizes=OUT/"Natsum.iconset"; sizes.mkdir(exist_ok=True)
-    for size in (16,32,128,256,512):
-        for scale in (1,2):
-            suffix="@2x" if scale==2 else ""
-            call("magick","-background","none",source,"-resize",f"{size*scale}x{size*scale}",sizes/f"icon_{size}x{size}{suffix}.png")
-    call("iconutil","-c","icns",sizes,"-o",OUT/"Natsum.icns")
-    call("magick",sizes/"icon_256x256.png","-define","icon:auto-resize=256,64,48,32,16",OUT/"Natsum.ico")
+    run('node', PKG/'render-logo.mjs')
+    sizes = OUT/'Natsum.iconset'
+    sizes.mkdir(exist_ok=True)
+    for size in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            suffix = '@2x' if scale == 2 else ''
+            run('magick', '-background', 'none', OUT/'logo-master.png',
+                '-resize', f'{size*scale}x{size*scale}', sizes/f'icon_{size}x{size}{suffix}.png')
+    run('iconutil', '-c', 'icns', sizes, '-o', OUT/'Natsum.icns')
+    run('magick', sizes/'icon_256x256.png', '-define', 'icon:auto-resize=256,64,48,32,16', OUT/'Natsum.ico')
 
-def mac(py):
-    app=OUT/"Mac/Natsum.app"; c=app/"Contents"; res=c/"Resources"
-    if app.is_symlink():raise ValueError('Release app staging must not be a symlink')
-    if app.exists():shutil.rmtree(app)
-    (c/"MacOS").mkdir(parents=True,exist_ok=True);runtime(res,"darwin-arm64")
-    call("xcrun","swiftc","-O","-target","arm64-apple-macos13.0",PKG/"Mac.swift","-o",c/"MacOS/Natsum")
-    stage_python(py,res/"python")
-    shutil.copy2(OUT/"Natsum.icns",res/"Natsum.icns")
-    # 社区/反馈入口配置：Electron main 在 resourcesPath/config/default.json 读取。
-    (res/"config").mkdir(parents=True,exist_ok=True)
-    shutil.copy2(ROOT/"frontend/gloom-app/config/default.json",res/"config/default.json")
-    (c/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Natsum",CFBundleName="Natsum",CFBundleDisplayName="Natsum",CFBundleIdentifier="io.github.natsummerance.natsum",CFBundleIconFile="Natsum",CFBundlePackageType="APPL",CFBundleShortVersionString=VERSION,CFBundleVersion=APP_VERSION['build'],LSMinimumSystemVersion="13.0",NSHighResolutionCapable=True,NSMicrophoneUsageDescription="仅在你主动使用语音输入时访问麦克风。",NSAppTransportSecurity={"NSAllowsLocalNetworking":True})))
-    call("codesign","--force","--deep","--sign","-",app)
-    target=RELEASE/f"Natsum-{VERSION}-macOS-arm64.dmg"
-    link=app.parent/"Applications"
-    if not link.is_symlink():link.symlink_to("/Applications")
-    call("hdiutil","create","-ov","-quiet","-volname","Natsum","-format","UDZO","-srcfolder",app.parent,target)
 
-def tar_bytes(directory):
-    buf=io.BytesIO()
-    with tarfile.open(fileobj=buf,mode="w:gz",compresslevel=4) as archive:
-        for p in sorted(directory.rglob("*")):archive.add(p,arcname="./"+str(p.relative_to(directory)),recursive=False)
-    return buf.getvalue()
+def copy_resource(source, destination):
+    if source.is_symlink():
+        raise ValueError('External resource link: ' + source.name)
+    if source.is_dir():
+        shutil.copytree(source, destination, symlinks=True)
+    else:
+        shutil.copy2(source, destination)
 
-def linux(shared):
-    target=OUT/"deb"
-    if target.exists():shutil.rmtree(target)
-    payload=target/"data"; control=target/"control";control.mkdir(parents=True)
-    shutil.copytree(shared,payload/"opt/natsum",copy_function=os.link)
-    for d in ["usr/bin","usr/share/applications","usr/share/icons/hicolor/256x256/apps"]: (payload/d).mkdir(parents=True)
-    exe=payload/"usr/bin/natsum";exe.write_text('#!/bin/sh\nexec python3 /opt/natsum/desktop.py --open "$@"\n');exe.chmod(0o755)
-    (payload/"usr/share/applications/io.github.natsummerance.Natsum.desktop").write_text("[Desktop Entry]\nType=Application\nName=Natsum\nExec=natsum\nIcon=natsum\nCategories=Development;\nTerminal=false\n")
-    shutil.copy2(OUT/"Natsum.iconset/icon_256x256.png",payload/"usr/share/icons/hicolor/256x256/apps/natsum.png")
-    (control/"control").write_text("Package: natsum\nVersion: "+VERSION+"\nArchitecture: amd64\nMaintainer: Natsummerance <Natsummerance@users.noreply.github.com>\nDepends: python3 (>= 3.11), libc6 (>= 2.28), libstdc++6, xdg-utils\nSection: devel\nPriority: optional\nDescription: Natsum local coding-agent workbench\n")
-    with (RELEASE/f"Natsum-{VERSION}-linux-amd64.deb").open("wb") as f:
-        f.write(b"!<arch>\n")
-        for name,raw in [("debian-binary",b"2.0\n"),("control.tar.gz",tar_bytes(control)),("data.tar.gz",tar_bytes(payload))]:
-            f.write(f"{name+'/':16s}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(raw):<10}".encode()+b"`\n"+raw)
-            if len(raw)%2:f.write(b"\n")
 
-def windows(shared):
-    win=OUT/"win";win.mkdir(exist_ok=True)
-    with zipfile.ZipFile(win/"payload.zip","w",zipfile.ZIP_DEFLATED,compresslevel=3) as z:
-        for p in shared.rglob("*"):
-            if p.is_file():z.write(p,str(p.relative_to(shared)))
-        z.write(PKG/"Windows.ps1","Windows.ps1");z.write(OUT/"Natsum.ico","Natsum.ico")
-    shutil.copy2(OUT/"Natsum.ico",win/"icon.ico");shutil.copy2(PKG/"install-windows.ps1",win/"setup.ps1")
-    (win/"installer.rc").write_text('1 ICON "icon.ico"\n2 RCDATA "payload.zip"\n3 RCDATA "setup.ps1"\n')
-    call("x86_64-w64-mingw32-windres","installer.rc","-O","coff","-o","resource.o",cwd=win)
-    call("x86_64-w64-mingw32-gcc","-Os","-s","-municode","-mwindows",PKG/"winsetup.c",win/"resource.o","-o",RELEASE/f"Natsum-{VERSION}-Windows-x64-Setup.exe")
+def stage(target, dest, core):
+    if target not in ('win32-x64', 'linux-x64'):
+        raise ValueError('Use the Mac packager for app bundles')
+    win = target.startswith('win32')
+    portable = OUT / 'desktop' / target
+    for directory, name, suffix in [(portable, 'kernels', 'tgz'), (core, 'core', 'zip')]:
+        if digest(directory/(name+'.'+suffix)) != (directory/(name+'.sha256')).read_text().split()[0]:
+            raise ValueError('Invalid archive: ' + name)
+    extract(asset(target+'/electron'), dest,
+            lambda p: None if str(p) == 'resources/default_app.asar' else p)
+    resources = dest/'resources'
+    app = resources/'app'
+    app.mkdir(parents=True)
+    executable = 'Natsum.exe' if win else 'natsum'
+    (dest/('electron.exe' if win else 'electron')).rename(dest/executable)
+    (dest/executable).chmod(0o755)
+    (app/'package.json').write_text(json.dumps({
+        'name':'natsum','productName':'Natsum','version':VERSION,
+        'main':'main.mjs','private':True,'type':'module'})+'\n')
+    shutil.copy2(ROOT/'backend/natsum-electron/packaged-entry.mjs', app/'main.mjs')
+    for name in RUNTIME:
+        copy_resource(portable/name, resources/name)
+    for item in (core/'core.zip', core/'core.sha256', PKG/'desktop.py',
+                 ROOT/'backend/natsum-service/host_platform.py'):
+        copy_resource(item, resources/item.name)
+    for icon_name in ('icon.png', 'icon_windows.png' if win else 'icon_512x512.png'):
+        shutil.copy2(OUT/'Natsum.iconset/icon_512x512.png', resources/icon_name)
+    if not win:
+        for filename in ('chrome-sandbox', 'chrome_crashpad_handler'):
+            (dest / filename).chmod(0o755)
+        shutil.copy2(OUT/'Natsum.iconset/icon_256x256.png', dest/'natsum.png')
+        (dest/'natsum.desktop').write_text(
+            '[Desktop Entry]\nVersion=1.0\nName=Natsum\nType=Application\n'
+            'Comment=Natsum coding workspace\nComment[zh_CN]=Natsum 编程工作区\n'
+            'Exec=/opt/natsum/natsum %U\nIcon=natsum\nTerminal=false\n'
+            'StartupNotify=true\nStartupWMClass=natsum\nCategories=Development;IDE;\n')
+    return dest
 
-if __name__=="__main__":
-    RELEASE.mkdir(parents=True,exist_ok=True)
-    if sys.argv[1]=="icons": icon()
-    elif sys.argv[1]=="mac": mac(sys.argv[2])
-    elif sys.argv[1]=="other":
-        shared=OUT/"linux-runtime"
-        if shared.is_symlink():raise ValueError('Release staging must not be a symlink')
-        if shared.exists():shutil.rmtree(shared)
-        runtime(shared,"linux-x64")
-        linux(shared);windows(shared)
 
+def tar_tree(directory, out, *, prefix='.', installed=False):
+    def normalize(entry):
+        entry.uid = entry.gid = 0
+        entry.uname = entry.gname = 'root'
+        if entry.issym() and (entry.linkname.startswith('/') or
+                               not (directory / Path(entry.name).relative_to(prefix)).resolve().is_relative_to(directory.resolve())):
+            raise ValueError('External runtime link: ' + entry.name)
+        if installed and entry.name.removeprefix('./') == 'opt/natsum/chrome-sandbox':
+            entry.mode = 0o4755  # Chromium's root-owned helper in the .deb only.
+        return entry
+    # dpkg rejects POSIX pax type 'x' during installation, including extended
+    # headers emitted for long module paths. GNU long names are supported.
+    with tarfile.open(out, 'w:gz', compresslevel=5, format=tarfile.GNU_FORMAT, dereference=False) as archive:
+        for p in sorted(directory.rglob('*')):
+            archive.add(p, arcname=prefix+'/'+p.relative_to(directory).as_posix(),
+                        recursive=False, filter=normalize)
+
+
+def debian_ar(path, files):
+    with path.open('wb') as out:
+        out.write(b'!<arch>\n')
+        for file in files:
+            size = file.stat().st_size
+            out.write(f"{file.name+'/':16s}{0:<12}{0:<6}{0:<6}{'100644':<8}{size:<10}".encode()+b'\x60\n')
+            with file.open('rb') as src:
+                shutil.copyfileobj(src, out, length=1024*1024)
+            if size % 2:
+                out.write(b'\n')
+
+
+def linux(work, core, outputs):
+    data, control = work/'data', work/'control'
+    control.mkdir()
+    app = stage('linux-x64', data/'opt/natsum', core)
+    # Portable users extract a normal folder. No setuid, root shell, or
+    # automatic system changes. Chromium uses the kernel user-namespace sandbox.
+    if 'portable' in outputs:
+        portable = work / (PRODUCT+'linux-amd64.tar.gz')
+        marker = app/'resources/portable-linux'
+        marker.write_text(VERSION+'\n')
+        launch = app/'natsum.desktop'
+        desktop = launch.read_bytes()
+        launch.unlink()
+        tar_tree(app, portable, prefix='Natsum')
+        launch.write_bytes(desktop)
+        marker.unlink()
+        portable.replace(RELEASE/portable.name)
+    if 'deb' not in outputs:
+        return
+    for d in ('usr/bin', 'usr/share/applications', 'usr/share/icons/hicolor/256x256/apps'):
+        (data/d).mkdir(parents=True)
+    (data/'usr/bin/natsum').symlink_to('../../opt/natsum/natsum')
+    shutil.copy2(app/'natsum.desktop', data/'usr/share/applications/natsum.desktop')
+    shutil.copy2(app/'natsum.png', data/'usr/share/icons/hicolor/256x256/apps/natsum.png')
+    kb = sum(p.stat().st_size for p in app.rglob('*') if p.is_file()) // 1024 + 256
+    (control/'control').write_text(
+        f'Package: natsum\nVersion: {VERSION}\nArchitecture: amd64\n'
+        'Maintainer: Natsummerance <Natsummerance@users.noreply.github.com>\n'
+        f'Installed-Size: {kb}\n'
+        'Depends: libc6 (>= 2.35), libstdc++6 (>= 11), libgtk-3-0 | libgtk-3-0t64, '
+        'libnss3, libcurl4 | libcurl4t64, libasound2 | libasound2t64, libx11-6, libxcomposite1, libxdamage1, '
+        'libxfixes3, libxkbcommon0, libxrandr2, libgbm1, libdrm2, libatk-bridge2.0-0 | '
+        'libatk-bridge2.0-0t64, libatspi2.0-0 | libatspi2.0-0t64, libdbus-1-3, '
+        'libcups2 | libcups2t64, ca-certificates, xdg-utils\n'
+        'Section: devel\nPriority: optional\nDescription: Natsum desktop coding workspace\n')
+    (work/'debian-binary').write_bytes(b'2.0\n')
+    tar_tree(control, work/'control.tar.gz')
+    tar_tree(data, work/'data.tar.gz', installed=True)
+    package = work / (PRODUCT+'linux-amd64.deb')
+    debian_ar(package, [work/'debian-binary',work/'control.tar.gz',work/'data.tar.gz'])
+    package.replace(RELEASE/package.name)
+
+
+def windows(work, core, wine):
+    app = stage('win32-x64', work/'Natsum', core)
+    (app/'.natsum-install').write_text('io.github.natsummerance.natsum\n'+VERSION+'\n')
+    iconfile = OUT / 'Natsum.ico'
+    nsis = work / 'nsis'
+    run('7z', 'x', '-bd', '-y', '-o'+str(nsis), asset('nsis'), stdout=subprocess.DEVNULL)
+    run('7z', 'x', '-bd', '-y', '-o'+str(work), asset('winCodeSign'),
+        'rcedit-x64.exe', stdout=subprocess.DEVNULL)
+    editor = work/'rcedit-x64.exe'
+    shutil.copy2(iconfile, app/'Natsum.ico')
+    shutil.copy2(iconfile, app/'resources/tray_icon.ico')
+    # Only the release machine needs a PE resource editor. No PowerShell,
+    # compiler, registry setup scripts or external interpreters on the target.
+    run(*([wine] if os.name != 'nt' else []), editor, 'Natsum.exe',
+        '--set-icon', 'Natsum.ico', '--set-version-string', 'ProductName', 'Natsum',
+        '--set-version-string', 'FileDescription', 'Natsum',
+        '--set-version-string', 'InternalName', 'Natsum',
+        '--set-version-string', 'OriginalFilename', 'Natsum.exe',
+        '--set-version-string', 'CompanyName', 'Natsummerance',
+        '--set-file-version', VERSION+'.'+BUILD, '--set-product-version', VERSION,
+        cwd=app)
+    size = sum(p.stat().st_size for p in app.rglob('*') if p.is_file()) // 1024
+    compiler = nsis / {'darwin':'mac/makensis', 'linux':'linux/makensis', 'win32':'Bin/makensis.exe'}[sys.platform]
+    package = work / (PRODUCT+'Windows-x64-Setup.exe')
+    run(compiler, '-V2', '-INPUTCHARSET', 'UTF8', '-DVERSION='+VERSION, '-DBUILD='+BUILD,
+        '-DOUTPUT='+str(package), '-DICON='+str(iconfile), '-DPAYLOAD='+str(app),
+        '-DSIZEKB='+str(size), PKG/'windows.nsi', env={**os.environ, 'NSISDIR':str(nsis)})
+    package.replace(RELEASE/package.name)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('targets', nargs='+', choices=('icons','mac','mac-intel','windows','linux','portable','deb','other'))
+    cli.add_argument('--wine', type=Path, help='Isolated Wine wrapper for the PE editor on non-Windows builders')
+    cli.add_argument('--core', type=Path, default=OUT)
+    cli.add_argument('--web-dist', type=Path)
+    args = cli.parse_args()
+    targets = set(args.targets)
+    RELEASE.mkdir(exist_ok=True, parents=True)
+    if 'icons' in targets:
+        icon()
+        targets.remove('icons')
+    if not targets:
+        return
+    core = args.core.resolve(strict=True)
+    import core as pack
+    verify = ['--electron', '--verify', '--core-dir', str(core)]
+    if args.web_dist:
+        verify.extend(['--web-dist', str(args.web_dist)])
+    pack.main(verify)
+    if 'other' in targets:
+        targets.update(('windows','linux'))
+    if 'linux' in targets:
+        targets.update(('deb', 'portable'))
+    if 'windows' in targets:
+        if not args.wine and os.name != 'nt':
+            raise ValueError('Choose an isolated build-time Wine launcher (--wine)')
+        with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+            windows(Path(tmp), core, args.wine.resolve() if args.wine else None)
+    if targets & {'deb','portable'}:
+        with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+            linux(Path(tmp), core, targets)
+    for name, arch in [('mac', 'arm64'), ('mac-intel', 'x64')]:
+        if name in targets:
+            if core != OUT:
+                raise ValueError('Stage the canonical Mac core first')
+            run('node', PKG/'electron-mac.mjs', '--arch', arch, '--dmg')
+
+
+if __name__ == '__main__':
+    main()

@@ -20,7 +20,14 @@ CORE_REQUIRED = (
     'backend/natsum-service/native_attachments.py', 'backend/natsum-service/native_subagent_rows.py',
     'backend/natsum-service/native_projection.py', 'backend/natsum-service/native_interactions.py',
     'backend/natsum-service/native_usage.py', 'backend/natsum-service/native_control.py',
-    'backend/natsum-service/zcode_home.py',
+    'backend/natsum-service/zcode_home.py', 'backend/natsum-service/native_sandbox.py',
+    'backend/natsum-service/native_windows.py', 'backend/natsum-service/file_approval.py',
+    'backend/natsum-loop/win_runtime.py', 'backend/natsum-dsh/sandbox-pipes.mjs',
+    'backend/natsum-workflow/workflow-isolate.mjs', 'backend/natsum-workflow/isolated-cell.mjs',
+    'backend/natsum-core/src/native-terminal.mjs', 'backend/natsum-core/src/native-desktop.mjs',
+    'backend/natsum-electron/update-feed.mjs', 'backend/natsum-electron/update-controller.mjs',
+    'backend/natsum-electron/update-download.mjs', 'backend/natsum-electron/host-platform.mjs',
+    'docs/desktop-assets-lock.json',
     'backend/natsum-mcp/pi-web/local-web-core.mjs', 'backend/natsum-mcp/pi-web/public-network.mjs',
     'backend/natsum-service/thread_goals.py', 'backend/natsum-service/workflow_commands.py',
     'backend/natsum-service/queue_commands.py', 'backend/natsum-service/native_turn_commands.py',
@@ -85,75 +92,136 @@ def check_core():
 
 
 def check_kernel(platform):
-    archive = OUT / 'cache' / ('kernels-' + platform + '.tgz')
+    import gzip
+    import tempfile
+    from desktop_assets import CACHE, FILES, asset
+    from desktop_bundle import PLUGINS, TRIPLES, extract, checked_name
+
+    base = OUT / 'desktop' / platform
+    archive = base/'kernels.tgz'
     if sha(archive) != archive.with_suffix('.sha256').read_text().strip():
         raise ValueError('Kernel SHA-256 mismatch: ' + platform)
-    triple = 'aarch64-apple-darwin' if platform == 'darwin-arm64' else 'x86_64-unknown-linux-musl'
-    pi = 'backend/natsum-pi/node_modules/'
-    required = [pi + '@earendil-works/pi-coding-agent/dist/bundle/cli.js',
-                pi + 'quickjs-wasi/quickjs.wasm', pi + '@silvia-odwyer/photon-node/photon_rs_bg.wasm',
-                'runtime/deps/file-tools/fd', 'runtime/deps/file-tools/LICENSE-MIT',
-                'runtime/deps/file-tools/LICENSE-APACHE', 'runtime/deps/zcode/zcode.cjs',
-                'runtime/deps/chisel/chisel', 'runtime/deps/chisel/LICENSE',
-                'runtime/deps/new-api/new-api',
-                'runtime/deps/zcode/provider/zcode-builtin.json', 'runtime/deps/zcode/SOURCE.json',
-                'runtime/deps/zcode/LICENSE',
-                f'backend/natsum-codex/node_modules/@openai/codex-{platform}/vendor/{triple}/codex-path/rg',
-                'backend/natsum-dsh/node_modules/@deepseek-ai/dsh/lib/bin.js']
-    native = ('darwin/prebuilds/darwin-arm64/darwin-platform.node' if platform == 'darwin-arm64'
-              else 'linux/prebuilds/linux-x64/linux-platform-x11.node')
-    required.append(pi + '@earendil-works/pi-tui/native/' + native)
-    if platform=='linux-x64':
-        required.append('runtime/deps/zcode/LINUX-NATIVE-SOURCE.json')
-        for plugin in ('node-repl-host','browser-use-plugin','zcode-cua-plugin'):
-            required.extend('runtime/deps/zcode/packages/'+plugin+'/node_modules/'+name for name in (
-                '@img/sharp-linux-x64/lib/sharp-linux-x64.node',
-                '@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.17.3'))
-    expected={pi+name:digest for name,digest in json.loads((ROOT/'docs/pi-runtime-lock.json').read_text())['sha256'].items()}
-    zcode=json.loads((ROOT/'docs/zcode-runtime-lock.json').read_text())
+    win = platform == 'win32-x64'
+    ext = '.exe' if win else ''
+    pi, dsh = ('backend/natsum-'+name+'/node_modules/' for name in ('pi','dsh'))
+    triple = {'win32-x64':'x86_64-pc-windows-msvc','linux-x64':'x86_64-unknown-linux-musl'}.get(platform,TRIPLES[platform])
+    codex = f'backend/natsum-codex/node_modules/@openai/codex-{platform}/vendor/{triple}/'
+    loop = 'runtime/deps/loop/loop-' + TRIPLES[platform] + '/loop' + ext
+    pty = dsh+'node-pty/prebuilds/'+platform+'/'
+    git = 'runtime/deps/git/'
+    cli = [codex+'bin/codex'+ext, codex+'codex-path/rg'+ext, loop,
+           git+('cmd/git.exe' if win else 'bin/git'),
+           *('runtime/deps/'+s+ext for s in ('new-api/new-api','chisel/chisel','file-tools/fd','opencode/opencode'))]
+    required = {pi+'@earendil-works/pi-coding-agent/dist/bundle/cli.js',
+                pi+'quickjs-wasi/quickjs.wasm', pi+'@silvia-odwyer/photon-node/photon_rs_bg.wasm',
+                'runtime/deps/file-tools/LICENSE-MIT', 'runtime/deps/file-tools/LICENSE-APACHE',
+                'runtime/deps/chisel/LICENSE', 'runtime/deps/zcode/SOURCE.json', 'runtime/deps/zcode/LICENSE',
+                'runtime/py-services/'+platform+'-cp313/certifi/cacert.pem',
+                dsh+'@deepseek-ai/dsh/lib/bin.js', dsh+'@deepseek-ai/dsh-sandbox-windows-acl/package.json',
+                pty+('conpty.node' if win else 'pty.node'),
+                'runtime/deps/zcode/packages/zcode-cua-plugin/node_modules/koffi/build/koffi/'+
+                platform.replace('-','_')+'/koffi.node'}
+    if win:
+        cli.extend([codex+'codex-resources/codex-command-runner.exe',
+                    codex+'codex-resources/codex-windows-sandbox-setup.exe',
+                    git+'usr/bin/sh.exe',git+'usr/bin/bash.exe'])
+        required.update({pty+'conpty/conpty.dll', pty+'conpty/OpenConsole.exe'})
+    else:
+        required.add(git+'links.json')
+    expected = {pi+name:digest for name,digest in json.loads((ROOT/'docs/pi-runtime-lock.json').read_bytes())['sha256'].items()
+                if 'prebuilds/' not in name or '/'+platform+'/' in name}
+    zcode = json.loads((ROOT/'docs/zcode-runtime-lock.json').read_bytes())
     expected.update({'runtime/deps/zcode/zcode.cjs':zcode['entry_sha256'],
                      'runtime/deps/zcode/provider/zcode-builtin.json':zcode['provider_sha256'],
-                     'runtime/deps/chisel/chisel':sha(ROOT/'runtime/deps/chisel'/platform/'chisel'),
-                     'runtime/deps/file-tools/fd':sha(ROOT/'runtime/deps/file-tools'/platform/'fd')})
-    if platform=='darwin-arm64':
+                     'runtime/deps/desktop-assets-lock.json':sha(ROOT/'docs/desktop-assets-lock.json'),
+                     'runtime/deps/new-api/new-api'+ext:sha(CACHE/('new-api-'+platform))})
+    for file in (ROOT/'packaging/licenses').iterdir():
+        if file.is_file():
+            expected['licenses/git/'+file.name]=sha(file)
+    if win:
+        expected[loop]=sha(CACHE/'loop-win32-x64.exe')
+        from desktop_assets import VC_LOCK, VC_RUNTIME
+        from desktop_bundle import VC_CLIENTS, DSH_OFFICE_DIR
+        from windows_office import PATCHED
+        expected.update({DSH_OFFICE_DIR + '/lib/' + name: check for name, check in PATCHED.items()})
+        for file in (VC_LOCK, VC_LOCK.with_suffix('.txt')):
+            expected['licenses/microsoft/' + file.name] = sha(file)
+        for client, executable in VC_CLIENTS.items():
+            required.add(client + '/' + executable)
+            for dll, checksum in VC_RUNTIME['dlls'].items():
+                expected[client + '/' + dll] = checksum
+        for dll, checksum in VC_RUNTIME['dlls'].items():
+            if sha(base/'bin'/dll) != checksum:
+                raise ValueError('Stale Visual C++ runtime: ' + dll)
+    if platform == 'darwin-arm64':
         from dsh_sharp import BASE, locked_files
-        images = {BASE+name: digest for name, digest in locked_files().items()}
-        required.extend(images)
-        expected.update(images)
-    if platform=='linux-x64':
-        pty=json.loads((ROOT/'docs/linux-terminal-lock.json').read_text())
-        locked=json.loads((ROOT/pty['source']).read_text())['packages']['node_modules/node-pty']
-        if locked['version']!=pty['version']:
-            raise ValueError('Linux node-pty lock does not match the DSH dependency')
-        required.extend(pty['sha256'])
-        expected.update(pty['sha256'])
-        for name in required:
-            if name.startswith('runtime/deps/zcode/packages/'):
-                expected[name]=sha(ROOT/'runtime/deps/zcode-linux'/name.removeprefix('runtime/deps/zcode/'))
-    with tarfile.open(archive) as bundle:
-        members = {entry.name: entry for entry in bundle}
-        for name in required:
-            entry = members.get(name)
-            if entry is None or not entry.isfile() or not entry.size:
-                raise ValueError('Missing kernel entry: ' + name)
-        for name in ('runtime/deps/new-api/new-api','runtime/deps/chisel/chisel','runtime/deps/file-tools/fd'):
-            if not members[name].mode & 0o111:raise ValueError('Kernel executable mode missing: '+name)
-        for name, entry in members.items():
-            if (Path(name).is_absolute() or '..' in Path(name).parts
-                    or not (entry.isfile() or entry.isdir())):
-                raise ValueError('Unsafe kernel entry: ' + name)
-            if '@anthropic-ai/claude-agent-sdk' in name:
-                raise ValueError('Proprietary optional Claude runtime in kernel package')
-        for name,digest in sorted(expected.items(),key=lambda item:members[item[0]].offset_data):
-            with bundle.extractfile(members[name]) as stream:actual=hashlib.file_digest(stream,'sha256').hexdigest()
-            if actual!=digest:raise ValueError('Stale or mismatched kernel entry: '+name)
-    return {'platform': platform, 'files': len(members), 'required': len(required),'file_hashes':len(expected)}
+        expected.update({BASE+name: digest for name,digest in locked_files().items()})
+    if platform == 'linux-x64':
+        required.add('runtime/deps/zcode/LINUX-NATIVE-SOURCE.json')
+        cli.append(dsh+'@deepseek-ai/node-addon-system-linux-x64/bin/landlock-run')
+        terminal = json.loads((ROOT/'docs/linux-terminal-lock.json').read_bytes())
+        locked = json.loads((ROOT/terminal['source']).read_bytes())['packages']['node_modules/node-pty']
+        if locked['version'] != terminal['version']:
+            raise ValueError('Linux terminal and DSH locks disagree')
+        expected.update(terminal['sha256'])
+    # Compare native entries directly with the signed-off, hash-locked upstream
+    # files rather than just trusting a package version or filename.
+    with tempfile.TemporaryDirectory(dir=OUT) as temp:
+        checked=Path(temp)
+        for key,spec in FILES.items():
+            if key.startswith(platform+'/dsh/'):
+                extract(asset(key),checked/dsh/spec['name'],lambda p:p.relative_to('package'))
+            elif key.startswith(platform+'/zcode/'):
+                for plugin in PLUGINS:
+                    modules=checked/'runtime/deps/zcode/packages'/plugin/'node_modules'
+                    extract(asset(key),modules/spec['name'],lambda p:p.relative_to('package'))
+        extract(asset(platform+'/pydantic'),checked/'runtime/py-services'/(platform+'-cp313'))
+        extract(asset(platform+'/codex'),checked/('backend/natsum-codex/node_modules/@openai/codex-'+platform),
+                lambda p:p.relative_to('package'))
+        for key,path in [('fd','runtime/deps/file-tools/fd'+ext),('opencode','runtime/deps/opencode/opencode'+ext),
+                         ('chisel','runtime/deps/chisel/chisel'+ext),('loop',loop)]:
+            if win and key=='loop':
+                continue
+            source=asset(platform+'/'+key)
+            if key=='chisel' and not win:
+                with gzip.open(source) as stream:
+                    expected[path]=hashlib.file_digest(stream,'sha256').hexdigest()
+            else:
+                extract(source,checked,lambda p:path if p.name==key+ext else None)
+        for file in checked.rglob('*'):
+            if file.is_file() and not file.name.endswith(('.map','.pdb','.pyc')):
+                name=file.relative_to(checked).as_posix()
+                actual=sha(file)
+                if name in expected and actual!=expected[name]:
+                    raise ValueError('Inconsistent source locks: '+name)
+                expected[name]=actual
+    required.update(cli)
+    seen=set()
+    with tarfile.open(archive,'r|gz',bufsize=256*1024) as bundle:
+        for member in bundle:
+            name=member.name
+            if (str(checked_name(name))!=name or name in seen or not member.isfile() or
+                '@anthropic-ai/claude-agent-sdk' in name):
+                raise ValueError('Unexpected or non-redistributable entry: '+name)
+            if name in required and not member.size:
+                raise ValueError('Missing kernel content: '+name)
+            if name in cli and not win and not member.mode&0o111:
+                raise ValueError('Missing executable bit: '+name)
+            if name in expected:
+                with bundle.extractfile(member) as src:
+                    if hashlib.file_digest(src,'sha256').hexdigest()!=expected[name]:
+                        raise ValueError('Stale or mismatched kernel file: '+name)
+            seen.add(name)
+    missing=(required|expected.keys())-seen
+    if missing:
+        raise ValueError('Missing kernel entries: '+', '.join(sorted(missing)[:10]))
+    return {'platform':platform,'files':len(seen),'required':len(required),'file_hashes':len(expected)}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--core', action='store_true')
-    parser.add_argument('--kernel', choices=['darwin-arm64', 'linux-x64'], action='append', default=[])
+    parser.add_argument('--kernel', choices=['darwin-arm64','darwin-x64','win32-x64','linux-x64'], action='append', default=[])
     args = parser.parse_args()
     if not args.core and not args.kernel:
         parser.error('Choose --core and/or --kernel PLATFORM')

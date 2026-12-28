@@ -36,7 +36,7 @@
     },
     {
       "path": "backend/natsum_downloads.py",
-      "sha256": "7cf032dd06237f80c787724d61f277f7ce70cfa1fbd61b67f30003365bda523f"
+      "sha256": "51d8f4eabf08fa19caf2b1153139a4dc17889bda7272fbfa606854f4b04a1e45"
     },
     {
       "path": "backend/dsh_pocket.py",
@@ -53,6 +53,10 @@
     {
       "path": "backend/defaults/natsum-share-policy-v1.json",
       "sha256": "5c86f65ea4007dc8197e8b7d796d56552a1c746f511a9bb44f1b27de3fb23d7c"
+    },
+    {
+      "path": "web/modules/natsum-downloads.js",
+      "sha256": "79122c6d14d0f69990b213f34c55eaaff71b1066bd8b31032781f7f497025ff3"
     }
   ]
 }

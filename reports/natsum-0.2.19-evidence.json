@@ -1,0 +1,435 @@
+{
+  "version": "0.2.19",
+  "build": 31,
+  "production_admin_pocket": {
+    "authenticated_shell": true,
+    "desktop_only_permissions_hidden": true,
+    "executors": [
+      "claude",
+      "codex",
+      "dsh",
+      "loop",
+      "opencode",
+      "pi",
+      "zcode"
+    ],
+    "matched_interface_groups": 57,
+    "same_installed_workspace": true,
+    "session_closed": true
+  },
+  "local_dmg_install": {
+    "machine": "macOS 27.2.1 arm64",
+    "source": "DMG, read-only mount, fresh temporary application and empty profiles",
+    "sha256": "aa3161f97553e219fcffc8bd27fc8be32d119dae814bd7125050e96752689469",
+    "clean_copy_matches_installed_core_kernels_launcher": true,
+    "switches": [
+      "dsh",
+      "loop",
+      "zcode",
+      "pi",
+      "opencode",
+      "codex",
+      "claude"
+    ],
+    "first_claude_selection": "bundled npm, locked SDK",
+    "python_tests": 45,
+    "skipped": 4,
+    "isolated_workflow_tests": 7,
+    "log_sha256": "0bc1840b5aacdbd8f34beb2882ac4c5e3f00adc733dbbe6ec2e86bae6a4eb84e",
+    "github_attempts": [
+      {
+        "url": "https://github.com/Natsummerance/Natsum/actions/runs/52236300297",
+        "conclusion": "cancelled",
+        "runner_assigned": false
+      },
+      {
+        "url": "https://github.com/Natsummerance/Natsum/actions/runs/52238413666",
+        "conclusion": "cancelled",
+        "runner_assigned": false
+      }
+    ],
+    "passed_cases": [
+      "test_built_in_sandbox_does_not_nest",
+      "test_codex_confined_process_when_bwrap_cannot_configure_loopback",
+      "test_codex_namespace_denial_applies_to_bounded_linux_workers_only",
+      "test_dsh_windows_lease_never_grants_an_entire_profile_or_hard_read_only",
+      "test_failed_probe_no_shell_autoapproval",
+      "test_full",
+      "test_hard_read_only",
+      "test_linux_probe_requires_full_and_grants_only_declared_roots",
+      "test_manual_still_confined",
+      "test_node_prefers_desktop_runtime_and_never_implicitly_searches_cwd",
+      "test_node_transport_and_its_real_subprocess_stay_confined",
+      "test_plan_overrides_full",
+      "test_windows_loop_delegates_only_to_the_original_transport",
+      "test_workflow_does_not_inherit_manual_write",
+      "test_workspace",
+      "test_cancelled_fetch_has_no_visible_catalog",
+      "test_exact_sources_no_startup_fetch",
+      "test_management_connection_with_long_temp_path",
+      "test_native_install_refresh_offline_rollback_remove",
+      "test_nested_skills_no_checkout_and_no_hooks",
+      "test_official_source_uses_bundled_git_without_changing_other_sources",
+      "test_relative_paths_and_resource_limits",
+      "test_user_directory_never_replaced",
+      "test_automatic_command_stays_in_workspace",
+      "test_completed_invocation_reports_failed_process",
+      "test_confirmed_command_does_not_gain_an_outside_write",
+      "test_decline_keeps_workspace_unchanged",
+      "test_dsh_private_temp_and_git_do_not_expand_workspace",
+      "test_external_write_uses_one_target_and_one_approval",
+      "test_full_access_has_no_client_prompts",
+      "test_manual_offers_one_grant_per_action",
+      "test_native_read_has_no_confirmation",
+      "test_workspace_file_and_command_are_automatic",
+      "test_auto_route_takes_policy_from_session_not_legacy_preference",
+      "test_exclusions_and_plan_cannot_prompt",
+      "test_one_grant_is_one_operation_not_a_root",
+      "test_parent_link_and_hardlink_never_gain_approval",
+      "test_stale_revision_and_plan_while_waiting",
+      "test_workspace_default_preserves_saved_choices_and_never_fills_missing_receipts",
+      "test_matching_command_text_does_not_reuse_approval",
+      "test_shell_status_uses_native_exit_instead_of_output_text"
+    ],
+    "commands": [
+      "tests/portable_desktop.py",
+      "tests/portable_ui.cjs --kernel-suite"
+    ]
+  },
+  "pre_release_download_catalog": {
+    "assets": 5,
+    "range_checks": 15,
+    "widths_px": [
+      320,
+      390,
+      768,
+      1024,
+      1280
+    ],
+    "platform_cards": 3
+  },
+  "immediate_extension_navigation": {
+    "fresh_profiles": 3,
+    "open_before_row_subscription": true,
+    "send_retries_delivered_once": true
+  },
+  "local_oMLX": {
+    "platform": "darwin-arm64",
+    "kernels": [
+      "claude",
+      "codex",
+      "dsh",
+      "loop",
+      "opencode",
+      "pi",
+      "zcode"
+    ],
+    "turns_in_one_session": 28,
+    "turns_by_mode": {
+      "read-only": 7,
+      "workspace-write": 7,
+      "danger-full-access": 8,
+      "plan": 6
+    },
+    "plan_not_offered": [
+      "pi"
+    ],
+    "last_turn": "pi",
+    "desktop_runtime": "5088fdd4c6e8a38d26cce27c8a450d473794cc3ba1226346c4b13da986c62156",
+    "desktop_checks": [
+      22,
+      11
+    ],
+    "two_actor_workflows_per_kernel": 1,
+    "workflow_file_input": 37,
+    "workflow_output": 42,
+    "plugins_switched_in_temporary_profile": 7,
+    "executed_third_party": [
+      "frontend-design",
+      "feature-dev:code-explorer"
+    ],
+    "pocket": {
+      "environment": "isolated local New API + Chisel + mobile Chromium",
+      "roles": [
+        "member",
+        "admin"
+      ],
+      "provider_change_revoked_member_device": true,
+      "admin_tool_read_and_saved_reply": "pi"
+    }
+  },
+  "frontend": {
+    "recent_and_account_checks": 6,
+    "marketplace_checks": 9,
+    "lint": {
+      "warnings": 508,
+      "errors": 0
+    }
+  },
+  "test_groups": [
+    {
+      "name": "service regression",
+      "tests": 211,
+      "skipped": 0
+    },
+    {
+      "name": "desktop and remote regression",
+      "tests": 66,
+      "skipped": 0
+    },
+    {
+      "name": "pocket",
+      "tests": 34,
+      "skipped": 0
+    },
+    {
+      "name": "mirror and account",
+      "tests": 15,
+      "skipped": 0
+    },
+    {
+      "name": "login and session",
+      "tests": 20,
+      "skipped": 0
+    },
+    {
+      "name": "adapter permissions",
+      "tests": 48,
+      "skipped": 0
+    },
+    {
+      "name": "service and native controls",
+      "tests": 41,
+      "skipped": 1
+    },
+    {
+      "name": "native workflows",
+      "tests": 21,
+      "skipped": 0
+    },
+    {
+      "name": "interactive prompt replay",
+      "tests": 10,
+      "skipped": 0
+    },
+    {
+      "name": "updates",
+      "tests": 18,
+      "skipped": 1
+    },
+    {
+      "name": "packaged Mac arm64",
+      "tests": 45,
+      "skipped": 4
+    },
+    {
+      "name": "deep directory Mac arm64 GitHub",
+      "tests": 9,
+      "skipped": 0
+    },
+    {
+      "name": "deep directory Mac x64 GitHub",
+      "tests": 9,
+      "skipped": 0
+    },
+    {
+      "name": "repeat commands and native exits",
+      "tests": 2,
+      "skipped": 0
+    },
+    {
+      "name": "GenUI and plugin sandbox follow-up, release, permissions and native sessions",
+      "tests": 7,
+      "skipped": 0
+    }
+  ],
+  "startup": {
+    "gated_kernel_selection": true,
+    "delayed_initial_runs_checked": true,
+    "packaging_and_owner_tests": 12
+  },
+  "installed_Mac": {
+    "version": "0.2.19",
+    "build": 31,
+    "deep_strict_codesign": true,
+    "core_sha256": "e0800379e86bd763d94dddc9d2175a511f430ad9d1d6672e5f8a4eff2e02dfa5",
+    "kernels_ready": 7
+  },
+  "interface_routing": {
+    "catalogSlots": 62,
+    "catalogMembers": 760,
+    "runtimeGroups": 58,
+    "runtimeDeclarations": 695,
+    "counts": {
+      "account_and_usage": 16,
+      "deeksuck_session": 14,
+      "desktop_port": 55,
+      "host_lifecycle": 1,
+      "model_picker": 2,
+      "no_oauth_redirect": 3,
+      "preferences": 5,
+      "retired_product": 34,
+      "runtime_description": 627,
+      "window_directory": 3
+    },
+    "unassigned": [],
+    "scope": "Routing only. A declared method is not a verified end-to-end operation.",
+    "browser_transport_only": {
+      "slots": 60,
+      "methods": 597,
+      "events": 55,
+      "preserved": 16,
+      "eventErrors": 55,
+      "subscribeCalls": 55,
+      "businessCalls": 598,
+      "service_channel_checks": 10,
+      "expected_errors": "All 55 synthetic event subscriptions deliberately use an unmounted owner to check failure propagation."
+    }
+  },
+  "packaged_file_audit": [
+    {
+      "archive": ".release/core.zip",
+      "files": 22964,
+      "required": 108
+    },
+    {
+      "platform": "darwin-arm64",
+      "files": 44657,
+      "required": 22,
+      "file_hashes": 954
+    },
+    {
+      "platform": "darwin-x64",
+      "files": 44657,
+      "required": 22,
+      "file_hashes": 952
+    },
+    {
+      "platform": "win32-x64",
+      "files": 44720,
+      "required": 29,
+      "file_hashes": 954
+    },
+    {
+      "platform": "linux-x64",
+      "files": 44559,
+      "required": 24,
+      "file_hashes": 1053
+    }
+  ],
+  "windows_installed_host_probe": "https://github.com/Natsummerance/Natsum/actions/runs/52235079686",
+  "native_documents": {
+    "macOS_arm64": "installed DOCX to one-page PDF",
+    "macOS_x86_64": "x64 app on Apple Silicon, DOCX to one-page PDF",
+    "linux_x86_64": "bundled runtime on isolated Ubuntu 24.04 amd64 container with network disabled, DOCX to one-page PDF",
+    "windows_x64_pe_files_scanned": 358,
+    "windows_x64_vc_runtime": "14.44.35211",
+    "windows_x64_vc_libraries": 6,
+    "wine_check": "DOCX to one-page PDF using the private native CRT, Wine implementation of those libraries disabled",
+    "windows_server_2022": "verified signatures, loaded native frame forwarding and converted DOCX to one-page PDF"
+  },
+  "terminal_regressions": {
+    "node_pty_relay": "received final text and drained worker on EOF",
+    "Mac_host": "project, terminal, history and owned cleanup",
+    "Windows_host": "active second terminal disposed, first terminal used private Node and Git, natural exit and host shutdown"
+  },
+  "ubuntu_22_04_second_pass": "https://github.com/Natsummerance/Natsum/actions/runs/52234948878",
+  "native_installer_checks": [
+    {
+      "python_tests": 45,
+      "python_skipped": 4,
+      "skip_reasons": {
+        "test_public_sources": "explicit public network check",
+        "test_bundled_windows_shell_receives_exact_script": "Windows program and argument handling",
+        "test_explicit_formatter_uses_only_its_workspace": "Windows OpenCode formatter",
+        "test_short_names_share_the_same_approval_boundary": "Windows short names"
+      },
+      "isolated_workflow_tests": 7,
+      "runner": "local-mac-arm64",
+      "file": "Natsum-0.2.19-macOS-arm64.dmg",
+      "size": 996410582,
+      "sha256": "aa3161f97553e219fcffc8bd27fc8be32d119dae814bd7125050e96752689469",
+      "run": "natsum-0.2.19-evidence.json",
+      "completed_at": "2026-12-28T06:23:37.392217+00:00",
+      "conclusion": "success",
+      "source": "Local Apple Silicon machine, clean DMG installation and temporary profiles"
+    },
+    {
+      "python_tests": 51,
+      "python_skipped": 3,
+      "skip_reasons": {
+        "test_management_connection_with_long_temp_path": "Windows uses named pipes",
+        "test_public_sources": "explicit public network check",
+        "test_dsh_private_temp_and_git_do_not_expand_workspace": "Unix DSH temp profile"
+      },
+      "isolated_workflow_tests": 7,
+      "runner": "windows-2022",
+      "file": "Natsum-0.2.19-Windows-x64-Setup.exe",
+      "size": 1020184232,
+      "sha256": "cd00a44fa5fc8e1475cb2aa769cca201c0698241276ac78abcde6cdb6eb54477",
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52235037095",
+      "completed_at": "2026-12-28T06:26:24Z",
+      "conclusion": "success"
+    },
+    {
+      "python_tests": 45,
+      "python_skipped": 4,
+      "skip_reasons": {
+        "test_public_sources": "explicit public network check",
+        "test_bundled_windows_shell_receives_exact_script": "Windows program and argument handling",
+        "test_explicit_formatter_uses_only_its_workspace": "Windows OpenCode formatter",
+        "test_short_names_share_the_same_approval_boundary": "Windows short names"
+      },
+      "isolated_workflow_tests": 7,
+      "runner": "ubuntu-24.04",
+      "file": "Natsum-0.2.19-linux-amd64.deb",
+      "size": 1043024518,
+      "sha256": "c81d0363dadadc02a58e4e1d74c7d9b5b3448efd6f63fc69a6d4b1279262e8c8",
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52236356073",
+      "completed_at": "2026-12-28T06:08:35Z",
+      "conclusion": "success"
+    },
+    {
+      "python_tests": 45,
+      "python_skipped": 4,
+      "skip_reasons": {
+        "test_public_sources": "explicit public network check",
+        "test_bundled_windows_shell_receives_exact_script": "Windows program and argument handling",
+        "test_explicit_formatter_uses_only_its_workspace": "Windows OpenCode formatter",
+        "test_short_names_share_the_same_approval_boundary": "Windows short names"
+      },
+      "isolated_workflow_tests": 7,
+      "runner": "ubuntu-22.04",
+      "file": "Natsum-0.2.19-linux-amd64.tar.gz",
+      "size": 1042977090,
+      "sha256": "577b12d958ed8b2e4a732d485b56cac96944c5102e3e320ea3a5a76dc8286898",
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52234901619",
+      "completed_at": "2026-12-28T05:59:35Z",
+      "conclusion": "success"
+    },
+    {
+      "python_tests": 45,
+      "python_skipped": 4,
+      "skip_reasons": {
+        "test_public_sources": "explicit public network check",
+        "test_bundled_windows_shell_receives_exact_script": "Windows program and argument handling",
+        "test_explicit_formatter_uses_only_its_workspace": "Windows OpenCode formatter",
+        "test_short_names_share_the_same_approval_boundary": "Windows short names"
+      },
+      "isolated_workflow_tests": 7,
+      "runner": "macos-15-intel",
+      "file": "Natsum-0.2.19-macOS-x64.dmg",
+      "size": 1033414962,
+      "sha256": "e2b3942db386dbcee1e79419e2de0c3bb67e602ee435ceeb0742ac06b1c4098b",
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52236002898",
+      "completed_at": "2026-12-28T06:19:56Z",
+      "conclusion": "success"
+    }
+  ],
+  "limits": [
+    "Windows 10 hardware was not used. Windows CI used Server 2022 x64.",
+    "Real model inference used local oMLX on Apple Silicon. Cross-platform tool tests used scripted model requests and real executables.",
+    "Test groups may overlap. Skipped tests are included in the group counts.",
+    "Production Pocket checks used an admin session. Interactive remote task and member tests used disposable accounts on an isolated gateway."
+  ]
+}

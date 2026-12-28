@@ -1,9 +1,9 @@
 {
-  "date": "2026-12-09",
+  "date": "2026-12-28",
   "platform": "darwin-arm64",
   "node": "v24.22.3",
   "python": "3.12.16",
-  "note": "Local SHA-256 values for the tested installation. Published releases are not assumed to be built from the parallel source snapshots.",
+  "note": "Local development runtime and shared adapter inputs for 0.2.19. Desktop dependencies for other targets are locked separately in desktop-assets-lock.json.",
   "executors": [
     {
       "id": "zcode",
@@ -11,11 +11,17 @@
       "versionOrRevision": "0.18.4",
       "entry": "backend/natsum-zcode/runner.mjs",
       "sha256": {
-        "backend/natsum-zcode/runner.mjs": "987ccc7786958666fd4d01b6316d8b16fb3b119308bb5be9f40f54e049ea2620",
+        "backend/natsum-zcode/runner.mjs": "d3a1de3519094f7b67ba3e0df329814eff214f85ff2e4de6f1bf846e40cf8fa5",
         "backend/natsum-zcode/machine.mjs": "9c540bfaa622ea7f249147f17602a483d40783b5db1ab7836e067ee0f3b7a985",
         "backend/natsum-zcode/adapter.mjs": "aa7fbea84966d13436817b33e0b44630e728e737ffae2cc1e54ac766391e6674",
-        "backend/natsum-workflow/runner.mjs": "d9d6639e15f7eab62055b09b3fc6cfac4e753d3d97396d6c7694c0cec85a0c75",
-        "backend/natsum-zcode/tools.mjs": "ce67758c8fe88d2442b401ea68b7b0733d46b50836b908f260e726a42a5e3eed"
+        "backend/natsum-workflow/runner.mjs": "f622fd3848087b7006e084cc2b3cadd618679f31de392d9a6f055c3889078122",
+        "backend/natsum-zcode/tools.mjs": "ce67758c8fe88d2442b401ea68b7b0733d46b50836b908f260e726a42a5e3eed",
+        "backend/natsum-zcode/adapter-entry.ts": "0d0465d543882fa802abac3de9dbc888a84d30cf5ddceec8cd1169f8bbda5573",
+        "backend/natsum-zcode/capabilities.json": "c4b5854d57743feefd912f9a79fcef528829ed552be6b55c1f81dc9bb491f90b",
+        "backend/natsum-zcode/contracts-entry.ts": "21613747954a11f48ff677ec687f068b41bb5afe94659130f030cb8283b85c8c",
+        "backend/natsum-zcode/machine-entry.ts": "d1bad6d8b4a585da5f54b16b07e2763f9cad27a7c9e7a5292472f770a1f10258",
+        "backend/natsum-zcode/plugin-path.cjs": "c6477c66ccef46c4d87593f1582251db544880fc4809899fa45bb4839bbe9e1c",
+        "backend/natsum-zcode/windows-shell.mjs": "bc44efa5dc665d016e13245b6078e27b7cb859bde9118524fdfc6ebc272db70b"
       }
     },
     {
@@ -24,11 +30,25 @@
       "versionOrRevision": "0.2.3-alpha.4",
       "entry": "backend/natsum-dsh/runner.mjs",
       "sha256": {
-        "backend/natsum-dsh/runner.mjs": "0f5256596d486622f0657a1571db673754535fb183c329a8e0c0900b5108a59e",
+        "backend/natsum-dsh/runner.mjs": "50bbbb8ce5b41d1be911b8e9b408a88038804e74c9ea3fb3dbfcadfb3548b370",
         "backend/natsum-dsh/package-lock.json": "f8a4b22b91b0a15ec43c0c92c70580a0f25d29c834d0037b1c299998d54d42ed",
         "runtime/deps/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js": "d35e3bd512c438ff509e4b0d0a39fc63d07076d340ea9d6a2a848c3a7c7e74ce",
-        "backend/natsum-dsh/natsum.patch.yml": "97f9f936fd95f752b239dd475bd295e4323601eeae6ce61b925b4d4cb2b31419",
-        "backend/natsum-mcp/kernel-url.mjs": "af1106b202df8f9e6f4a2e6026384e0609e793727a2e1e898d52323ac4f8bbf6"
+        "backend/natsum-dsh/natsum.patch.yml": "3636ffdaea4aae56611c168bd6f4b4f49b5d6df3ca54225ec027390a82276e9b",
+        "backend/natsum-mcp/kernel-url.mjs": "af1106b202df8f9e6f4a2e6026384e0609e793727a2e1e898d52323ac4f8bbf6",
+        "backend/natsum-dsh/capabilities.json": "6e14d257d0124080d36964d2019ae3626b60c95998950b85e7943782f4db5d64",
+        "backend/natsum-dsh/compaction.mjs": "06fde5f9c06e5b81de1a728a092eb9b3fb7724a7a780da999db35301cae9e342",
+        "backend/natsum-dsh/dsh-dependencies.mjs": "3d473bd9c8f62e0f801c740bfe90cb49d54d0194ec7986de188a149a34a1fe8a",
+        "backend/natsum-dsh/full-gateway.mjs": "088fa2648c1dfc75cead9941ecfa71acffdfb3c68ac093527f9452268fdff664",
+        "backend/natsum-dsh/gateway-upstream-entry.ts": "2564333300b5d805e71c1374e0a5bb31bf4a519a4976a6b29865146ad74305eb",
+        "backend/natsum-dsh/native-admission.mjs": "3dc9a7a8e8c6d9975bf88cdd8a0abe67cedc3052cd6554a4d440c8accdff638e",
+        "backend/natsum-dsh/natsum-web-search.mjs": "4b2a1fbb2489f635714ee3698f8d741c0a8539d1f61a281689ab58576176baff",
+        "backend/natsum-dsh/preset-owner.mjs": "599ebb1a66128714528c765bf17a8658ecf3c93b4aa6c111bb67892111e21426",
+        "backend/natsum-dsh/presets.patch.yml": "456bcf429ec7b0417c5cd218e3f0adeeeba98fe1fb6c03098be87eecf69e96fb",
+        "backend/natsum-dsh/sandbox-pipes.mjs": "3b1227ae7c539a184e18b704c4c86b31cbc4f44819a87372c33ec9f90e6caf67",
+        "backend/natsum-dsh/sandbox-profile.mjs": "14d460036eee4797b63bb65f22842c2f522f1b40e413c32c002f9e69c09aeff5",
+        "backend/natsum-dsh/sandbox-runner.mjs": "e2c77c91ee37a9bf3636adff9d8eb8c43035d8281e32e8d00d1513673fa63792",
+        "backend/natsum-dsh/upstream-connection-rpc.mjs": "c4bdecd6b65f6bd2266d7ab9a692f709560d1edf62040890a2bf5ebff07bda23",
+        "backend/natsum-dsh/windows-command.mjs": "0ae24e539f7a8c4eb435ab96e65d38cb4c1d934e99942d448eef01acfff086bd"
       }
     },
     {
@@ -37,12 +57,15 @@
       "versionOrRevision": "0.174.0",
       "entry": "backend/natsum-codex/run.mjs",
       "sha256": {
-        "backend/natsum-codex/run.mjs": "d38f7893a194ed8b55804939de13e08d46b3a2c2a42d93b1c305c582fa388036",
+        "backend/natsum-codex/run.mjs": "7ea231bc311fed49d1534e2c7d57c96e35322de031f225a3955193142f08bc56",
         "backend/natsum-codex/package-lock.json": "81ffc3b22251682df601b92d375169939c37b0e4182828835ecd30b9b5048bce",
         "backend/natsum-codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": "5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
-        "backend/natsum-service/kernel_mcp.py": "0339bd67da444ca30417eb7094e754fd31f73ea0490d677da4297150194f6ddc",
-        "backend/natsum-service/native.py": "aeaa88b0f5c6d3edec2016a5c8b539095a3824e27073c1fb5acb0cc31158b03c",
-        "backend/natsum-service/codex_responses.py": "ea0f9597341ebf614ae265243f2cb816de82120cdc8fc0440d9e95ef147d07db"
+        "backend/natsum-service/kernel_mcp.py": "a500a8bc930718ecaca7ed8c49baba603bb0c758fccb2d4ea5a679c32dd31e54",
+        "backend/natsum-service/native.py": "e3500feb57f553540ea662144587d310fe0fb5153df2eed06563201bfa03a0ff",
+        "backend/natsum-service/codex_responses.py": "5f358510ec7c9683588ef0c5448c04cbcb719bdb8a1d412bdd7811d6d9c82ae4",
+        "backend/natsum-codex/capabilities.json": "7fbf7ff47610b4ae8e173d6d8a0dd4ad5905f161128a596e594a5ce95fd3b8e2",
+        "backend/natsum-codex/requests.mjs": "98fb6e77885f23878154c24bc41982781d28db45b9fbff5f257bac7a68d67042",
+        "backend/natsum-codex/session-controls.mjs": "950e4f65479bb1099366e052549fa2747eea17c0c6a58f1266ed6aeb97d95852"
       }
     },
     {
@@ -51,11 +74,15 @@
       "versionOrRevision": "2.4.6",
       "entry": "backend/natsum-opencode/runner.mjs",
       "sha256": {
-        "backend/natsum-opencode/runner.mjs": "6dca5ef3c48f4b2239956ca812926dd707a4860c5e83f5f161bacf8338eeb140",
-        "backend/natsum-opencode/main.py": "cf0717e5bfa24532c9efd135af7b561851546597d01a819c820e764ff55de642",
+        "backend/natsum-opencode/runner.mjs": "aff559824b9e588fc003aad084ab375b1b5411212fd308c0876c458b100a19b7",
+        "backend/natsum-opencode/main.py": "300ccc96b5892756d98e8b5e6ee4ba860cf5d1e5e6b5e1f16e846938d14476a5",
         "runtime/deps/opencode/opencode": "d70e06a81dd8649f8b7fec89a3064d1f4690b05f356b10df7f0beec3ce6a250f",
         "runtime/deps/opencode/opencode-darwin-arm64-v2.4.6.zip": "95a6c89aa5e6a73ba96ce74ac991c2a9069e15dee55b06abc3ef0b8c8bcc952e",
-        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f"
+        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f",
+        "backend/natsum-opencode/capabilities.json": "81810a785474101fbb56ca7c0ea0f77c59f9c32a3b2ae50261f7f700dc62ac7c",
+        "backend/natsum-opencode/goals.mjs": "d48f0b41b1074be8a4ad5fa92b850b8c83ef38f98e70173ea3d7f5c2cc89ab1f",
+        "backend/natsum-opencode/index.ts": "5c27665a24319da00cb61bbd844bbc9587932b13bfe1882d1c19d63d3a5bac26",
+        "backend/natsum-opencode/windows-formatter.mjs": "e372c95349ccaeaa7c7214de90dc8adda34d484747600822b2f0a206b695c1ce"
       }
     },
     {
@@ -65,7 +92,17 @@
       "entry": "backend/natsum-pi/dist/main.mjs",
       "sha256": {
         "backend/natsum-pi/dist/main.mjs": "607c1cfc83d9fb878962186c41c8fcde6ff587190856a3a7c8d5c87f98dc0ee7",
-        "backend/natsum-pi/upstream/snapshot.json": "e78be59551d844dc917884f3288703411108c95365fffdcc8360d658ffecb56d"
+        "backend/natsum-pi/upstream/snapshot.json": "e78be59551d844dc917884f3288703411108c95365fffdcc8360d658ffecb56d",
+        "backend/natsum-pi/ai-facade.ts": "7818eea166d481197ab9cea08f0ddc89895063bd7a6f6a501ae04de69de38929",
+        "backend/natsum-pi/capabilities.json": "95113df5300c92e72ea8c77244fdb8468cf74abf246d65344276dab92140f869",
+        "backend/natsum-pi/compaction-extension.ts": "0ecc8c39b8a1bb7e22731a816387c01c80166d6c9724ba55cafe5a13cadd5845",
+        "backend/natsum-pi/main.ts": "f23776943699fbe4f326ec4b09a498bfc4e7642fac6e38480b68045d911755cb",
+        "backend/natsum-pi/native-runner.mjs": "8834711204aa35a345253513d02f4f05970df7425803de4e8cd0c46a18f8ab69",
+        "backend/natsum-pi/permission-extension.ts": "440ca0fc457ebe4f633862ca5d7aa4bc15a6cfa10f51ee70f99e8db5629fc2c9",
+        "backend/natsum-pi/project-trust.mjs": "6d62c84bd04c58cf3e66ae87ff9d641fb5e4327317357873902133ae8a41abb5",
+        "backend/natsum-pi/quality-compaction.ts": "18183db258410b40995447e85d14d7bbcb88bce47047c3766074412e5812fd9a",
+        "backend/natsum-pi/tool-loop.ts": "c93b60eb7cae5ca10bacf4040ff7f0237a2840b552c28c4e4dcf757b72b6cd36",
+        "backend/natsum-pi/windows-shell.mjs": "55846212439c0b723d35eb8c3790db3b50e9663a864cecc5c604b7da8690151a"
       }
     },
     {
@@ -74,11 +111,17 @@
       "versionOrRevision": "0.3.337",
       "entry": "backend/natsum-claude/run.mjs",
       "sha256": {
-        "backend/natsum-claude/run.mjs": "df3f9a264ae1ae4b2daa8d22055eb6739e2b597756649bd25aaa25a2c5e6ee85",
+        "backend/natsum-claude/run.mjs": "d3de2519b91b193a24f7a7cdc55d6ca1507acee785991362efc7763f89089f5a",
         "backend/natsum-claude/package-lock.json": "121c1cfb9bbb9776b8593ca84ad3c4f40147b3380a14fa77ae6aefa342266110",
         "backend/natsum-claude/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude": "75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f",
-        "backend/natsum-service/kernel_mcp.py": "0339bd67da444ca30417eb7094e754fd31f73ea0490d677da4297150194f6ddc",
-        "backend/natsum-service/native.py": "aeaa88b0f5c6d3edec2016a5c8b539095a3824e27073c1fb5acb0cc31158b03c"
+        "backend/natsum-service/kernel_mcp.py": "a500a8bc930718ecaca7ed8c49baba603bb0c758fccb2d4ea5a679c32dd31e54",
+        "backend/natsum-service/native.py": "e3500feb57f553540ea662144587d310fe0fb5153df2eed06563201bfa03a0ff",
+        "backend/natsum-claude/capabilities.json": "e411c63798c1cda7222bd0a6e2c15bf032e2253418c3dd64881e1acd5c241c4c",
+        "backend/natsum-claude/goal.mjs": "3625dde839c2b3247e4f24b77464d6338b1ece5173d9f00d861b1585ba095e29",
+        "backend/natsum-claude/permissions.mjs": "fbeae5a1da75133f50c4ce4bb16283b96ff3b818f50f9e8160f3307c583ad79c",
+        "backend/natsum-claude/resident.mjs": "16437f9bcf588feb354cdb38c17bfc54c04b91082d729469bb9f4ff36e3fdaa9",
+        "backend/natsum-claude/tool-calls.mjs": "442f474ed4cdf722b9cdcd62674d69b34f58676510edd34a1f66954c6fbd0867",
+        "backend/natsum-claude/windows-shell.mjs": "4b3044b2eba4b2a4e578c1b80f7ddd487d9f7ac6392a9dee15cbc37c4ef03e64"
       }
     },
     {
@@ -87,11 +130,24 @@
       "versionOrRevision": "0.7.1",
       "entry": "backend/natsum-loop/main.py",
       "sha256": {
-        "backend/natsum-loop/main.py": "8109ff647d302a0e3effa9c4440e3080b5359650c828814f0e01db44d1db6dee",
+        "backend/natsum-loop/main.py": "72fa9293345424c1642699e68649c8670df810199a2b80a1d448ac1614e36a61",
         "runtime/deps/loop/loop-aarch64-apple-darwin/loop": "fe0922bd32dc7daaf3acc58d6a367153db74de726d91258955196a52815da202",
         "runtime/deps/loop/loop-v0.7.1-darwin-arm64.tar.gz": "fb39691f156824d045a73ce74ee6a6a5523c5fdd8b633563a59c5d92169d260f",
-        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f"
+        "backend/kernel_endpoint.py": "d6f8d6040846fa595c4ba233655d058b7cf2c2961fd22958c1ec10c6f931890f",
+        "backend/natsum-loop/capabilities.json": "d28f6b8cf17cde42b5242517e730cc43ab088d126b5d5a756b81f65801774448",
+        "backend/natsum-loop/win_runtime.py": "ba08d37d550c2d3bfd52b8862b4a2c4f6e888e072cd7e64d895a929d378003f0"
       }
     }
-  ]
+  ],
+  "sharedSources": {
+    "backend/native-runtime.mjs": "9920566d2967d8b301700bb1d307ac7e0a788f772bbf2bc5e4fd4c0dcd73e55e",
+    "backend/native-cc-switch.mjs": "aadc25e5a3b8530e05dc822783f7242ec930be044a6e281b7bc0470daab3f898",
+    "backend/natsum-service/native_sandbox.py": "01cc6344cc16847714fdd3c34a9803ccd1e5b7fca487a9b003c67d7b3f4b8a74",
+    "backend/natsum-service/native_windows.py": "d61bfe66c559830e8f4d39c2030bc50c86d6ac1c34355edd97eccbbae4126ea0",
+    "backend/natsum-service/file_approval.py": "7db2afe43906c763161f1cf924801fe985fe3fa69c548727161dc47f6fb9e0a8",
+    "backend/natsum-service/modes.py": "ca3b189f59c7daa620f43e2f0a731de9aa2464e4f4cc8999423eeb9b855e0b28",
+    "backend/natsum-service/routing.py": "04fac8e91b242af285be719e133cae48450693bdf3cafba34d6fad6b832d67ee",
+    "backend/natsum-workflow/workflow-isolate.mjs": "54801b525cf254393e2258b70d6c3bbbb3f2c393f1cf8413acaaf552d897f637",
+    "backend/natsum-workflow/isolated-cell.mjs": "11feaad94cc1d475e5ea08340320f251c765afaaa9c6550fb8eb97f245c1c587"
+  }
 }

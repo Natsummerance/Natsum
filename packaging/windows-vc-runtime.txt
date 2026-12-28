@@ -1,0 +1,16 @@
+Microsoft Visual C++ Redistributable for Visual Studio 2022 (x64), version 14.44.35211.
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+The Windows edition of Natsum includes unmodified Microsoft.VC143.CRT
+runtime libraries for the DeepSeek Harness document engine and native
+frame forwarding. The libraries are deployed with Natsum under the
+applicable Microsoft Visual Studio license terms. The Natsum source
+license does not cover these Microsoft components.
+
+Redistributable files
+https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+
+Visual Studio license terms
+https://visualstudio.microsoft.com/license-terms/
+
+The accompanying windows-vc-runtime.json identifies the source and hashes.

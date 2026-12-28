@@ -1,0 +1,489 @@
+{
+  "loopWindows": {
+    "repository": "https://github.com/soketlabs/loop",
+    "version": "0.7.1",
+    "commit": "9eb790bdab337c2420172280378364fdb35ded5c",
+    "target": "x86_64-pc-windows-gnu"
+  },
+  "files": {
+    "nsis": {
+      "file": "nsis-3.0.4.1.7z",
+      "url": "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z",
+      "sha256": "9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa"
+    },
+    "winCodeSign": {
+      "file": "winCodeSign-2.6.0.7z",
+      "url": "https://github.com/electron-userland/electron-builder-binaries/releases/download/winCodeSign-2.6.0/winCodeSign-2.6.0.7z",
+      "sha256": "cdaec7154dda7cc31f88d886e2489379a0625a737d610b5ae7f62a12f16743a4"
+    },
+    "zcode/koffi": {
+      "name": "koffi",
+      "version": "2.15.6",
+      "file": "koffi-2.15.6.tgz",
+      "url": "https://registry.npmjs.org/koffi/-/koffi-2.15.6.tgz",
+      "sha512": "590069339ba8ef8510d7b529b0537e3d43ab410838fe761d7b2e1219596e42e9f676b6187de3f388b2d67529856f8c127569490b56a29974278e13c285e44abb"
+    },
+    "win32-x64/electron": {
+      "file": "electron-v44.7.0-win32-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v44.7.0/electron-v44.7.0-win32-x64.zip",
+      "sha256": "eee30dc8fa1f5ea95490e59f44e46ea68dd24c6e93d22facf70fe5c2d4c2665c"
+    },
+    "win32-x64/python": {
+      "file": "cpython-3.13.18+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "sha256": "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932"
+    },
+    "win32-x64/node": {
+      "file": "node-v24.22.3-win-x64.zip",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
+      "sha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+    },
+    "win32-x64/fd": {
+      "file": "fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+      "sha256": "7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6"
+    },
+    "win32-x64/chisel": {
+      "file": "chisel_1.12.0_windows_amd64.zip",
+      "url": "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_windows_amd64.zip",
+      "sha256": "600a8ad6f03bc7f6d285fd01ab6a3f8a657204adaafa5666ade9451d18df1ebc"
+    },
+    "win32-x64/opencode": {
+      "file": "opencode-windows-x64-baseline.zip",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-windows-x64-baseline.zip",
+      "sha256": "dda74b4df1c2e54a072a72fb4bbc567f149728703c9463f49fc34072fc24279d"
+    },
+    "win32-x64/codex": {
+      "name": "@openai/codex-win32-x64",
+      "version": "0.174.0-win32-x64",
+      "file": "openai-codex-win32-x64-0.174.0-win32-x64.tgz",
+      "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-win32-x64.tgz",
+      "sha512": "9ad12287ec054d9c225aa63ece9b9fecf2249c40d4500a1be6cdc2af9b91bb861e358519afd909acd11918b9982ecdb78148f85eee248dad4ca4a884afb0e511"
+    },
+    "win32-x64/pydantic": {
+      "file": "pydantic_core-2.41.5-cp313-cp313-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/9e/8b/341991b158ddab181cff136acd2552c9f35bd30380422a639c0671e99a91/pydantic_core-2.41.5-cp313-cp313-win_amd64.whl",
+      "sha256": "79ec52ec461e99e13791ec6508c722742ad745571f234ea6255bed38c6480f11"
+    },
+    "win32-x64/dsh/@img/sharp-win32-x64": {
+      "name": "@img/sharp-win32-x64",
+      "version": "0.35.5",
+      "file": "img-sharp-win32-x64-0.35.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.5.tgz",
+      "sha512": "c7be9e1f4bc488795c310bbc63c21e9e7b5a002b5d7694fa5b4c265ed5ab9ca727288ecc1390dd82a8400fa48458e125d6fdb30ef9190e1140f4a9d4470a5faa"
+    },
+    "win32-x64/dsh/@koromix/koffi-win32-x64": {
+      "name": "@koromix/koffi-win32-x64",
+      "version": "3.1.1",
+      "file": "koromix-koffi-win32-x64-3.1.1.tgz",
+      "url": "https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz",
+      "sha512": "2aa1cf9af8fa4082e137223f4e8f104a2847b228de54621860f04e5275c4a5c9c7d8bb8b6daae06381dde9d0de4cddd9f74b9453137ed455b3d549e157314e88"
+    },
+    "win32-x64/dsh/@vscode/ripgrep-win32-x64": {
+      "name": "@vscode/ripgrep-win32-x64",
+      "version": "1.18.0",
+      "file": "vscode-ripgrep-win32-x64-1.18.0.tgz",
+      "url": "https://registry.npmjs.org/@vscode/ripgrep-win32-x64/-/ripgrep-win32-x64-1.18.0.tgz",
+      "sha512": "28d3efb4496576a20b1dd9c07adba33daa3090d6e9a89cb7b2c20618de85e8abdef508be9cd2c8d83374d4ef372630845506c2ce5f0ebf7419f44a2fdc147c0e"
+    },
+    "win32-x64/dsh/node-addon-require-builtin-win32-x64-msvc": {
+      "name": "node-addon-require-builtin-win32-x64-msvc",
+      "version": "0.1.10",
+      "file": "node-addon-require-builtin-win32-x64-msvc-0.1.10.tgz",
+      "url": "https://registry.npmjs.org/node-addon-require-builtin-win32-x64-msvc/-/node-addon-require-builtin-win32-x64-msvc-0.1.10.tgz",
+      "sha512": "7352d3a218919cca6b6b97d3fb5ba5aef7e7616f4e8f2a55bb274f0c7199fac4a15241765a5951af7d85bf2a95069f2252bde8c607bcae1a8a9879bc5dca88b4"
+    },
+    "win32-x64/dsh/sherpa-onnx-win-x64": {
+      "name": "sherpa-onnx-win-x64",
+      "version": "1.13.8",
+      "file": "sherpa-onnx-win-x64-1.13.8.tgz",
+      "url": "https://registry.npmjs.org/sherpa-onnx-win-x64/-/sherpa-onnx-win-x64-1.13.8.tgz",
+      "sha512": "a1917573d54f38ab4cc27f3705ba1ce574962feefa051a32077794b959c292704ac704942d953616889af551d6cd4fa7e08d76acfb0feb3e87f51a75843f68f2"
+    },
+    "win32-x64/dsh/@deepseek-ai/libreoffice-kit-win32-x64": {
+      "name": "@deepseek-ai/libreoffice-kit-win32-x64",
+      "version": "0.2.4",
+      "file": "deepseek-ai-libreoffice-kit-win32-x64-0.2.4.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit-win32-x64/-/libreoffice-kit-win32-x64-0.2.4.tgz",
+      "sha512": "11b8888d4ea92463beab602556f79df7ce487a7a0f0a423370cf3ce749e6c5aaeadc1b98f1304021551a1e53f5732a5a41dfa62771fc813bc0345e96769b70a6"
+    },
+    "win32-x64/zcode/sharp": {
+      "name": "@img/sharp-win32-x64",
+      "version": "0.34.5",
+      "file": "img-sharp-win32-x64-0.34.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.34.5.tgz",
+      "sha512": "fb6f5832ca98dbff5e144896f777aa5a7b8b71672e7e8c177b0c123484fa53065d5140ab337a058cc587fd9ebf4cc99be219457a799f0156e959eba9da3af20b"
+    },
+    "darwin-x64/electron": {
+      "file": "electron-v44.7.0-darwin-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v44.7.0/electron-v44.7.0-darwin-x64.zip",
+      "sha256": "4fe494a7159b10a81e2098dab388719582065e99e604c4510bb117e282213566"
+    },
+    "darwin-x64/python": {
+      "file": "cpython-3.13.18+20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "f42a1c210e73a27dcbecb5bafc0ef6733b5d9f2606c73fc714ecef3e3428cfc0"
+    },
+    "darwin-x64/node": {
+      "file": "node-v24.22.3-darwin-x64.tar.xz",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-darwin-x64.tar.xz",
+      "sha256": "4daeec962855c1a6e66cda398a25037319dc1bbd4a0939188b3547afbbfb6490"
+    },
+    "darwin-x64/fd": {
+      "file": "fd-v10.5.2-x86_64-apple-darwin.tar.gz",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-apple-darwin.tar.gz",
+      "sha256": "0f02e6000a8c896cd254cf4dccc7da1e604e77a32c6783609eed5e4cb07785e3"
+    },
+    "darwin-x64/chisel": {
+      "file": "chisel_1.12.0_darwin_amd64.gz",
+      "url": "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_darwin_amd64.gz",
+      "sha256": "4aeae36c867f11c8e8c3f2b913a0e063ea3c6d29e1c14a52ed2e6eef8cfc4395"
+    },
+    "darwin-x64/loop": {
+      "file": "loop-x86_64-apple-darwin.tar.gz",
+      "url": "https://github.com/soketlabs/loop/releases/download/v0.7.1/loop-x86_64-apple-darwin.tar.gz",
+      "sha256": "791eb09032f39338964d44af10a3e556c3639e35b86ab3fc057a6d99d38d5176"
+    },
+    "darwin-x64/opencode": {
+      "file": "opencode-darwin-x64-baseline.zip",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-darwin-x64-baseline.zip",
+      "sha256": "12943ceca75880f90e65e1f1ebb56024e8efe959aab736bcb7a21372326b3089"
+    },
+    "darwin-x64/codex": {
+      "name": "@openai/codex-darwin-x64",
+      "version": "0.174.0-darwin-x64",
+      "file": "openai-codex-darwin-x64-0.174.0-darwin-x64.tgz",
+      "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-darwin-x64.tgz",
+      "sha512": "d4bc92e23ddc64c2771dc69ddb3f67616c3e73f3570504e54df6ca249117b4ae2c729dee92a066a3c672df81863609ba93cdc717d2d80664b182dfa7a26e8ee6"
+    },
+    "darwin-x64/pydantic": {
+      "file": "pydantic_core-2.41.5-cp313-cp313-macosx_10_12_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/87/06/8806241ff1f70d9939f9af039c6c35f2360cf16e93c2ca76f184e76b1564/pydantic_core-2.41.5-cp313-cp313-macosx_10_12_x86_64.whl",
+      "sha256": "941103c9be18ac8daf7b7adca8228f8ed6bb7a1849020f643b3a14d15b1924d9"
+    },
+    "darwin-x64/dsh/@img/sharp-darwin-x64": {
+      "name": "@img/sharp-darwin-x64",
+      "version": "0.35.5",
+      "file": "img-sharp-darwin-x64-0.35.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.35.5.tgz",
+      "sha512": "f81476e794610e5a72814a4e73f25db759d3e834375c6fc4468e706dc74e7f9437db474ab4f08a3cb4752c9b3d5465d168c6bc975b946b4b6408d397880c5953"
+    },
+    "darwin-x64/dsh/@koromix/koffi-darwin-x64": {
+      "name": "@koromix/koffi-darwin-x64",
+      "version": "3.1.1",
+      "file": "koromix-koffi-darwin-x64-3.1.1.tgz",
+      "url": "https://registry.npmjs.org/@koromix/koffi-darwin-x64/-/koffi-darwin-x64-3.1.1.tgz",
+      "sha512": "7031402a7d6a7590452eba7b74073d4140f0de5e310214c96ce74f5966f42f1b2c56271474771108b646ac3b263d6dada47e8b18d35e2e0a91a40a03d8ca3c88"
+    },
+    "darwin-x64/dsh/@vscode/ripgrep-darwin-x64": {
+      "name": "@vscode/ripgrep-darwin-x64",
+      "version": "1.18.0",
+      "file": "vscode-ripgrep-darwin-x64-1.18.0.tgz",
+      "url": "https://registry.npmjs.org/@vscode/ripgrep-darwin-x64/-/ripgrep-darwin-x64-1.18.0.tgz",
+      "sha512": "db96f88166cbd77f1d1ae414db8e1e6c228a734ab4e542c1328152cfda001141cd7aa2bf94e2558834bb0d1bdb0dacf303348475a9f7f7566792cfd1e6691a4d"
+    },
+    "darwin-x64/dsh/node-addon-require-builtin-darwin-x64": {
+      "name": "node-addon-require-builtin-darwin-x64",
+      "version": "0.1.10",
+      "file": "node-addon-require-builtin-darwin-x64-0.1.10.tgz",
+      "url": "https://registry.npmjs.org/node-addon-require-builtin-darwin-x64/-/node-addon-require-builtin-darwin-x64-0.1.10.tgz",
+      "sha512": "d0d985846416e28a2a6793d4c2e7c501e008f300acf8fe435707504b99bb9d6770bf1ce1e6442501bc4dde2dc9121d6b38202098885aca80094b8b479cd2956c"
+    },
+    "darwin-x64/dsh/sherpa-onnx-darwin-x64": {
+      "name": "sherpa-onnx-darwin-x64",
+      "version": "1.13.8",
+      "file": "sherpa-onnx-darwin-x64-1.13.8.tgz",
+      "url": "https://registry.npmjs.org/sherpa-onnx-darwin-x64/-/sherpa-onnx-darwin-x64-1.13.8.tgz",
+      "sha512": "ec12d1a6333ac387fd5b8ebf9e6926abc9442946b285e6ef729b2509543ee90376b9179895910c0d9952a5732399efa1505acf7d1cfc3f750dabc7a9ff8775f6"
+    },
+    "darwin-x64/dsh/@deepseek-ai/libreoffice-kit-darwin-x64": {
+      "name": "@deepseek-ai/libreoffice-kit-darwin-x64",
+      "version": "0.2.4",
+      "file": "deepseek-ai-libreoffice-kit-darwin-x64-0.2.4.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit-darwin-x64/-/libreoffice-kit-darwin-x64-0.2.4.tgz",
+      "sha512": "311f362a3ff53dbf02f7c90344cf025fee5a1ef768d3ba1cba9415d6b5a5340fdbed474ef7b9c4cb4df0736ebb7429cba07d86e25366c393ba851ce9850ee4cf"
+    },
+    "darwin-x64/dsh/@img/sharp-libvips-darwin-x64": {
+      "name": "@img/sharp-libvips-darwin-x64",
+      "version": "1.3.4",
+      "file": "img-sharp-libvips-darwin-x64-1.3.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.3.4.tgz",
+      "sha512": "891d8e287f34ca2d14f9d529972877ff176916fa6ce98902c2c5de9c8271ab1475bfda3ec6d29319b4bd1fb729b3ed95c6373c0758fdea9ef93664c68c886da5"
+    },
+    "darwin-x64/dsh/@deepseek-ai/node-addon-system-darwin-x64": {
+      "name": "@deepseek-ai/node-addon-system-darwin-x64",
+      "version": "0.1.2",
+      "file": "deepseek-ai-node-addon-system-darwin-x64-0.1.2.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/node-addon-system-darwin-x64/-/node-addon-system-darwin-x64-0.1.2.tgz",
+      "sha512": "5c36e6aae35aa64f5a4f6f32e042a7f656ce355afd60db3534cfc6287d468b9814863393f70811693bfbd8525d35a5482276cf0186cfa329fbff2f8ccd030d36"
+    },
+    "darwin-x64/zcode/sharp": {
+      "name": "@img/sharp-darwin-x64",
+      "version": "0.34.5",
+      "file": "img-sharp-darwin-x64-0.34.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.34.5.tgz",
+      "sha512": "60d105005ff8290fcf796d0dfabf9a555b28218d3fab1c62905d9259da7e351926301ef2f4b059015a90e328460a6fc7dc7dbbd0e4b292a99030a2c184124313"
+    },
+    "darwin-x64/zcode/vips": {
+      "name": "@img/sharp-libvips-darwin-x64",
+      "version": "1.2.4",
+      "file": "img-sharp-libvips-darwin-x64-1.2.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.2.4.tgz",
+      "sha512": "d4839de717d58651b05fecd7bf637dde4d3230e36f52500dca56c9c357936a1f0afc9b698b5e4a0be59289a5ff9c199b9b61f144cd606749d27634acad96c62a"
+    },
+    "linux-x64/electron": {
+      "file": "electron-v44.7.0-linux-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v44.7.0/electron-v44.7.0-linux-x64.zip",
+      "sha256": "3ae7d5bdad61c664486c6ab61361dd084d064c8c08af8d13a687096e18ce555a"
+    },
+    "linux-x64/python": {
+      "file": "cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7"
+    },
+    "linux-x64/node": {
+      "file": "node-v24.22.3-linux-x64.tar.xz",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz",
+      "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
+    },
+    "linux-x64/fd": {
+      "file": "fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz",
+      "sha256": "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694"
+    },
+    "linux-x64/chisel": {
+      "file": "chisel_1.12.0_linux_amd64.gz",
+      "url": "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_linux_amd64.gz",
+      "sha256": "f3f180f1d93aa72cce4e6386f98cc06569a0146fbd65eb4423cf83e6434bcfe6"
+    },
+    "linux-x64/loop": {
+      "file": "loop-x86_64-unknown-linux-gnu.tar.gz",
+      "url": "https://github.com/soketlabs/loop/releases/download/v0.7.1/loop-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "b989dac385f2326a5e76cc73c41db863e77d448df6c86af513de9bcee2484e30"
+    },
+    "linux-x64/opencode": {
+      "file": "opencode-linux-x64-baseline.tar.gz",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-linux-x64-baseline.tar.gz",
+      "sha256": "fea03236fe825c9fcdebe879dc227d88031580656769fb38742ccdd7cce90fa9"
+    },
+    "linux-x64/codex": {
+      "name": "@openai/codex-linux-x64",
+      "version": "0.174.0-linux-x64",
+      "file": "openai-codex-linux-x64-0.174.0-linux-x64.tgz",
+      "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-linux-x64.tgz",
+      "sha512": "40b907f8a95e3057e4119a55a237616c992348aa558b4d421eee3728cf1a790fe9adba7eeaad75f3872cd3ad6415176949523de319ca1bce7e8957d7023d0bf1"
+    },
+    "linux-x64/pydantic": {
+      "file": "pydantic_core-2.41.5-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/cf/4e/35a80cae583a37cf15604b44240e45c05e04e86f9cfd766623149297e971/pydantic_core-2.41.5-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "406bf18d345822d6c21366031003612b9c77b3e29ffdb0f612367352aab7d586"
+    },
+    "linux-x64/dsh/@img/sharp-linux-x64": {
+      "name": "@img/sharp-linux-x64",
+      "version": "0.35.5",
+      "file": "img-sharp-linux-x64-0.35.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.35.5.tgz",
+      "sha512": "4b116d2d378922784003d43cdfa92ec76bd935e381404c7ae7caaf6dba1949caf4c08011ca6dc8706996ecaa550f9b1b560d0e8f2fae74541d6b2608672a0da2"
+    },
+    "linux-x64/dsh/@koromix/koffi-linux-x64": {
+      "name": "@koromix/koffi-linux-x64",
+      "version": "3.1.1",
+      "file": "koromix-koffi-linux-x64-3.1.1.tgz",
+      "url": "https://registry.npmjs.org/@koromix/koffi-linux-x64/-/koffi-linux-x64-3.1.1.tgz",
+      "sha512": "a724dc5f97de3de61bb7b4d903045bcbaf70765471dcf4fe835e6b6b921875ab7f3e0877a8028461e67ebaeed6a4f18ecb8de9fe8491aaa6686b690e473a3394"
+    },
+    "linux-x64/dsh/@vscode/ripgrep-linux-x64": {
+      "name": "@vscode/ripgrep-linux-x64",
+      "version": "1.18.0",
+      "file": "vscode-ripgrep-linux-x64-1.18.0.tgz",
+      "url": "https://registry.npmjs.org/@vscode/ripgrep-linux-x64/-/ripgrep-linux-x64-1.18.0.tgz",
+      "sha512": "990ddb56b5299c3dafb3b413d2f5fdd0bb7472752ae3aeee16d124b4876c249996dbde91a1250b446a968331b500ac720693430fa97864ee2a29fe928320b6dd"
+    },
+    "linux-x64/dsh/node-addon-require-builtin-linux-x64-gnu": {
+      "name": "node-addon-require-builtin-linux-x64-gnu",
+      "version": "0.1.10",
+      "file": "node-addon-require-builtin-linux-x64-gnu-0.1.10.tgz",
+      "url": "https://registry.npmjs.org/node-addon-require-builtin-linux-x64-gnu/-/node-addon-require-builtin-linux-x64-gnu-0.1.10.tgz",
+      "sha512": "e7a76381a4ddde01c901bb740acdba11925d1373a9f993803b4c91428754de772577d1b009d8d313d4d67888cf60d5d0636a5597c2beb157736d251a386c550e"
+    },
+    "linux-x64/dsh/sherpa-onnx-linux-x64": {
+      "name": "sherpa-onnx-linux-x64",
+      "version": "1.13.8",
+      "file": "sherpa-onnx-linux-x64-1.13.8.tgz",
+      "url": "https://registry.npmjs.org/sherpa-onnx-linux-x64/-/sherpa-onnx-linux-x64-1.13.8.tgz",
+      "sha512": "ea99678636a0b127939ed0a09e56a0f3a8566ecfee644f42ae6b352e039bebcff59cab0842331df961b9d7d9be68fc13e93aec04e884333af1e35b7cb0be4be6"
+    },
+    "linux-x64/dsh/@deepseek-ai/libreoffice-kit-linux-x64-glibc": {
+      "name": "@deepseek-ai/libreoffice-kit-linux-x64-glibc",
+      "version": "0.2.4",
+      "file": "deepseek-ai-libreoffice-kit-linux-x64-glibc-0.2.4.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit-linux-x64-glibc/-/libreoffice-kit-linux-x64-glibc-0.2.4.tgz",
+      "sha512": "d8e60c8239967af1e1d5870c540551909db061f848d30deb681b94513599bcdcc571d7d3393554c3386c6867947ca87e5512b3bd3aec0de066d72b8bd2f40604"
+    },
+    "linux-x64/dsh/@img/sharp-libvips-linux-x64": {
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.4",
+      "file": "img-sharp-libvips-linux-x64-1.3.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.4.tgz",
+      "sha512": "189fff4925db9f04837acd36ba60779c324b15c433c3c6b5f15f1fca1aabead579d79b4e10c7489a38f18f502869f311cf9e85dcf1e07ed9e3d5010a494d7393"
+    },
+    "linux-x64/dsh/@deepseek-ai/node-addon-system-linux-x64": {
+      "name": "@deepseek-ai/node-addon-system-linux-x64",
+      "version": "0.1.2",
+      "file": "deepseek-ai-node-addon-system-linux-x64-0.1.2.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/node-addon-system-linux-x64/-/node-addon-system-linux-x64-0.1.2.tgz",
+      "sha512": "4b668f547bd80a9342a69085c8d968a0c62e4c1eee70ae65bc3f685d0438dafe59dace40a1a882763cfdaf697e103dab239a12d71d1c51998a8c91f6771574a6"
+    },
+    "linux-x64/zcode/sharp": {
+      "name": "@img/sharp-linux-x64",
+      "version": "0.34.5",
+      "file": "img-sharp-linux-x64-0.34.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.34.5.tgz",
+      "sha512": "304cddf073cac55c557a7c006be2513f0102ed0163a0f5ae4b93599c1b7a077a6eec41b619ed22775a0b1d9a4f25d9f73902be0500e2c3dcd2b621c14c941041"
+    },
+    "linux-x64/zcode/vips": {
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.2.4",
+      "file": "img-sharp-libvips-linux-x64-1.2.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.2.4.tgz",
+      "sha512": "b49c6288bb261dcf40c756f3de868e6015114d718844338306a86f7951e89eb1c9f7ffa4f3da9b2e5d1b7099ecf9ee2de2bbda341c5a119b05b527c076ab8faf"
+    },
+    "darwin-arm64/electron": {
+      "file": "electron-v44.7.0-darwin-arm64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v44.7.0/electron-v44.7.0-darwin-arm64.zip",
+      "sha256": "e04e411b58a0a14375dd21b0ab4a378fd38930a702e4e20e322fee4849404c0b"
+    },
+    "darwin-arm64/python": {
+      "file": "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
+    },
+    "darwin-arm64/node": {
+      "file": "node-v24.22.3-darwin-arm64.tar.xz",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-darwin-arm64.tar.xz",
+      "sha256": "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5"
+    },
+    "darwin-arm64/fd": {
+      "file": "fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+      "sha256": "81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162"
+    },
+    "darwin-arm64/chisel": {
+      "file": "chisel_1.12.0_darwin_arm64.gz",
+      "url": "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_darwin_arm64.gz",
+      "sha256": "707a4b932eea214765146504a0df246cefc415b4297af65a80dd67cf69ba85a9"
+    },
+    "darwin-arm64/loop": {
+      "file": "loop-aarch64-apple-darwin.tar.gz",
+      "url": "https://github.com/soketlabs/loop/releases/download/v0.7.1/loop-aarch64-apple-darwin.tar.gz",
+      "sha256": "fb39691f156824d045a73ce74ee6a6a5523c5fdd8b633563a59c5d92169d260f"
+    },
+    "darwin-arm64/opencode": {
+      "file": "opencode-darwin-arm64.zip",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-darwin-arm64.zip",
+      "sha256": "95a6c89aa5e6a73ba96ce74ac991c2a9069e15dee55b06abc3ef0b8c8bcc952e"
+    },
+    "darwin-arm64/codex": {
+      "name": "@openai/codex-darwin-arm64",
+      "version": "0.174.0-darwin-arm64",
+      "file": "openai-codex-darwin-arm64-0.174.0-darwin-arm64.tgz",
+      "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-darwin-arm64.tgz",
+      "sha512": "89ed09673bf52cdf637db0fca8d1d815214d29d71aba97f31f2c655c4c88a66c889803aadc77f91a3d05bd0c9b80f223ef08406f2a4333b626f3291fd8054034"
+    },
+    "darwin-arm64/pydantic": {
+      "file": "pydantic_core-2.41.5-cp313-cp313-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/94/02/abfa0e0bda67faa65fef1c84971c7e45928e108fe24333c81f3bfe35d5f5/pydantic_core-2.41.5-cp313-cp313-macosx_11_0_arm64.whl",
+      "sha256": "112e305c3314f40c93998e567879e887a3160bb8689ef3d2c04b6cc62c33ac34"
+    },
+    "darwin-arm64/dsh/@img/sharp-darwin-arm64": {
+      "name": "@img/sharp-darwin-arm64",
+      "version": "0.35.5",
+      "file": "img-sharp-darwin-arm64-0.35.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.5.tgz",
+      "sha512": "411525150d16c6f756caaa86fd6b48de2ba97c3e6b0739821d749d3ec63dd6c02d56d4e8ed0e1c6facce71c67782a12a92bd1fd40b357a12ea984a43b117fe96"
+    },
+    "darwin-arm64/dsh/@koromix/koffi-darwin-arm64": {
+      "name": "@koromix/koffi-darwin-arm64",
+      "version": "3.1.1",
+      "file": "koromix-koffi-darwin-arm64-3.1.1.tgz",
+      "url": "https://registry.npmjs.org/@koromix/koffi-darwin-arm64/-/koffi-darwin-arm64-3.1.1.tgz",
+      "sha512": "f83974cd00e1d566f9e4058e9fd869ecadf4aa090e0efaef37e64d9053a1f35434a055ffae9250b687208c0b98936cc501c6a349e543ba691c1cc3f09ca497cc"
+    },
+    "darwin-arm64/dsh/@vscode/ripgrep-darwin-arm64": {
+      "name": "@vscode/ripgrep-darwin-arm64",
+      "version": "1.18.0",
+      "file": "vscode-ripgrep-darwin-arm64-1.18.0.tgz",
+      "url": "https://registry.npmjs.org/@vscode/ripgrep-darwin-arm64/-/ripgrep-darwin-arm64-1.18.0.tgz",
+      "sha512": "af792d1d2bdb172710345eac97bb0d0cfa1ca6c23b27e984ce1d48699164634b299b793667db7c84f01e38aefea7497aa7afecc24402d785d65f4d65a30fbde1"
+    },
+    "darwin-arm64/dsh/node-addon-require-builtin-darwin-arm64": {
+      "name": "node-addon-require-builtin-darwin-arm64",
+      "version": "0.1.10",
+      "file": "node-addon-require-builtin-darwin-arm64-0.1.10.tgz",
+      "url": "https://registry.npmjs.org/node-addon-require-builtin-darwin-arm64/-/node-addon-require-builtin-darwin-arm64-0.1.10.tgz",
+      "sha512": "8a83f83c9393c1d0f09da9e4d556178636fe0c631b882cf6684c374d228e03dde064fe31f5a26d9e3e77a8b1b8e7d8487cc8f6b41517d9c5e36dcf7dfe18c779"
+    },
+    "darwin-arm64/dsh/sherpa-onnx-darwin-arm64": {
+      "name": "sherpa-onnx-darwin-arm64",
+      "version": "1.13.8",
+      "file": "sherpa-onnx-darwin-arm64-1.13.8.tgz",
+      "url": "https://registry.npmjs.org/sherpa-onnx-darwin-arm64/-/sherpa-onnx-darwin-arm64-1.13.8.tgz",
+      "sha512": "14f36024c82759597f2a14532211b728bdc0e0e9badd19f860a5dcf7fb8763b4b32dcbea2c92dcfe1ed405627076e5efbfb2b5f2de4da711d1e978179f8b235b"
+    },
+    "darwin-arm64/dsh/@deepseek-ai/libreoffice-kit-darwin-arm64": {
+      "name": "@deepseek-ai/libreoffice-kit-darwin-arm64",
+      "version": "0.2.4",
+      "file": "deepseek-ai-libreoffice-kit-darwin-arm64-0.2.4.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit-darwin-arm64/-/libreoffice-kit-darwin-arm64-0.2.4.tgz",
+      "sha512": "8fbb9ba466d4acbbd06a2953915e1ce26c2e330792b41b2a5bffc19087c3eb9cad5b6acbadf4468731c83b6c1c83d56ae2407ec6fd9581001373e98e54ed038d"
+    },
+    "darwin-arm64/dsh/@img/sharp-libvips-darwin-arm64": {
+      "name": "@img/sharp-libvips-darwin-arm64",
+      "version": "1.3.4",
+      "file": "img-sharp-libvips-darwin-arm64-1.3.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.4.tgz",
+      "sha512": "e51f3d9c162245d5254962713e13be195b5a5f35d2c4a9d1bbfc6a327dca4c0dcbf4407d3b2fcff8d9f67f6be584fb94772fd9bac6f60daadbc93a4609f103bb"
+    },
+    "darwin-arm64/dsh/@deepseek-ai/node-addon-system-darwin-arm64": {
+      "name": "@deepseek-ai/node-addon-system-darwin-arm64",
+      "version": "0.1.2",
+      "file": "deepseek-ai-node-addon-system-darwin-arm64-0.1.2.tgz",
+      "url": "https://registry.npmjs.org/@deepseek-ai/node-addon-system-darwin-arm64/-/node-addon-system-darwin-arm64-0.1.2.tgz",
+      "sha512": "211d1cc7cba6d7d98b099689f87e4f2db94aafa120dcf5af568f1e4d006bfd2c07da7879b4cf420fdff97c7c1e352f4f8edd7951d1651aa9ef2d277fc3e3ba47"
+    },
+    "darwin-arm64/zcode/sharp": {
+      "name": "@img/sharp-darwin-arm64",
+      "version": "0.34.5",
+      "file": "img-sharp-darwin-arm64-0.34.5.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.34.5.tgz",
+      "sha512": "8a6b50dd63095db318e1fc5bfcd769e87053355b5609423459da1bca17867f9f9a77ac57f152033bcbb6c44e2a73f7ebd3c08a1bfedd0ec785b67e8cea0febdf"
+    },
+    "darwin-arm64/zcode/vips": {
+      "name": "@img/sharp-libvips-darwin-arm64",
+      "version": "1.2.4",
+      "file": "img-sharp-libvips-darwin-arm64-1.2.4.tgz",
+      "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.2.4.tgz",
+      "sha512": "cea8e3a3b45ab457c5a0fd0c910e758dfb856419d5136a5189ac9d289d46feb1d9be7b2b1c039c4002c88bdb00e5ca39c5e9d0753ba00afb5bd5cb9fefc55fe2"
+    },
+    "darwin-arm64/git": {
+      "file": "dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz",
+      "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz",
+      "sha256": "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a"
+    },
+    "darwin-x64/git": {
+      "file": "dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz",
+      "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz",
+      "sha256": "4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4"
+    },
+    "linux-x64/git": {
+      "file": "dugite-native-v2.56.1-43cd244-ubuntu-x64.tar.gz",
+      "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-ubuntu-x64.tar.gz",
+      "sha256": "ec5d29407d0cf0a0cbd00bbd89b79a91a8213c03581893fcc5e3709387c9ca19"
+    },
+    "win32-x64/git": {
+      "file": "dugite-native-v2.56.1-43cd244-windows-x64.tar.gz",
+      "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-windows-x64.tar.gz",
+      "sha256": "1f5d4b9bea63233fdf76edd66b5b9555da12e5ca6769fc5bed2937a7d9bd4725"
+    }
+  }
+}

@@ -71,9 +71,12 @@ def relocate_config(stdlib, prefix):
     # prefix in _sysconfigdata. Only rewrite the private staging copy.
     for config in stdlib.glob('_sysconfigdata*.py'):
         text = config.read_text(encoding='utf-8')
-        if str(prefix) not in text:
+        # Raw python-build-standalone archives use /install. uv installations
+        # record the absolute prefix instead. Neither may survive packaging.
+        if str(prefix) not in text and '"/install/bin"' not in text:
             continue
         text = text.replace(str(prefix), '@NATSUM_PYTHON_ROOT@')
+        text = text.replace('/install/', '@NATSUM_PYTHON_ROOT@/').replace('"/install"', '"@NATSUM_PYTHON_ROOT@"')
         config.write_text(text + '''
 # Resolve the application bundle at launch, including when moved by Finder.
 import sys as _sys

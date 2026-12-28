@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import hmac
-import fcntl
 import json
 import mimetypes
 import os
@@ -149,7 +148,12 @@ def create_app(*, state=None, core_url=None, adapter_url=None, core_transport=No
         lock_path = gateway.state / 'gateway/listener.lock'
         descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             os.close(descriptor)
             raise RuntimeError('Another DeekSuck gateway owns this private state') from None
@@ -170,7 +174,7 @@ def create_app(*, state=None, core_url=None, adapter_url=None, core_transport=No
                 await asyncio.gather(upkeep, return_exceptions=True)
             await gateway.core.close()
             await gateway.adapter.aclose()
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            # Closing the private handle releases the native lease on either OS.
             os.close(descriptor)
 
     app = FastAPI(title='DeekSuck', docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)

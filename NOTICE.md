@@ -1,21 +1,22 @@
 # Natsum
 
-Natsum integrates the Gloom frontend, Dumps client plugins and project-specific adapters for seven coding-agent kernels. Natsum's original contributions are licensed under Apache-2.0. The included components retain their respective licenses and notices.
+Natsum 原创代码采用 [Apache-2.0](LICENSE)。下列组件保留各自的许可证、版权声明及适用条款。0.2.19 的 macOS、Windows 和 Linux 桌面包共用前端与适配层，按平台选用原生依赖。
 
-- Gloom includes its Apache license, NOTICE and third-party notices under `frontend/gloom-app/`.
-- Dumps client code includes the license under `frontend/dumps-host/public/LICENSE-Dumps.txt`.
-- Pi and ZCode components retain their licenses and source attribution in their adapter directories. See `docs/upstream-lock.json` for upstream revisions.
-- Runtime JavaScript packages include their own licenses. Desktop packages include the official Node.js license. The Apple Silicon package also includes the Python runtime and its license materials.
-- Desktop installers include Pi (MIT), ZCode (Apache-2.0), Codex CLI (Apache-2.0), DSH (MIT), OpenCode (MIT) and Loop (Apache-2.0), with their license texts and version/source records retained. Chisel (MIT) and fd (MIT OR Apache-2.0) are bundled as private runtime tools. The Cordis authoring guide is adapted from DSH's MIT-licensed tutorial.
-- The Claude adapter is optional compatibility code. The installers do not contain Claude Code or its proprietary Agent SDK. On supported desktop installations, explicitly choosing the option labeled “Download on first use” obtains a locked SDK from the official npm registry. Automatic routing and Pocket cannot trigger installation. A user-managed runtime remains subject to Anthropic's applicable terms and authentication requirements: https://code.claude.com/docs/en/legal-and-compliance. Compatibility does not grant redistribution rights or imply that DeekSuck login alone enables Claude Code.
+## 界面与内核
 
-## Local account and usage services
+- Gloom 的 [Apache 许可证](frontend/gloom-app/LICENSE)、[NOTICE](frontend/gloom-app/NOTICE.md) 与[第三方声明](frontend/gloom-app/THIRD-PARTY-NOTICES.md)随源代码保留。Dumps 客户端采用 [MIT](frontend/dumps-host/public/LICENSE-Dumps.txt)。
+- 桌面包内置 Pi（MIT）、ZCode（Apache-2.0）、Codex CLI（Apache-2.0）、DSH（MIT）、OpenCode（MIT）和 Loop（Apache-2.0）。参见[上游修订](docs/upstream-lock.json)、[Pi 运行依赖](docs/pi-runtime-lock.json)、[ZCode 发布文件](docs/zcode-runtime-lock.json)和 [Windows Loop 补丁与构建说明](packaging/ports/loop-win32.md)。各适配器、插件和上游发布文件的许可分别保留。Cordis 编写指南改编自 DSH 的 MIT 许可教程。
+- Claude Code 适配器是可选组件。安装包不包含 Claude Code 或其专有 Agent SDK。在桌面端明确选择标有「首次选择时下载」的选项后，应用才会从 npm 官方源获取[锁定的 SDK](backend/natsum-claude/runtime/package-lock.json)。自动路由和 Pocket 不触发安装。使用者须遵守 [Anthropic 的条款与认证要求](https://code.claude.com/docs/en/legal-and-compliance)。适配器和 DeekSuck 账号均不授予第三方产品使用权或再分发权。
 
-Deeksuck account, recharge and usage pages are reused from the user-provided Deeksuck project. Its modified New API core is a separate loopback process under AGPL-3.0; LICENSE and NOTICE are retained in backend/natsum-deeksuck, and the exact corresponding source is supplied as a same-version Release asset. Python dependency licenses travel with their distributions. App usage queries and statistics builders reuse the pinned ZCode source under its retained license.
-# Local service reuse
+## 运行环境与工具
 
-Natsum's local service bundle includes the retained Gloom Memory, Skills, Commands,
-Hooks, Automation and task organization implementations. The custom-command
-expansion source is copied from Gloom's `apps/gloom-cli/packages/contracts/src/commands/index.ts`
-into `backend/natsum-core/vendor/gloom-custom-commands.ts`. It retains the same
-upstream license identified in the Gloom notices distributed with Natsum.
+- 四套桌面运行环境均包含 Electron、Node.js、npm、CPython 3.13 及相应许可材料。原生组件、工具及分发文件的版本、来源和摘要见[桌面依赖锁](docs/desktop-assets-lock.json)。Node.js 许可位于 `LICENSE-Node`，Python 与 JavaScript 依赖保留各自的许可。随包 certifi 根证书集采用 MPL-2.0。
+- Windows 的 DSH 文档预览使用 [LibreOfficeKit 0.2.4](https://github.com/deepseek-ai/dsh-libreoffice-kit)（MPL-2.0）。[上游包](https://registry.npmjs.org/@deepseek-ai/libreoffice-kit/-/libreoffice-kit-0.2.4.tgz)和[构建补丁](packaging/windows_office.py)可还原随附的 JavaScript 源文件。补丁让程序和资源共用组件自带的短路径。Microsoft Visual C++ 运行库的[版本与校验值](packaging/windows-vc-runtime.json)和[分发说明](packaging/windows-vc-runtime.txt)随包提供。
+- Git 与 dugite-native 保留 GNU GPL v2 许可文本。Git LFS、Git Credential Manager 和 Git 发行包中的其他工具各自保留许可。详见[对应版本源码与许可](packaging/licenses/README.md)。Windows 包将随 Git 分发的 GNU Bash 同时提供为 `sh.exe` 和 `bash.exe`。
+- Chisel（MIT）用于已授权的远程设备连接。fd（MIT 或 Apache-2.0）与 Codex 发行包中的 ripgrep 用于文件和文本搜索。这些工具由应用私有目录提供。
+
+## 本地服务与网站
+
+账号、充值与用量页面复用项目所有者提供的 DeekSuck 服务。修改后的 New API 作为独立回环进程运行，保留 [AGPL-3.0 许可](backend/natsum-deeksuck/NEW-API-LICENSE)和[附加声明](backend/natsum-deeksuck/NEW-API-NOTICE)。同版本 Release 的 `Natsum-0.2.19-local-services-source.tar.gz` 提供对应源码，文件摘要见 [new-api-source.json](backend/natsum-deeksuck/new-api-source.json)。应用用量查询和统计生成器复用保留许可的 ZCode 源码。
+
+本地服务保留 Gloom 的记忆、技能、命令、钩子、自动化和任务组织实现。自定义命令展开代码从 Gloom 的 `apps/gloom-cli/packages/contracts/src/commands/index.ts` 复制到 `backend/natsum-core/vendor/gloom-custom-commands.ts`，沿用 Gloom 的许可和上游声明。

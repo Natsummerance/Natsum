@@ -1,6 +1,8 @@
 # Natsum 原服务接口覆盖快照
 
-0.2.14 的[当前路由检查](../scripts/check-service-bindings.py)读取本次桌面构建生成的服务目录和隔离应用返回的 `runtime.describe`。本版保留原来的 62 组，在 757 个原始成员上新增两条沙箱跟进输入和一条释放接口。结果按运行时声明、原生桌面端口、账号与本地方法、已移除商业入口等区分。使用 `tests/natsum-mac-product.cjs` 的 `description.json` 复查，不能用路由数量推断每项业务都通过了实测。
+0.2.19 的[路由检查](../scripts/check-service-bindings.py)对照 Electron 服务目录和本机安装版返回的 `runtime.describe`。原有 62 组、757 个成员，加上两条沙箱跟进输入和一条释放接口，共 760 个成员，未分配 0 个。清单包含 34 个已移除的商业接口和 3 个不使用原站 OAuth 跳转的接口。各类数量与实测范围见[桌面验收记录](../reports/natsum-0.2.19-desktop.md)。
+
+复查时可将 `tests/natsum-mac-product.cjs` 在独立配置下生成的 `description.json` 交给路由检查脚本。下方历史清单只涵盖原始接口。路由检查能定位缺少的连接，具体行为仍需在对应的宿主和内核中验证。
 
 ## 2026 年 12 月 9 日历史清单
 
