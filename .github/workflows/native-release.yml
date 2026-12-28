@@ -1,0 +1,53 @@
+name: Native desktop verification
+run-name: 'Natsum ${{ inputs.version }} · ${{ inputs.target }} · asset ${{ inputs.asset_id }}'
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+        description: Release version without a v prefix
+      target:
+        required: true
+        type: choice
+        options: [windows, linux, portable, intel, silicon]
+      asset_id:
+        required: true
+        type: string
+        description: Numeric GitHub release asset ID
+      sha256:
+        required: true
+        type: string
+        description: SHA-256 computed by the release builder
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ${{ fromJSON('{"windows":"windows-2022","linux":"ubuntu-24.04","portable":"ubuntu-22.04","intel":"macos-15-intel","silicon":"macos-15"}')[inputs.target] }}
+    timeout-minutes: 55
+    env:
+      NATSUM_VERIFY_TARGET: ${{ inputs.target }}
+      NATSUM_VERIFY_VERSION: ${{ inputs.version }}
+      NATSUM_VERIFY_ID: ${{ inputs.asset_id }}
+      NATSUM_VERIFY_SHA256: ${{ inputs.sha256 }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: tests
+          lfs: false
+      - name: Verify release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py download
+      - name: Install and check native startup
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py install
+      - name: Test private runtimes, files and relaunch
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py service
+      - name: Exercise Electron, Claude first use and seven native permission adapters
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py ui
+      - name: Check upgrade and retained local state
+        if: always() && inputs.target == 'windows'
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py uninstall

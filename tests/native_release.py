@@ -1,0 +1,177 @@
+"""Manual native release checks on ephemeral public GitHub-hosted runners only.
+
+This driver never supplies a system interpreter, package manager or CLI to
+Natsum. The test scripts used by the product run under the packaged runtime.
+"""
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+import urllib.request as http
+
+
+if (os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted'
+        or os.getenv('GITHUB_EVENT_NAME') != 'workflow_dispatch' or os.getenv('GITHUB_REF') != 'refs/heads/main'):
+    raise SystemExit('Use manual verification on a GitHub-hosted runner')
+
+TARGET = os.environ['NATSUM_VERIFY_TARGET']
+VERSION = os.environ['NATSUM_VERIFY_VERSION']
+ID = os.environ['NATSUM_VERIFY_ID']
+SHA = os.environ['NATSUM_VERIFY_SHA256']
+REPO = os.environ['GITHUB_REPOSITORY']
+if not (re.fullmatch(r'\d+\.\d+\.\d+',VERSION) and re.fullmatch(r'[1-9][0-9]+',ID)
+        and re.fullmatch('[0-9a-f]{64}',SHA) and re.fullmatch(r'[\w.-]+/[\w.-]+',REPO)):
+    raise SystemExit('Invalid asset request')
+SUFFIX = dict(windows='Windows-x64-Setup.exe', linux='linux-amd64.deb',
+              portable='linux-amd64.tar.gz', intel='macOS-x64.dmg', silicon='macOS-arm64.dmg')
+ROOT = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+ASSET = ROOT / ('Natsum-'+VERSION+'-'+SUFFIX[TARGET])
+TESTS = Path(__file__).resolve().parent
+IS_WIN = TARGET == 'windows'
+IS_MAC = TARGET in ('intel','silicon')
+if IS_WIN:
+    LOCAL = Path(os.environ['LOCALAPPDATA'])
+    APP = LOCAL/'Programs/Natsum'
+    STATE = LOCAL/'Natsum/retain-this-session.txt'
+    UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\Natsum'
+elif IS_MAC:
+    APP = ROOT / 'Natsum Test.app/Contents'
+else:
+    APP = Path('/opt/natsum') if TARGET=='linux' else ROOT/'Natsum'
+RESOURCES = APP / ('Resources' if IS_MAC else 'resources')
+PYTHON = RESOURCES / ('python/python.exe' if IS_WIN else 'python/bin/python3.13')
+NODE = RESOURCES / ('bin/node.exe' if IS_WIN else 'bin/node')
+
+
+class NoRedirect(http.HTTPRedirectHandler):
+    def redirect_request(self,*_):
+        return None
+
+
+def download():
+    url = 'https://api.github.com/repos/'+REPO+'/releases/assets/'+ID
+    headers = {'User-Agent':'Natsum-native-verify','Authorization':'Bearer '+os.environ.pop('GH_TOKEN')}
+    client = http.build_opener(NoRedirect)
+    with client.open(http.Request(url, headers=headers), timeout=30) as response:
+        asset = json.load(response)
+    if (asset['state']!='uploaded' or asset['name']!=ASSET.name
+            or asset['digest']!='sha256:'+SHA or not (0<asset['size']<2**31)):
+        raise RuntimeError('Release metadata mismatch')
+    headers['Accept'] = 'application/octet-stream'
+    try:
+        response = client.open(http.Request(url,headers=headers),timeout=240)
+    except HTTPError as err:
+        if err.code != 302:
+            raise
+        redirect = err.headers['Location']
+        target = urlsplit(redirect)
+        if (target.scheme!='https' or target.hostname not in {'release-assets.githubusercontent.com',
+                'objects.githubusercontent.com'} or target.username or target.password):
+            raise RuntimeError('Unexpected release origin')
+        # A new unauthenticated request. Never forward a repository token.
+        response = client.open(http.Request(redirect),timeout=300)
+    h = hashlib.sha256()
+    with closing(response), ASSET.open('xb') as f:
+        while block := response.read(1024*1024):
+            f.write(block)
+            h.update(block)
+    if h.hexdigest()!=SHA or ASSET.stat().st_size!=asset['size']:
+        raise RuntimeError('Truncated or incorrect asset')
+    print(ASSET.name, asset['size'], SHA, flush=True)
+
+
+def run(*cmd, timeout=900):
+    subprocess.run([str(s) for s in cmd], check=True, timeout=timeout, stdin=subprocess.DEVNULL)
+
+
+def verify_windows():
+    import winreg
+    if not (APP/'.natsum-install').is_file() or (APP/'Windows.ps1').exists():
+        raise RuntimeError('Legacy launcher survived')
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL, 0, winreg.KEY_READ|winreg.KEY_WOW64_64KEY) as key:
+        assert winreg.QueryValueEx(key,'DisplayVersion')[0]==VERSION
+        assert Path(winreg.QueryValueEx(key,'InstallLocation')[0]).samefile(APP)
+    assert STATE.read_text()=='preserve'
+    run('powershell.exe','-NoProfile','-NonInteractive','-Command',
+        "$link=Join-Path ([Environment]::GetFolderPath('Programs')) 'Natsum.lnk';"
+        "$dst=(New-Object -ComObject WScript.Shell).CreateShortcut($link);"
+        "if ($dst.TargetPath -ne (Join-Path $env:LOCALAPPDATA 'Programs\\Natsum\\Natsum.exe') "
+        "-or $dst.Arguments) {throw 'Invalid Start menu shortcut'}")
+
+
+def install():
+    print(platform.system(),platform.release(),platform.machine(),flush=True)
+    if IS_WIN:
+        import winreg
+        # Reproduce only the previous release's product markers in this VM.
+        APP.mkdir(parents=True,exist_ok=False)
+        STATE.parent.mkdir(exist_ok=False)
+        STATE.write_text('preserve')
+        for old in ('Windows.ps1','uninstall.ps1'):
+            (APP/old).touch()
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,UNINSTALL,0,winreg.KEY_WRITE|winreg.KEY_WOW64_64KEY) as key:
+            winreg.SetValueEx(key,'DisplayName',0,winreg.REG_SZ,'Natsum')
+        run(ASSET,'/S')
+        verify_windows()
+    elif IS_MAC:
+        assert platform.machine() == ('x86_64' if TARGET=='intel' else 'arm64')
+        mount = ROOT / 'Natsum-DMG'
+        mount.mkdir()
+        run('hdiutil','attach','-quiet','-readonly','-nobrowse','-mountpoint',mount,ASSET)
+        try:
+            run('ditto',mount/'Natsum.app',APP.parent)
+        finally:
+            run('hdiutil','detach',mount)
+        run('codesign','--verify','--strict','--deep',APP.parent)
+    elif TARGET=='linux':
+        run('sudo','-n','dpkg','-i',ASSET)
+        assert Path('/usr/bin/natsum').samefile(APP/'natsum')
+        helper = (APP/'chrome-sandbox').stat()
+        assert helper.st_uid==0 and helper.st_mode & 0o4000
+        assert Path('/usr/share/applications/natsum.desktop').is_file()
+    else:
+        run('tar','-xzf',ASSET,'-C',ROOT)
+        assert (RESOURCES/'portable-linux').read_text().strip()==VERSION
+        assert not (APP/'chrome-sandbox').stat().st_mode & 0o4000
+    for executable in (PYTHON,NODE):
+        assert executable.is_file()
+    assert json.loads((RESOURCES/'app/package.json').read_bytes())['version']==VERSION
+    print('Installed',TARGET,VERSION)
+
+
+def service():
+    run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,timeout=1200)
+
+
+def ui():
+    prefix = (['xvfb-run','-a'] if TARGET in ('linux','portable') else [])
+    run(*prefix,NODE,TESTS/'portable_ui.cjs',RESOURCES,'--kernel-suite',timeout=2650)
+
+
+def uninstall():
+    if IS_WIN and (APP/'.natsum-install').is_file():
+        run(ASSET,'/S')
+        verify_windows()
+        run(APP/'Uninstall.exe','/S')
+        for _ in range(180):
+            if not APP.exists():
+                break
+            time.sleep(.5)
+        assert not APP.exists() and STATE.read_text()=='preserve'
+        print('Upgrade and uninstall retained local profile')
+
+
+if __name__=='__main__':
+    action = sys.argv[1]
+    if action!='download' and ('GH_TOKEN' in os.environ or 'GITHUB_TOKEN' in os.environ):
+        raise SystemExit('Refuse to give repository credentials to the product')
+    {'download':download,'install':install,'service':service,'ui':ui,'uninstall':uninstall}[action]()

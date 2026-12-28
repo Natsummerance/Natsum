@@ -6,6 +6,7 @@ import queue
 import signal
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -26,7 +27,7 @@ class MockModel(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))))
         self.server.calls.append((self.path,body))
-        if self.path=='/native/approval':self.send_json({'allow':True});return
+        if self.path=='/native/approval':self.send_json({'allow':getattr(self.server,'allow_action',True)});return
         if self.path=='/native/question':
             answers={}
             for q in body['questions']:
@@ -128,7 +129,7 @@ class NativeHarness(unittest.TestCase):
         self.server=http.server.ThreadingHTTPServer(('127.0.0.1',0),MockModel);self.server.calls=[]
         threading.Thread(target=self.server.serve_forever,daemon=True).start();self.addCleanup(self.server.server_close);self.addCleanup(self.server.shutdown)
     def prepare(self,kernel):
-        command=['python3',str(ROOT/'backend/natsum-loop/main.py')] if kernel=='loop' else ['node',str(ROOT/f'backend/natsum-{kernel}'/('native-runner.mjs' if kernel=='pi' else 'run.mjs' if kernel in ('codex','claude') else 'runner.mjs'))]
+        command=[sys.executable,str(ROOT/'backend/natsum-loop/main.py')] if kernel=='loop' else ['node',str(ROOT/f'backend/natsum-{kernel}'/('native-runner.mjs' if kernel=='pi' else 'run.mjs' if kernel in ('codex','claude') else 'runner.mjs'))]
         profile=self.root/kernel;profile.mkdir()
         data={'model':'fixture-model','messages':[{'role':'user','content':'Give the fixture response.'}],'stream':True,'max_tokens':2048,'limits':{'contextWindow':262144,'maxOutputTokens':2048},'runtime':{'workspace':str(self.work),'profile':str(profile),'sessionId':'fixture-session','permission':'danger-full-access','preset':getattr(self,'preset','standard'),'planMode':getattr(self,'plan',False)}}
         env={**os.environ,'NATSUM_OPENAI_BASE_URL':f'http://127.0.0.1:{self.server.server_port}/v1','NATSUM_OPENAI_API_KEY':'fixture-key','NATSUM_NATIVE_PROFILE':str(profile),'HOME':str(profile),'XDG_DATA_HOME':str(profile/'data'),'XDG_CONFIG_HOME':str(profile/'config'),'XDG_STATE_HOME':str(profile/'state'),'XDG_CACHE_HOME':str(profile/'cache')}

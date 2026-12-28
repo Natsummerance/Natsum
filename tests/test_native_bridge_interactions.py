@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import queue
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -18,6 +17,7 @@ import test_native_harness as fixtures
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend/natsum-service'))
 from native_projection import NativeProjection
+import host_process
 from runs import Runs
 import test_dsh_native_adoption as adoption
 
@@ -37,8 +37,9 @@ class NativeInteractionTests(unittest.TestCase):
     def start(self):
         f=self.fixture
         env={**f.native_env,'NATSUM_NATIVE_ACTOR':'1'}
-        proc=subprocess.Popen(f.native_command,cwd=f.work,env=env,stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+        proc=host_process.spawn(f.native_command,cwd=f.work,env=env,stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',
+                                errors='replace',start_new_session=True)
         self.proc=proc
         self.frames=[];self.inbox=queue.Queue();self.errors=[]
         def read():
@@ -52,9 +53,10 @@ class NativeInteractionTests(unittest.TestCase):
                 with suppress(OSError):self.send({'kind':'shutdown'})
                 try:proc.wait(timeout=4)
                 except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid,signal.SIGTERM)
+                    host_process.stop_group(proc)
                     try:proc.wait(timeout=3)
-                    except subprocess.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);proc.wait()
+                    except subprocess.TimeoutExpired:host_process.stop_group(proc,force=True);proc.wait()
+            if os.name=='nt':host_process.stop_group(proc)
             for worker in threads:worker.join(timeout=1)
             for stream in (proc.stdin,proc.stdout,proc.stderr):stream.close()
         self.addCleanup(close)
@@ -172,7 +174,7 @@ class NativeInteractionTests(unittest.TestCase):
 
     def complete(self):
         self.start()
-        self.wait_for(lambda e:e['kind']=='actor_ready')
+        self.wait_for(lambda e:e['kind']=='actor_ready',timeout=45 if os.name=='nt' else 20)
         self.assertTrue(any(e['kind']=='done' for e in self.frames))
         return [body['questions'][0] for path,body in self.fixture.server.calls if path=='/native/question']
 

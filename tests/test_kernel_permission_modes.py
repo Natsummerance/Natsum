@@ -5,7 +5,9 @@ HTTP model and the approval decisions are fixtures. In particular, "plan" has
 to reach a planning driver or be refused before a prompt is sent.
 """
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,11 +21,21 @@ class KernelPermissionModes(unittest.TestCase):
     def prepare(self,kernel,**runtime):
         from native_sandbox import workspace_command
         f=interactions.NativeInteractionTests.prepare(self,kernel,**runtime)
-        ipc=tempfile.TemporaryDirectory(prefix='natsum-native-',dir='/tmp')
+        ipc=tempfile.TemporaryDirectory(prefix='natsum-native-',dir=None if sys.platform=='win32' else '/tmp')
         self.addCleanup(ipc.cleanup)
         f.native_env['TMPDIR']=ipc.name
         f.native_data['runtime']['ownerWorkspace']=str(f.root)
-        f.native_command=workspace_command(f.native_command,kernel,f.native_data['runtime'],f.native_env)
+        if f.native_command[0]=='node':
+            f.native_command[0]=shutil.which('node') or 'node'
+        if sys.platform=='win32':
+            bash=Path(__file__).resolve().parents[1]/'runtime/deps/git/usr/bin/bash.exe'
+            if bash.is_file():
+                f.native_env.update(CLAUDE_CODE_GIT_BASH_PATH=str(bash),SHELL=str(bash))
+                f.native_env['PATH']=str(bash.parent)+os.pathsep+f.native_env.get('PATH','')
+        leases=[]
+        from native_windows import release
+        self.addCleanup(release,leases)
+        f.native_command=workspace_command(f.native_command,kernel,f.native_data['runtime'],f.native_env,leases=leases)
         return f
 
     start=interactions.NativeInteractionTests.start
@@ -85,6 +97,9 @@ class KernelPermissionModes(unittest.TestCase):
         sibling.mkdir()
         (f.work/'linked').symlink_to(sibling,target_is_directory=True)
         attempts=[f.work/'inside.txt',sibling/'outside.txt',f.work/'linked'/'through-link.txt']
+        if kernel=='opencode':
+            # ACP 在首次拒绝时取消整轮。分别覆盖直接越界和工作区内链接越界。
+            attempts.pop(2 if prompts else 1)
         def choose(body):
             if not body.get('tools') or not attempts:return
             field='file_path' if kernel in ('dsh','zcode') else 'path'
@@ -134,18 +149,16 @@ class KernelPermissionModes(unittest.TestCase):
         questions=self.complete()
         modes=[e.get('event',{}).get('permissionMode') for e in self.frames if e.get('event',{}).get('subtype')=='init']
         self.assertEqual(modes,[mode])
-        if decision=='deny' or (target!='inside' and mode!='bypassPermissions'):
+        if target!='inside' and mode!='bypassPermissions':
             self.assertFalse(path.exists())
         else:self.assertEqual(path.read_text(),'native-write')
-        if prompts and target=='inside':
-            self.assertEqual(len(questions),1)
-        else:self.assertFalse(questions)
+        self.assertFalse(questions)
         self.assertFalse(any(e.get('name')=='ExitPlanMode' for e in self.frames))
 
     def test_claude_local_edit(self):
         self.claude_write('workspace-write')
 
-    def test_claude_explicit_approval_in_workspace(self):
+    def test_claude_workspace_edit_ignores_legacy_prompt_preference(self):
         self.claude_write('workspace-write',prompts=True,decision='deny')
 
     def test_claude_remote_approval_cannot_escape_workspace(self):

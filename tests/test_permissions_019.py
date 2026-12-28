@@ -1,0 +1,331 @@
+"""Real kernel processes and disk writes. Only the model HTTP peer and approval decisions are fixed.
+
+Run from the Natsum tree with 'python tests/test_permissions_019.py -v'.
+Use NATSUM_TEST_KERNELS=pi,loop etc. to test individual packaged platforms.
+"""
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import secrets
+import sys
+from types import SimpleNamespace
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "natsum-service"))
+from agents import Approvals
+from kernel_mcp import NativeMcp, serve_rpc
+from modes import Modes
+from native import runtime_context
+import test_kernel_permission_modes as fixtures
+
+
+KERNELS = os.environ.get("NATSUM_TEST_KERNELS", "dsh,codex,loop,pi,claude,opencode,zcode").split(",")
+SHELL = dict(dsh="bash", codex="exec_command", loop="bash", pi="bash",
+             claude="Bash", opencode="shell", zcode="Bash")
+REJECT = dict(dsh="rejected", codex="1", loop="reject", claude="deny", opencode="reject", zcode="deny")
+
+
+class HostEndpoint(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        if not serve_rpc(self, self.path):
+            self.send_error(404)
+
+
+def file_host(context, emit):
+    active = SimpleNamespace(runtime_context=context, cancelled=threading.Event())
+    active.agent = SimpleNamespace(active=active, id="parent", server=SimpleNamespace(approvals=Approvals()), emit=emit)
+    return NativeMcp(SimpleNamespace(native_tools=lambda: []), active)
+
+
+def dispatch(host, **args):
+    return host.rpc(dict(jsonrpc="2.0", id=1, method="tools/call",
+                         params=dict(name="request_file_change", arguments=args)))["result"]
+
+
+class SingleUseFileApproval(unittest.TestCase):
+    def setUp(self):
+        data = tempfile.TemporaryDirectory(prefix="natsum-file-permission-")
+        self.addCleanup(data.cleanup)
+        self.root = Path(data.name).resolve()
+        workspace = self.root / "work"
+        workspace.mkdir()
+        self.target = self.root / "outside.txt"
+        self.choices, self.events = [], []
+
+        def answer(frame):
+            if frame["kind"] != "approval":
+                return
+            self.events.append(frame)
+            decision = self.choices.pop(0)
+            if callable(decision):
+                decision = decision()
+            self.host.active.agent.server.approvals.respond(
+                dict(id=frame["id"], requestId="parent", allow=decision))
+
+        self.context = dict(permission="workspace-write", workspace=str(workspace))
+        self.host = file_host(self.context, answer)
+
+    def test_one_grant_is_one_operation_not_a_root(self):
+        self.choices.extend([True, False, True, False])
+        args = dict(action="write", path=str(self.target), content="first")
+        self.assertFalse(dispatch(self.host, **args).get("isError"))
+        self.assertTrue(dispatch(self.host, **dict(args, content="second"))["isError"])
+        self.assertEqual(self.target.read_text(), "first")
+        self.assertFalse(dispatch(self.host, action="edit", path=str(self.target),
+                                  old_text="first", content="edited").get("isError"))
+        self.assertEqual(self.target.read_text(), "edited")
+        sibling = self.root / "sibling"
+        self.assertTrue(dispatch(self.host, action="mkdir", path=str(sibling))["isError"])
+        self.assertFalse(sibling.exists())
+        self.assertEqual(len({e["id"] for e in self.events}), 4)
+        self.assertEqual(self.events[2]["detail"]["content"][0]["path"], str(self.target))
+        self.assertEqual(self.context["permission"], "workspace-write")
+
+    def test_exclusions_and_plan_cannot_prompt(self):
+        for path in ["relative", self.root / ".env", self.root / "work" / "file",
+                     self.root / "work" / ".." / "file", str(self.target) + "\nextra"]:
+            self.assertTrue(dispatch(self.host, action="write", path=str(path), content="x")["isError"])
+        for update in [dict(planMode=True), dict(parentWorkflowSession="root"),
+                       dict(permission="read-only"), dict(permission="danger-full-access")]:
+            self.host.active.runtime_context = {**self.context, **update}
+            self.assertTrue(dispatch(self.host, action="write", path=str(self.target), content="x")["isError"])
+        self.assertFalse(self.events)
+        self.assertFalse(self.target.exists())
+
+    def test_stale_revision_and_plan_while_waiting(self):
+        self.target.write_text("original")
+        self.choices.extend([lambda: bool(self.target.write_text("newer")),
+                             lambda: setattr(self.host.active, "live_plan", True) or True])
+        for _ in range(2):
+            self.assertTrue(dispatch(self.host, action="write", path=str(self.target), content="stale")["isError"])
+            self.assertEqual(self.target.read_text(), "newer")
+
+    def test_parent_link_and_hardlink_never_gain_approval(self):
+        self.target.write_text("private")
+        hardlink = self.root / "hardlink"
+        hardlink.hardlink_to(self.target)
+        self.assertTrue(dispatch(self.host, path=str(hardlink), action="write", content="x")["isError"])
+        if os.name != "nt":
+            link = self.root / "link"
+            link.symlink_to(self.root, target_is_directory=True)
+            self.assertTrue(dispatch(self.host, path=str(link/"new"), action="write", content="x")["isError"])
+        self.assertEqual(self.target.read_text(), "private")
+        self.assertFalse(self.events)
+
+    def test_auto_route_takes_policy_from_session_not_legacy_preference(self):
+        modes = Modes()
+        session = dict(sessionId="session", executor="auto")
+        for mode in ("read-only", "workspace-write", "danger-full-access"):
+            state = modes.change(dict(session, op="permission", value=mode))
+            for legacy in (True, False):
+                task = dict(kind="chat")
+                modes.apply(dict(session, modeRevision=state["revision"], messages=[dict(role="user", content="test")]),
+                            None, {"approvalPrompts": legacy}, task=task)
+                self.assertIs(task["manualApproval"], mode == "read-only")
+                self.assertEqual(task["permission"], mode)
+        state = modes.change(dict(session, op="plan", active=True))
+        task = dict(kind="chat")
+        modes.apply(dict(session, modeRevision=state["revision"], messages=[dict(role="user", content="test")]),
+                    None, task=task)
+        self.assertTrue(task["planActive"])
+        self.assertFalse(task["manualApproval"])
+        self.assertEqual(task["permission"], "read-only")
+
+    def test_workspace_default_preserves_saved_choices_and_never_fills_missing_receipts(self):
+        from modes import queued_permission
+        from preferences import default_permission
+        self.assertEqual(default_permission({}), "workspace-write")
+        for mode in ("read-only", "workspace-write", "danger-full-access"):
+            self.assertEqual(default_permission({"defaultPermission": mode}), mode)
+        self.assertEqual(default_permission({"defaultPermission": "invalid"}), "read-only")
+        self.assertEqual(queued_permission({}, {}), "read-only")
+        modes=Modes()
+        get=dict(op="get",sessionId="fresh")
+        self.assertEqual(modes.change(get)["permissions"]["currentValue"], "workspace-write")
+        self.assertEqual(modes.change(dict(get,sessionId="off"),
+                                     {"plugin.ui-permission-presets": False})["permissions"]["currentValue"], "read-only")
+
+
+@contextmanager
+def isolated(kernel, permission):
+    owner = fixtures.KernelPermissionModes()
+    try:
+        manual = permission == "read-only"
+        f = owner.prepare(kernel, permission=permission, teamEnabled=False,
+                          manualApproval=manual, approvalPrompts=manual)
+        scope = SimpleNamespace(workspace=SimpleNamespace(root=str(f.work)), data_root=f.root/"service")
+        context = runtime_context(scope, "fixture-session", permission, executor=kernel, prompts=manual)
+        context.pop("profile")
+        f.native_data["runtime"].update(context)
+        yield owner, f
+    finally:
+        owner.doCleanups()
+
+
+def file_tool(kernel, directory):
+    path = directory / "proof.txt"
+    if kernel == "codex":
+        if os.name == "nt":
+            return shell_tool(kernel, "echo written > proof.txt")
+        return "exec_command", {"cmd": "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: proof.txt\n+written\n*** End Patch\nPATCH"}, None
+    name = "Write" if kernel in ("claude", "zcode") else "write"
+    field = "file_path" if kernel in ("claude", "zcode", "dsh") else "path"
+    return name, {field: str(path), "content": "written"}, None
+
+
+def shell_tool(kernel, command):
+    if os.name == "nt":
+        command = command.replace("printf ", "echo ")
+    args = {"cmd" if kernel == "codex" else "command": command}
+    if kernel == "dsh":
+        args["description"] = "Write a disposable approval fixture"
+    return SHELL[kernel], args, None
+
+
+def offered_tool(body, choice):
+    if not choice or choice[0] != "bash" or "description" not in choice[1]:
+        return choice
+    names = {t.get("function", t).get("name") for t in body.get("tools", [])}
+    return ("pwsh", *choice[1:]) if "bash" not in names and "pwsh" in names else choice
+
+
+def text_file(path):
+    # Windows PowerShell 5 redirects text as UTF-16LE, Git Bash as UTF-8.
+    data = path.read_bytes()
+    return data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig").strip()
+
+
+def requests(f):
+    return [body for path, body in f.server.calls if path in ("/native/approval", "/native/question")]
+
+
+class KernelApprovals(unittest.TestCase):
+    def test_external_write_uses_one_target_and_one_approval(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel), isolated(kernel, "workspace-write") as (owner, f):
+                events = []
+
+                def answer(event):
+                    events.append(event)
+                    if event["kind"] == "approval":
+                        service.active.agent.server.approvals.respond(
+                            dict(id=event["id"], requestId="parent", allow=True))
+
+                target = f.root / "outside.txt"
+                with ThreadingHTTPServer(("127.0.0.1", 0), HostEndpoint) as service:
+                    service.host = f"127.0.0.1:{service.server_port}"
+                    service.kernel_path = "/kernel/" + secrets.token_hex(16)
+                    service.kernel = file_host(f.native_data["runtime"], answer)
+                    service.active = service.kernel.active
+                    f.native_env["NATSUM_KERNEL_MCP_URL"] = "http://" + service.host + service.kernel_path
+                    thread = threading.Thread(target=service.serve_forever, daemon=True)
+                    thread.start()
+
+                    def choose(body):
+                        if not body.get("tools"):
+                            return
+                        seq = getattr(f.server, "tool_sequence", 0)
+                        if kernel == "claude" and not seq:
+                            return "ToolSearch", dict(query="select:mcp__natsum_host__request_file_change"), None
+                        if seq != int(kernel == "claude"):
+                            return
+                        for spec in body["tools"]:
+                            tool = spec.get("function", spec)
+                            for leaf in tool.get("tools", [tool]):
+                                if leaf.get("name", "").endswith("request_file_change"):
+                                    args = dict(action="write", path=str(target), content="approved")
+                                    return leaf["name"], args, tool["name"] if "tools" in tool else None
+
+                    f.server.tool_selector = choose
+                    try:
+                        owner.complete()
+                    finally:
+                        service.shutdown()
+                        thread.join(timeout=3)
+                self.assertEqual(target.read_text(), "approved")
+                self.assertFalse(requests(f), "duplicate native confirmation")
+                self.assertEqual([e["kind"] for e in events], ["approval", "approval_end"])
+                self.assertEqual(events[0]["detail"]["input"]["path"], str(target.resolve()))
+                self.assertTrue(any(e.get("state") == "succeeded" and "request_file_change" in e.get("name", "")
+                                    for e in owner.frames if e["kind"] == "tool"))
+
+    def exercise(self, kernel, permission):
+        with isolated(kernel, permission) as (owner, f):
+            actions = [file_tool(kernel, f.work), shell_tool(kernel, "printf command > command.txt")]
+            f.server.tool_selector = lambda b: offered_tool(b, actions.pop(0)) if actions and b.get("tools") else None
+            owner.complete()
+            self.assertFalse(actions)
+            self.assertEqual(text_file(f.work / "proof.txt"), "written")
+            self.assertEqual(text_file(f.work / "command.txt"), "command")
+            self.assertEqual(len(requests(f)), 2 if permission == "read-only" else 0)
+            for req in requests(f):
+                for question in req.get("questions", []):
+                    self.assertFalse({"accept_session", "always", "allow_always", "allow_native_suggestions"}
+                                     & {o["id"] for o in question.get("options", [])})
+
+    def test_workspace_file_and_command_are_automatic(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel):
+                self.exercise(kernel, "workspace-write")
+
+    def test_manual_offers_one_grant_per_action(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel):
+                self.exercise(kernel, "read-only")
+
+    def test_native_read_has_no_confirmation(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel), isolated(kernel, "read-only") as (owner, f):
+                target = f.work / "read-me.txt"
+                target.write_text("one-local-file")
+                name = "Read" if kernel in ("zcode", "claude") else "read"
+                field = "file_path" if kernel in ("dsh", "zcode", "claude") else "path"
+                call = shell_tool(kernel, "cat read-me.txt") if kernel == "codex" else (name, {field: str(target)}, None)
+                f.server.tool_selector = lambda b: call if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                owner.complete()
+                self.assertFalse(requests(f))
+                self.assertTrue(any(e.get("state") == "succeeded" and "one-local-file" in e.get("result", "")
+                                    for e in owner.frames if e["kind"] == "tool"))
+
+    def test_decline_keeps_workspace_unchanged(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel), isolated(kernel, "read-only") as (owner, f):
+                f.server.allow_action = False
+                f.server.question_decision = REJECT.get(kernel)
+                f.server.tool_selector = lambda b: file_tool(kernel, f.work) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                try:
+                    owner.complete()
+                except AssertionError as exc:
+                    if kernel != "opencode" or "cancelled" not in str(exc):
+                        raise
+                self.assertEqual(len(requests(f)), 1)
+                self.assertFalse((f.work / "proof.txt").exists())
+
+    def test_confirmed_command_does_not_gain_an_outside_write(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel), isolated(kernel, "read-only") as (owner, f):
+                call = shell_tool(kernel, "printf local > local.txt; printf outside > ../outside.txt")
+                f.server.tool_selector = lambda b: offered_tool(b, call) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                owner.complete()
+                self.assertEqual(len(requests(f)), 1)
+                self.assertEqual(text_file(f.work / "local.txt"), "local")
+                self.assertFalse((f.root / "outside.txt").exists())
+
+    def test_full_access_has_no_client_prompts(self):
+        for kernel in KERNELS:
+            with self.subTest(kernel=kernel), isolated(kernel, "danger-full-access") as (owner, f):
+                call = shell_tool(kernel, "printf full > ../outside.txt")
+                f.server.tool_selector = lambda b: offered_tool(b, call) if b.get("tools") and not getattr(f.server, "tool_sequence", 0) else None
+                owner.complete()
+                self.assertEqual(text_file(f.root / "outside.txt"), "full")
+                self.assertFalse(requests(f))
+
+
+if __name__ == "__main__":
+    unittest.main()
