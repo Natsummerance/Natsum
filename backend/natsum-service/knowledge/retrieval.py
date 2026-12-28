@@ -40,17 +40,23 @@ def _han_table():
     # Fold only unambiguous one-to-one destinations in the *search index*.
     # Source text, exact quotes, titles, identifiers and provider URLs never change.
     result={}
+    variants={}
     for line in Path(__file__).with_name('kSimplifiedVariant.txt').read_text('utf-8').splitlines():
         source,*targets=line.split()
+        # A chapter index can choose either a character or its alternative
+        # (e.g. 復 or 复). Only compare those when selecting a display heading.
+        if len(targets)==2 and 'U+'+source in targets:
+            variant=next(t for t in targets if t!='U+'+source)
+            variants[int(source,16)]=int(variant[2:],16)
         if len(targets)!=1:continue
         first,_,last=source.partition('..')
         target=int(targets[0][2:],16)
         for code in range(int(first,16),int(last or first,16)+1):
             if code!=target:result[code]=target
-    return result
+    return result,result|variants
 
 
-HAN_FOLD=_han_table()
+HAN_FOLD,HEADING_FOLD=_han_table()
 
 
 def terms(text,*,index=False):

@@ -21,6 +21,16 @@ INDEX='http://'+'a'*56+'.onion'
 
 
 class WebScope(unittest.TestCase):
+    def test_chapter_index_variant_uses_one_original_heading(self):
+        heading='第三回 金陵城起復賈雨村'
+        page=web.Page('https://example.org/3',f'<main><h2>{heading}</h2><p>本回正文。</p></main>'.encode(),
+                      'html','utf-8','','')
+        doc=web.page_document(page,'第三回  金陵城起複賈雨村')
+        self.assertEqual(doc.title,heading)
+        self.assertEqual(doc.title,doc.segments[0].heading)
+        self.assertEqual(web.page_document(page,'紅樓夢').title,'紅樓夢')
+
+
     def test_publisher_controls_do_not_become_chapter_evidence(self):
         from knowledge.documents import parse
         html="""<main><header>切换语言 下载本书 更多操作</header>

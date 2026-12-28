@@ -49,7 +49,11 @@ export function modelProtocol(runtime,{defaultApi='openai-chat-completions',supp
  if(supported&&!supported.includes(api))throw Error('Selected native kernel does not support provider API '+api);
  const relay=new URL(process.env.NATSUM_OPENAI_BASE_URL);
  relay.pathname=runtime.modelApiBasePath??(api.startsWith('google-')?'/v1beta':'/v1');
- return {api,baseURL:relay.href.replace(/\/$/,''),piApi:api==='openai-chat-completions'?'openai-completions':api};
+ const baseURL=relay.href.replace(/\/$/,'');
+ // Pi and DSH use pi-ai, whose Anthropic client appends /v1/messages itself.
+ // Other adapters (OpenCode and ZCode) need the versioned relay URL.
+ const piBaseURL=api==='anthropic-messages'?relay.origin:baseURL;
+ return {api,baseURL,piBaseURL,piApi:api==='openai-chat-completions'?'openai-completions':api};
 }
 // The workspace menu can arrive on the same stdin read as the first turn,
 // while the native process is still opening. Wait only for RPC registration,

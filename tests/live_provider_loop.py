@@ -3,6 +3,7 @@ import http.server
 import json
 import secrets
 import threading
+from urllib.parse import urlsplit
 
 from live_knowledge import exercise as probe
 
@@ -27,7 +28,14 @@ def exercise(server, post, sid, kernel, current, work, marker, *, kind="chat"):
             pass
 
         def do_POST(self):
-            assert self.path == "/user" + path
+            # The native Anthropic SDK requests /v1/messages?beta=true.
+            # Validate the full resource path independently of its query.
+            incoming = urlsplit(self.path)
+            if incoming.path != "/user" + path or (
+                incoming.query and (kind != "messages" or incoming.query != "beta=true")
+            ):
+                self.send_error(404)
+                return
             assert self.headers[header] == ("Bearer " if header == "Authorization" else "") + bearer
             body = self.rfile.read(int(self.headers["Content-Length"]))
             payload = json.loads(body)
@@ -39,7 +47,7 @@ def exercise(server, post, sid, kernel, current, work, marker, *, kind="chat"):
                                     for part in m.get("content") or []) for m in items)
             upstream = bridge.connection(timeout=160)
             try:
-                upstream.request("POST", bridge.request_path(path), body, bridge._headers())
+                upstream.request("POST", bridge.request_path(self.path.removeprefix("/user")), body, bridge._headers())
                 response = upstream.getresponse()
                 calls.append(dict(status=response.status, tools=len(names),
                                   knowledge=any("knowledge_search" in name for name in names),

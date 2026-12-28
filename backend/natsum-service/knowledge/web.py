@@ -27,7 +27,7 @@ from . import web_evidence
 from .documents import CHAPTER, MAX_BYTES, clean, parse
 from .chapter import label_id
 from .neural import gateway
-from .retrieval import normal, query_terms, terms
+from .retrieval import HEADING_FOLD, normal, query_terms, terms
 
 AGENT='NatsumResearch/1.0 (+https://github.com/Natsummerance/Natsum)'
 SECRET=re.compile(r'\bBearer\s+\S+|\bsk-[\w-]{10,}|\beyJ[\w-]{12,}\.[\w-]+\.[\w-]+|\b[\w.+-]+@[\w.-]+\.\w+|://[^\s/]+@|(?:api[_-]?key|passwd|authorization|access_token|cookie|password|token)\s*[:=]|\bfile://|(?:^|[\s"\x27(])/(?:Users|etc|private|home|Volumes)/|[a-z]:[\\/]Users[\\/]|(?:localhost|127\.0\.0\.1|169\.254\.169\.254)(?::\d+|/)',re.I)
@@ -224,6 +224,15 @@ class Crawl:
 def page_document(page,label=''):
     name=unquote(urlsplit(page.url).path).rstrip('/').split('/')[-1] or urlsplit(page.url).hostname
     doc=parse(page.data,name,kind=page.kind,url=page.url,encoding=page.encoding,title=label)
+    # An index and a chapter can spell the same heading with different
+    # traditional variants. Prefer the original heading in that one case,
+    # keeping distinct book and section labels intact.
+    heading=doc.segments[0].heading
+    if label and heading and heading!=doc.title and CHAPTER.match(heading):
+        def heading_key(text):
+            return ''.join(normal(text).translate(HEADING_FOLD).split())
+        if heading_key(heading)==heading_key(doc.title):
+            doc.title=heading
     snippet=doc.segments[0].body[:200]
     if BLOCKED.search(doc.title) or BLOCKED.search(snippet) or re.search(
             r'(登录后阅读|付费后继续|订阅后查看|购买本章|本章为VIP|captcha-delivery|cf-chl-)',snippet,re.I):

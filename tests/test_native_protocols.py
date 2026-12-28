@@ -1,6 +1,7 @@
 """Actual original kernels against disposable protocol peers; no real model/API key."""
 import http.server,json,os,signal,subprocess,threading,unittest
 from pathlib import Path
+from urllib.parse import urlsplit
 import test_native_harness as base
 
 class ProtocolPeer(base.MockModel):
@@ -47,12 +48,16 @@ class NativeProtocolTests(unittest.TestCase):
             return
         self.assertEqual(process.returncode,0,(kernel,api,frames[-5:],process.stderr_text[-500:]))
         self.assertIn('fixed native response',''.join(f.get('text','') for f in frames if f['kind']=='text'),(kernel,api,frames[-5:],fixture.server.calls[-1:]))
-        self.assertTrue(any(path in p for p,_ in fixture.server.calls),fixture.server.calls)
+        paths=[urlsplit(p).path for p,_ in fixture.server.calls]
+        self.assertIn(path,paths)
+        self.assertFalse(any('/v1/v1/' in p or '/v1beta/v1beta/' in p for p in paths),paths)
 
 for kernel,apis in {'pi':['openai-responses','anthropic-messages','google-generative-ai'],
                     'dsh':['openai-responses','anthropic-messages','google-generative-ai'],
                     'opencode':['openai-responses','anthropic-messages','google-generative-ai','google-interactions'],
                     'zcode':['openai-responses','anthropic-messages','google-generative-ai','google-interactions']}.items():
     for api in apis:
-        path={'openai-responses':'/responses','anthropic-messages':'/messages','google-generative-ai':':streamGenerateContent','google-interactions':'/interactions'}[api]
+        path={'openai-responses':'/v1/responses','anthropic-messages':'/v1/messages',
+              'google-generative-ai':'/v1beta/models/fixture-model:streamGenerateContent',
+              'google-interactions':'/v1beta/interactions'}[api]
         setattr(NativeProtocolTests,'test_'+kernel+'_'+api.replace('-','_'),lambda self,kernel=kernel,api=api,path=path:self.check(kernel,api,path))
