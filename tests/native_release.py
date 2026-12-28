@@ -152,6 +152,17 @@ def install():
     print('Installed',TARGET,VERSION)
 
 
+def host():
+    if not IS_WIN:
+        raise ValueError('Choose Windows for the installed Host probe')
+    verify_windows()
+    identity = ''.join((RESOURCES/(name+'.sha256')).read_text().split()[0] for name in ('core','kernels'))
+    code = STATE.parent/'versions'/hashlib.sha256(identity.encode()).hexdigest()
+    assert code.is_dir() and not code.is_symlink()
+    print('Test installed Windows modules only. No release verdict.',flush=True)
+    run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,'--prepared-host',code,timeout=400)
+
+
 def adapters():
     print('Source adapters only. No packaged application verdict.', flush=True)
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_matrix.py','--from-source',RESOURCES,timeout=2200)
@@ -183,4 +194,4 @@ if __name__=='__main__':
     action = sys.argv[1]
     if action!='download' and ('GH_TOKEN' in os.environ or 'GITHUB_TOKEN' in os.environ):
         raise SystemExit('Refuse to give repository credentials to the product')
-    {'download':download,'install':install,'adapters':adapters,'service':service,'ui':ui,'uninstall':uninstall}[action]()
+    {'download':download,'install':install,'host':host,'adapters':adapters,'service':service,'ui':ui,'uninstall':uninstall}[action]()

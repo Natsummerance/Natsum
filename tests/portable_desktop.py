@@ -110,7 +110,7 @@ try{
     print('DSH converted one DOCX page to PDF in a private workspace', len(data), flush=True)
 
 
-def check(resources, root):
+def check(resources, root, prepared_host=None):
     home = root / 'desktop-user'
     project = home / '工程 空间'
     project.mkdir(parents=True, exist_ok=False)
@@ -134,6 +134,18 @@ def check(resources, root):
     node = resources / 'bin' / ('node' + SUFFIX)
     print('Private runtime', run_checked([node, '-p', 'process.version+" "+process.platform+"-"+process.arch'], env).strip())
     assert python.resolve() == Path(sys.executable).resolve()
+    if prepared_host is not None:
+        assert WINDOWS and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+        git = prepared_host/'runtime/deps/git/cmd/git.exe'
+        env['PATH'] = os.pathsep.join([str(node.parent), str(git.parent),
+                                      str(prepared_host/'runtime/deps/git/usr/bin'),env['PATH']])
+        probe = Path(__file__).resolve().with_name('natsum-host-native.cjs')
+        try:
+            print(run_checked([node,probe,prepared_host,git,root],env,timeout=120,
+                              cwd=prepared_host,test_report=True).strip(),flush=True)
+        finally:
+            verify_document_kit(prepared_host,node,env,project)
+        return
     launcher = [python, '-I', '-B', '-X', 'utf8', resources/'desktop.py', '--json']
     launch = None
     token = None
@@ -215,9 +227,10 @@ if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('resources', type=Path)
     args.add_argument('--work', type=Path, help='Private test directory, created by the caller')
+    args.add_argument('--prepared-host', type=Path, help=argparse.SUPPRESS)
     values = args.parse_args()
     if values.work:
-        check(values.resources.resolve(strict=True), values.work.resolve(strict=True))
+        check(values.resources.resolve(strict=True), values.work.resolve(strict=True),values.prepared_host)
     else:
         with tempfile.TemporaryDirectory(prefix='natsum-test-') as tmp:
-            check(values.resources.resolve(strict=True), Path(tmp).resolve(strict=True))
+            check(values.resources.resolve(strict=True), Path(tmp).resolve(strict=True),values.prepared_host)

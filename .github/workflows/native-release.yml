@@ -3,6 +3,10 @@ run-name: 'Natsum ${{ inputs.version }} · ${{ inputs.target }} · asset ${{ inp
 on:
   workflow_dispatch:
     inputs:
+      host_only:
+        type: boolean
+        default: false
+        description: Check the installed Windows terminal and document engine only (not a release check)
       adapter_sources:
         type: boolean
         default: false
@@ -59,18 +63,21 @@ jobs:
       - name: Install and check native startup
         id: install
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py install
+      - name: Check installed Windows services separately
+        if: inputs.host_only
+        run: python -B -u tests/native_release.py host
       - name: Test adapter sources against packaged dependencies
-        if: inputs.adapter_sources
+        if: inputs.adapter_sources && !inputs.host_only
         env:
           NATSUM_ADAPTER_KERNEL: ${{ inputs.adapter_kernel }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py adapters
       - name: Test private runtimes, files and relaunch
-        if: '!inputs.adapter_sources'
+        if: '!inputs.adapter_sources && !inputs.host_only'
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py service
       - name: Exercise Electron, Claude first use and seven native permission adapters
         # Collect independent UI evidence even if the Host probe failed. A failed
         # step still fails the full verification and blocks publication.
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.adapter_sources }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.adapter_sources && !inputs.host_only }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -u tests/native_release.py ui
       - name: Check upgrade and retained local state
         if: always() && inputs.target == 'windows' && !inputs.adapter_sources
