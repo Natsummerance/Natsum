@@ -26,7 +26,7 @@ def run_checked(command, env, timeout=30, cwd=None, *, test_report=False):
         if test_report:
             print(process.stdout.decode('utf-8', 'replace')[-3200:], flush=True)
         raise RuntimeError(f'{Path(command[0]).name}: {process.returncode} ' +
-                           process.stderr.decode('utf-8', 'replace')[-1400:])
+                           process.stderr.decode('utf-8', 'replace')[-4600:])
     return process.stdout.decode('utf-8', 'replace')
 
 
@@ -190,6 +190,14 @@ def check(resources, root, prepared_host=None):
             "require('node-pty'); require('sharp'); console.log('node-pty + sharp')"],
             env, cwd=code/'backend/natsum-dsh').strip())
         if WINDOWS:
+            if os.environ.get('NATSUM_ADAPTER_KERNEL') == 'office':
+                # Diagnostic builds only, in the temporary user profile. Never
+                # apply source changes to an installation or a release check.
+                import runpy
+                assert prepared_host is None and code.resolve().is_relative_to(home.resolve())
+                patch = Path(__file__).resolve().parents[1]/'packaging/windows_office.py'
+                print('Testing Office junction patch on disposable files only', flush=True)
+                runpy.run_path(str(patch))['apply'](code/'backend/natsum-dsh/node_modules/@deepseek-ai/libreoffice-kit')
             verify_document_kit(code, node, env, project)
         bins = [*code.glob('backend/natsum-codex/node_modules/@openai/codex-*/vendor/*/bin/codex'+SUFFIX),
                 *code.glob('runtime/deps/loop/loop-*/loop'+SUFFIX),

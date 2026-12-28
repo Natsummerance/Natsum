@@ -165,6 +165,9 @@ def host():
 
 def adapters():
     print('Source adapters only. No packaged application verdict.', flush=True)
+    if os.environ.get('NATSUM_ADAPTER_KERNEL') == 'office':
+        assert IS_WIN
+        return service()
     run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_matrix.py','--from-source',RESOURCES,timeout=2200)
 
 
