@@ -123,6 +123,21 @@ class NativeSandbox(unittest.TestCase):
     def test_workspace(self):
         self.proof('workspace-write',[True,True,True,False])
 
+    def test_windows_loop_delegates_only_to_the_original_transport(self):
+        script=str(native_sandbox.BACKEND/'natsum-loop/main.py')
+        prefix=['node','sandbox-runner.mjs','run','{}']
+        with patch.object(native_sandbox.sys,'platform','win32'),\
+             patch.object(native_windows,'acl_launcher',return_value=prefix):
+            for command,trusted in (([sys.executable,script],True),
+                                    ([sys.executable,str(self.work/'main.py')],False),
+                                    ([str(self.work/'python.exe'),script],False),
+                                    ([sys.executable,script,'extra'],False)):
+                original,actual,env,_=self.launch('workspace-write',kernel='loop',cli=command)
+                self.assertEqual(actual,original if trusted else [*prefix,*original])
+                self.assertEqual(env['NATSUM_WORKSPACE_SANDBOX'],'1')
+                self.assertEqual(json.loads(env.get('NATSUM_WINDOWS_SANDBOX_PREFIX','null')),
+                                 prefix if trusted else None)
+
     def test_node_transport_and_its_real_subprocess_stay_confined(self):
         """The pipe owner can start a CLI, which in turn runs a real command."""
         node=shutil.which('node')

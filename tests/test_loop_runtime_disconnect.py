@@ -14,6 +14,52 @@ from host_platform import lock_exclusive
 
 
 class RuntimeDisconnect(unittest.TestCase):
+    def test_confined_runtime_receives_exact_lease_only_once(self):
+        with tempfile.TemporaryDirectory(prefix='loop-') as tmp:
+            home=Path(tmp).resolve()
+            project=home/'project'
+            private=home/'temp'
+            project.mkdir()
+            private.mkdir()
+            env=dict(NATSUM_WORKSPACE_SANDBOX='1',NATSUM_NATIVE_PROFILE=str(home),TMPDIR=str(private))
+            launcher=[str(home/'node.exe'),str(ENTRY.parents[1]/'natsum-dsh/sandbox-runner.mjs'),'run']
+            lease=dict(roots=list(map(str,(home,project,private))),id=str(private))
+            prefix=[*launcher,json.dumps(lease)]
+            grant='NATSUM_WINDOWS_SANDBOX_PREFIX'
+            read=bridge['windows_prefix']
+            for bad in (None,[],[str(project/'other.exe'),*prefix[1:]],
+                        [launcher[0],str(project/'runner.mjs'),*prefix[2:]],
+                        [*launcher,json.dumps({**lease,'roots':lease['roots']+[str(home.parent)]})]):
+                env[grant]=json.dumps(bad)
+                with self.assertRaisesRegex(ValueError,'启动凭证'):
+                    read(home,project,'accept-edits',env)
+            env[grant]=json.dumps(prefix)
+            with self.assertRaisesRegex(ValueError,'启动凭证'):
+                read(home,project,'plan',env)
+            env[grant]=json.dumps(prefix)
+            self.assertEqual(read(home,project,'accept-edits',env),prefix)
+            self.assertNotIn(grant,env)
+            with self.assertRaisesRegex(ValueError,'启动凭证'):
+                read(home,project,'accept-edits',env)
+
+    def test_profile_files_cannot_overwrite_an_alias_or_expose_startup_paths(self):
+        with tempfile.TemporaryDirectory(prefix='loop-') as tmp:
+            home=Path(tmp).resolve()
+            victim=home/'keep'
+            victim.write_bytes(b'unchanged')
+            for name in ('session.json','settings.json','models.json'):
+                path=home/name
+                os.link(victim,path)
+                with self.assertRaisesRegex(ValueError,'链接'):
+                    bridge['save_private'](path,{'key':'value'})
+            os.link(victim,home/'session.tmp')
+            bridge['save_private'](home/'another.json',{'valid':True})
+            self.assertEqual(victim.read_bytes(),b'unchanged')
+            message=str(bridge['startup_error']('准备运行锁',OSError(5,'secret',str(home))))
+            self.assertIn('准备运行锁',message)
+            self.assertNotIn('secret',message)
+            self.assertNotIn(str(home),message)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows profile metadata')
     def test_metadata_creation_preserves_existing_files_and_session_directory(self):
         prepare = bridge['prepare_runtime_files']

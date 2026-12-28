@@ -10,6 +10,7 @@ import re
 import signal
 import socket
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,63 @@ if WINDOWS:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from win_runtime import prepare_runtime_files
 LOOP = ROOT / 'runtime/deps/loop' / f'loop-{LOOP_TRIPLE}' / ('loop' + EXE)
+
+
+def windows_prefix(profile, workspace, permission, env):
+    raw = env.pop('NATSUM_WINDOWS_SANDBOX_PREFIX', None)
+    if env.get('NATSUM_WORKSPACE_SANDBOX') != '1':
+        if raw is not None:
+            raise ValueError('Loop 沙盒启动凭证无效')
+        return []
+    try:
+        prefix = json.loads(raw)
+        if (not isinstance(prefix, list) or len(prefix) != 4 or not all(isinstance(i,str) for i in prefix)
+                or not Path(prefix[0]).is_absolute() or Path(prefix[0]).name.lower() not in ('node','node.exe')
+                or Path(prefix[1]) != ROOT/'backend/natsum-dsh/sandbox-runner.mjs'
+                or prefix[2] != 'run'):
+            raise ValueError
+        lease = json.loads(prefix[3])
+        private = Path(env['TMPDIR']).resolve(strict=True)
+        home = Path(env['NATSUM_NATIVE_PROFILE']).resolve(strict=True)
+        expected = {home,private}
+        if permission in ('accept-edits','ask'):
+            expected.add(workspace)
+        if (profile.resolve(strict=True) != home or Path(lease['id']) != private
+                or set(map(Path,lease['roots'])) != expected):
+            raise ValueError
+        return prefix
+    except (KeyError,TypeError,ValueError,OSError,RuntimeError):
+        raise ValueError('Loop 沙盒启动凭证无效') from None
+
+
+def private_entry(path, *, directory=False):
+    try:
+        info=path.lstat()
+    except FileNotFoundError:
+        return
+    if (getattr(info,'st_file_attributes',0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or
+            not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink==1)):
+        raise ValueError('Loop 配置不允许使用链接')
+
+
+def save_private(path, data):
+    """Never truncate a pre-existing hard link or a redirected temporary file."""
+    private_entry(path.parent,directory=True)
+    private_entry(path)
+    stream=tempfile.NamedTemporaryFile('w',encoding='utf-8',dir=path.parent,delete=False)
+    stage=Path(stream.name)
+    try:
+        with stream:
+            json.dump(data,stream)
+        stage.replace(path)
+    except BaseException:
+        stage.unlink(missing_ok=True)
+        raise
+
+
+def startup_error(stage, error):
+    code=getattr(error,'winerror',None) or error.errno
+    return ValueError('Loop '+stage+'失败'+('（OS '+str(code)+'）' if isinstance(code,int) else ''))
 
 
 def runtime_failure(method, transport, status, tail):
@@ -339,15 +397,21 @@ def run(data):
         raise ValueError('Loop custom-provider protocol adapter is incomplete for '+str(runtime['modelApiType'])+'; no protocol fallback was used')
     profile = Path(runtime.get('profile') or os.environ.get('NATSUM_NATIVE_PROFILE') or tempfile.mkdtemp(prefix='natsum-loop-'))
     workspace = Path(runtime.get('workspace') or os.getcwd()).resolve(strict=True)
-    profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    requested=permission_mode(runtime)
+    prefix=windows_prefix(profile,workspace,requested,os.environ) if WINDOWS else []
     agent = profile / 'agent'
-    agent.mkdir(exist_ok=True)
+    try:
+        private_entry(profile,directory=True)
+        profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+        private_entry(agent,directory=True)
+        agent.mkdir(exist_ok=True)
+    except OSError as error:
+        raise startup_error('准备会话目录',error) from None
     base, key = os.environ.get('NATSUM_OPENAI_BASE_URL', ''), os.environ.get('NATSUM_OPENAI_API_KEY', '')
     parsed = urlsplit(base)
     if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or parsed.path != '/v1' or not parsed.port or not key:
         raise ValueError('Invalid Natsum relay')
     # 工作区权限保留 Loop 的目录边界。关闭逐项编辑提示不等于授予 full-access。
-    requested=permission_mode(runtime)
     files_only=os.environ.get('NATSUM_FILE_TOOLS_ONLY')=='1'
     # In the absence of a filesystem sandbox the native accept-edits gate
     # can silently expand to a parent Git project. Ask our bridge every time.
@@ -358,6 +422,7 @@ def run(data):
     # 既有 workspace/trust 是整个 Loop 项目的授权。降权和 Pocket 访问
     # 时只隔离本次启动配置，sessions.db 仍由原生 Runtime 在原目录接管。
     store=agent/'trust.json'
+    private_entry(store)
     isolated=None
     session_dir=agent
     if (permission!='full-access' or runtime.get('remoteClient') or runtime.get('parentWorkflowSession')) and store.is_file():
@@ -367,7 +432,10 @@ def run(data):
             agent=Path(isolated.name)
             settings.update(static_project_resources(workspace))
     if WINDOWS:
-        prepare_runtime_files(agent, session_dir)
+        try:
+            prepare_runtime_files(agent, session_dir)
+        except OSError as error:
+            raise startup_error('准备运行锁',error) from None
     # 与其余内核一致：联网工具、内置浏览器与 Computer Use 都经 HTTP MCP 通道接入；
     # 服务缺席（无对应端点环境变量）时静默跳过，不阻断会话启动。
     if runtime.get('teamEnabled') is False:
@@ -375,12 +443,16 @@ def run(data):
     if files_only:
         settings.setdefault('toolPermissions',{})['bash']='deny'
     settings['mcpServers']={name:{'url':os.environ[key]} for name,key in (('natsum_web','NATSUM_WEB_MCP_URL'),('natsum_host','NATSUM_KERNEL_MCP_URL'),('natsum_browser','NATSUM_BROWSER_MCP_URL'),('natsum_computer','NATSUM_COMPUTER_MCP_URL')) if os.environ.get(key)}
-    (agent/'settings.json').write_text(json.dumps(settings))
     limits=data.get('limits') or {}
-    (agent/'models.json').write_text(json.dumps({'providers':[{'id':'natsum','baseUrl':base,'apiKeyEnv':['NATSUM_OPENAI_API_KEY'],
-      'models':[{'id':data['model'],'reasoning':True,'contextWindow':limits.get('contextWindow',262144),'maxTokens':data.get('max_tokens') or limits.get('maxOutputTokens',65536)}]}]}))
     state_file=profile/'session.json'
-    state=json.loads(state_file.read_text()) if state_file.exists() else {}
+    try:
+        save_private(agent/'settings.json',settings)
+        save_private(agent/'models.json',{'providers':[{'id':'natsum','baseUrl':base,'apiKeyEnv':['NATSUM_OPENAI_API_KEY'],
+          'models':[{'id':data['model'],'reasoning':True,'contextWindow':limits.get('contextWindow',262144),'maxTokens':data.get('max_tokens') or limits.get('maxOutputTokens',65536)}]}]})
+        private_entry(state_file)
+        state=json.loads(state_file.read_text()) if state_file.exists() else {}
+    except OSError as error:
+        raise startup_error('准备本地配置',error) from None
     # Windows uses Loop Wire on inherited pipes. No listener, token or
     # filesystem socket is exposed to a second Windows user.
     sock_path='-'
@@ -404,10 +476,13 @@ def run(data):
     # this directory only, even when Loop discovers a parent .git directory.
     if WINDOWS:env['NATSUM_LOOP_WORKSPACE']=str(workspace)
     io_mode=subprocess.PIPE if WINDOWS else subprocess.DEVNULL
-    proc=subprocess.Popen([str(LOOP),'--cwd',str(workspace),'--provider','natsum','--model',data['model'],
-        'runtime','start','--socket',sock_path,'--permission-mode',permission],cwd=workspace,env=env,
-        stdin=io_mode,stdout=io_mode,stderr=subprocess.PIPE,
-        creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+    try:
+        proc=subprocess.Popen([*prefix,str(LOOP),'--cwd',str(workspace),'--provider','natsum','--model',data['model'],
+            'runtime','start','--socket',sock_path,'--permission-mode',permission],cwd=workspace,env=env,
+            stdin=io_mode,stdout=io_mode,stderr=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+    except OSError as error:
+        raise startup_error('启动原生运行时',error) from None
     # 长任务需持续排空 stderr，保留启动失败时的一小段信息即可。
     startup_error=bytearray()
     def drain_stderr():
@@ -801,7 +876,7 @@ def run(data):
             session=rpc('session/load',{'session':ref,'spec':spec})
         else:session=rpc('session/new',spec)
         sync_permission(rpc,session,permission,opening=True)
-        stage=state_file.with_suffix('.tmp');stage.write_text(json.dumps({**state,'session':session,'sessionId':session['native_id']}));os.chmod(stage,0o600);stage.replace(state_file)
+        save_private(state_file,{**state,'session':session,'sessionId':session['native_id']})
         emit('native_session',sessionId=session['native_id'])
         for sig in (signal.SIGTERM,signal.SIGINT):previous[sig]=signal.signal(sig,cancel)
         if actor:
@@ -880,6 +955,7 @@ def run(data):
                     turn_open=False
                     emit('error',message=str(error))
             if used_prompt or local_control and _visible_text:
+                private_entry(state_file)
                 state=json.loads(state_file.read_text())
                 answer={'role':'assistant','content':_visible_text}
                 if local_control:
@@ -889,7 +965,7 @@ def run(data):
                     messages=[*visible_prior(data,state),data['messages'][-1]]
                     if _visible_text:messages.append(answer)
                     state['visibleFingerprints']=(visible_prefix+[_fingerprint(m) for m in messages])[-128:]
-                stage=state_file.with_suffix('.tmp');stage.write_text(json.dumps(state));os.chmod(stage,0o600);stage.replace(state_file)
+                save_private(state_file,state)
             if not actor:break
             emit('actor_ready');data=input_queue.get()
     finally:

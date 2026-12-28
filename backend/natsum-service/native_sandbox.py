@@ -177,6 +177,15 @@ def workspace_command(command,executor,context,env,*,leases=None):
             launcher=acl_launcher(roots,temporary,env,leases)
         if launcher:
             env['NATSUM_WORKSPACE_SANDBOX']='1'
+            if (sys.platform=='win32' and executor=='loop' and len(command)==2
+                    and command[0]==sys.executable
+                    and Path(command[1])==BACKEND/'natsum-loop/main.py'
+                    and Path(command[1]).resolve(strict=True)==BACKEND/'natsum-loop/main.py'):
+                # The signed-in user must create Loop's private lock files.
+                # The trusted transport does that before putting the actual
+                # Rust runtime and all its subprocesses inside the ACL job.
+                env['NATSUM_WINDOWS_SANDBOX_PREFIX']=json.dumps(launcher,separators=(',',':'))
+                return command
             if (sys.platform=='win32' and executor in ('pi','claude','codex','opencode','zcode')
                     and len(command)>1 and Path(command[0]).name.lower() in ('node','node.exe')):
                 # libuv cannot open named pipes inside a WRITE_RESTRICTED
