@@ -131,7 +131,8 @@ export function isAgentToolName(name: string) {
 export function natsumToolInput(name: string, value: unknown) {
   const key = name.toLowerCase();
   const web = /^(?:mcp__.+__|natsum_web_|.+[./:])(web_search|web_fetch)$/.exec(key);
-  let toolName = toolFamilies.get(web?.[1] ?? key) ?? name;
+  const research = /^(?:mcp__natsum_host__|natsum_host_|natsum_host[./:])(knowledge_search|knowledge_read|knowledge_collect|web_research|browser_search|onion_research)$/.exec(key);
+  let toolName = research ? "WebSearch" : toolFamilies.get(web?.[1] ?? key) ?? name;
   let input = value;
   if (typeof input === "string" && input.trimStart().startsWith("{")) {
     try { input = JSON.parse(input); } catch { /* 流式参数尚未收齐。 */ }
@@ -153,7 +154,8 @@ export function natsumToolInput(name: string, value: unknown) {
       input = { ...args, pattern: args.pattern ?? args.query ?? args.glob };
     } else if (toolName === "WebSearch") {
       const queries = Array.isArray(args.queries) ? args.queries.filter(q => typeof q === "string").join(" · ") : undefined;
-      input = { ...args, query: args.query ?? args.q ?? args.search_query ?? queries };
+      input = { ...args, query: args.query ?? args.q ?? args.search_query ?? queries,
+        ...(research ? {natsumResearch:research[1]} : {}) };
     } else if (toolName === "TaskOutput" || toolName === "TaskStop") {
       if (typeof target === "string") input = { ...args, task_id: target };
     } else if (toolName === "SendMessage") {

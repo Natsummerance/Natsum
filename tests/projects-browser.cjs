@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
  root=Path(tmp).resolve();launch=root/'launch';other=root/'other';launch.mkdir();other.mkdir()
  (other/'source.txt').write_text('synthetic source remains')
  private=root/'state';private.mkdir();filename=str(private/'history.sqlite')
- if os.getenv('NATSUM_RECENT_UI'):
+ if os.getenv('NATSUM_RECENT_UI') or os.getenv('NATSUM_KNOWLEDGE_UI'):
   home=root/'recent-home';home.mkdir()
   os.environ.update(HOME=str(home),NATSUM_DATA_ROOT=str(private),XDG_CONFIG_HOME=str(home/'.config'),
                     NATSUM_SERVICES_CONFIG=str(private/'services.json'))
@@ -96,6 +96,16 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
     continue
    if os.getenv('NATSUM_NATIVE_UI') and os.getenv('NATSUM_NATIVE_SEGMENTS'):
     projected['tools'][0].update(answerOffset=len(projected['answer']),reasoningOffset=0)
+  if os.getenv('NATSUM_KNOWLEDGE_UI')=='citation' and kernel=='pi':
+   from knowledge.store import Store
+   from types import SimpleNamespace
+   kb=Store(private,SimpleNamespace(name=None))
+   shelf=kb.create('拾光')['id']
+   kb.ingest(shelf,'序言\n余温散去，掌心留下旧表的轮廓。'.encode(),'旧表.txt')
+   hit=kb.search(shelf,'旧表')['items'][0]
+   projected['answer']='记录在[旧表的原文]('+hit['ref']+')里。'
+   projected['tools']=[{'id':'lookup','name':'mcp__natsum_host__knowledge_search','input':{'query':'旧表'},
+     'result':json.dumps({'items':[hit]},ensure_ascii=False),'state':'succeeded'}]
   seed.call({'op':'append','sessionId':'check-'+kernel,'expectedTurnCount':0,'turn':projected})
  seed.close()
  sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];sock.close()
@@ -103,6 +113,12 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
  if os.getenv('NATSUM_NATIVE_UI') and os.getenv('NATSUM_NATIVE_VISUAL'):
   models=bridge.models();models[0]['name']='Synthetic 27B Long Context Reasoning Deployment'
   bridge.models=lambda:models
+ if os.getenv('NATSUM_KNOWLEDGE_UI')=='provider':
+  from model_services import LocalModelServices
+  synthetic=bridge
+  bridge=LocalModelServices(1,'','','')
+  bridge.primary=synthetic
+  bridge.splash.models=lambda:[]
  if os.getenv('NATSUM_MODE_UI') or os.getenv('NATSUM_WORKFLOW_KERNEL') or os.getenv('NATSUM_IDLE_UI'):
   from model_services import LocalModelServices
   os.environ['NATSUM_DATA_ROOT']=str(private)
@@ -239,6 +255,13 @@ async function main(){
   for(let i=0;i<3;i++){
    if(!await skip.isVisible())break;
    await skip.click();await skip.waitFor({state:'hidden',timeout:2000}).catch(()=>{});
+  }
+  if(process.env.NATSUM_KNOWLEDGE_UI){
+   await require('./knowledge-browser.cjs')({page,info,output,report})
+   assert.deepEqual(report.pageErrors,[])
+   assert.deepEqual(report.external,[])
+   report.ok=true
+   return
   }
   if(process.env.NATSUM_RECENT_UI){
    await require('./recent-sessions-browser.cjs')({page,info,output,report})

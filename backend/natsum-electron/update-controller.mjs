@@ -4,6 +4,7 @@ import {lstat,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {artifactSuffix,checkRelease,compareVersion} from './update-feed.mjs';
 import {downloadRelease,verifiedInstaller} from './update-download.mjs';
+import {handoff,updateExit} from './install-update.mjs';
 
 const interval=4*60*60*1000, retry=20*60*1000;
 const idle={kind:'idle',enabled:true};
@@ -11,10 +12,12 @@ const idle={kind:'idle',enabled:true};
 export function createNatsumUpdates({
  app,BrowserWindow,ipcMain,session,powerMonitor,shell,channels,publish,isTrusted,locale=()=>app.getLocale?.()??'zh-CN',
  root=process.env.NATSUM_ELECTRON_DATA_ROOT,platform=process.platform,arch=process.arch,current,
+ installer=app[updateExit],dispatch=handoff,
  enabled=app.isPackaged&&Boolean(process.env.NATSUM_ELECTRON_OWNER_FILE)&&!process.env.NATSUM_ELECTRON_OWNER_FIXTURE&&
   !process.argv.includes('--check-window'),clock=Date.now,check:lookup=checkRelease,
 }){
  let settings,suffix,timer,automaticDue=0,initialized=false,stopped=false;
+ let requestedRestart,installOnExit;
  let state=idle,target,checking,requested,transfer,paused,opened,revealing,revision=0;
  function set(next){
   if(stopped)return;
@@ -68,8 +71,21 @@ export function createNatsumUpdates({
   ipcMain.handle(channels.DownloadUpdate,trusted(()=>download(false)));
   ipcMain.handle(channels.CancelUpdateDownload,trusted(cancel));
   ipcMain.handle(channels.SkipUpdateVersion,trusted(skip));
-  // 复用原生 preload 的最后一步命令。此发行渠道只做系统交接，不调用 app.quit 或运行安装包。
-  ipcMain.handle(channels.QuitAndInstallUpdate,trusted(reveal));
+  if(installer)installer.plan=async()=>{
+   if(installOnExit){
+    const release=installOnExit;
+    return ()=>dispatch({root,target:release,restart:false,platform});
+   }
+   if(!target||state.kind!=='update-downloaded'||systemInstaller())return;
+   const restart=requestedRestart===target;
+   if(!restart){
+    const prefs=await Promise.race([settings.get(),new Promise(resolve=>setTimeout(()=>resolve(null),2000))]);
+    if(!prefs?.autoDownloadAndInstallUpdates||prefs.skippedElectronUpdateVersions?.stable===target.version)return;
+   }
+   const release=target;
+   return ()=>dispatch({root,target:release,restart,platform});
+  };
+  ipcMain.handle(channels.QuitAndInstallUpdate,trusted(install));
   app.on('browser-window-focus',wake);
   powerMonitor.on('resume',wake);
   app.once('will-quit',stop);
@@ -92,6 +108,7 @@ export function createNatsumUpdates({
    if(requested)report(requested,{kind:'up-to-date',currentVersion:current});
    return;
   }
+  if(installOnExit&&compareVersion(next.version,installOnExit.version)>0)installOnExit=undefined;
   target=next;
   if(installed)show('update-downloaded');
   else show('update-available');
@@ -122,7 +139,7 @@ export function createNatsumUpdates({
  async function manual(win=BrowserWindow.getFocusedWindow()){
   if(!enabled||!suffix){report(win,{kind:'dev-skipped'});return;}
   if(state.kind==='update-downloaded'){
-   try{await reveal();}catch{failure(win);}
+   report(win,{kind:'ready',version:target.version});
    return;
   }
   return check(win);
@@ -173,19 +190,43 @@ export function createNatsumUpdates({
   target=null;
   set(idle);
  }
- async function reveal(){
+ function systemInstaller(){
+  return target.name.endsWith('.deb')||platform==='darwin'&&process.resourcesPath!=='/Applications/Natsum.app/Contents/Resources';
+ }
+ async function install(){
   if(revealing)return revealing;
   if(!target||state.kind!=='update-downloaded')throw Error('No installer ready');
   const seq=++revision;
   show('update-downloaded',{installVerification:{kind:'verifying'}});
-  revealing=verifiedInstaller(root,target).then(path=>{
-   if(!path||seq!==revision||stopped)throw Error('Installer missing or changed');
-   shell.showItemInFolder(path);
+  revealing=verifiedInstaller(root,target).then(async path=>{
+   if(!path||seq!==revision||stopped)throw Object.assign(Error('Installer missing or changed'),{invalid:true});
+   if(installer&&!systemInstaller()){
+    const idleNow=await installer.idle();
+    if(seq!==revision||stopped)throw Error('更新状态已变更');
+    if(!idleNow){
+     // The native dialog has already confirmed a deferred installation.
+     // Leave the worker and its windows running until a normal idle exit.
+     installOnExit=target;
+     opened=target.version;
+     target=null;
+     set(idle);
+     return;
+    }
+    installOnExit=undefined;
+    requestedRestart=target;
+    show('update-downloaded');
+    setImmediate(()=>{if(!stopped&&seq===revision)app.quit();});
+    return;
+   }
+   if(installer){
+    const error=await shell.openPath(path);
+    if(error)throw Error(error);
+   }else shell.showItemInFolder(path);
    opened=target.version;
    target=null;
    set(idle);
   }).catch(error=>{
-   if(seq===revision)show('update-available');
+   if(seq===revision)show(error.invalid?'update-available':'update-downloaded');
    throw error;
   }).finally(()=>{revealing=null;});
   return revealing;

@@ -331,15 +331,21 @@ class NativeCancel(NativeActors):
     cancel_mode=True
 
 class NativeInteractionHelpers(unittest.TestCase):
-    def test_claude_native_permission_updates_are_not_flattened(self):
+    def test_claude_native_suggestions_cannot_expand_a_single_approval(self):
         fixture=NativeHarness('test_claude');fixture.setUp();self.addCleanup(fixture.doCleanups)
-        fixture.server.question_decision='allow_native_suggestions'
+        fixture.server.question_decision='allow_once'
         suggestions=[{'type':'addRules','rules':[{'toolName':'Bash','ruleContent':'printf *'}],'behavior':'allow','destination':'session'}]
         script="import {nativePermission} from "+json.dumps((ROOT/'backend/natsum-claude/permissions.mjs').as_uri())+";console.log(JSON.stringify(await nativePermission('Bash',{command:'printf fixture'},"+json.dumps({'toolUseID':'native-call','suggestions':suggestions})+",{permission:'workspace-write',approvalPrompts:true})));"
         proc=subprocess.run(['node','--input-type=module','-e',script],capture_output=True,text=True,check=True,env={**os.environ,'NATSUM_OPENAI_BASE_URL':f'http://127.0.0.1:{fixture.server.server_port}/v1','NATSUM_OPENAI_API_KEY':'fixture'})
         result=json.loads(proc.stdout)
-        self.assertEqual(result['updatedPermissions'],suggestions)
+        self.assertNotIn('updatedPermissions',result)
+        self.assertEqual(result['behavior'],'allow')
+        self.assertEqual(result['toolUseID'],'native-call')
+        choices=[o['id'] for route,body in fixture.server.calls if route=='/native/question'
+                 for question in body['questions'] for o in question['options']]
+        self.assertIn('allow_once',choices)
+        self.assertNotIn('allow_native_suggestions',choices)
         self.assertEqual(result['updatedInput'],{'command':'printf fixture'})
-        self.assertEqual(result['decisionClassification'],'user_permanent')
+        self.assertEqual(result['decisionClassification'],'user_temporary')
 
 if __name__=='__main__':unittest.main()

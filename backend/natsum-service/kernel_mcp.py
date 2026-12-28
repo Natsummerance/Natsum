@@ -6,6 +6,8 @@ from tool_wire import Round, request_stream
 from omlx import ModelError
 import codex_responses
 import file_approval
+import desktop_control
+from knowledge import tools as knowledge_tools
 
 
 class NativeMcp:
@@ -17,6 +19,7 @@ class NativeMcp:
     def __init__(self, bridge, active, *, workspace_tools=False):
         self.bridge, self.active = bridge, active
         self.workspace_tools = workspace_tools
+        self.desktop = desktop_control.DesktopControls()
         self.actor = None
 
     def current(self):
@@ -46,6 +49,8 @@ class NativeMcp:
             result = {"tools": [] if self.bridge is None else self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
                                   "inputSchema": f["parameters"]}
                                  for item in self.bridge.tools() for f in [item["function"]]]}
+            result["tools"] = [*result["tools"], *knowledge_tools.definitions(self.active),
+                               *desktop_control.definitions(self.active)]
             if file_approval.available(self.active):
                 result["tools"] = [*result["tools"], file_approval.TOOL]
             if self.workspace_tools:
@@ -55,6 +60,10 @@ class NativeMcp:
             if cancelled.is_set():
                 raise ValueError("request cancelled")
             name, arguments = params.get("name"), params.get("arguments", {})
+            if isinstance(name,str) and name in desktop_control.TOOLS:
+                return {**response,"result":self.desktop.rpc(self.current(),name,arguments,self.current)}
+            if isinstance(name,str) and name in knowledge_tools.TOOLS:
+                return {**response,"result":knowledge_tools.rpc(self.current(),name,arguments,self.current)}
             if name == file_approval.TOOL["name"] or self.workspace_tools and isinstance(name,str) and name in file_approval.WORKSPACE_TOOLS:
                 try:
                     if name == file_approval.TOOL["name"]:

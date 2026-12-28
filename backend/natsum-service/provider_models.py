@@ -1,6 +1,7 @@
 """Execute saved original ProviderRegistry models without exporting credentials."""
 import copy
 import json
+import re
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote
 from omlx import OmlxBridge, ModelError
 
@@ -27,6 +28,7 @@ def model_view(row):
     levels = list(specs['reasoningLevel']['values'])
     formats = properties['inputFormat']
     return {'id': row['modelId'], 'provider': row['providerId'], 'service': 'personal',
+            'providerName': row.get('providerName') or row['providerId'],
             'name': row['modelId'], 'label': row.get('providerName', row['providerId']) + '/' + row['modelId'],
             'loaded': True, 'loading': False, 'efforts': levels,
             'defaultEffort': preferred_effort(levels),
@@ -42,6 +44,7 @@ def model_view(row):
 
 class ProviderModels(OmlxBridge):
     apply_pi_policy = False
+    personal_registry = True
 
     def __init__(self, owner, route=None):
         super().__init__(1, '', '', '')
@@ -89,8 +92,16 @@ class ProviderModels(OmlxBridge):
                     if not prefix.endswith(('/v1', '/v1beta')):
                         prefix += version
                     break
-        elif prefix.endswith('/v1'):
-            prefix = prefix[:-3]
+        elif suffix.startswith('/v1/'):
+            resource = suffix[3:]
+            # Both an API origin and an exact endpoint may be pasted in Gloom.
+            # Preserve vendor versions such as /api/v4 and /openai/v1.
+            base = {'openai-chat-completions': '/chat/completions', 'openai-responses': '/responses',
+                    'anthropic-messages': '/messages'}[protocol]
+            if prefix.endswith(base) and (resource == base or resource.startswith(base + '/')):
+                suffix = resource[len(base):]
+            elif re.search(r'/v[0-9]+(?:[.][0-9]+)?(?:beta[0-9]*)?$', prefix, re.I):
+                suffix = resource
         query = parse_qsl(target.get('query', ''), keep_blank_values=True)
         # A Google SDK may put our private relay key in its query. The actual
         # provider credential is applied below as its native auth header.
@@ -114,10 +125,17 @@ class ProviderModels(OmlxBridge):
         return headers
 
     def begin(self, params, *, route=None):
-        active, payload = super().begin(params, route=route)
+        # Some registry models expose only "none". It is a real selection in
+        # the provider's mapping, not an attempt to disable oMLX reasoning.
+        selected = params.get('effort')
+        model = model_view(self.route)
+        neutral = selected == 'none' and selected in model['efforts']
+        active, payload = super().begin({**params, 'effort': None} if neutral else params, route=route)
+        if neutral or payload.get('reasoning_effort') == 'none':
+            payload.pop('reasoning_effort', None)
         active.model_api_type = self.route['providerConfig']['api']['type']
         active.native_model_config = copy.deepcopy(self.route['modelConfig'])
-        active.model_option_values = {'reasoningLevel': params.get('effort') or model_view(self.route)['defaultEffort'],
+        active.model_option_values = {'reasoningLevel': selected or model['defaultEffort'],
                                       'maxOutputTokens': params.get('maxOutputTokens') or active.model_limits['maxOutputTokens']}
         return active, payload
 
@@ -135,9 +153,15 @@ class ProviderModels(OmlxBridge):
         effort = payload.get('reasoning_effort') or (reasoning.get('effort') if isinstance(reasoning, dict) else None)
         if effort in active.native_model_config['optionSpecs']['reasoningLevel']['values']:
             values['reasoningLevel'] = effort
+        # The kernel and provider can use mutually exclusive names for the
+        # same limit. Let the original provider map choose the wire field.
+        outgoing = payload
+        if active.model_api_type == 'openai-chat-completions':
+            outgoing = {k: v for k, v in payload.items()
+                        if k not in ('max_tokens', 'max_completion_tokens', 'max_output_tokens', 'reasoning_effort')}
         return provider_worker(self.owner).provider_call('mapRequest', {
             'specs': active.native_model_config['optionSpecs'],
-            'values': values, 'body': payload})
+            'values': values, 'body': outgoing})
 
     def stream(self, request_id, active, payload):
         # The text-only port is separate from native agent loops and never

@@ -44,7 +44,8 @@ def host(pipe, original):
         credentials, sid = pipe.recv()
         with ExitStack() as resources:
             root = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix='natsum-pair-'))).resolve()
-            binary = Path(os.environ.get('NATSUM_CHISEL_BINARY', ROOT/'runtime/deps/chisel/chisel'))
+            from host_platform import node_executable
+            binary = Path(node_executable())
             link = resources.enter_context(interruptible_link(root, binary) if original else nullcontext())
             desktop, _, binding, name, work = resources.enter_context(owned_host(root))
 

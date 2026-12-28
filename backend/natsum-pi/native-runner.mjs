@@ -6,7 +6,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {projectTrust} from './project-trust.mjs';
-import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,tool,question,mcpServers} from '../native-runtime.mjs';
+import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,tool,question,mcpServers,knowledgeReads} from '../native-runtime.mjs';
 const candidates=[process.env.NATSUM_PI_CLI,fileURLToPath(new URL('./node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js',import.meta.url)),fileURLToPath(new URL('./node_modules/@earendil-works/pi-coding-agent/dist/cli.js',import.meta.url)),fileURLToPath(new URL('../../../../toolchains/node-tools/pi/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',import.meta.url))].filter(Boolean);
 let child,command,resolveEnd,rejectEnd,failure,compactionIssue,usageSequence=0,turnOwner,steerOwner,trust;
 let actorPermission;
@@ -104,7 +104,7 @@ try{
  const guidance=[instructions(data),confinedWindows&&
    'On this Windows workspace the bash tool runs non-interactive Windows PowerShell without profiles. Use PowerShell syntax and the dedicated file tools.'].filter(Boolean).join('\n');
  if(guidance)args.push('--append-system-prompt',guidance);
- if(permission==='read-only'&&!manual)args.push('--tools','read,grep,find,ls,web_search,web_fetch');
+ if(permission==='read-only'&&!manual)args.push('--tools',['read','grep','find','ls','web_search','web_fetch',...knowledgeReads.map(t=>'mcp__natsum_host__'+t)].join(','));
  else if(process.env.NATSUM_FILE_TOOLS_ONLY==='1')args.push('--tools','+edit,+write,-bash');
  // Pi 会从历史声明恢复工具集。移除只读白名单不会自动恢复写入工具。
  // 用原生增量选项补回内置工具，保留插件和 MCP 的动态注册。

@@ -1,3 +1,4 @@
+import { retrieve as localRetrieve } from './retrieval-client.mjs';
 // dsh 内核原生免钥搜索 provider：复用 pi-web 内已评审的 DSH 搜索引擎
 // （DuckDuckGo/Bing/So 多引擎，见 backend/natsum-mcp/pi-web/dsh/），注册进
 // ctx.web 后由 dsh-tool-web 的 web_search 直接使用，不再依赖 natsum_web MCP 服务。
@@ -32,7 +33,7 @@ function apply(ctx, config) {
     ready: async () => true,
     search: async (request, signal) => {
       const limit = Math.max(1, Math.min(10, request.maxResults ?? limits.maxResults ?? 8))
-      const result = await search(String(request.query ?? ''), signal, {
+      const result = (await localRetrieve(String(request.query ?? ''),limit,signal,limits)) ?? await search(String(request.query ?? ''), signal, {
         limit,
         timeoutMs: 12000,
         softMs: 4500,

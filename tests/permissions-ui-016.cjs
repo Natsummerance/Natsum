@@ -252,7 +252,7 @@ async function main(){
       await page.evaluate(()=>window.dispatchEvent(new CustomEvent('natsum:open-settings',
         {detail:'agentBehavior',cancelable:true})))
       await page.getByTestId('natsum-default-permission').click()
-      await page.getByRole('option',{name:'完全访问'}).last().click()
+      await page.getByRole('option',{name:labels['danger-full-access']}).last().click()
       const confirm=page.getByTestId('yolo-confirmation-confirm')
       await confirm.waitFor()
       assert(await confirm.isDisabled())

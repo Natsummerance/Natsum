@@ -119,6 +119,6 @@ test('Natsum Electron keeps native inline update UI and truthful labels, no dead
  for(const lang of ['zh-CN','en-US','es-ES','hi-IN','id-ID','ja-JP','ko-KR','pt-BR','ru-RU','tr-TR']){
   const locale=await transform('ui/src/i18n/locales/'+lang+'.ts');
   assert.match(locale,/export default \{\.\.\./);
-  if(lang==='zh-CN')assert.match(locale,/"updateDialog.restartToUpdate":"显示安装包"/);
+  if(lang==='zh-CN')assert.match(locale,/"updateDialog.restartToUpdate":"安装更新"/);
  }
 });

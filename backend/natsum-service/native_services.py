@@ -311,6 +311,8 @@ class NativeServices:
             active.mode_revision=task.get('modeRevision')
             active.runtime_context['operation']=operation
             active.runtime_context['teamEnabled']=task.get('teamEnabled',False)
+            from knowledge.tools import prepare as prepare_knowledge
+            prepare_knowledge(active,'')
             if 'projectId' in params:active.runtime_context['projectId']=params['projectId']
             if imported is not None:active.runtime_context['importedHistory']=imported
             effective_cwd=cwd or self.sessions.get(sid,{}).get('cwd')
@@ -1562,6 +1564,8 @@ class NativeServices:
         _request_id,active,payload,selection=self._prepare(params,sid,bridge,executor,request_id=request_id,operation='turn')
         if goal_followup:self._goal_followup(sid,active)
         if policy:active.input_intent=policy
+        if getattr(active,'knowledge_lock',None) is not None:
+            active.knowledge_query=turn['text'] if method=='sendPrompt' and not host_source and not policy.get('backgroundDispatch') else ''
         if (method=='sendPrompt' and not host_source and not _remote_client.get() and not policy.get('backgroundDispatch')
                 and not content.lstrip().startswith('/')):
             from native_browser import browser_owner

@@ -1,5 +1,5 @@
 // Codex app-server owns native tools, sandbox approvals, persistent threads and compaction.
-import {manualApproval,spawnGuarded} from '../native-runtime.mjs';
+import {hostActions,knowledgeReads,manualApproval,spawnGuarded} from '../native-runtime.mjs';
 import {fileURLToPath} from 'node:url';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,tool,rpcProcess,mcpServers,waitForNativeIdle} from '../native-runtime.mjs';
 import {codexAgents,codexCommands,codexInput,goalRun,reviewTarget,steer} from './session-controls.mjs';
@@ -52,9 +52,9 @@ try{
  // prevent the Codex app-server's own sandbox from starting on macOS.
  if(runtime.permission==='workspace-write')config['sandbox_workspace_write.exclude_slash_tmp']=true;
  if(process.platform==='win32'&&!managed&&runtime.permission!=='danger-full-access')config['windows.sandbox']='unelevated';
- // 宿主按真实路径与完整差异逐次询问。仅对这一项免去 Codex 外层的
- // 第二次 MCP 确认，不改变同一服务下任何其他工具的审批策略。
- if(servers.natsum_host)config['mcp_servers.natsum_host.tools.request_file_change.approval_mode']='approve';
+ // Only the built-in host methods do their own per-turn approval.
+ if(servers.natsum_host)for(const name of ['request_file_change',...knowledgeReads,...hostActions])
+  config['mcp_servers.natsum_host.tools.'+name+'.approval_mode']='approve';
  const fallbackNames={workspace_list_files:'ListFiles',workspace_read_file:'Read',workspace_search_files:'Grep',
   workspace_write_file:'Write',workspace_edit_file:'Edit',workspace_make_directory:'MakeDirectory'};
  if(filesOnly){

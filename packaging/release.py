@@ -77,6 +77,9 @@ def stage(target, dest, core):
     for item in (core/'core.zip', core/'core.sha256', PKG/'desktop.py',
                  ROOT/'backend/natsum-service/host_platform.py'):
         copy_resource(item, resources/item.name)
+    if win:
+        copy_resource(PKG/'windows_locations.py', resources/'windows_locations.py')
+        copy_resource(ROOT/'backend/natsum-electron/windows-storage.mjs', app/'windows-storage.mjs')
     for icon_name in ('icon.png', 'icon_windows.png' if win else 'icon_512x512.png'):
         shutil.copy2(OUT/'Natsum.iconset/icon_512x512.png', resources/icon_name)
     if not win:
@@ -89,6 +92,12 @@ def stage(target, dest, core):
             'Exec=/opt/natsum/natsum %U\nIcon=natsum\nTerminal=false\n'
             'StartupNotify=true\nStartupWMClass=natsum\nCategories=Development;IDE;\n')
     return dest
+
+
+def owned_distribution(app):
+    # Never claim a user's project or data folder when installing an update.
+    files=sorted(p.relative_to(app).as_posix() for p in app.rglob('*'))
+    (app/'resources/distribution.json').write_text(json.dumps({'version':VERSION,'files':files}))
 
 
 def tar_tree(directory, out, *, prefix='.', installed=False):
@@ -134,7 +143,9 @@ def linux(work, core, outputs):
         launch = app/'natsum.desktop'
         desktop = launch.read_bytes()
         launch.unlink()
+        owned_distribution(app)
         tar_tree(app, portable, prefix='Natsum')
+        (app/'resources/distribution.json').unlink()
         launch.write_bytes(desktop)
         marker.unlink()
         portable.replace(RELEASE/portable.name)
@@ -185,6 +196,7 @@ def windows(work, core, wine):
         '--set-version-string', 'CompanyName', 'Natsummerance',
         '--set-file-version', VERSION+'.'+BUILD, '--set-product-version', VERSION,
         cwd=app)
+    owned_distribution(app)
     size = sum(p.stat().st_size for p in app.rglob('*') if p.is_file()) // 1024
     compiler = nsis / {'darwin':'mac/makensis', 'linux':'linux/makensis', 'win32':'Bin/makensis.exe'}[sys.platform]
     package = work / (PRODUCT+'Windows-x64-Setup.exe')

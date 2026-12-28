@@ -24,6 +24,7 @@ import {
 } from "@gloom/shared/test-ids";
 import { useState, useCallback, useEffect, useContext } from "react";
 import {NatsumIntegration} from "@/NatsumIntegration.js";
+import { DesktopStorageRows } from "@/settings/DesktopStorageRows.js";
 import type { IPlatformService } from "@gloom/shared";
 import {
   TID_SETTINGS_LOCALE_SELECT_ITEM,
@@ -763,6 +764,7 @@ export function GeneralSectionContent({
         ) : null}
       </SettingsGroupCard>
 
+      {natsum?.desktopStorage && <DesktopStorageRows storage={natsum.desktopStorage} />}
       {!natsum && <SettingsGroupCard>
         <SettingsRow
           searchId="settings.dataBaseDir"

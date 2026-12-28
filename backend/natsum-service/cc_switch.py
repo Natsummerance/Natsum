@@ -128,9 +128,9 @@ def _write(data_root, state: dict) -> None:
 
 
 def _providers(kernel: str, state: dict) -> list[dict]:
-    official = "Anthropic 官方（CLI 登录 / ANTHROPIC_API_KEY）" if kernel == "claude" \
-        else "OpenAI 官方（ChatGPT 登录 / OPENAI_API_KEY）"
-    rows = [{"id": DEFAULT_PROVIDER, "name": "DeekSuck · oMLX 本机中转", "kind": "builtin-relay"},
+    official = "Anthropic 官方" if kernel == "claude" \
+        else "OpenAI 官方"
+    rows = [{"id": DEFAULT_PROVIDER, "name": "跟随当前模型", "kind": "builtin-relay"},
             {"id": OFFICIAL_PROVIDER, "name": official, "kind": "builtin-official"}]
     for entry in state["custom"][kernel]:
         rows.append({"id": entry["id"], "name": entry["name"], "kind": "custom", "baseUrl": entry["baseUrl"]})

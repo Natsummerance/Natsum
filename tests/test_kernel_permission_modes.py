@@ -20,9 +20,11 @@ import test_native_services as services
 class KernelPermissionModes(unittest.TestCase):
     def prepare(self,kernel,**runtime):
         from native_sandbox import workspace_command
-        f=interactions.NativeInteractionTests.prepare(self,kernel,**runtime)
         ipc=tempfile.TemporaryDirectory(prefix='natsum-native-',dir=None if sys.platform=='win32' else '/tmp')
+        # Release the fixture (including the CLI's file watchers and mock
+        # server) before removing its TMPDIR. Cleanups run in reverse order.
         self.addCleanup(ipc.cleanup)
+        f=interactions.NativeInteractionTests.prepare(self,kernel,**runtime)
         f.native_env['TMPDIR']=ipc.name
         f.native_data['runtime']['ownerWorkspace']=str(f.root)
         if f.native_command[0]=='node':

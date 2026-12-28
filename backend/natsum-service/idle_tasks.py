@@ -77,7 +77,9 @@ class IdleTasks:
             require_native_plan(row['_executor'])
         sel=row.get('modelSelection')
         require(isinstance(sel,dict) and isinstance(sel.get('modelId'),str) and sel['modelId'].strip())
-        require(sel.get('providerId') in ('oMLX','DeekSuck'),'请选择 oMLX 或 DeekSuck 模型')
+        from model_services import registered_model
+        require(registered_model(self.runs.server.omlx, sel.get('providerId'), sel['modelId'],
+                                 remote=row.get('_remote', False)), '请选择可用的模型')
         if sel['providerId']=='DeekSuck':
             require(row['_owner'] is not None,'请登录 DeekSuck 后再提交')
         options=sel.get('options') or {}

@@ -61,7 +61,7 @@ async function unusedPort(){return new Promise((resolve,reject)=>{const server=c
 
 export async function acquireNatsumSourceOwner({serverRoot,env=process.env}={}){
  const state=resolve(env.NATSUM_SOURCE_STATE_DIR??join(serverRoot,'natsum-data'));
- const desktop=process.platform==='darwin'?join(homedir(),'Library/Application Support/Natsum'):join(env.XDG_DATA_HOME??join(homedir(),'.local/share'),'Natsum');
+ const desktop=join(homedir(),'.natsum');
  const files=env.NATSUM_SOURCE_OWNER_FILE?[resolve(env.NATSUM_SOURCE_OWNER_FILE)]:[join(state,'features/source-owner.json'),join(desktop,'features/source-owner.json')];
  const explicit=env.NATSUM_SOURCE_UPSTREAM?origin(env.NATSUM_SOURCE_UPSTREAM):undefined;
  if(explicit&&env.NATSUM_LOCAL_CAPABILITY){

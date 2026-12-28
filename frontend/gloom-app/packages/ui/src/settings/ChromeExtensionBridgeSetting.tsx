@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import { CheckIcon, LoaderCircle } from "lucide-react";
 import {
   BROWSER_USE_DEFAULT_BROWSER_NAMES,
@@ -42,11 +43,36 @@ export function DefaultBrowserSettings() {
   const { settings, update } = useSettings({ services: useBaseWorkspaceServices() });
   const [saving, setSaving] = useState(false);
   const label = intl.formatMessage({ id: "settings.browser.otherBrowser.defaultBrowser" });
-  const value = settings?.browserUseDefaultBrowser ?? DEFAULT_BROWSER_USE_DEFAULT_BROWSER;
+  const builtIn = Boolean(useContext(NatsumIntegration)?.browserResearch);
+  const platform = usePlatform();
+  const [linked, setLinked] = useState<ChromeExtensionBridgeStatus["browsers"]>([]);
+  useEffect(() => {
+    if (!builtIn || !platform.getChromeExtensionBridgeStatus) return;
+    let active = true;
+    const accept = (state: ChromeExtensionBridgeStatus) => {
+      if (active) setLinked(state.browsers);
+    };
+    void platform.getChromeExtensionBridgeStatus().then(accept, () => undefined);
+    const unsubscribe = platform.onChromeExtensionBridgeStatusChanged?.(accept);
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [builtIn, platform]);
+
+  const options = browserUseDefaultBrowserSchema.options.filter((key) => {
+    if (!builtIn || key === "iab") return true;
+    const exact = linked.filter((entry) => entry.name === BROWSER_USE_DEFAULT_BROWSER_NAMES[key]);
+    return key === "chrome" && !exact.length
+      ? linked.filter((entry) => entry.name === "Chromium").length === 1
+      : exact.length === 1;
+  });
+  const preferred = settings?.browserUseDefaultBrowser ?? DEFAULT_BROWSER_USE_DEFAULT_BROWSER;
+  const value = options.includes(preferred) ? preferred : "iab";
 
   const handleValueChange = async (rawValue: string) => {
     const parsed = browserUseDefaultBrowserSchema.safeParse(rawValue);
-    if (!parsed.success || parsed.data === value) return;
+    if (!parsed.success || parsed.data === preferred) return;
     setSaving(true);
     try {
       await update({ browserUseDefaultBrowser: parsed.data });
@@ -63,38 +89,48 @@ export function DefaultBrowserSettings() {
       <SettingsRow
         searchId="settings.browser.otherBrowser.defaultBrowser"
         label={label}
-        description={intl.formatMessage({
-          id: "settings.browser.otherBrowser.defaultBrowserDescription",
-        })}
+        description={
+          builtIn
+            ? undefined
+            : intl.formatMessage({
+                id: "settings.browser.otherBrowser.defaultBrowserDescription",
+              })
+        }
         control={
-          <Select
-            value={value}
-            disabled={saving || !settings}
-            onValueChange={(next) => void handleValueChange(next)}
-          >
-            <SelectTrigger
-              size="lg"
-              className="w-full min-w-0 justify-between"
-              aria-label={label}
-              data-testid={TID_SETTINGS_BROWSER_DEFAULT_BROWSER_TRIGGER}
+          builtIn && options.length === 1 ? (
+            <span className="text-ui-base text-muted-foreground">
+              {intl.formatMessage({ id: "settings.browser.otherBrowser.option.iab" })}
+            </span>
+          ) : (
+            <Select
+              value={value}
+              disabled={saving || !settings}
+              onValueChange={(next) => void handleValueChange(next)}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="end" sideOffset={4}>
-              {browserUseDefaultBrowserSchema.options.map((browser) => (
-                <SelectItem
-                  key={browser}
-                  value={browser}
-                  data-testid={testId(TID_SETTINGS_BROWSER_DEFAULT_BROWSER_ITEM, browser)}
-                >
-                  {intl.formatMessage({ id: `settings.browser.otherBrowser.option.${browser}` })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                size="lg"
+                className="w-full min-w-0 justify-between"
+                aria-label={label}
+                data-testid={TID_SETTINGS_BROWSER_DEFAULT_BROWSER_TRIGGER}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="end" sideOffset={4}>
+                {options.map((browser) => (
+                  <SelectItem
+                    key={browser}
+                    value={browser}
+                    data-testid={testId(TID_SETTINGS_BROWSER_DEFAULT_BROWSER_ITEM, browser)}
+                  >
+                    {intl.formatMessage({ id: `settings.browser.otherBrowser.option.${browser}` })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
         }
       />
-      {value === "iab" ? null : <ExtensionBrowserConnectionRow browser={value} />}
+      {builtIn || value === "iab" ? null : <ExtensionBrowserConnectionRow browser={value} />}
     </>
   );
 }
@@ -167,7 +203,12 @@ function ExtensionBrowserConnectionRow({ browser }: { browser: BrowserUseExtensi
     id: `settings.browser.otherBrowser.option.${browser}`,
   });
   const browserName = BROWSER_USE_DEFAULT_BROWSER_NAMES[browser];
-  const connected = status?.browsers.some((item) => item.name === browserName) === true;
+  const exact = status?.browsers.filter((item) => item.name === browserName) ?? [];
+  const compatible =
+    browser === "chrome" && !exact.length
+      ? (status?.browsers.filter((item) => item.name === "Chromium") ?? [])
+      : exact;
+  const connected = compatible.length === 1;
   // 不包外层元素：SettingsRow 靠 first:border-t-0 画行间分隔线，包一层会让它变成首行而丢掉上边框。
   const label = (
     <span data-testid={testId(TID_SETTINGS_BROWSER_EXTENSION_ROW, browser)}>

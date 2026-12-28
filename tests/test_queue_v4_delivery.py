@@ -76,7 +76,9 @@ class Delivery(unittest.TestCase):
         self.command('setFollowupMode',mode='guide')
         self.accept('follow-up','queue',requestedDelivery='queue',conversationQuotes=[{'text':'proof-quote'}])
         self.assertEqual(self.send('follow-up')['status'],'duplicate')
-        self.accept('direction','guide' if steer else 'queue',requestedDelivery='guide',planEnabled=False,mode='build')
+        # The composer maps workspace-write to guarded. "build" is the
+        # read-only ceiling and must queue instead of steering a writer.
+        self.accept('direction','guide' if steer else 'queue',requestedDelivery='guide',planEnabled=False,mode='guarded')
         pending=self.runs('snapshot')['queue']
         self.assertEqual(pending['followupMode'],'guide')
         self.assertEqual(len(pending['items']),1 if steer else 2)
@@ -93,6 +95,16 @@ class Delivery(unittest.TestCase):
         else:self.wait('direction')
         self.assertTrue(any('proof-quote' in str(body) for _,body in self.model.calls))
         self.assertFalse(self.runs('snapshot')['queue']['items'])
+
+    def test_narrower_permission_cannot_steer_a_writer(self):
+        self.kernel='pi'
+        self.start()
+        self.accept('readonly','queue',requestedDelivery='guide',mode='build')
+        item,=self.runs('snapshot')['queue']['items']
+        self.assertEqual(item['steer']['state'],'fellBack')
+        self.release.set()
+        self.wait('main')
+        self.assertEqual(self.wait('readonly')['permission'],'read-only')
 
     def test_pi(self):self.check_busy('pi')
     def test_zcode(self):self.check_busy('zcode')
@@ -387,7 +399,10 @@ class Delivery(unittest.TestCase):
             self.assertEqual(self.send('blocked',**body)['reasonCode'],'heldQueueDispositionRequired')
             body.update(heldQueueDisposition='clearQueueAndSend',expectedHeldQueueItemIds=[key])
         else:self.start(mobile=initial_mobile)
-        def observe(_):
+        def observe(body):
+            # ZCode performs auxiliary title/goal inference before a queued
+            # run is admitted. Wait for the actual agent tool-bearing turn.
+            if not body.get('tools'):return
             started.set()
             release.wait(30)
         self.model.tool_selector=observe

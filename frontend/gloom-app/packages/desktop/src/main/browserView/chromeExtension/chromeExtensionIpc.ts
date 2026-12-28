@@ -23,6 +23,13 @@ const EXTENSION_INSTALL_DIR = "browser-extension";
 
 /** 生产走 extraResources；dev 走 checkout 里的扩展源码目录（import.meta.dirname 是打包后的 out/main）。 */
 function resolveBundledChromeExtensionDirectory(): string {
+  if (process.env.NATSUM_ELECTRON_OWNER_FILE || process.env.NATSUM_ELECTRON_OWNER_FIXTURE) {
+    return join(
+      import.meta.dirname,
+      "../../../../frontend/gloom-app/packages/desktop/resources",
+      EXTENSION_RESOURCE_DIR,
+    );
+  }
   return app.isPackaged
     ? join(process.resourcesPath, EXTENSION_RESOURCE_DIR)
     : join(import.meta.dirname, "..", "..", "resources", EXTENSION_RESOURCE_DIR);

@@ -13,7 +13,9 @@ const windows = process.platform==='win32'
 const appPython = join(dirname(process.execPath),'..','python',windows?'python.exe':'bin/python3.13')
 const python = [appPython,process.env.NATSUM_PYTHON,bundledPython].find(p=>p&&isAbsolute(p)&&existsSync(p))
   ?? (windows?'python.exe':'/usr/bin/python3')
-const helperEnv = {PATH: windows?join(process.env.SystemRoot||'C:\\Windows','System32'):'/usr/bin:/bin',LC_ALL:'C'}
+// The Python workspace service resolves the local MCP host at import time.
+// Inherit this exact runtime without extending the workflow's restricted PATH.
+const helperEnv = {NATSUM_NODE:process.execPath,PATH: windows?join(process.env.SystemRoot||'C:\\Windows','System32'):'/usr/bin:/bin',LC_ALL:'C'}
 for (const key of ['NATSUM_GIT', 'GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR',
     ...(windows?['SYSTEMROOT','WINDIR','COMSPEC','TEMP','TMP','SYSTEMDRIVE','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS']:[])])
   if(process.env[key]) helperEnv[key]=process.env[key]

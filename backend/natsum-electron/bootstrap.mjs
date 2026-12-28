@@ -4,6 +4,7 @@ import {app,session} from 'electron';
 import {access,mkdir,readFile} from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
+import {homedir} from 'node:os';
 import {connectNatsumElectronOwner,natsumElectronOwnerFromEnvironment} from './owner-transport.mjs';
 import {installSourceDependencyResolution} from './dependency-resolution.mjs';
 import {bundledGitEnvironment} from './host-platform.mjs';
@@ -24,7 +25,7 @@ else{
  else{
   const {acquireNatsumSourceOwner}=await import('../natsum-source-server/owner-runtime.mjs');
   managedOwner=await acquireNatsumSourceOwner({serverRoot:state,env:{...process.env,NATSUM_SOURCE_STATE_DIR:state}});
-  for(const file of [join(state,'features/source-owner.json'),join(app.getPath('appData'),'Natsum/features/source-owner.json')]){
+  for(const file of [join(state,'features/source-owner.json'),join(homedir(),'.natsum/features/source-owner.json')]){
    try{await access(file);}catch{continue;}
    const selected=await connectNatsumElectronOwner(file);
    if(selected.context.ownerPid===managedOwner.ownerPid&&selected.context.origin===managedOwner.origin){owner=selected;break;}

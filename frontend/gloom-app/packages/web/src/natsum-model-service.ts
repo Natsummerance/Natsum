@@ -11,6 +11,7 @@ export interface NatsumModel {
   id: string;
   name: string;
   provider: string;
+  providerName?: string;
   efforts: string[];
   defaultEffort?: string | null;
   loaded: boolean;
@@ -67,7 +68,7 @@ export function createNatsumModelService(initialModels: readonly NatsumModel[]) 
   }
   function providers() {
     return [...new Set(models.map((model) => model.provider))].map((providerId) => ({
-      providerId, providerName: providerId,
+      providerId, providerName: models.find((model) => model.provider === providerId)?.providerName || providerId,
       // 这是 Natsum 的 UI 标记，不声明模型实际使用哪种 API 格式。
       config: { api: { type: "natsum" } },
       models: models.filter((model) => model.provider === providerId).map((model) => ({

@@ -110,6 +110,47 @@ try{
     print('DSH converted one DOCX page to PDF in a private workspace', len(data), flush=True)
 
 
+def small_pdf():
+    stream = b'BT /F1 16 Tf 32 185 Td (Beacon Tulip 31415) Tj ET\n'
+    entries = [b'<< /Type /Catalog /Pages 2 0 R >>',
+               b'<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+               b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+               b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+               b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'endstream']
+    data = b'%PDF-1.4\n'
+    offsets = []
+    for num, entry in enumerate(entries, 1):
+        offsets.append(b'%010d 00000 n \n' % len(data))
+        data += b'%d 0 obj\n' % num + entry + b'\nendobj\n'
+    return data + b'xref\n0 6\n0000000000 65535 f \n' + b''.join(offsets) + (
+        b'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % len(data))
+
+
+def verify_shelf(origin):
+    import base64
+    def shelf(op, **kwargs):
+        return call(origin, 'natsum/knowledge', dict(op=op, **kwargs))
+    book = shelf('create', name='本机验收')['id']
+    source = shelf('note', book=book, name='航海', text='第一章 星盘\n船长从灯塔带回了三枚黄铜螺钉。')
+    shelf('note', book=book, name='插曲', text='雪后，猫睡在壁炉旁。')
+    first = shelf('search', book=book, query='黄铜螺钉')['items'][0]
+    assert '三枚' in first['body']
+    assert '三枚' in str(shelf('read', source=source['id'], seq=0))
+    raw = small_pdf()
+    upload=shelf('beginUpload',book=book,name='手册.pdf',size=len(raw))['upload']
+    shelf('appendUpload',upload=upload,offset=0,data=base64.b64encode(raw).decode())
+    job=shelf('endUpload',upload=upload)['job']
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        receipt=shelf('job',job=job)
+        if receipt['state'] not in ('waiting','running'):break
+        time.sleep(.25)
+    assert receipt['state']=='completed',receipt
+    assert '31415' in shelf('search',book=book,query='Beacon Tulip')['items'][0]['body']
+    assert not shelf('browser')['enabled']
+    print('Local knowledge: Chinese notes, PDF ingestion, retrieval and source read passed',flush=True)
+
+
 def check(resources, root, prepared_host=None):
     home = root / 'desktop-user'
     project = home / '工程 空间'
@@ -176,7 +217,12 @@ def check(resources, root, prepared_host=None):
         assert call(origin, 'files/read-text', {'path':'换行.txt'})['content'] == '保留换行\r\n'
         runtime = call(origin, 'natsum/gloom', {'service':'runtime','method':'describe','args':[]})
         assert runtime
-        receipt = json.loads((data/'features/source-owner.json').read_bytes())
+        verify_shelf(origin)
+        if WINDOWS and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted':
+            print(run_checked([python, '-I', '-B', '-X', 'utf8',
+                Path(__file__).with_name('live_computer_control.py'), code], dict(env, GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS']),
+                timeout=90, cwd=code).strip())
+        receipt = json.loads((home/'.natsum/features/source-owner.json').read_bytes())
         assert receipt['ownerPid'] == launch['pid']
         token = receipt['capability']
         owner = call(origin, 'natsum/sourceApiControl', {'method':'status'}, token)

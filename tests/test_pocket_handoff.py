@@ -19,9 +19,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT.parent / 'deeksuck'
 CORE = ROOT / 'runtime/deps/new-api/new-api'
-CHISEL = ROOT / 'runtime/deps/chisel/chisel'
-if not (SITE / 'backend/server.py').is_file() or not CORE.is_file() or not CHISEL.is_file():
-    raise unittest.SkipTest('Needs the local DeekSuck checkout and packaged New API / Chisel')
+if not (SITE / 'backend/server.py').is_file() or not CORE.is_file():
+    raise unittest.SkipTest('Needs the local DeekSuck checkout and packaged New API')
 sys.path[:0] = [str(ROOT / 'backend/natsum-service'), str(SITE)]
 try:
     import httpx
@@ -52,7 +51,7 @@ class SameDesktopHandoff(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, {
             'NATSUM_DATA_ROOT': str(root), 'NATSUM_SERVICES_CONFIG': str(root / 'only-this-check.json'),
             'NATSUM_DEEKSUCK_URL': origin, 'DEEKSUCK_NATSUM_UPSTREAM': local,
-            'NATSUM_CHISEL_BINARY': str(CHISEL), 'DEEKSUCK_CHISEL_BINARY': str(CHISEL),
+            'NATSUM_CHISEL_BINARY': str(root/'no-chisel.exe'), 'DEEKSUCK_CHISEL_BINARY': str(root/'missing'),
         }))
         self.enterContext(patch.object(core, 'managed_core_port', core_port))
         env = dict(PATH=os.environ['PATH'], HOME=str(root), PORT=str(core_port),
@@ -110,7 +109,14 @@ class SameDesktopHandoff(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(workspace.close)
         catalog = SimpleNamespace(models=lambda: [dict(provider='DeekSuck', id='fixture')],
                                   finish=lambda *_: None)
-        host = Server(desktop_port, workspace, local, deeksuck=bridge, omlx=catalog)
+        project=Path(os.environ.get('NATSUM_PROJECT_DIST',ROOT/'frontend/gloom-app/natsum-web-dist'))
+        if not (project/'natsum.html').is_file():
+            project=root/'web'
+            project.mkdir()
+            (project/'natsum.html').write_text('<html><head><title>Natsum</title></head><body></body></html>')
+        frontend=Workspace(str(project.resolve()))
+        self.addCleanup(frontend.close)
+        host = Server(desktop_port, workspace, local, deeksuck=bridge, omlx=catalog,frontend=frontend)
         host.data_root = root / 'desktop'
         host.history = History(str(root / 'history.sqlite'), workspace.root, None)
         self.addCleanup(host.history.close)
@@ -162,6 +168,7 @@ class SameDesktopHandoff(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.06)
         self.assertEqual(state['owner']['id'], user['id'])
         with self.binding.lock:
+            self.assertEqual(self.binding.registration[2]['transport'],'natsum-pocket-v1')
             receipt = self.binding.registration[2]['auth']
         self.assertTrue(bool(self.binding.authorize(receipt)))
         return state['pocketUrl'], receipt
@@ -201,6 +208,32 @@ class SameDesktopHandoff(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mode['permissions']['currentValue'], permission)
         info = await self.desktop.post('/natsum-files/v1/workspace/info', json={})
         self.assertEqual(info.json()['value']['root'], str(self.work))
+
+    async def test_no_external_runtime_and_full_reconnect(self):
+        await self.login_phone(0)
+        mount, receipt = await self.attach(0)
+        device=mount.split('/')[-2]
+        await self.portal(0,mount,connected=True)
+        await self.control(0,mount,'read-only')
+        self.assertFalse(self.relay.channels)
+        self.assertIn("revision", self.binding.registration[2])
+        stale=await self.phones[0].post('/api/harness/devices/'+device+'/disable',json={'revision':'older'})
+        self.assertEqual(stale.status_code,409)
+        self.assertTrue(self.relay.row(device)['enabled'])
+        # Trigger an actual WebSocket service restart while both application
+        # and site sessions remain alive. No desktop re-login.
+        original=self.relay.links[device]
+        await original.shutdown(1012)
+        async with asyncio.timeout(16):
+            while self.relay.links.get(device) in (None,original) or not await self.relay.probe(self.relay.row(device)):
+                await asyncio.sleep(.12)
+        await self.portal(0,mount,connected=True)
+        self.assertTrue(self.binding.authorize(receipt))
+        await self.control(0,mount,'workspace-write')
+        await self.verify_desktop('workspace-write')
+        page=await self.phones[0].get(mount,headers={'Accept':'text/html'})
+        self.assertEqual(page.status_code,200)
+        self.assertIn('Natsum',page.text)
 
     async def test_local_workspace_survives_owner_and_phone_changes(self):
         first, second = await self.login_phone(0), await self.login_phone(1)

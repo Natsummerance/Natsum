@@ -1,0 +1,78 @@
+{
+  "version": "16.0.4",
+  "release": "https://dist.torproject.org/torbrowser/16.0.4/",
+  "signer": "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290",
+  "sums": "da542994efdd74d39980779220e6f1d3d517fcc4116499dde3ad0e4295fd1250",
+  "platforms": {
+    "darwin-arm64": {
+      "file": "tor-expert-bundle-macos-aarch64-16.0.4.tar.gz",
+      "sha256": "cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8",
+      "size": 19130658,
+      "files": {
+        "data/geoip": "7a86edc26ee017a58775a5370b0d27274203288c860134aae23b7fc6ca35801b",
+        "data/geoip6": "f0ebeade3ff4859d5508654417be7dfd6e93c6570f9aa491399a95c46199e263",
+        "data/torrc-defaults": "e7fdcda67a170913bf8e4b709c50217e0288d34b6e7e72dcab5ade4a8c50b39e",
+        "docs/conjure.txt": "0522541e3505d6669334f6eb488d4fde9c4af2234daec13170a0cf4d46d99e92",
+        "docs/libevent.txt": "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670",
+        "docs/lyrebird.txt": "e54f77597f984c572d899f998dba2dd28a16c387f968f35454c804eeca8406f2",
+        "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+        "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
+        "tor/libevent-2.1.7.dylib": "d51339ae695865b911c56c6d4da9a4084a74c9484c856c4fa5c22440ba82e0b9",
+        "tor/tor": "980c40538b7fcb3f1ae7e491d018044f477226763f95a43476e947097259dc4b"
+      }
+    },
+    "darwin-x64": {
+      "file": "tor-expert-bundle-macos-x86_64-16.0.4.tar.gz",
+      "sha256": "ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0",
+      "size": 19676711,
+      "files": {
+        "data/geoip": "7a86edc26ee017a58775a5370b0d27274203288c860134aae23b7fc6ca35801b",
+        "data/geoip6": "f0ebeade3ff4859d5508654417be7dfd6e93c6570f9aa491399a95c46199e263",
+        "data/torrc-defaults": "e7fdcda67a170913bf8e4b709c50217e0288d34b6e7e72dcab5ade4a8c50b39e",
+        "docs/conjure.txt": "0522541e3505d6669334f6eb488d4fde9c4af2234daec13170a0cf4d46d99e92",
+        "docs/libevent.txt": "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670",
+        "docs/lyrebird.txt": "e54f77597f984c572d899f998dba2dd28a16c387f968f35454c804eeca8406f2",
+        "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+        "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
+        "tor/libevent-2.1.7.dylib": "25646a77c3f71f62f7cc3756320e6f7c3cc48174d5763b11ba03148daaae81e9",
+        "tor/tor": "6feecbe49c5c5f1af57995a56dfa3c2981f0c9e5006b59f92b42ac475ec7fdaf"
+      }
+    },
+    "win32-x64": {
+      "file": "tor-expert-bundle-windows-x86_64-16.0.4.tar.gz",
+      "sha256": "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9",
+      "size": 23887396,
+      "files": {
+        "data/geoip": "7a86edc26ee017a58775a5370b0d27274203288c860134aae23b7fc6ca35801b",
+        "data/geoip6": "f0ebeade3ff4859d5508654417be7dfd6e93c6570f9aa491399a95c46199e263",
+        "data/torrc-defaults": "0f5205266ccb37da3d8d6a4f5c52862e42dac9f1dc2650be60cad523fa6ee964",
+        "docs/conjure.txt": "0522541e3505d6669334f6eb488d4fde9c4af2234daec13170a0cf4d46d99e92",
+        "docs/libevent.txt": "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670",
+        "docs/lyrebird.txt": "93cc0affdffdaed8abca7e19b74fe31c3268d8117ddc45506872a300f77d166b",
+        "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+        "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
+        "docs/zlib.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+        "tor/tor.exe": "67a4e82af0ff88e04d0cda06d185ce9f140001f182d485295f6e0442925abf43"
+      }
+    },
+    "linux-x64": {
+      "file": "tor-expert-bundle-linux-x86_64-16.0.4.tar.gz",
+      "sha256": "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7",
+      "size": 33873831,
+      "files": {
+        "data/geoip": "7a86edc26ee017a58775a5370b0d27274203288c860134aae23b7fc6ca35801b",
+        "data/geoip6": "f0ebeade3ff4859d5508654417be7dfd6e93c6570f9aa491399a95c46199e263",
+        "data/torrc-defaults": "58cae4250134fb842582933c1348ce2b1068c3f2edccda77f3e376648a34d83d",
+        "docs/conjure.txt": "0522541e3505d6669334f6eb488d4fde9c4af2234daec13170a0cf4d46d99e92",
+        "docs/libevent.txt": "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670",
+        "docs/lyrebird.txt": "93cc0affdffdaed8abca7e19b74fe31c3268d8117ddc45506872a300f77d166b",
+        "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+        "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
+        "tor/libcrypto.so.3": "5aeabfdc44a25644ba8aa1fca1195eb8d1ee5620dd997071de96e1e7c8e60323",
+        "tor/libevent-2.1.so.7": "d252ad9c63de5ac276bdcf73f466ecf6ce0b390f33c3d241b6a32ea4e2f59ef6",
+        "tor/libssl.so.3": "174da9f11040f8458da324dd9f12bd5580ac74106300b3fb37ac40ac429c3bcb",
+        "tor/tor": "b552fc01a8d81f131b5f73cf3bbc88531fccc0af733ff5f18f309db7f688b742"
+      }
+    }
+  }
+}

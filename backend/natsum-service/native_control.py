@@ -185,7 +185,7 @@ class ZCodeControl:
             storage=profile/'review-storage'
             storage.mkdir(mode=0o700)
             env['ZCODE_STORAGE_DIR']=str(storage)
-        for key in ('TMPDIR', 'SSH_AUTH_SOCK', 'GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR', 'GIT_SSL_CAINFO',
+        for key in ('NATSUM_PLUGIN_ROOT', 'TMPDIR', 'SSH_AUTH_SOCK', 'GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR', 'GIT_SSL_CAINFO',
                     'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS'):
             if os.environ.get(key):
                 env[key] = os.environ[key]

@@ -80,7 +80,9 @@ async function prove() {
       const req=r.request()
       const body=api==='gloom'?req.postDataJSON():null
       const kind=[api,body?.service,body?.method].filter(k=>/^[a-zA-Z-]{1,35}$/.test(k??'')).join('.')
-      const key=kind+' '+r.status()
+      const resource=req.resourceType()
+      const asset=api.match(/^([A-Za-z.]{1,32})(?:-[A-Za-z0-9_-]{8,})?\.(js|css|woff2|ico|png|svg)$/)
+      const key=(kind||asset?.[1]||'other')+' '+resource+' '+r.status()
       if(responseKinds.size<25&&!responseKinds.has(key)){
         responseKinds.add(key)
         const elapsed=latency(req)
@@ -150,7 +152,13 @@ async function prove() {
       if(!await b.isVisible())break
       await b.tap()
     }
-    await editor(p).waitFor()
+    try{await editor(p).waitFor()}catch(error){
+      const status=await p.evaluate(()=>[document.readyState,document.scripts.length,
+        document.querySelectorAll('button').length,document.querySelectorAll('[contenteditable=true]').length,
+        document.body?.innerText?.length,Boolean(window.__NATSUM_POCKET__)].join(' '))
+      log('composer status '+status)
+      throw error
+    }
     log('only local read '+(i+1))
     const proof=await readProof(p,d)
     if(!proof.ok) {
@@ -229,7 +237,7 @@ async function prove() {
       const exited=await desktop(0,'exit')
       assert.equal(exited.permissions.effectiveValue,'workspace-write')
       await match(a,exited)
-      phase='original Chisel connection interrupted'
+      phase='original Pocket connection interrupted'
       assert(await desktop(0,'reconnect'))
       const restored=await desktop(0,'read-only')
       await match(a,restored)

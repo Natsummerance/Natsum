@@ -49,11 +49,14 @@ def identity(bridge, active, payload, *, freeze_route=False):
         "approvalPrompts": bool(context.get("approvalPrompts")),
         "manualApproval": bool(context.get("manualApproval")),
     }
-    if active.executor in ("loop", "dsh"):
-        # Loop 读取项目配置，DSH 会自主续跑目标。Pocket 与本机复用账本，
-        # 但常驻进程需要分别绑定实际来访者及其权限。
-        config["remoteClient"] = bool(getattr(active, "remote_client", False))
-    if active.executor in ("claude", "codex") and context.get("dataRoot"):
+    # All kernels share native ledgers, never a local MCP registry with Pocket.
+    config["remoteClient"] = bool(getattr(active, "remote_client", False))
+    config["knowledgeDisabled"] = bool(getattr(active, "knowledge_disabled", False))
+    config["computerControl"] = bool(getattr(active, "computer_control", False))
+    config["browserResearch"] = bool(getattr(active, "browser_research", False))
+    config["onionResearch"] = bool(getattr(active, "onion_enabled", False))
+    from provider_wire import uses_personal
+    if active.executor in ("claude", "codex") and context.get("dataRoot") and not uses_personal(active):
         # cc-switch 改变的是下次发送的目的地。保留原生账本，切换时重建进程；
         # 加入签名的只有目标摘要，不能把密钥放进可见的 runtime 和事件里。
         from cc_switch import route_snapshot

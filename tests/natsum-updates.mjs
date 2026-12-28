@@ -201,3 +201,48 @@ test('自动下载开关可用且完成不主动打开安装器',async t=>{
  assert.equal(host.states.at(-1).kind,'update-downloaded');assert.equal(host.opened.length,0);
  assert.deepEqual(host.results,[]);
 });
+
+test('Windows 更新在退出后交接，不打断当前任务，也不重复安装',async t=>{
+ const target=mirrorRelease(mirror('0.2.20'),scenarios[2][3]);
+ const {handoff}=await import('../backend/natsum-electron/install-update.mjs');
+ for(const type of ['idle','busy','auto','never','corrupt']){
+  const starts=[];
+  const installer={idle:async()=>type!=='busy'};
+  const dispatch=options=>handoff({...options,pid:2153,launch(command,args,options){
+   const proc=Object.assign(new EventEmitter(),{unref(){}});
+   starts.push({command,args,options});
+   queueMicrotask(()=>proc.emit('spawn'));
+   return proc;
+  }});
+  const host=await desktop(t,{platform:'win32',arch:'x64',installer,dispatch,check:async()=>target});
+  let quitCount=0;
+  host.app.quit=()=>quitCount++;
+  host.preferences.autoDownloadAndInstallUpdates=type==='auto';
+  await host.controller.check();
+  if(type!=='auto')await host.invoke('DownloadUpdate');
+  assert.equal(host.states.at(-1).kind,'update-downloaded');
+  await host.controller.manual(host.win);
+  assert.equal(host.results.at(-1)[1].kind,'ready');
+  if(type==='never'){assert.equal(await installer.plan(),undefined);continue}
+  if(type!=='auto')await host.invoke('QuitAndInstallUpdate');
+  await new Promise(resolve=>setImmediate(resolve));
+  const reopen=['idle','corrupt'].includes(type);
+  assert.equal(quitCount,Number(reopen));
+  assert.equal(starts.length,0);
+  const apply=await installer.plan();
+  const verified=await verifiedInstaller(host.root,target);
+  assert.ok(verified);
+  if(type==='corrupt'){
+   await writeFile(verified,Buffer.alloc(blob.length));
+   await assert.rejects(apply(),/changed/);
+   assert.equal(starts.length,0);
+   continue;
+  }
+  await apply();
+  assert.equal(starts.length,1);
+  assert.equal(starts[0].command,verified);
+  assert.deepEqual(starts[0].args,['/S','/NATSUM_UPDATE_PID=2153',...(reopen?['/NATSUM_REOPEN=1']:[])]);
+  assert.equal(starts[0].options.cwd,host.root);
+  assert.equal(starts[0].options.detached,true);
+ }
+});

@@ -316,7 +316,8 @@ class SavedRun:
     def submit(self,frame):
         from workflow_commands import actor_selection
         who=frame.get('persona') or {}
-        selected=actor_selection(self.selection,who.get('model') or self.row.get('subagentModel'))
+        selected=actor_selection(self.selection,who.get('model') or self.row.get('subagentModel'),
+                                 self.runs.server.omlx,remote=self.remote)
         actor=frame['actorId']
         history=self.actors.setdefault(actor,[dict(role='system',content=who['system'])] if who.get('system') else [])
         rid=uuid4().hex

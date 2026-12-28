@@ -86,12 +86,78 @@ export function getSearchPrimaryText(intl: IntlLike, input: unknown): string {
   return intl.formatMessage({ id: "chat.toolCall.search.find" });
 }
 
+const researchLabels = new Map([
+  ["knowledge_search", "检索知识库"],
+  ["knowledge_read", "查阅原文"],
+  ["knowledge_collect", "收集资料"],
+  ["browser_search", "查阅网页"],
+  ["web_research", "深度检索"],
+  ["onion_research", "Tor 检索"],
+]);
+
+function researchTitle(input: unknown) {
+  if (!isPlainRecord(input) || typeof input.natsumResearch !== "string") return;
+  const label = researchLabels.get(input.natsumResearch);
+  if (!label) return;
+  const target = [input.query, input.name, input.book, input.url].find(
+    (v): v is string => typeof v === "string" && v.length > 0 && !/^[a-f0-9]{24,32}$/.test(v),
+  );
+  return target ? label + " · " + target : label;
+}
+
+function researchDetails(output: unknown) {
+  if (typeof output !== "string") return null;
+  let result: unknown;
+  try {
+    result = JSON.parse(output);
+  } catch {
+    return null;
+  }
+  if (!isPlainRecord(result)) return null;
+  const rows = result.items ?? result.sources ?? result.links;
+  if (!Array.isArray(rows)) return null;
+  const items = rows.filter(isPlainRecord).slice(0, 16);
+  if (!items.length) return null;
+  return (
+    <div className="flex max-h-52 flex-col gap-1 overflow-y-auto px-2 py-1 select-text">
+      {items.map((item, index) => {
+        const title = [item.title, item.location].filter((x) => typeof x === "string").join(" · ");
+        const ref =
+          typeof item.ref === "string" && /^#natsum-source-[a-f0-9]{24}$/.test(item.ref)
+            ? item.ref
+            : typeof item.url === "string" &&
+                /^https?:\/\//.test(item.url) &&
+                !item.url.includes(".onion")
+              ? item.url
+              : null;
+        const body = item.excerpt ?? item.body;
+        return (
+          <div key={index} className="min-w-0 shrink-0 py-1">
+            {ref ? (
+              <a className="block truncate text-foreground hover:underline" href={ref}>
+                {title || ref}
+              </a>
+            ) : (
+              <div className="truncate">{title}</div>
+            )}
+            {typeof body === "string" && (
+              <div className="line-clamp-2 text-ui-sm text-foreground-subtle">{body}</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SearchToolCallBlock(context: ToolCallBlockRenderContext) {
   const { intl } = useGloomIntl();
+  const title = researchTitle(context.toolCallNode.toolCall.input);
   return (
     <SearchToolCallLayout
       {...context}
-      searchPrimaryText={getSearchPrimaryText(intl, context.toolCallNode.toolCall.input)}
+      {...(title ? { kindLabelOverride: "", titleOverride: title } : {})}
+      searchPrimaryText={title ?? getSearchPrimaryText(intl, context.toolCallNode.toolCall.input)}
     />
   );
 }
@@ -133,6 +199,10 @@ function SearchToolCallLayout(
   const { toolCallNode, isRunning, statusLabel, errorText } = context;
   const { toolCall } = toolCallNode;
   const { searchPrimaryText } = context;
+  const details = useMemo(
+    () => (researchTitle(toolCall.input) ? researchDetails(toolCall.output) : null),
+    [toolCall.input, toolCall.output],
+  );
   const primaryText = useMemo(
     () => <span className="truncate">{searchPrimaryText}</span>,
     [searchPrimaryText],
@@ -144,7 +214,7 @@ function SearchToolCallLayout(
         toolId={toolCall.toolId}
         icon={SEARCH_TOOL_ICON}
         showIcon={context.showIcon !== false}
-        canToggle={false}
+        canToggle={!!details}
         kindLabel={
           context.kindLabelOverride ??
           intl.formatMessage({
@@ -160,7 +230,7 @@ function SearchToolCallLayout(
         showFailureStatus={toolCall.status === "failed"}
         isRunning={isRunning}
         title={context.titleOverride ?? toolCall.title}
-        content={null}
+        content={details}
       />
       {!context.hideSnapshotNotice && (
         <ToolSnapshotFieldNotice

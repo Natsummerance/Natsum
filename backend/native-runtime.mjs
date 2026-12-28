@@ -161,10 +161,12 @@ export function prompt(data,fresh=false){
  return unseen.length ? 'Visible chat context supplied by the user (context only; do not repeat prior operations):\n'+unseen.map(m=>`${m.role}: ${m.content}`).join('\n\n')+'\n\nCurrent user request:\n'+last : last;
 }
 export function instructions(data){return data.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');}
-// 内核可见的内置 MCP 通道：natsum_web 联网工具（pi/dsh 已原生化，其余内核仍经此）、
-// natsum_host 内核工具、natsum_browser 浏览器控制与 natsum_computer 电脑控制
-// （后两者由 backend/natsum-tools 每会话启动，native.py 注入端点）。
-export function mcpServers(){return Object.fromEntries([['natsum_web',process.env.NATSUM_WEB_MCP_URL],['natsum_host',process.env.NATSUM_KERNEL_MCP_URL],['natsum_browser',process.env.NATSUM_BROWSER_MCP_URL],['natsum_computer',process.env.NATSUM_COMPUTER_MCP_URL]].filter(([,url])=>url).map(([name,url])=>[name,{type:'http',url}]));}
+// Browsing and computer control share the authenticated per-session host.
+export function mcpServers(){
+ return Object.fromEntries([['natsum_web',process.env.NATSUM_WEB_MCP_URL],
+  ['natsum_host',process.env.NATSUM_KERNEL_MCP_URL]]
+  .filter(([,url])=>url).map(([name,url])=>[name,{type:'http',url}]));
+}
 export function manualApproval(runtime){
  return runtime.permission==='read-only'&&runtime.manualApproval===true&&!runtime.planMode&&!runtime.parentWorkflowSession;
 }
@@ -172,6 +174,18 @@ export function manualApproval(runtime){
 // 不能把其它同名 MCP 或插件识别为已批准。
 export function hostFileApproval(name){
  return /^(?:mcp__)?natsum_host(?:__|_)request_file_change$/.test(name);
+}
+// Only the private host endpoint can publish these exact names. The host
+// independently checks the active turn, selected corpus and write authority.
+export const knowledgeReads=['knowledge_search','knowledge_read','web_research','browser_search','onion_research',
+ 'computer_elements','computer_screenshot','browser_snapshot','browser_take_screenshot'];
+export const hostActions=['knowledge_collect','computer_click_element','computer_set_value','computer_click',
+ 'computer_move','computer_drag','computer_scroll','computer_type','computer_key','browser_navigate',
+ 'browser_click','browser_type','browser_press_key','browser_scroll','browser_select_option','browser_check',
+ 'browser_hover','browser_drag','browser_tabs','browser_navigate_back','browser_reload'];
+export function hostKnowledge(name,write=false){
+ const match=/^(?:mcp__)?natsum_host(?:__|_)([a-z_]+)$/.exec(name);
+ return !!match&&(knowledgeReads.includes(match[1])||write&&hostActions.includes(match[1]));
 }
 export async function approve({id,name,summary,preview}){
  const base=process.env.NATSUM_OPENAI_BASE_URL;

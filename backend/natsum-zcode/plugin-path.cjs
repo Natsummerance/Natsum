@@ -19,8 +19,15 @@ if (profile && HOME && sameLinkTarget(storage,path.join(profile,'storage')) &&
   const alias=path.join(base,'plugins');
   const shared=path.join(HOME,'plugins');
   // Python has already checked every component of the app-owned link.
+  const mounted=process.platform==='win32' && process.env.NATSUM_PLUGIN_ROOT;
+  const expected=mounted&&path.join(mounted,'zcode');
+  const info=fs.lstatSync(shared);
+  const ownDirectory=info.isDirectory() || (expected&&info.isSymbolicLink()&&
+    !fs.lstatSync(mounted).isSymbolicLink()&&fs.lstatSync(expected).isDirectory()&&
+    sameLinkTarget(fs.readlinkSync(shared),expected)&&
+    sameLinkTarget(fs.realpathSync(shared),fs.realpathSync(expected)));
   if (!fs.lstatSync(alias).isSymbolicLink() || !sameLinkTarget(fs.readlinkSync(alias),shared) ||
-      !fs.lstatSync(shared).isDirectory() || !sameLinkTarget(fs.realpathSync(alias),fs.realpathSync(shared))) {
+      !ownDirectory || !sameLinkTarget(fs.realpathSync(alias),fs.realpathSync(shared))) {
     throw Error('ZCode plugin storage changed while the native session was opening');
   }
   const entry=pathToFileURL(fs.realpathSync(cli)).href;

@@ -124,9 +124,9 @@ async function shell(){
   await page(action('取消下载')+'.click()');
   await until('Boolean('+action('下载更新')+')');
   await page(action('下载更新')+'.click()');
-  await until('Boolean('+action('显示安装包')+')');
+  await until('Boolean('+action('安装更新')+')');
   assert.deepEqual(revealed,[]);
-  await page(action('显示安装包')+'.click()');
+  await page(action('安装更新')+'.click()');
   await until('document.querySelector("[role=dialog]")===null');
   assert.equal(revealed.length,1);
   assert.deepEqual(await readFile(revealed[0]),bytes);

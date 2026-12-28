@@ -1,4 +1,4 @@
-"""Opt-in link interruption for one disposable Chisel client.
+"""Opt-in link interruption for one disposable integrated Pocket client.
 
 Pass only its encrypted site connection through a loopback socket. The test
 can hang up and restore that socket without changing macOS networking, killing
@@ -84,14 +84,14 @@ def interruptible_link(state, binary):
         worker = threading.Thread(target=link.serve_forever, daemon=True)
         worker.start()
         wrapper = state/'owned-client'
-        # Pass all parameters, including the server fingerprint, to real Chisel.
+        # Affect this isolated child only. Node performs TLS verification.
         with wrapper.open('x') as f:
-            f.write('#!/bin/sh\nset -eu\n[ "$1" = client ]\nshift\n')
-            f.write('exec '+shlex.quote(str(binary))+' client --proxy http://127.0.0.1:'+
-                    str(link.server_address[1])+' "$@"\n')
+            f.write('#!/bin/sh\nset -eu\n')
+            f.write('export HTTPS_PROXY=http://127.0.0.1:'+str(link.server_address[1])+' NO_PROXY=localhost,127.0.0.1\n')
+            f.write('exec '+shlex.quote(str(binary))+' --use-env-proxy "$@"\n')
         wrapper.chmod(0o700)
         try:
-            with patch.dict(os.environ, NATSUM_CHISEL_BINARY=str(wrapper)):
+            with patch('remote.node_executable',return_value=str(wrapper)):
                 yield link
         finally:
             link.online.clear()

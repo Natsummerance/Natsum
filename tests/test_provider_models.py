@@ -116,6 +116,21 @@ class ProviderModelIntegration(unittest.TestCase):
                 self.setting('deletePersonalProvider', provider)
         self.assertEqual(self.post('history', {'op': 'list'})['sessions'], [])
         self.post('gloom', {'service': 'providerRuntime', 'method': 'listRoutes', 'args': []}, 403)
+    def test_provider_declared_no_reasoning_and_exclusive_output_limit(self):
+        provider, _, _ = self.create('openai-chat-completions')
+        saved = provider_worker(self.server).provider_call('resolveRoute', {'providerId': provider, 'modelId': 'fixture-model'})
+        specs = saved['modelConfig']['optionSpecs']
+        specs['reasoningLevel'] = {'values': ['none'], 'map': '{}'}
+        specs['maxOutputTokens']['map'] = '{"max_completion_tokens": maxOutputTokens}'
+        bridge = ProviderModels(self.server, saved)
+        active, payload = bridge.begin({'requestId': uuid4().hex, 'model': 'fixture-model',
+            'effort': 'none', 'messages': [{'role': 'user', 'content': 'test'}]})
+        self.assertNotIn('reasoning_effort', payload)
+        output = bridge.map_payload(dict(payload, max_tokens=750, reasoning_effort='high'), active)
+        self.assertNotIn('max_tokens', output)
+        self.assertNotIn('reasoning_effort', output)
+        self.assertEqual(output['max_completion_tokens'], 750)
+
     def test_edits_disable_delete_and_frozen_route(self):
         provider, api, model = self.create('openai-chat-completions')
         route = provider_worker(self.server).provider_call('resolveRoute', {'providerId': provider, 'modelId': 'fixture-model'})

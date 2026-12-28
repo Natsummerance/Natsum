@@ -1,6 +1,6 @@
 // A permission hook using Pi's public extension API; Pi still owns tool execution.
 import {fileURLToPath} from 'node:url';
-import {hostFileApproval,workspacePath} from '../native-runtime.mjs';
+import {hostFileApproval,hostKnowledge,workspacePath} from '../native-runtime.mjs';
 
 // 与 Pi resolveToCwd 保持一致，避免前端写入相对路径时误拒绝，也不能用
 // @、文件 URL 或工作区目录中的软链绕过同一工作目录检查。
@@ -24,10 +24,10 @@ export default function(pi:any){
   const mode=process.env.NATSUM_PERMISSION??'read-only';
   // 联网工具已原生注册（pi-web 扩展），名称不再带 mcp__natsum_web__ 前缀。
   const readOnly=['read','grep','find','ls','web_search','web_fetch'].includes(event.toolName);
-  if(readOnly)return;
+  if(readOnly||hostKnowledge(event.toolName))return;
   const manual=mode==='read-only'&&process.env.NATSUM_MANUAL_APPROVAL==='1';
   if(mode==='read-only'&&!manual)return {block:true,reason:'This Natsum session is read-only'};
-  if(mode==='danger-full-access'||hostFileApproval(event.toolName))return;
+  if(mode==='danger-full-access'||hostFileApproval(event.toolName)||hostKnowledge(event.toolName,true))return;
   const fileTool=['edit','write'].includes(event.toolName);
   const shell=event.toolName==='bash';
   if(shell&&process.env.NATSUM_FILE_TOOLS_ONLY==='1')return {block:true,reason:'Shell unavailable without a filesystem sandbox'};

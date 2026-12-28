@@ -40794,6 +40794,59 @@ function serviceError(status, error62) {
     { status, code: error62?.code, details: error62?.details ?? error62?.data }
   );
 }
+var paneQueries = /* @__PURE__ */ new Set([
+  "clientConfig.getSnapshot",
+  "commands.list",
+  "file.searchWorkspaceFiles",
+  "hooks.loadHooks",
+  "managedWorktree.listCreations",
+  "onboardingRecord.getLatestEntry",
+  "pluginManagement.getPluginReferenceCatalog",
+  "project.readProjects",
+  "project.readTree",
+  "providerSettings.getView",
+  "remoteProject.readDirectory",
+  "session.readWorkspacePresentation",
+  "setting.get",
+  "skills.list",
+  "subagents.list",
+  "system.info",
+  "taskGroup.read",
+  "tasks.getWorkspaceProviderConfigFile",
+  "tasks.listTaskMetas",
+  "windowController.listTaskList"
+]);
+var readQueue = [];
+var activeReads = 0;
+async function pocketQuery(service, method2, signal, run) {
+  if (!mountedPocket() || !paneQueries.has(service + "." + method2)) return run();
+  signal?.throwIfAborted();
+  if (activeReads < 3) activeReads++;
+  else await new Promise((resolve3, reject) => {
+    const resume = () => {
+      signal?.removeEventListener("abort", cancel);
+      resolve3();
+    };
+    const cancel = () => {
+      const i = readQueue.indexOf(resume);
+      if (i >= 0) readQueue.splice(i, 1);
+      reject(signal?.reason);
+    };
+    readQueue.push(resume);
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+  try {
+    signal?.throwIfAborted();
+    return await run();
+  } finally {
+    const next = readQueue.shift();
+    if (next) next();
+    else activeReads--;
+  }
+}
+function mountedPocket() {
+  return typeof window !== "undefined" && window.__NATSUM_POCKET__ === true && /^\/natsum\/(?:devices\/[a-f0-9]{32}\/)?$/.test(window.__NATSUM_BASE_PATH__ ?? "");
+}
 
 // natsum-controller-http:explicit-scope-transport
 function requestLocal() {
@@ -40825,6 +40878,9 @@ function decodeServiceValue(value2) {
 }
 function createNatsumServiceBridge(options2 = {}) {
   const attachmentId = crypto.randomUUID();
+  const desktop = options2.batchEvents === "desktop-continuous";
+  const registrationTimeout = desktop ? 45e3 : 15e3;
+  const reportedBatches = /* @__PURE__ */ new WeakSet();
   let closed = false;
   const subscriptions = /* @__PURE__ */ new Set();
   const services = /* @__PURE__ */ new Map();
@@ -40835,24 +40891,29 @@ function createNatsumServiceBridge(options2 = {}) {
       if (typeof create.cwd !== "string" || !create.cwd) args = [{ ...create, cwd: options2.workspacePath() }, ...args.slice(1)];
     }
     const eventOwner = service === "events" && args[0] && typeof args[0] === "object" && "service" in args[0] ? args[0].service : void 0;
-    const response2 = await (options2.request ?? requestLocal)("gloom", {
+    const payload = {
       service,
       method: method2,
       args: encodeServiceValue(args),
       attachmentId,
       ...executor && scoped.has(typeof eventOwner === "string" ? eventOwner : service) ? { executor } : {}
-    }, signal ?? AbortSignal.timeout(15e3));
-    const body = await response2.json();
-    if (!response2.ok || !body || !("value" in body)) throw serviceError(response2.status, body?.error);
-    return decodeServiceValue(body.value);
+    };
+    return pocketQuery(service, method2, signal, async () => {
+      if (closed && service !== "events") throw new DOMException("\u670D\u52A1\u8FDE\u63A5\u5DF2\u5173\u95ED", "AbortError");
+      const registering = service === "events" && (method2 === "subscribe" || method2 === "subscribeBatch");
+      const response2 = await (options2.request ?? requestLocal)("gloom", payload, signal ?? AbortSignal.timeout(registering ? registrationTimeout : 15e3));
+      const body = await response2.json();
+      if (!response2.ok || !body || !("value" in body)) throw serviceError(response2.status, body?.error);
+      return decodeServiceValue(body.value);
+    });
   };
-  async function submitBatch(method2, route, rows) {
+  async function submitBatch(method2, route, rows, signal) {
     try {
       if (method2 !== "poll" && rows.length === 1) {
         rows[0].resolve(await call("events", method2, [rows[0].input], void 0, route));
         return;
       }
-      const replies = await call("events", method2 + "Batch", rows.map((row) => row.input), void 0, route);
+      const replies = await call("events", method2 + "Batch", rows.map((row) => row.input), signal, route);
       if (!Array.isArray(replies) || replies.length !== rows.length) throw new Error("\u4E8B\u4EF6\u56DE\u6267\u6570\u91CF\u4E0D\u4E00\u81F4");
       rows.forEach((row, i) => {
         const reply = replies[i];
@@ -40884,26 +40945,46 @@ function createNatsumServiceBridge(options2 = {}) {
       });
     });
   }
+  async function pollShared(route, rows) {
+    const controller = new AbortController();
+    const stop = () => {
+      if (rows.every((row) => row.signal.aborted)) controller.abort();
+    };
+    for (const row of rows) row.signal.addEventListener("abort", stop, { once: true });
+    try {
+      await submitBatch("poll", route, rows, AbortSignal.any([controller.signal, AbortSignal.timeout(15e3)]));
+    } finally {
+      for (const row of rows) row.signal.removeEventListener("abort", stop);
+    }
+  }
   const queues = /* @__PURE__ */ new Map();
   function batchPoll(route, input2, signal) {
     return new Promise((resolve3, reject) => {
       const item2 = { input: input2, signal, resolve: resolve3, reject };
       const active = queues.get(route);
-      if (active && active.length < 32) {
+      const remote = options2.batchEvents === "web-remote-replayable";
+      if (active && (remote || active.length < 32)) {
         active.push(item2);
         return;
       }
       const group = [item2];
       queues.set(route, group);
       setTimeout(async () => {
-        if (queues.get(route) === group) queues.delete(route);
-        const rows = group.filter((row) => {
-          if (!closed && !row.signal.aborted) return true;
-          row.reject(new DOMException("\u53D6\u6D88\u8F6E\u8BE2", "AbortError"));
-          return false;
-        });
-        if (!rows.length) return;
-        await submitBatch("poll", route, rows);
+        if (!remote && queues.get(route) === group) queues.delete(route);
+        try {
+          while (group.length) {
+            const rows = group.splice(0, 32).filter((row) => {
+              if (!closed && !row.signal.aborted) return true;
+              row.reject(new DOMException("\u53D6\u6D88\u8F6E\u8BE2", "AbortError"));
+              return false;
+            });
+            if (!rows.length) continue;
+            if (remote || desktop) await pollShared(route, rows);
+            else await submitBatch("poll", route, rows);
+          }
+        } finally {
+          if (queues.get(route) === group) queues.delete(route);
+        }
       }, 32);
     });
   }
@@ -40920,7 +41001,7 @@ function createNatsumServiceBridge(options2 = {}) {
             let timeout;
             try {
               await Promise.race([Promise.all(registrations), new Promise((_, reject) => {
-                timeout = setTimeout(() => reject(new Error("\u670D\u52A1\u4E8B\u4EF6\u8FDE\u63A5\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5")), 15e3);
+                timeout = setTimeout(() => reject(new Error("\u670D\u52A1\u4E8B\u4EF6\u8FDE\u63A5\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5")), registrationTimeout);
               })]);
             } finally {
               if (timeout) clearTimeout(timeout);
@@ -40952,7 +41033,7 @@ function createNatsumServiceBridge(options2 = {}) {
               const id3 = crypto.randomUUID(), route = executor;
               const send = (method2, params, signal) => {
                 const input2 = { id: id3, service: name, ...params };
-                if (options2.batchEvents === "web-remote-replayable" && method2 !== "poll")
+                if ((desktop || options2.batchEvents === "web-remote-replayable") && method2 !== "poll")
                   return enqueueControl(method2, name, route, input2);
                 return call("events", method2, [input2], signal, route);
               };
@@ -41028,13 +41109,16 @@ function createNatsumServiceBridge(options2 = {}) {
                 } catch (error62) {
                   if (dead || closed) return;
                   const status = error62 && typeof error62 === "object" && "status" in error62 ? Number(error62.status) : 0;
-                  if (status >= 400 && status < 500 && status !== 429 && status !== 408 || status === 501) {
+                  const renewed = options2.batchEvents === "web-remote-replayable" && status === 409 && !!error62 && typeof error62 === "object" && "code" in error62 && error62.code === "device_reconnected";
+                  if (status >= 400 && status < 500 && status !== 429 && status !== 408 && !renewed || status === 501) {
                     report(error62);
                     stop();
                     return;
                   }
-                  if (!reported) {
-                    report(error62);
+                  if (!reported && !renewed) {
+                    const shared = desktop && !status && error62 && typeof error62 === "object" ? error62 : void 0;
+                    if (!shared || !reportedBatches.has(shared)) report(error62);
+                    if (shared) reportedBatches.add(shared);
                     reported = true;
                   }
                   delay = Math.min(5e3, Math.max(500, delay * 2));

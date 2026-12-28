@@ -179,16 +179,81 @@ def ui():
     run(*prefix,NODE,TESTS/'portable_ui.cjs',RESOURCES,'--kernel-suite',timeout=2650)
 
 
+def relocate_windows():
+    """Move an installed copy, re-prepare in place and install the same verified update."""
+    import winreg
+
+    def location(app, action, choices=None):
+        resources=app/'resources'
+        result=subprocess.run([resources/'python/python.exe','-I','-B','-X','utf8',
+                               resources/'windows_locations.py',action],check=True,
+                              input=json.dumps(choices or {}).encode(),stdout=subprocess.PIPE,timeout=850)
+        output=json.loads(result.stdout)
+        if 'error' in output:
+            raise RuntimeError(action+': '+output['error'])
+        assert output['available']
+        return output
+
+    previous=location(APP,'get')['current']
+    assert Path(previous['application'])==APP and Path(previous['runtime'])==STATE.parent
+    run(PYTHON,'-I','-B','-X','utf8','-c',
+        'import sys;sys.path.insert(0,sys.argv[1]);import windows_locations as w;w.attach_plugins(w.layout())',RESOURCES)
+    for key in ['plugins','data']:
+        folder=Path(previous[key])
+        (folder/'proof.txt').write_text('keep '+key)
+    sample=Path(previous['data'])/'kernel-homes/zcode/plugins/owned-skill'
+    sample.write_bytes(b'skill')
+    choices={k: str(ROOT/folder) for k,folder in (('application','安装 目录'),('plugins','扩展'),('data','会话'))}
+    for directory in choices.values():
+        Path(directory).mkdir()
+    expected=location(APP,'preview',choices)['next']
+    assert location(APP,'queue',choices)['next']==expected
+    assert location(APP,'get')['current']==previous
+    result=location(APP,'apply')
+    assert result['moved'] and result['current']==expected
+    dest=Path(expected['application'])
+    assert dest==ROOT/'安装 目录/Natsum/App'
+    assert Path(expected['data'])==ROOT/'会话/.natsum'
+    assert Path(expected['plugins'])==ROOT/'扩展/Natsum Plugins'
+    res=dest/'resources'
+    run(res/'python/python.exe','-I','-B','-X','utf8',res/'desktop.py','--prepare')
+    assert location(dest,'finish')['current']==expected
+    assert not APP.exists()
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL, 0, winreg.KEY_READ|winreg.KEY_WOW64_64KEY) as key:
+        assert Path(winreg.QueryValueEx(key,'InstallLocation')[0])==dest
+    run(ASSET,'/S')
+    assert location(dest,'get')['current']==expected
+    run('powershell.exe','-NoProfile','-NonInteractive','-Command',
+        "$lnk=Join-Path ([Environment]::GetFolderPath('Programs')) 'Natsum.lnk';"
+        "$dst=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk);"
+        "if ($dst.TargetPath -ne '"+str(dest/'Natsum.exe').replace("'","''")+"' -or $dst.Arguments) {throw 'Stale shortcut'}")
+
+    def retained():
+        assert (Path(expected['runtime'])/STATE.name).read_text()=='preserve'
+        for key in ['plugins','data']:
+            assert (Path(expected[key])/'proof.txt').read_text()=='keep '+key
+        assert (Path(expected['data'])/'kernel-homes/zcode/plugins/owned-skill').read_bytes()==b'skill'
+        assert (Path(expected['plugins'])/'zcode/owned-skill').read_bytes()==b'skill'
+
+    retained()
+    print('Relocated application, runtime, private state and plugin store survived upgrade',flush=True)
+    return dest,retained
+
+
 def uninstall():
     if IS_WIN and (APP/'.natsum-install').is_file():
-        run(ASSET,'/S')
+        with subprocess.Popen([sys.executable,'-I','-c','import time;time.sleep(4)']) as previous:
+            run(ASSET,'/S','/NATSUM_UPDATE_PID='+str(previous.pid))
+            assert previous.poll()==0
         verify_windows()
-        run(APP/'Uninstall.exe','/S')
+        app,retained=relocate_windows()
+        run(app/'Uninstall.exe','/S')
         for _ in range(180):
-            if not APP.exists():
+            if not app.exists():
                 break
             time.sleep(.5)
-        assert not APP.exists() and STATE.read_text()=='preserve'
+        assert not app.exists()
+        retained()
         print('Upgrade and uninstall retained local profile')
 
 

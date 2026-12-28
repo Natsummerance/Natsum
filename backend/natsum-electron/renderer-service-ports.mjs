@@ -39,7 +39,7 @@ function receive(event){
  if(released){const session=getRemoteWorkspaceSession(released.sessionId);if(session&&attachments.get(session)===released.attachmentId)unregisterRemoteWorkspaceSession(released.sessionId);return;}
  if(event.data?.type===InternalChannels.DatabaseStartupState){
   const result=databaseStartupStateSchema.safeParse(event.data.state);if(!result.success)return;
-  admission.acceptState(result.data);
+  if(!admission.acceptState(result.data))return;
   if(result.data.phase==='failed')rejectReady(Object.assign(Error('Original Window Host startup failed'),{code:result.data.errorCode}));
   enter();return;
  }
@@ -47,7 +47,13 @@ function receive(event){
   admission.acceptPort({databaseStartupId:event.data.databaseStartupId},event.ports[0]);enter();
  }
 }
-if(electron){window.addEventListener('message',receive);window.addEventListener('beforeunload',()=>{window.removeEventListener('message',receive);connection?.dispose();},{once:true});}
+if(electron){
+ window.addEventListener('message',receive);
+ // Match the original desktop renderer. Reloading reuses the live Host:
+ // Main transfers a fresh port but only replays its ready state on request.
+ window.postMessage({type:InternalChannels.DatabaseStartupControl,control:{action:'snapshot'}},'*');
+ window.addEventListener('beforeunload',()=>{window.removeEventListener('message',receive);connection?.dispose();},{once:true});
+}
 
 
 export function withOriginalElectronHostServices(original){

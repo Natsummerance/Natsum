@@ -77,7 +77,21 @@ export interface NatsumModelSelectionFooterAction {
 }
 
 /** Optional slots inside the original shell. Standalone Gloom continues using its own providers. */
+export type StorageKey = "application" | "data" | "plugins";
+export type StorageView = {
+  available?: boolean;
+  error?: string;
+  current?: Record<StorageKey, string>;
+  next?: Record<StorageKey, string>;
+  edited?: StorageKey[];
+};
+export type StorageControl = (
+  action: "get" | "pick" | "undo" | "apply",
+  key?: StorageKey,
+) => Promise<StorageView | undefined>;
+
 export const NatsumIntegration = createContext<{
+  desktopStorage?: StorageControl;
   /** Gloom 拥有标签、输入框及时间线。宿主仅为该标签装配独立的本地会话和模型。 */
   renderSelectionSideChat?: (parentId:string, childId:string, onUnavailable:()=>void, pane:ReactNode)=>ReactNode;
   conversationInline?: ReactNode;
@@ -121,6 +135,15 @@ export const NatsumIntegration = createContext<{
   openPlugins?: () => void;
   settings?: (section: SettingsSectionId) => ReactNode;
   ccSwitch?: NatsumCcSwitchService;
+  computerControl?: (action?: boolean | "accessibility" | "screen_recording") => Promise<{
+    enabled: boolean;
+    available: boolean;
+    platform?: "darwin" | "win32";
+    reason?: string;
+    accessibility?: string;
+    screenRecording?: string;
+  }>;
+  browserResearch?: (enabled?: boolean) => Promise<boolean>;
   /**
    * 本机供应商面板（oMLX / DeekSuck 等）：由宿主渲染后内嵌进模型设置分区，
    * 与自定义供应商管理合成同一个组件。本机服务的配置归服务自身（如 oMLX settings.json），

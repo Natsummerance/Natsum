@@ -32,7 +32,7 @@
     },
     {
       "path": "backend/natsum_devices.py",
-      "sha256": "e4fb45c71f9a20b2dadbbdcb2cb0d50d91557aff86cb173f9d823ce66a8c3cfa"
+      "sha256": "2888f89cbbb414274b0d7c5750defd684bff2eb3bb73556887a3616d2ad05200"
     },
     {
       "path": "backend/natsum_downloads.py",
@@ -57,6 +57,10 @@
     {
       "path": "web/modules/natsum-downloads.js",
       "sha256": "79122c6d14d0f69990b213f34c55eaaff71b1066bd8b31032781f7f497025ff3"
+    },
+    {
+      "path": "backend/natsum_pocket_link.py",
+      "sha256": "5fd9d7d937390ec6f5d4939919e5b470f732b8b49741ead414e0898b5371ad54"
     }
   ]
 }

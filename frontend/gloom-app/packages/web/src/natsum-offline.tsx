@@ -30,6 +30,7 @@ import { fileService, getWorkspaceInfo, WorkspaceTransportError, type WorkspaceI
 import { createNatsumModelService, type NatsumModel } from "./natsum-model-service.js";
 import { createChat, isTeamCall, localValue } from "./natsum-chat.js";
 import type { SideSession } from "./natsum-conversation/index.js";
+import {useKnowledge,routeOnion} from "./natsum-knowledge/index.js";
 import {mountedPocket,requestLocal,serviceError,workspaceNavigationUrl} from "./natsum-workspace.js";
 import {toast} from "../../ui/src/components/ui/toast.js";
 import {createNatsumServiceBridge} from "./natsum-service-channel.js";
@@ -41,6 +42,19 @@ import "./natsum-offline.css";
 
 const services = createNatsumOfflineServices();
 const ccSwitchService = createCcSwitchService();
+async function computerControl(action?:boolean|"accessibility"|"screen_recording") {
+  const service="cuaPermission";
+  if(typeof action==="string") {
+    await localValue("gloom",{service,method:"openOnboarding",args:[{initialPermission:action}]});
+  }
+  const setting=typeof action==="boolean";
+  return localValue<{enabled:boolean;available:boolean;platform?:"darwin"|"win32";reason?:string;accessibility?:string;screenRecording?:string}>(
+    "gloom",{service,method:setting?"setControl":"getControl",args:setting?[action]:[]});
+}
+async function browserResearch(enabled?:boolean) {
+  const op=enabled===undefined?"browser":"setBrowser";
+  return (await localValue<{enabled:boolean}>("knowledge",{op,enabled})).enabled;
+}
 const fileServices = new Proxy(services.fileService, {
   get(target, property, receiver) {
     if (property === "readdir") return fileService.readdir;
@@ -58,7 +72,10 @@ const servicesWithFiles = new Proxy(services, {
 if (window.__NATSUM_MAC_DESKTOP__ === undefined) {
   window.__NATSUM_MAC_DESKTOP__ = /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
 }
-document.documentElement.classList.toggle("platform-mac-desktop",window.__NATSUM_MAC_DESKTOP__ === true);
+const isMacDesktop = window.__NATSUM_DESKTOP_PLATFORM__ ? window.__NATSUM_DESKTOP_PLATFORM__ === "darwin" : window.__NATSUM_MAC_DESKTOP__ === true;
+const isWindowsDesktop = window.__NATSUM_DESKTOP_PLATFORM__ ? window.__NATSUM_DESKTOP_PLATFORM__ === "win32" : /Windows NT/.test(navigator.userAgent);
+document.documentElement.classList.toggle("platform-mac-desktop",isMacDesktop);
+document.documentElement.classList.toggle("platform-windows-desktop",isWindowsDesktop);
 const web = createWebPlatform();
 const platform = {
   ...web,
@@ -79,7 +96,7 @@ document.addEventListener("click", (event) => {
   } catch { /* Invalid targets are blocked as well. */ }
   event.preventDefault();
   event.stopImmediatePropagation();
-  try{const target=new URL(anchor.href);if(["http:","https:"].includes(target.protocol))void localValue("gloom",{service:"platform",method:"openExternal",args:[target.href]}).catch(()=>{});}catch{/* Invalid targets stay blocked. */}
+  try{const target=new URL(anchor.href);if(!routeOnion(target.href) && ["http:","https:"].includes(target.protocol))void localValue("gloom",{service:"platform",method:"openExternal",args:[target.href]}).catch(()=>{});}catch{/* Invalid targets stay blocked. */}
 }, true);
 
 // Internal presentation key only: not a real path, project, or persisted session.
@@ -148,7 +165,7 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
     }),
   };
   const connected = createNatsumFullServiceProxy(serviceBridge,local,runtime.windowControllerService.subscribe);
-  const connectedPlatform:IPlatformService=withNatsumShareImportPlatform(createNatsumNativePlatform({...platform,
+  const hostPlatform:IPlatformService=withNatsumShareImportPlatform(createNatsumNativePlatform({...platform,
     openExternal:url=>{void localValue("gloom",{service:"platform",method:"openExternal",args:[url]}).catch(()=>{});},
     openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),
     openExternalFile:path=>localValue("gloom",{service:"platform",method:"openExternalFile",args:[path]}),
@@ -157,6 +174,11 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
     openCuaPermissionOnboarding:async(options)=>localValue("gloom",{service:"cuaPermission",method:"openOnboarding",args:[options||{}]}),
     cancelCuaPermissionOnboarding:operationId=>{void localValue("gloom",{service:"cuaPermission",method:"cancelOnboarding",args:[operationId]}).catch(()=>{});},
     setReplyLanguage:async(replyLanguage:string)=>updateSettingsAndRefreshSnapshot({settingService:preferences.settingService,patch:{replyLanguage}})}));
+  // 桌面构建会整体替换 Web 平台。洋葱站点必须在最终平台上分流，不能启动系统浏览器。
+  const openExternal=(url:string)=>{if(!routeOnion(url))hostPlatform.openExternal(url);};
+  const connectedPlatform=new Proxy(hostPlatform,{get(target,key,receiver){
+    return key==="openExternal" ? openExternal : Reflect.get(target,key,receiver);
+  }});
   // 复用 Gloom 现有手机 Home/Chat/抽屉布局；导航仍操作同一个 Natsum controller，不另建会话。
   const mobileWorkspaceSwitcher:PocketWorkspaceSwitcher={
     listWorkspaces:async()=>({workspaces:(await runtime.projectService.readProjects()).flatMap(project=>project.roots.map(root=>({workspacePath:root.rootPath,label:project.name,kind:"local" as const,connectionState:"connected" as const}))),
@@ -386,6 +408,10 @@ function NatsumApp() {
   const conversationStarted = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, ()=> (runtime?.getView().turns.length ?? 0) > 0);
   // 展示读取的是通用账本，只有 DSH 专有预设与原生控制仍按能力判断。
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
+  const knowledge=useKnowledge(runtime && sessionId && !mountedPocket()?{
+    workspace:runtime.info.root,sessionId,
+    lastAnswer:runtime.getView().turns.at(-1)?.answer?()=>runtime.getView().turns.at(-1)?.answer:undefined,
+  }:undefined);
   useEffect(()=>{setConversationView("conversation");},[sessionId]);
   // ＋菜单计划项与模型下拉协作项的勾选态来自真实模式投影；顶行与 footer 不再显示计划标识。
   const teamEnabled = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().mode.teamEnabled === true);
@@ -592,7 +618,8 @@ function NatsumApp() {
     runtime.featureMethods.deviceSyncState?.includes("getDeviceSyncStates"));
   const rootProps = {
     isDesktop: !!runtime && window.__NATSUM_POCKET__!==true,
-    isMacDesktop: window.__NATSUM_MAC_DESKTOP__ === true,
+    isMacDesktop: !mountedPocket() && isMacDesktop,
+    isWindowsDesktop: !mountedPocket() && isWindowsDesktop,
     services: runtime?.services ?? (connection === "ready" ? servicesWithFiles : services), platform:runtime?.platform ?? platform, natsumOffline: true,
     initialWorkspaceAbsPath: root ?? offlineWorkspaceKey, restoreSession: false, allowOpenWorkspace: false,
     ...(window.__NATSUM_POCKET__===true && runtime ? {webRemoteControlWorkspaceSwitcher:runtime.mobileWorkspaceSwitcher,
@@ -631,6 +658,7 @@ function NatsumApp() {
   const workflowAvailable=runtime && kernelCapabilityAny(runtime,"workflow");
   const composerSessionActions=runtime && current ? [
     ...planActions(runtime),
+    ...(knowledge.action?[knowledge.action]:[]),
     ...(workflowAvailable?[{id:"workflow",label:"工作流",onSelect:()=>window.dispatchEvent(new Event("natsum:open-workflows"))}]:[]),
   ]:undefined;
   const canDelegate=!!runtime&&current?.mode.teamAvailable!==false&&kernelCapabilityAny(runtime,"teams");
@@ -678,9 +706,13 @@ function NatsumApp() {
       showAccount: accountEnabled ? () => setAccountOpen(true) : undefined,
       settings: runtime ? section => settingsFor(runtime, section) : undefined,
       ccSwitch: ccSwitchService,
+      desktopStorage: mountedPocket() || !isWindowsDesktop ? undefined : window.__NATSUM_STORAGE__,
+      computerControl: mountedPocket() || !(isWindowsDesktop || isMacDesktop) ? undefined : computerControl,
+      browserResearch: mountedPocket() ? undefined : browserResearch,
       // 本机供应商面板（oMLX/DeekSuck＋自动路由）内嵌进原生模型设置分区，合成单一组件。
       localModelProviders: runtime ? <LocalModels runtime={runtime}/> : undefined,
     }}>
+    {knowledge.dialog}
     {accountEnabled && <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} user={user} onUser={setUser} onChanged={accountChanged} runtime={runtime}/>}
     <div data-testid="natsum-gloom-page" className="natsum-offline-root">
       <NatsumConversation.Provider value={runtime?.chat ?? null}><Root {...rootProps}/></NatsumConversation.Provider>

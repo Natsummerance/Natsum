@@ -117,8 +117,8 @@ class WorkspaceHookReview(unittest.TestCase):
         self.check_pretrusted_hook('workspace-write', expect_file=True)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS native child write boundary')
-    def test_hook_trust_does_not_grant_workspace_writes_in_manual_mode(self):
-        self.check_pretrusted_hook('read-only', expect_file=False)
+    def test_pretrusted_hook_keeps_explicit_grant_in_manual_mode(self):
+        self.check_pretrusted_hook('read-only', expect_file=True)
 
     def check_pretrusted_hook(self, permission, *, expect_file):
         models = self.bridge.models()

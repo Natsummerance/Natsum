@@ -1,8 +1,7 @@
 """Bind a signed-in Natsum to its DeekSuck owner's native Pocket portal.
 
-Chisel supplies the existing reverse-tunnel transport. This adapter only owns
-account registration, lifecycle and the loopback destination; no agent or
-remote-control protocol is reimplemented here.
+Use the bundled WebSocket client and existing Pocket endpoints. A legacy
+site can still negotiate the older relay during its rolling upgrade.
 """
 import json
 import hmac
@@ -13,6 +12,7 @@ import secrets
 import socket
 import subprocess
 import host_process
+from host_platform import node_executable
 import threading
 from urllib.parse import urlsplit
 from deeksuck_auth import AuthError
@@ -128,7 +128,8 @@ class RemoteBinding:
 
     @staticmethod
     def _revoke(account,row,data):
-        try:account._request('POST','/api/harness/devices/'+data['deviceId']+'/disable',{},site_cookie=row['site_cookie'],csrf=row['csrf'])
+        target={'revision':data['revision']} if 'revision' in data else {}
+        try:account._request('POST','/api/harness/devices/'+data['deviceId']+'/disable',target,site_cookie=row['site_cookie'],csrf=row['csrf'])
         except AuthError:pass
 
     def _open_tunnel(self,account,token,row,generation):
@@ -137,20 +138,25 @@ class RemoteBinding:
         registration=None
         published=False
         try:
-            binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel'/('chisel.exe' if fs.WINDOWS else 'chisel')))
-            if not binary.is_file():raise ModelError(503,'remote_runtime_missing','远控运行组件尚未准备')
             registration,_=account._request('POST','/api/harness/devices/register',
-                {'installId':self._install_id(),'name':self.info['deviceName'],'localPort':self.server.server_port},
+                {'installId':self._install_id(),'name':self.info['deviceName'],'localPort':self.server.server_port,
+                 'transport':'natsum-pocket-v1'},
                 site_cookie=row['site_cookie'],csrf=row['csrf'])
-            server_url=registration['serverUrl'];parsed=urlsplit(server_url);site=urlsplit(account.origin())
+            embedded=registration.get('transport')=='natsum-pocket-v1'
+            site=urlsplit(account.origin())
+            server_url=account.origin() if embedded else registration['serverUrl']
+            parsed=urlsplit(server_url)
             if parsed.scheme not in ('https','http') or not parsed.netloc:
                 raise ValueError('Remote tunnel must belong to the signed-in DeekSuck origin')
             if (parsed.scheme,parsed.netloc)!=(site.scheme,site.netloc):
                 # 站点可能声明公网身份（如 https://ai.iphone5.cn），而本机经回环代理登录；
                 # 隧道端点按登录站点的主机重建，仍属于发起注册、已登录的那个站点。
                 server_url=site.scheme+'://'+site.netloc+parsed.path
-            port=registration['remotePort']
-            if type(port) is not int or not 1<=port<=65535:raise ValueError('Invalid reverse port')
+            if not embedded:
+                port=registration['remotePort']
+                if type(port) is not int or not 1<=port<=65535:raise ValueError('Invalid reverse port')
+                binary=Path(os.environ.get('NATSUM_CHISEL_BINARY',ROOT/'runtime/deps/chisel'/('chisel.exe' if fs.WINDOWS else 'chisel')))
+                if not binary.is_file():raise ModelError(503,'remote_upgrade_required','请更新 DeekSuck 远控服务')
             with self.lock:
                 # A stop or login change must not race between the generation
                 # check and publishing an old tunnel to a new account.
@@ -161,12 +167,19 @@ class RemoteBinding:
                 device=registration['deviceId']
                 url='/natsum/devices/'+device+'/'
                 env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','HOME','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR')}
-                env['AUTH']=registration['auth']
-                command=[str(binary),'client','--keepalive','20s']
-                if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
-                command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
-                self.process=host_process.spawn(command,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
-                                              text=True,start_new_session=True)
+                if embedded:
+                    command=[node_executable(),str(Path(__file__).with_name('pocket-link.mjs'))]
+                else:
+                    env['AUTH']=registration['auth']
+                    command=[str(binary),'client','--keepalive','20s']
+                    if isinstance(registration.get('serverFingerprint'),str):command.extend(['--fingerprint',registration['serverFingerprint']])
+                    command.extend([server_url,f'R:127.0.0.1:{port}:127.0.0.1:{self.server.server_port}'])
+                self.process=host_process.spawn(command,env=env,stdin=subprocess.PIPE if embedded else subprocess.DEVNULL,
+                                              stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,start_new_session=True)
+                if embedded:
+                    with self.process.stdin as pipe:
+                        json.dump(dict(origin=site.scheme+'://'+site.netloc,id=device,
+                                       port=self.server.server_port,pid=os.getpid(),auth=registration['auth']),pipe)
                 self.registration=(account,row,registration)
                 self.info.update(deviceId=device,pocketUrl=url,reason='正在连接 DeekSuck Pocket')
                 published=True

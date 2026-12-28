@@ -1599,6 +1599,20 @@ function MessageExternalLink({
     }
   };
 
+  // 洋葱地址只能交给宿主的专用阅读器，不提供系统或侧栏浏览器的打开入口。
+  if (/\.onion\.?$/i.test(new URL(href).hostname)) {
+    return (
+      <button
+        type="button"
+        className={cn(messageLinkClassName, "cursor-pointer text-left", className)}
+        title={href}
+        onClick={() => platform?.openExternal(href)}
+      >
+        {children}
+      </button>
+    );
+  }
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -2105,6 +2119,14 @@ export const MessageResponse = memo(
         }: ComponentProps<"a"> & { node?: unknown }) => {
           const resolvedHref =
             typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
+          // 只有本机知识库签发的段落标识交给文档阅读器，其余未知协议继续降级为文字。
+          if (/^#natsum-source-[a-f0-9]{24}$/.test(resolvedHref)) {
+            return (
+              <a href={resolvedHref} className={cn(messageLinkClassName, linkClassName)}>
+                {children}
+              </a>
+            );
+          }
           const fileLink = resolveMarkdownFileLink(workspacePath, resolvedHref, {
             homePath: workspaceHomePath,
           });

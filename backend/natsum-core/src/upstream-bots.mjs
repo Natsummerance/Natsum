@@ -159842,7 +159842,7 @@ function createNatsumModelService(initialModels) {
   function providers() {
     return [...new Set(models.map((model) => model.provider))].map((providerId) => ({
       providerId,
-      providerName: providerId,
+      providerName: models.find((model) => model.provider === providerId)?.providerName || providerId,
       // 这是 Natsum 的 UI 标记，不声明模型实际使用哪种 API 格式。
       config: { api: { type: "natsum" } },
       models: models.filter((model) => model.provider === providerId).map((model) => ({
@@ -159881,7 +159881,7 @@ function createNatsumModelService(initialModels) {
     if (valid && find(valid.provider, valid.id)?.loaded)
       for (const listener of preferenceListeners) listener({ ...valid });
   }
-  function updateModels(input2) {
+  function updateModels(input2, openedSelection) {
     models = validate2(input2);
     revision += 1;
     if (selection && !convert({
@@ -159889,6 +159889,7 @@ function createNatsumModelService(initialModels) {
       modelId: selection.id,
       ...selection.effort ? { options: { reasoningLevel: selection.effort } } : {}
     })) publish(null);
+    if (revision === 1 && !selection && openedSelection) modelSelectionService.applyNatsumSelection(openedSelection);
     const next = view();
     for (const listener of modelListeners) listener(next);
   }

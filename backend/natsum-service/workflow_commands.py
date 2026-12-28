@@ -10,7 +10,7 @@ from pathlib import Path
 from deeksuck_auth import LOCAL_COOKIE, get_cookie
 from history import LocalWorker
 from omlx import ModelError
-from model_services import models_for
+from model_services import models_for, registered_model
 from saved_workflows import (SavedRun, cancel_workflow, clock, directory, inspect, journal,
                              recoverable, require, exchange)
 
@@ -25,11 +25,13 @@ class Rejected(Exception):
         super().__init__(detail)
 
 
-def actor_selection(base, value):
+def actor_selection(base, value, bridge=None, *, remote=False):
     """A persona's explicit binding wins over a run default, then the session."""
     if not value:return base
     provider,sep,tail=value.partition('/')
-    if not sep or provider not in ('oMLX','DeekSuck'):provider,tail=base['provider'],value
+    if not sep or not (provider == base['provider'] or
+                       registered_model(bridge, provider, tail.split('$', 1)[0], remote=remote)):
+        provider,tail=base['provider'],value
     model,sep,level=tail.rpartition('$')
     if not sep:model=tail
     return dict(provider=provider,id=model,**({'effort':level} if sep else {}))
@@ -75,7 +77,7 @@ def start(owner,runs,executor,bridge,sid,body,token,remote,consent):
         raise Rejected('start_failed','当前内核不支持工作流')
     selected=owner._selection({},sid)
     selection=dict(provider=selected['providerId'],id=selected['modelId'],effort=selected.get('options',{}).get('reasoningLevel'))
-    require(selection['provider'] in ('oMLX','DeekSuck'),'请选择可用的模型')
+    require(registered_model(bridge, selection['provider'], selection['id'], remote=remote), '请选择可用的模型')
     scope=body.get('scope','project')
     saved=owner._original_protocol('getSavedWorkflow',dict(name=body['name'],scope=scope),bridge,'zcode')
     if not saved.get('ok'):raise Rejected('not_found',saved.get('detail') or '找不到此工作流')
@@ -102,11 +104,12 @@ def state_of(runs,row,token,*,for_cancel=False):
     return state
 
 
-def validated_model(value,bridge,selection):
+def validated_model(value,bridge,selection,*,remote=False):
     if value is None:return None
-    if not value.startswith(('oMLX/','DeekSuck/')):
+    prefix, separator, tail = value.partition('/')
+    if not separator or not registered_model(bridge, prefix, tail.split('$', 1)[0], remote=remote):
         raise Rejected('model_unavailable','请选择已接入的模型')
-    requested=actor_selection(selection,value)
+    requested=actor_selection(selection,value,bridge,remote=remote)
     found=next((m for m in models_for(bridge,requested['provider'],requested['id']) if (m.get('provider') or 'oMLX')==requested['provider']
                 and m['id']==requested['id'] and m.get('loaded',True)),None)
     if not found or ('effort' in requested and requested['effort'] not in (found.get('efforts') or [])):
@@ -184,7 +187,7 @@ def control(owner,runs,sid,kind,body,bridge,token,remote):
         if 'maxConcurrency' in body:
             limit=body.get('maxConcurrency') or 1
             if limit>min(1024,os.cpu_count() or 1):raise Rejected('start_failed','并发上限超出本机容量')
-        if 'subagentModel' in body:model=validated_model(body['subagentModel'],bridge,state['selection'])
+        if 'subagentModel' in body:model=validated_model(body['subagentModel'],bridge,state['selection'],remote=remote)
         if model==row.get('subagentModel'):
             if limit==row.get('maxConcurrency',1):raise Rejected('unchanged','运行设置未变化')
             if live:

@@ -1,7 +1,7 @@
 // Claude native modes remain authoritative. Manual confirmation can approve
 // a single action, never exit a plan or grant a session-wide exception.
 import {basename,dirname,isAbsolute,join} from 'node:path';
-import {choosePermission,elicit,hostFileApproval,manualApproval,question,spawnGuarded,workspacePath} from '../native-runtime.mjs';
+import {choosePermission,elicit,hostFileApproval,hostKnowledge,manualApproval,question,spawnGuarded,workspacePath} from '../native-runtime.mjs';
 const WRITE_TOOLS=new Set(['Write','Edit','MultiEdit','NotebookEdit']);
 const TEAM_TOOLS=['Agent','Task','TeamCreate','TeamDelete','SendMessage'];
 const READ_TOOLS=['Read','Glob','Grep','AskUserQuestion'];
@@ -91,11 +91,11 @@ export async function nativePermission(name,args,context,runtime={}){
      typeof path==='string'&&isAbsolute(path)&&dirname(path)===join(runtime.profile,'plans')&&
      /^[\w-]+\.md$/.test(basename(path))&&await workspacePath(runtime.profile,path))return allow('config');
   if(EDIT_REQUESTS.includes(name))return deny('This Natsum session is read-only');
-  if(!name.startsWith('mcp__')||name.startsWith('mcp__natsum_web__'))return allow('config');
+  if(!name.startsWith('mcp__')||hostKnowledge(name)||name.startsWith('mcp__natsum_web__'))return allow('config');
   return deny('This MCP tool needs explicit permission in a read-only session');
  }
  if(WRITE_TOOLS.has(name)&&!await workspacePath(runtime.workspace,path))return deny('Outside the workspace. Request one exact file change with natsum_host request_file_change.');
- if(hostFileApproval(name)||name.startsWith('mcp__natsum_web__'))return allow('config');
+ if(hostFileApproval(name)||hostKnowledge(name,!activePlans.has(runtime))||name.startsWith('mcp__natsum_web__'))return allow('config');
  if(READ_TOOLS.includes(name)&&!context.blockedPath)return allow('config');
  if(manual||context.blockedPath||name.startsWith('mcp__')||
     (SHELL_TOOLS.includes(name)&&process.env.NATSUM_WORKSPACE_SANDBOX!=='1')){

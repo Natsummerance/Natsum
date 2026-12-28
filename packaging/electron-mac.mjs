@@ -99,6 +99,13 @@ app=applications[0].endsWith('.app')?applications[0]:join(applications[0],'Natsu
 }
 await access(join(app,'Contents/Info.plist'));
 await cp(join(out,'Natsum.iconset/icon_512x512.png'),join(app,'Contents/Resources/icon.png'));
+// The source-built native helper inherits the signed app's privacy ownership.
+const control=join(app,'Contents/Resources/bin/NatsumComputerControl');
+await command('/usr/bin/xcrun',['swiftc','-O','-parse-as-library','-target',
+ (arch==='x64'?'x86_64':'arm64')+'-apple-macos13.5','-module-cache-path',join(out,'cache/swift'),
+ join(root,'backend/natsum-tools/ComputerControl.swift'),'-o',control]);
+await command('/usr/bin/lipo',['-verify_arch',arch==='x64'?'x86_64':'arm64',control]);
+await command('/usr/bin/codesign',['--force','--sign','-',control]);
 await command('codesign',['--force','--deep','--sign','-',app]);
 await checkPython(join(app,'Contents/Resources'));
 await command('codesign',['--verify','--deep','--strict',app]);

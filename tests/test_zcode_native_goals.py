@@ -73,7 +73,16 @@ class ZCodeGoalTests(unittest.TestCase):
         self.assertEqual(self.wait_for_runs(1)[request['commandId']]['text'], 'First owned text')
         self.assertFalse(self.server.native_services.sessions[self.sid].get('nativeUnboundProfile'))
 
-    def test_first_v4_input_uses_real_restricted_toolset_and_one_create_receipt(self):
+    def assert_native_tools(self, offered, permission='workspace-write'):
+        # The manual mode exposes native writes but requires a one-shot grant.
+        # Plans alone use the restricted tool set, tested below.
+        self.assertTrue({'Read','Edit','Write','Bash'} <= offered)
+        actor = self.server.native_services._actors(self.sid, 'zcode')[0]
+        self.assertEqual(actor.resources.context['permission'],permission)
+        self.assertEqual(actor.resources.context['manualApproval'],permission=='read-only')
+        self.assertFalse(actor.resources.context['planMode'])
+
+    def test_first_v4_input_uses_default_workspace_tools_and_one_create_receipt(self):
         envelope = self.envelope('createSession', workspaceId=str(self.work), sessionId=self.sid,
                                  config={'followupMode': 'guide'},
                                  firstInput={'text': 'First V4 fixture', 'modelSelection': self.selection})
@@ -84,8 +93,7 @@ class ZCodeGoalTests(unittest.TestCase):
         row, = self.wait_for_runs(1).values()
         self.assertEqual((row['state'], row['text']), ('completedSuccess', 'First V4 fixture'))
         offered = {tool.get('function', tool)['name'] for _, call in self.model.calls for tool in call.get('tools', [])}
-        self.assertIn('Read', offered)
-        self.assertFalse({'Bash', 'Write', 'Edit', 'Agent', 'CreateWorkflow', 'DeferredToolCall'} & offered)
+        self.assert_native_tools(offered)
 
     def test_revoking_host_write_replaces_live_cli_without_forking_history(self):
         self.rpc('createSession', sessionId=self.sid, mode='yolo', model=self.selection)
@@ -104,8 +112,7 @@ class ZCodeGoalTests(unittest.TestCase):
         self.assertTrue(first.dead.is_set())
         offered = {tool.get('function', tool)['name']
                    for _, body in self.model.calls[position:] for tool in body.get('tools', [])}
-        self.assertIn('Read', offered)
-        self.assertFalse({'Bash', 'Write', 'Edit', 'Agent', 'CreateWorkflow', 'DeferredToolCall'} & offered)
+        self.assert_native_tools(offered, 'read-only')
         self.assertEqual(len(self.server.history.call({'op': 'load', 'sessionId': self.sid})['turns']), 2)
 
     def test_v4_model_plan_and_workspace_frames_survive_a_native_route_change(self):
@@ -186,8 +193,7 @@ class ZCodeGoalTests(unittest.TestCase):
         self.assertFalse(goal('clear')['snapshot']['projection'].get('target'))
         self.assertFalse(self.server.native_services.protocol_owner.pending_inputs)
         offered = {tool.get('function', tool)['name'] for _, call in self.model.calls for tool in call.get('tools', [])}
-        self.assertIn('Read', offered)
-        self.assertFalse({'Bash', 'Write', 'Edit', 'Agent', 'CreateWorkflow', 'DeferredToolCall'} & offered)
+        self.assert_native_tools(offered)
 
 
 class ZCodeToolTests(unittest.TestCase):

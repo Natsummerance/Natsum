@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -195,6 +196,9 @@ class AuxiliaryNativeHttpTests(unittest.TestCase):
                 self.assertEqual(len(self.target.requests),before+1)
                 self.assertNotIn(b'response.completed',raw)
                 self.assertTrue(status==502 or b'"error"' in raw)
+                # The HTTP body may arrive before InferenceHandler's finally runs.
+                deadline=time.monotonic()+2
+                while self.relay.model_active and time.monotonic()<deadline:time.sleep(.01)
                 self.assertEqual(self.relay.model_active,0)
         self.assertFalse(any(path.startswith('/primary/') for path,_,_ in self.target.requests))
 

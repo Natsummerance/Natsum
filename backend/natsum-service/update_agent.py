@@ -105,8 +105,9 @@ def _runtime(res):
 def ensure_update_agent(data_root):
     """Ignore source checkouts, test homes, portable copies and stale services."""
     root = _installed_root()
-    if (not root or not data_root or Path(data_root) != root
-            or os.environ.get("NATSUM_DATA_ROOT") != str(root)
+    if (not root or not data_root or Path(data_root) not in (root, Path.home() / ".natsum")
+            or os.environ.get("NATSUM_DATA_ROOT") != str(data_root)
+            or os.environ.get("NATSUM_DESKTOP_ROOT", str(data_root)) != str(root)
             or os.environ.get("NATSUM_SERVICES_CONFIG") != str(root / "desktop.json")):
         return
     res = APP / "Contents/Resources"
@@ -358,6 +359,8 @@ def _automatic(root, version=None):
     # Gloom 的 settingService 经 Natsum 的本地设置接口落到 workspace_preferences。
     # 只查本机启动工作区的两个更新字段，不读取会话、账号或其他偏好。
     path, record = root / "natsum.sqlite", root / "process.json"
+    if root==Path.home()/"Library/Application Support/Natsum" and not path.exists():
+        path=Path.home()/".natsum/natsum.sqlite"
     try:
         if any(not file.is_file() or file.resolve() != file or file.stat().st_uid != os.getuid()
                for file in (path, record)):

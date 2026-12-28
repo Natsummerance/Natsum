@@ -13,7 +13,12 @@ const options={absWorkingDir:sourceRoot,bundle:true,platform:'node',target:'node
  define:{__GLOOM_VERSION__:JSON.stringify(metadata.version),__GLOOM_MIN_COMPATIBLE_VERSION__:JSON.stringify(metadata.gloomCompatibility?.minCompatibleVersion??metadata.version),
   __GLOOM_ARMS_RUM_ENDPOINT__:'""',__GLOOM_TELEMETRY_REPORT_ENDPOINT__:'""',__GLOOM_AUTO_UPDATE_ENABLED__:'false'},
  plugins:[{name:'natsum-original-electron-sources',setup(build){
-  build.onLoad({filter:/desktop[\\/]src[\\/]preload[\\/]index\.ts$/},async args=>({contents:(await readFile(args.path,'utf8'))+'\ncontextBridge.exposeInMainWorld("__NATSUM_MAC_DESKTOP__",process.platform === "darwin");\n',loader:'ts'}));
+  build.onLoad({filter:/desktop[\\/]src[\\/]preload[\\/]index\.ts$/},async args=>({contents:(await readFile(args.path,'utf8'))+`
+contextBridge.exposeInMainWorld('__NATSUM_MAC_DESKTOP__',process.platform === 'darwin');
+contextBridge.exposeInMainWorld('__NATSUM_DESKTOP_PLATFORM__',process.platform);
+if(process.platform === 'win32') contextBridge.exposeInMainWorld('__NATSUM_STORAGE__',
+ (op:string,key?:string)=>ipcRenderer.invoke('natsum:storage',op,key));
+`,loader:'ts'}));
   build.onResolve({filter:/^@gloom\//},async args=>{
    const [name,...sub]=args.path.slice(7).split('/'),base=new URL('packages/'+name+'/',frontend),pkg=JSON.parse(await readFile(new URL('package.json',base),'utf8'));
    const key=sub.length?'./'+sub.join('/'):'.';let entry=choose(typeof pkg.exports==='string'?pkg.exports:pkg.exports?.[key]);

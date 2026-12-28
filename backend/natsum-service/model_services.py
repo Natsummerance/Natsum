@@ -14,6 +14,18 @@ def models_for(bridge, provider, model_id):
     return bridge.models()
 
 
+def registered_model(bridge, provider, model_id, *, remote=False):
+    """Accept custom IDs only from the host's current Registry, never from a caller's URL."""
+    if not all(isinstance(v, str) and v.strip() for v in (provider, model_id)):
+        return False
+    if provider in ('oMLX', 'DeekSuck'):
+        return True
+    if remote or not isinstance(bridge, LocalModelServices):
+        return False
+    return any(item.get('provider') == provider and item.get('id') == model_id and item.get('service') == 'personal'
+               for item in models_for(bridge, provider, model_id))
+
+
 def known_models(bridge, selections):
     """Validate named rules in one pass per required source."""
     wanted = {(item['provider'], item['model']) for item in selections}
@@ -44,6 +56,11 @@ class LocalModelServices:
             from deeksuck_models import DeekSuckModels
             scoped.account_bridge=DeekSuckModels(account,token)
         return scoped
+    def for_pocket(self):
+        scoped = copy.copy(self)
+        scoped.owner = scoped.personal = None
+        return scoped
+
     def _sources(self, providers):
         # Both native oMLX and the optional Splash endpoint advertise oMLX.
         # Keep the same precedence as the full picker, including personal IDs.

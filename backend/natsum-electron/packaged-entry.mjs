@@ -11,12 +11,19 @@ import {pathToFileURL} from 'node:url';
 
 const resources=process.resourcesPath;
 const windows=process.platform==='win32';
-const data=process.platform==='darwin'?join(homedir(),'Library/Application Support/Natsum'):
+let data=process.platform==='darwin'?join(homedir(),'Library/Application Support/Natsum'):
  windows?join(process.env.LOCALAPPDATA||join(homedir(),'AppData/Local'),'Natsum'):
  join(process.env.XDG_DATA_HOME||join(homedir(),'.local/share'),'Natsum');
 const python=join(resources,windows?'python/python.exe':'python/bin/python3.13');
 const node=join(resources,windows?'bin/node.exe':'bin/node');
 let owner,releasePromise;
+const updates={};
+async function prepareUpdate(){
+ if(!updates.plan||!owner?.owned||process.argv.includes('--check-window'))return;
+ if(windows&&await lstat(join(process.env.LOCALAPPDATA,'Natsum.Desktop/pending.json'))
+    .then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e}))return;
+ return updates.plan();
+}
 const release=()=>releasePromise??=owner?.owned?owner.release():Promise.resolve({stopped:false});
 const originalExit=app.exit.bind(app);
 // The original Main normally finishes its shutdown barrier with app.exit(),
@@ -25,7 +32,12 @@ const originalExit=app.exit.bind(app);
 let exiting=false;
 app.exit=(code=0)=>{
  if(exiting)return;
- exiting=true;void release().finally(()=>originalExit(code));
+ exiting=true;
+ void (async()=>{
+  const apply=code===0?await prepareUpdate().catch(()=>null):null;
+  const result=await release();
+  if(apply&&result?.stopped===true&&!result.busy)await apply();
+ })().catch(()=>console.error('Natsum: update postponed')).finally(()=>originalExit(code));
 };
 app.on('will-quit',event=>{event.preventDefault();app.exit(0);});
 
@@ -61,7 +73,25 @@ async function desktopStart(){
  return {...result,url:url.origin};
 }
 async function initialize(){
+ const locations=windows?await import('./windows-storage.mjs'):null;
+ if(locations&&await locations.beforeWindowsStart())return;
  const launched=await desktopStart();
+ if(!process.argv.includes('--check-window')){
+  updates.idle=async()=>{
+   const response=await fetch(launched.url+'/natsum-files/v1/natsum/platform',{method:'POST',
+    headers:{Origin:launched.url,'Content-Type':'application/json','X-Natsum-Intent':'1'},
+    body:JSON.stringify({method:'getDesktopSessionActivity',args:[]}),signal:AbortSignal.timeout(7000)});
+   return response.ok&&(await response.json()).value?.runningAgentSessionCount===0;
+  };
+  app[Symbol.for('natsum.desktop.safeUpdate')]=updates;
+ }
+ if(windows&&launched.runtime){
+  if(![launched.runtime,launched.personal,launched.plugins].every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('目录无效');
+  data=launched.runtime;
+  process.env.NATSUM_DATA_ROOT=launched.personal;
+  process.env.NATSUM_PLUGIN_ROOT=launched.plugins;
+  locations.bindWindowsStorage(launched.url);
+ }
  const digest=(await readFile(join(resources,'core.sha256'),'utf8')).trim().split(/\s+/)[0];
  const kernelDigest=(await readFile(join(resources,'kernels.sha256'),'utf8')).trim();
  if(!/^[a-f0-9]{64}$/i.test(digest)||!/^[a-f0-9]{64}$/i.test(kernelDigest))throw Error('Natsum 安装版本摘要无效');
@@ -87,7 +117,7 @@ async function initialize(){
  const ready=await fetch(launched.url+'/natsum-files/v1/natsum/gloom',{method:'POST',headers:{Origin:launched.url,'Content-Type':'application/json','X-Natsum-Intent':'1'},body:JSON.stringify({service:'runtime',method:'describe',args:[]}),signal:AbortSignal.timeout(20000)});
  if(!ready.ok)throw Error('Natsum 原生服务目录尚未就绪');
  await ready.body?.cancel();
- const receiptFile=join(data,'features/source-owner.json');
+ const receiptFile=join(windows&&launched.personal||join(homedir(),'.natsum'),'features/source-owner.json');
  const receipt=await privateJson(receiptFile,{secret:true});
  if(receipt.version!==1||receipt.ownerPid!==launched.pid||receipt.origin!==launched.url||receipt.workspace!==record.workspace)throw Error('Natsum 私有服务凭据与当前实例不一致');
  const runtimePath=join(codeRoot,'backend/natsum-source-server/owner-runtime.mjs');

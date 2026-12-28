@@ -5,7 +5,7 @@ import {mkdir,writeFile,unlink,rename} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
+import {hostFileApproval,hostKnowledge,knowledgeReads,manualApproval} from '../native-runtime.mjs';
 import {zcodeWindowsPreferences} from './windows-shell.mjs';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,workspacePath,tool,rpcProcess,question,choosePermission,mcpServers as nativeMcpServers,waitForNativeIdle,auxiliaryPhase,nativeStatus,bindOrigin} from '../native-runtime.mjs';
 const cli=process.env.NATSUM_ZCODE_CLI??fileURLToPath(new URL('../../runtime/deps/zcode/zcode.cjs',import.meta.url));
@@ -65,7 +65,7 @@ function emptyDraft(message,workspacePath){
 // ZCode's Plan is an independent mode that excludes active goals. Preserve
 // ordinary read-only permissions with the native session tool surface.
 const readOnlyTools=['Read','Glob','Grep','WebSearch','WebFetch','TodoRead','TodoWrite','AskUserQuestion',
- 'mcp__natsum_web__web_search','mcp__natsum_web__web_fetch'];
+ 'mcp__natsum_web__web_search','mcp__natsum_web__web_fetch',...knowledgeReads.map(t=>'mcp__natsum_host__'+t)];
 function allowedTools(runtime){
  return runtime.planMode?[...readOnlyTools,'ExitPlanMode']:readOnlyTools;
 }
@@ -109,7 +109,7 @@ function restrictTools(message,runtime){
  if(runtime.permission==='read-only'&&!manualApproval(runtime)){
   const allowed=allowedTools(runtime);
   message.toolAllowlist=message.toolAllowlist?.filter(name=>allowed.includes(name))??allowed;
-  if(message.mcpServers)message.mcpServers=message.mcpServers.filter(server=>server.name==='natsum_web');
+  if(message.mcpServers)message.mcpServers=message.mcpServers.filter(server=>server.name==='natsum_web'||server.name==='natsum_host');
  }
  return message;
 }
@@ -421,7 +421,7 @@ try{
    // 旧版 RPC 不转发 approvalMode，保留了只有 allow_once/deny 的选项集。
    const explicit=permissionMode(runtime)==='guarded'||p.approvalMode==='user-once'||
     offered.every(o=>o.kind==='allow_once'||o.kind==='deny');
-   const automatic=hostFileApproval(p.toolName)||!explicit&&(readOnlyTools.includes(p.toolName)||
+   const automatic=hostFileApproval(p.toolName)||hostKnowledge(p.toolName,true)||!explicit&&(readOnlyTools.includes(p.toolName)||
       runtime.permission==='workspace-write'&&edit||runtime.permission==='danger-full-access');
    const selected=automatic
      ?options.find(o=>o.kind==='allow_once'&&o.response?.decision==='allow'&&

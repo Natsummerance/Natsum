@@ -21,6 +21,7 @@ from websockets.exceptions import WebSocketException
 from starlette.websockets import WebSocketDisconnect
 
 from .core import CoreError
+from . import natsum_pocket_link as link
 from .dsh_pocket import code_cache, versioned_code_tag
 from .dsh_pocket import pocket_user, PocketMount, SITE_COOKIE, ORIGIN, HOST, COOKIE_VALUE, mounted_cookie
 
@@ -47,6 +48,7 @@ class DeviceRelay:
         self.frontend=Path(os.environ.get('DEEKSUCK_NATSUM_WEB_DIST') or
                            root/'projects/Natsum/frontend/gloom-app/natsum-web-dist')
         self.channels={}
+        self.links={}
         self.public_origin=os.environ.get('DEEKSUCK_PUBLIC_ORIGIN',ORIGIN).rstrip('/')
         self.lock=asyncio.Lock()
         self.attempts={}
@@ -73,6 +75,18 @@ class DeviceRelay:
             if not re.fullmatch(row['id']+r':[A-Za-z0-9_-]{43}',auth):raise ValueError()
             return auth
         except (OSError,ValueError,StopIteration):raise CoreError('设备凭据已撤销',409,'device_revoked')
+
+    def uses_link(self,row):
+        try:
+            auth=self.auth(row)
+            return json.loads(self.auth_path(row['id']).read_text()).get(auth)==[]
+        except (OSError,ValueError,AttributeError,CoreError):
+            return False
+
+    def transport(self,row):
+        if not self.uses_link(row):return None
+        peer=self.links.get(row['id'])
+        return peer if peer and peer.row==row else link.Offline()
 
     async def active_account(self,row):
         session=self.gateway.store.session_by_hash(row['session_sid'])
@@ -107,6 +121,8 @@ class DeviceRelay:
         return row
 
     async def disconnect(self,device_id):
+        peer=self.links.pop(device_id,None)
+        if peer:await peer.shutdown(1008)
         channel=self.channels.pop(device_id,None)
         if not channel:return
         for ws in list(channel['websockets']):
@@ -121,6 +137,8 @@ class DeviceRelay:
         await asyncio.gather(channel['reader'],return_exceptions=True)
 
     async def close(self):
+        for peer in list(self.links.values()):await peer.shutdown(1012)
+        self.links.clear()
         for device_id in list(self.channels):await self.disconnect(device_id)
 
     async def ensure(self,row):
@@ -165,6 +183,7 @@ class DeviceRelay:
 
     async def register(self,session,user,payload):
         install_id=payload.get('installId');name=payload.get('name','Natsum');local_port=payload.get('localPort')
+        built_in=payload.get('transport')==link.PROTOCOL
         if (not isinstance(install_id,str) or not INSTALL.fullmatch(install_id) or
                 not isinstance(name,str) or not 1<=len(name.strip())<=80 or
                 type(local_port) is not int or not 1<=local_port<=65535):
@@ -185,14 +204,18 @@ class DeviceRelay:
             auth=device_id+':'+secrets.token_urlsafe(32)
             path=self.auth_path(device_id);temporary=path.with_suffix('.tmp')
             descriptor=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
-            with os.fdopen(descriptor,'w') as stream:json.dump({auth:[r'^R:127\.0\.0\.1:'+str(remote_port)+'$']},stream)
+            with os.fdopen(descriptor,'w') as stream:json.dump({auth:[] if built_in else [r'^R:127\.0\.0\.1:'+str(remote_port)+'$']},stream)
             os.replace(temporary,path)
             with self.gateway.store.db() as db:
                 db.execute('''INSERT INTO natsum_devices VALUES (?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(user_id,install_id) DO UPDATE SET name=excluded.name,
                     local_port=excluded.local_port,session_sid=excluded.session_sid,enabled=1,updated_at=excluded.updated_at''',
                     (device_id,int(user['id']),install_id,name.strip(),local_port,remote_port,session['sid'],1,time.time()))
-            row=self.row(device_id);channel=await self.ensure(row)
+            row=self.row(device_id)
+            if built_in:
+                return {'deviceId':device_id,'auth':auth,'transport':link.PROTOCOL,'revision':str(row['updated_at']),
+                        'pocketUrl':'/natsum/devices/'+device_id+'/'}
+            channel=await self.ensure(row)
         return {'deviceId':device_id,'auth':auth,'serverUrl':self.public_origin+'/api/harness/tunnel/'+device_id,
                 'remotePort':remote_port,'localPort':local_port,'serverFingerprint':channel['fingerprint'],
                 'pocketUrl':'/natsum/devices/'+device_id+'/'}
@@ -202,7 +225,8 @@ class DeviceRelay:
             origin='http://127.0.0.1:'+str(row['local_port'])
             # A loopback connect is cheap, but the workspace response crosses
             # the member's public tunnel. Stay below the portal's 9s deadline.
-            async with httpx.AsyncClient(timeout=httpx.Timeout(4.0,connect=1.5),trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(4.0,connect=1.5),trust_env=False,
+                                         transport=self.transport(row)) as client:
                 response=await client.post('http://127.0.0.1:'+str(row['remote_port'])+'/natsum-files/v1/workspace/info',
                     json={},headers={'Host':origin[7:],'Origin':origin,'X-Natsum-Remote-Auth':self.auth(row)})
                 data=response.json() if response.is_success else None
@@ -214,7 +238,7 @@ class DeviceRelay:
         remote=None;channel=None
         try:
             row=self.row(device_id)
-            if not row or ws.headers.get('origin') or ws.scope.get('query_string'):
+            if not row or self.uses_link(row) or ws.headers.get('origin') or ws.scope.get('query_string'):
                 await ws.close(code=1008);return
             await self.active_account(row)
             now=time.monotonic();attempts=[t for t in self.attempts.get(device_id,[]) if t>now-60]
@@ -323,7 +347,8 @@ class OwnedDevicePocket(PocketMount):
         self.relay,self.device=relay,device
         super().__init__(app,gateway,mount='/natsum/devices/'+device['id'],product='Natsum',
                          upstream='http://127.0.0.1:'+str(device['remote_port']),
-                         native_origin='http://127.0.0.1:'+str(device['local_port']),member_access=True)
+                         native_origin='http://127.0.0.1:'+str(device['local_port']),member_access=True,
+                         transport=relay.transport(device))
 
     async def authorize(self,request):
         await self.relay.owned(request,self.device['id'])
@@ -353,14 +378,21 @@ class OwnedDevicePocket(PocketMount):
                     if not valid:return
                     yield chunk
 
+    def module_cache(self):
+        peer=self.relay.links.get(self.device['id'])
+        if peer is not None:
+            if peer.row!=self.device or peer.finished:return None
+            return peer.module_cache
+        return self.relay.channels.get(self.device['id'])
+
     async def remember_document(self,payload):
-        channel=self.relay.channels.get(self.device['id'])
+        channel=self.module_cache()
         if channel is not None:
             channel['frontend']=await asyncio.to_thread(_matching_modules,self.relay.frontend,payload)
 
     async def matched_asset(self,request,path):
         # 先做当前网站登录、设备归属和桌面登录校验。只对本次隧道且入口字节完全一致的版本生效。
-        channel=self.relay.channels.get(self.device['id'])
+        channel=self.module_cache()
         matched=channel and channel.get('frontend')
         if not matched or path not in matched[1]:return None
         self.relay.auth(self.device)
@@ -513,6 +545,13 @@ def register_device_routes(app,gateway):
     @app.post('/api/harness/devices/{device_id}/{action}')
     async def change(device_id:str,action:str,request:Request):
         session,user=await gateway.member(request)
+        # A replaced desktop can finish shutting down after the new registration.
+        # The phone can always revoke the current device using its own CSRF grant.
+        raw=await request.body()
+        if len(raw)>2048:raise CoreError('请求过大',413,'request_too_large')
+        try:payload=json.loads(raw) if raw else {}
+        except (TypeError,ValueError):raise CoreError('操作无效',400,'invalid_action')
+        if not isinstance(payload,dict):raise CoreError('操作无效',400,'invalid_action')
         # Serialize with register() through shutdown and credential cleanup.
         async with relay.lock:
             if not gateway.store.session_by_hash(session['sid']):
@@ -520,12 +559,16 @@ def register_device_routes(app,gateway):
             row=relay.row(device_id)
             if not row or row['user_id']!=int(user['id']):raise CoreError('设备不存在',404,'device_not_found')
             if action not in {'disable','revoke'}:raise CoreError('操作不存在',404,'not_found')
+            if 'revision' in payload and payload['revision']!=str(row['updated_at']):
+                raise CoreError('设备已重新连接',409,'device_reconnected')
             with gateway.store.db() as db:
                 if action=='revoke':db.execute('DELETE FROM natsum_devices WHERE id=?',(device_id,))
                 else:db.execute('UPDATE natsum_devices SET enabled=0 WHERE id=?',(device_id,))
             await relay.disconnect(device_id)
             if action=='revoke':relay.auth_path(device_id).unlink(missing_ok=True)
         return {'deviceId':device_id,'enabled':False,'revoked':action=='revoke'}
+    @app.websocket('/api/harness/pocket/{device_id}')
+    async def pocket_link(ws:WebSocket,device_id:str):await link.serve_device(relay,ws,device_id)
     @app.websocket('/api/harness/tunnel/{device_id}')
     async def tunnel(ws:WebSocket,device_id:str):await relay.tunnel(ws,device_id)
     return relay

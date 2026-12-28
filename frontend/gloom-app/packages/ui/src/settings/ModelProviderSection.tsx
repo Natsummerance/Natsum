@@ -281,9 +281,6 @@ function BuiltInKernelSwitch() {
       <h2 className="mb-1 text-ui-lg font-semibold">
         {intl.formatMessage({ id: "settings.modelProvider.builtInKernels" })}
       </h2>
-      <p className="mb-2 text-ui-sm text-muted-foreground">
-        {intl.formatMessage({ id: "settings.modelProvider.builtInKernelsHint" })}
-      </p>
       <SettingsGroupCard>
         {state.kernels.map((kernel) => (
           <SettingsRow
@@ -310,6 +307,7 @@ function BuiltInKernelSwitch() {
                   size="lg"
                   className="w-48 max-w-full md:w-72"
                   aria-label={kernel.name}
+                  title={intl.formatMessage({ id: "settings.modelProvider.builtInKernelsHint" })}
                   data-testid={"natsum-cc-switch-" + kernel.id}
                 >
                   <SelectValue />
@@ -1233,7 +1231,7 @@ export function ModelProviderSection({
 
   return (
     <ModelProviderSectionLayout
-      description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
+      description={natsum ? "" : intl.formatMessage({ id: "settings.modelProviderDescription" })}
       refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
       loadingLabel={intl.formatMessage({ id: "common.loading" })}
       presetLoading={presetLoading}

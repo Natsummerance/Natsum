@@ -19,6 +19,7 @@ import re
 from uuid import uuid4
 from urllib.parse import urlsplit, parse_qs
 from omlx import ModelError
+import provider_wire
 from native_usage import UsageObserver, context_measurements
 from kernel_mcp import KernelTools, NativeMcp, serve_rpc
 import file_approval
@@ -408,6 +409,10 @@ class InferenceHandler(BaseHTTPRequestHandler):
             except (ValueError, TypeError, KeyError):
                 self.send_error(400)
             return
+        if path.startswith('/retrieval/') and hasattr(self.server,'retrieval_path'):
+            from knowledge.relay import serve
+            serve(self,path)
+            return
         if serve_rpc(self, path):
             return
         if not self.authorize() or (path not in ROUTES and not self.google_route(path)):
@@ -451,6 +456,13 @@ class InferenceHandler(BaseHTTPRequestHandler):
             if auxiliary:
                 forward_summary(self,path,payload,active)
                 return
+            if (is_count and path == "/v1/messages/count_tokens" and provider_wire.uses_personal(active)
+                    and active.model_api_type != provider_wire.ANTHROPIC):
+                provider_wire.estimated_count(self, payload)
+                return
+            if getattr(active,"knowledge_scope",None):
+                from knowledge.tools import ground
+                payload=ground(active,path,payload)
             if self.server.kernel and not self.server.native_mcp and not is_count:
                 turn = self.server.kernel.forward(bridge, path, payload, active)
                 self.server.usage = turn.usage
@@ -465,7 +477,12 @@ class InferenceHandler(BaseHTTPRequestHandler):
                     and getattr(active,'provider','oMLX') in ('oMLX','DeekSuck',None)):
                 from codex_responses import adapt_context_outputs
                 payload=adapt_context_outputs(payload)
-            if not is_count and hasattr(bridge, 'map_payload') and not (active.executor == 'zcode' and getattr(active, 'native_model_config', None)):
+            conversion = None if is_count else provider_wire.adaptation(active, path, payload)
+            upstream = conversion.url if conversion else self.path
+            if conversion:
+                payload = conversion.body
+            mapped = not conversion and active.executor == 'zcode' and getattr(active, 'native_model_config', None)
+            if not is_count and hasattr(bridge, 'map_payload') and not mapped:
                 payload = bridge.map_payload(payload, active)
             if not is_count:
                 weights,chars=context_measurements(payload)
@@ -476,12 +493,15 @@ class InferenceHandler(BaseHTTPRequestHandler):
                     if type(window) is int and window>0:frame['contextWindow']=window
                     agent = getattr(active, 'agent', None)
                     if agent is not None: agent.emit(frame)
-                usage_observer = UsageObserver(path, '', emit_usage)
+                usage_observer = UsageObserver(urlsplit(upstream).path, '', emit_usage)
             connection = bridge.connection(timeout=180,active=active)
             connection.connect()
             active.bind(connection)
-            connection.request("POST", bridge.request_path(self.path,active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(active))
+            connection.request("POST", bridge.request_path(upstream,active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(active))
             response = connection.getresponse()
+            if conversion and 200 <= response.status < 300:
+                usage_success = conversion.forward(self, response, usage_observer, active)
+                return
             # Official kernels retain their own provider error parsing/retry
             # behavior. Pass the actual status and body through the private relay.
             self.send_response(response.status)
@@ -580,60 +600,31 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
     mcp = getattr(getattr(agent, "server", None), "mcp", None)
     server.native_mcp = bool(context)
     if context:
-        server.kernel = NativeMcp(mcp, active) if mcp or file_approval.available(active) else None
+        from knowledge.tools import available as knowledge_available
+        server.kernel = NativeMcp(mcp, active) if mcp or file_approval.available(active) or knowledge_available(active) else None
     else:
         server.kernel = KernelTools(agent) if agent is not None else None
     server.kernel_path = "/kernel/" + secrets.token_urlsafe(32)
+    server.retrieval_path = "/retrieval/" + secrets.token_urlsafe(32)
+    retrieval_url="http://"+server.host+server.retrieval_path
     server.usage = {}
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     web_process = None
-    tools_process = None
-    tools_endpoints = {}
     native_temporary = None
     try:
         if context:
             web_script = ROOT / "backend/natsum-mcp/pi-web/native-server.mjs"
             web_process = host_process.spawn([node, str(web_script)], stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                           env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"]})
+                                           env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"],
+                                                "NATSUM_RETRIEVAL_URL": retrieval_url})
             if not host_process.readable(web_process.stdout, 10):
                 raise OSError("Native web MCP startup timed out")
             web_endpoint = json.loads(web_process.stdout.readline())["url"]
             endpoint = urlsplit(web_endpoint)
             if endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or not endpoint.port:
                 raise ValueError("Invalid native MCP endpoint")
-            # 内置浏览器控制与 Computer Use（backend/natsum-tools）：每会话一个
-            # 端点进程。启动失败时降级为不注入——工具缺席但不阻断会话。
-            candidate = None
-            try:
-                tools_script = ROOT / "backend/natsum-tools/native-server.mjs"
-                # 浏览器缓存按平台默认位置解析（HOME 指向会话 profile，缓存不在其下）。
-                browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(
-                    Path.home() / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright"))
-                candidate = host_process.spawn([node, str(tools_script)], stdin=subprocess.DEVNULL,
-                                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"],
-                                                  "PLAYWRIGHT_BROWSERS_PATH": browsers})
-                if not host_process.readable(candidate.stdout, 15):
-                    raise OSError("Native tools startup timed out")
-                endpoints = json.loads(candidate.stdout.readline())
-                for key in ("browser", "computer"):
-                    tools_endpoint = urlsplit(str(endpoints.get(key) or ""))
-                    if tools_endpoint.scheme != "http" or tools_endpoint.hostname != "127.0.0.1" or not tools_endpoint.port:
-                        raise ValueError("Invalid native tools endpoint")
-                tools_process = candidate
-                tools_endpoints = {key: str(endpoints[key]) for key in ("browser", "computer")}
-            except (OSError, ValueError, KeyError, TypeError) as failure:
-                if candidate is not None:
-                    try:
-                        candidate.terminate()
-                        candidate.wait(timeout=3)
-                    except (subprocess.TimeoutExpired, OSError):
-                        try: candidate.kill(); candidate.wait(timeout=2)
-                        except (subprocess.TimeoutExpired, OSError): pass
-                    if candidate.stdout:
-                        candidate.stdout.close()
         scratch = Path(profile) if profile else Path(context["profile"]) / active.executor if context else ROOT / "runtime" / "runs" / request_id
         scratch.mkdir(parents=True, exist_ok=True, mode=0o700)
         from contextlib import nullcontext
@@ -656,7 +647,10 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                     env[key] = os.environ[key]
             # cc-switch: the runners read the persisted per-kernel provider target.
             route = getattr(active, "cc_switch_route", None)
-            if active.executor in ("claude","codex") and context and context.get("dataRoot"):
+            if provider_wire.uses_personal(active):
+                # An explicit personal Registry selection always uses the private relay.
+                route = None
+            elif active.executor in ("claude","codex") and context and context.get("dataRoot"):
                 from cc_switch import state_file, route_snapshot
                 env["NATSUM_CC_SWITCH_FILE"] = str(state_file(context["dataRoot"]))
                 route = route or route_snapshot(context["dataRoot"], active.executor)
@@ -683,6 +677,8 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             if active.executor == 'zcode':
                 from zcode_home import prepare_zcode_home
                 env['NATSUM_ZCODE_HOME'] = prepare_zcode_home((context or {}).get('dataRoot') or temp, temp)
+                if WINDOWS and os.environ.get('NATSUM_PLUGIN_ROOT'):
+                    env['NATSUM_PLUGIN_ROOT']=os.environ['NATSUM_PLUGIN_ROOT']
                 env['ZCODE_GEN_UI_OUTPUT_ROOT'] = str(Path((context or {}).get('dataRoot') or temp) /
                                                      'features' / '.gloom' / 'v2' / 'visualizations')
             if actor:
@@ -693,10 +689,8 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             env.update(NATSUM_AUX_MODEL=auxiliary['model_id'],NATSUM_AUX_MAX_TOKENS=str(auxiliary['max_output_tokens']),
                        NATSUM_AUX_CONTEXT_TOKENS=str(auxiliary['pipeline_context_tokens']),NATSUM_AUX_TITLE_MODEL=auxiliary['model_id']+'-title')
             if web_process:
+                env["NATSUM_RETRIEVAL_URL"]=retrieval_url
                 env["NATSUM_WEB_MCP_URL"] = web_endpoint
-            if tools_process:
-                env["NATSUM_BROWSER_MCP_URL"] = tools_endpoints["browser"]
-                env["NATSUM_COMPUTER_MCP_URL"] = tools_endpoints["computer"]
             if server.kernel:
                 env["NATSUM_KERNEL_MCP_URL"] = "http://" + server.host + server.kernel_path
             if sys.platform == "darwin":
@@ -710,7 +704,7 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
                 env["NATSUM_KERNEL_MCP_URL"]="http://" + server.host + server.kernel_path
             proc = host_process.spawn(launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     cwd=work, env=env, start_new_session=True)
-            return NativeResources(proc, server, web_process, temp, context, native_temporary, tools_process=tools_process,
+            return NativeResources(proc, server, web_process, temp, context, native_temporary,
                                    sandbox_leases=sandbox_leases)
     except BaseException:
         if sandbox_leases:
@@ -723,21 +717,15 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             try: web_process.wait(timeout=3)
             except subprocess.TimeoutExpired: web_process.kill(); web_process.wait()
             web_process.stdout.close()
-        if tools_process:
-            tools_process.terminate()
-            try: tools_process.wait(timeout=3)
-            except subprocess.TimeoutExpired: tools_process.kill(); tools_process.wait()
-            tools_process.stdout.close()
         server.shutdown()
         server.server_close()
         raise
 
 
 class NativeResources:
-    def __init__(self, process, server, web_process, profile, context, temporary=None, tools_process=None, sandbox_leases=None):
+    def __init__(self, process, server, web_process, profile, context, temporary=None, sandbox_leases=None):
         self.process, self.server, self.web_process = process, server, web_process
         self.sandbox_leases = sandbox_leases
-        self.tools_process = tools_process
         self.profile, self.context = profile, context
         self.temporary = temporary
         self.close_lock = threading.Lock()
@@ -776,11 +764,17 @@ class NativeResources:
                 runtime['remoteClient'] = bool(getattr(active, 'remote_client', False))
             if runtime.get('nativeExecutor') and runtime['nativeExecutor']!=active.executor:
                 runtime.pop('nativeSessionId',None)
-            api_type = getattr(active, "model_api_type", None)
+            api_type = provider_wire.runtime_protocol(active)
+            translating = api_type != getattr(active, "model_api_type", None)
+            options = None if translating else getattr(active, "model_option_values", None)
+            # ZCode selection options are distinct from the Registry's CEL inputs.
+            # maxOutputTokens belongs in optionSpecs and the HTTP request only.
+            if active.executor == "zcode" and options:
+                options = {key: value for key, value in options.items() if key == "reasoningLevel"}
             runtime.update({"modelApiType": api_type,
-                            "modelConfig": getattr(active, "native_model_config", None),
-                            "modelOptionValues": getattr(active, "model_option_values", None),
-                            "runtimeOptionMapsApplied": active.executor == "zcode" and bool(getattr(active, "native_model_config", None)),
+                            "modelConfig": None if translating else getattr(active, "native_model_config", None),
+                            "modelOptionValues": options,
+                            "runtimeOptionMapsApplied": not translating and active.executor == "zcode" and bool(getattr(active, "native_model_config", None)),
                             "modelApiBasePath": "/v1beta" if api_type in ("google-generative-ai", "google-interactions") else "/v1"})
         if runtime and file_approval.available(active) and payload.get("messages"):
             # 指向现有 MCP 审批工具。命令行沙箱永不为单个目标授予整个目录。
@@ -830,11 +824,8 @@ class NativeResources:
             try: self.web_process.wait(timeout=3)
             except subprocess.TimeoutExpired: self.web_process.kill(); self.web_process.wait()
             self.web_process.stdout.close()
-        if self.tools_process:
-            self.tools_process.terminate()
-            try: self.tools_process.wait(timeout=3)
-            except subprocess.TimeoutExpired: self.tools_process.kill(); self.tools_process.wait()
-            self.tools_process.stdout.close()
+        if getattr(self.server, "kernel", None):
+            self.server.kernel.desktop.close()
         self.server.shutdown()
         self.server.server_close()
         if self.temporary:

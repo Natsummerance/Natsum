@@ -1,0 +1,77 @@
+{
+  "1.22.0.LICENSE": {
+    "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "size": 1073,
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE"
+  },
+  "1.22.0.ThirdPartyNotices.txt": {
+    "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "size": 326866,
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/ThirdPartyNotices.txt"
+  },
+  "1.31.1.LICENSE": {
+    "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "size": 1073,
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.1/LICENSE"
+  },
+  "1.31.1.ThirdPartyNotices.txt": {
+    "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3",
+    "size": 338088,
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.1/ThirdPartyNotices.txt"
+  },
+  "model.onnx": {
+    "sha256": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+    "size": 470268510,
+    "url": "https://huggingface.co/intfloat/multilingual-e5-small/resolve/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/model.onnx"
+  },
+  "onnxruntime-common-intel.tgz": {
+    "integrity": "sha512-vcuaNWgtF2dGQu/EP5P8UI5rEPEYqXG2sPPe5j9lg2TY/biJF8eWklTMwlDO08iuXq48xJo0awqIpK5mPG+IxA==",
+    "license": "MIT",
+    "sha256": "8a779197b02f22411b8e2355e5cf4b477be8a116edebaf5b74eb227c779278de",
+    "size": 65121,
+    "url": "https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.22.0.tgz",
+    "version": "1.22.0"
+  },
+  "onnxruntime-common.tgz": {
+    "integrity": "sha512-F+nnYNiQtmNJ95V6R/isBJqiVpdANCrsMEg1OaF+Bkbl3GAtzWLR7Ng17Ld0QtYtYJyotOHPJzOQn1Y6PLZjpg==",
+    "license": "MIT",
+    "sha256": "967acac0c2a22122461e526aeda07305da7289d94f276920d8a6919483f07bfc",
+    "size": 72322,
+    "url": "https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.31.1.tgz",
+    "version": "1.31.1"
+  },
+  "onnxruntime-node-intel.tgz": {
+    "integrity": "sha512-QaAqr7PFekrmEsmu1rpw7OxJYyG+iACjNHoNtQIVt9Oh7st8WDPIIUe6KhF9l35HVJTJd9CV1rePoPmKhSV26g==",
+    "license": "MIT",
+    "sha256": "8007ce525b5b185b77d2b4103d3ec147ecef6d861eb14726d0bdda5e2947dbd7",
+    "size": 93267589,
+    "url": "https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.22.0.tgz",
+    "version": "1.22.0"
+  },
+  "onnxruntime-node.tgz": {
+    "integrity": "sha512-ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw==",
+    "license": "MIT",
+    "sha256": "d7a3de2b1bba92614abc74af909cc0ba4f4dd5347735418794edeb58cfef2d22",
+    "size": 115391311,
+    "url": "https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.31.1.tgz",
+    "version": "1.31.1"
+  },
+  "tokenizer.json": {
+    "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    "size": 17082730,
+    "url": "https://huggingface.co/intfloat/multilingual-e5-small/resolve/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/tokenizer.json"
+  },
+  "tokenizer_config.json": {
+    "sha256": "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+    "size": 443,
+    "url": "https://huggingface.co/intfloat/multilingual-e5-small/resolve/614241f622f53c4eeff9890bdc4f31cfecc418b3/tokenizer_config.json"
+  },
+  "tokenizers.tgz": {
+    "integrity": "sha512-QcDF5ptcpX7hy2UBY2cMfNXnixwlvnIfEb8KQQU+UrrpPJZ9DCCuD5aBYfhrAQB0Q/IL7R3aOOXKoCWEUUJkUA==",
+    "license": "Apache-2.0",
+    "sha256": "08fde32ed64ff57513db74dfd7e16ee251b6b10f6ee5de0bccee7138c3221cca",
+    "size": 127299,
+    "url": "https://registry.npmjs.org/@huggingface/tokenizers/-/tokenizers-0.3.0.tgz",
+    "version": "0.3.0"
+  }
+}

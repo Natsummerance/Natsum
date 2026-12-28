@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import host_fs as fs
+from host_platform import managed_plugin_mount, profile_link
 from pathlib import Path
 import shutil
 import threading
@@ -77,7 +78,7 @@ def _directory(root, path):
     for part in ('', *path.relative_to(root).parts):
         if part:
             current /= part
-        if _linked(current):
+        if _linked(current) and not managed_plugin_mount(root, current):
             raise ModelError(409, 'storage_symlink', 'ZCode 配置目录包含未知链接')
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     return path
@@ -100,22 +101,18 @@ def shared_plugin_link(data_root, path):
     base, path = Path(data_root).absolute(), Path(path).absolute()
     if not path.is_relative_to(base):
         return None
-    parts = path.relative_to(base).parts
-    # Native profile is native-sessions/<workspace>/<sid>/zcode/native-state/<authority>.
-    session = (len(parts) == 9 and parts[0] == 'native-sessions' and
-               parts[3:5] == ('zcode', 'native-state') and parts[6:] == ('storage', 'cli', 'plugins'))
-    control = parts == ('native-controls', 'zcode', 'storage', 'cli', 'plugins')
+    owned = profile_link(path.relative_to(base))
     target = base / 'kernel-homes' / 'zcode' / 'plugins'
-    if not (session or control) or not _linked(path):
+    if not owned or not _linked(path):
         return None
     current = base
     for part in (*path.parent.relative_to(base).parts,):
         if _linked(current):
             return None
         current /= part
-    if _linked(current) or _linked(target) or not target.is_dir():
+    if _linked(current) or (_linked(target) and not managed_plugin_mount(base, target)) or not target.is_dir():
         return None
-    if (path.resolve(strict=True) != target if fs.WINDOWS else os.readlink(path) != str(target)):
+    if (Path(os.readlink(path).removeprefix('\\\\?\\')) != target if fs.WINDOWS else os.readlink(path) != str(target)):
         return None
     current = base
     for part in target.relative_to(base).parts:

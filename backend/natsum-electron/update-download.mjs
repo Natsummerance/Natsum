@@ -1,4 +1,4 @@
-// 下载交给 Chromium 的独立内存会话。保留系统的来源标记和安装确认，任何平台都不直接执行下载物。
+// Chromium owns the isolated request. Validate the file again at handoff.
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,mkdir,mkdtemp,open,realpath,rename,rm} from 'node:fs/promises';

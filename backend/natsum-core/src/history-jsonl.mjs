@@ -30,7 +30,14 @@ function removeOwnedProfile(request){
         if(lstatSync(current).isSymbolicLink())throw Object.assign(Error('Shared plugin ancestor changed'),{code:'storage_symlink'});
         current=join(current,name);
       }
-      if(lstatSync(current).isSymbolicLink()||!lstatSync(current).isDirectory())throw Object.assign(Error('Shared plugin target changed'),{code:'storage_symlink'});
+      if(lstatSync(current).isSymbolicLink()){
+        const selected=process.platform==='win32'&&process.env.NATSUM_PLUGIN_ROOT;
+        const actual=selected&&join(selected,'zcode');
+        if(!actual||resolve(request.dataRoot)!==process.env.NATSUM_DATA_ROOT||!sameLinkTarget(readlinkSync(current),actual)||
+           lstatSync(selected).isSymbolicLink()||lstatSync(actual).isSymbolicLink())throw Object.assign(Error('Shared plugin mount changed'),{code:'storage_symlink'});
+        current=actual;
+      }
+      if(!lstatSync(current).isDirectory())throw Object.assign(Error('Shared plugin target changed'),{code:'storage_symlink'});
       return 0;
     }
     if(info.isFile())return info.size

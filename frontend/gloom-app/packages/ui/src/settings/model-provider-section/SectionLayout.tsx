@@ -54,8 +54,8 @@ export function ModelProviderSectionLayout({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-ui-base leading-6 text-foreground-subtle">{description}</p>
+      <div className={description ? "flex items-start justify-between gap-3" : "flex justify-end"}>
+        {description && <p className="text-ui-base leading-6 text-foreground-subtle">{description}</p>}
         <SettingsResourceHeaderActions
           onRefresh={onRefresh}
           onNew={onAddProvider}
@@ -66,13 +66,12 @@ export function ModelProviderSectionLayout({
         />
       </div>
 
-      {localProviders}
       {navigationGroups.length === 0 ? (
         <ProviderDetailFeedbackBoundary>{children}</ProviderDetailFeedbackBoundary>
       ) : (
         <div className="overflow-clip rounded-xl border border-border bg-card">
           <div
-            className="grid min-h-[36rem] grid-cols-[56px_minmax(0,1fr)] gap-0 md:grid-cols-[224px_minmax(0,1fr)]"
+            className={`grid ${localProviders ? "min-h-80" : "min-h-[36rem]"} grid-cols-[56px_minmax(0,1fr)] gap-0 md:grid-cols-[224px_minmax(0,1fr)]`}
             data-model-provider-split-panel="true"
           >
             <div
@@ -90,7 +89,7 @@ export function ModelProviderSectionLayout({
               />
             </div>
             <div
-              className="relative min-w-0 p-4 pb-20 sm:p-6 sm:pb-24"
+              className={`relative min-w-0 p-4 sm:p-6 ${localProviders ? "" : "pb-20 sm:pb-24"}`}
               data-model-provider-detail-scroll="true"
             >
               <ProviderDetailFeedbackBoundary key={selectedNodeKey ?? "unselected-provider"}>
@@ -100,6 +99,8 @@ export function ModelProviderSectionLayout({
           </div>
         </div>
       )}
+      {/* 新建供应商后先显示正在编辑的表单，避免被下方的模型目录挤出首屏。 */}
+      {localProviders}
     </div>
   );
 }

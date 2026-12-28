@@ -238,7 +238,7 @@ class MemberLifecycle(unittest.IsolatedAsyncioTestCase):
 
 
 class MemberReconnect(unittest.IsolatedAsyncioTestCase):
-    """Exercise real Chisel clients. Each machine gets its own disposable profile."""
+    """Exercise real bundled Pocket clients. Each machine gets its own disposable profile."""
     headers=site.DeviceTests.headers
     login=MemberLifecycle.login
 
@@ -316,17 +316,17 @@ class MemberReconnect(unittest.IsolatedAsyncioTestCase):
         await read(3,b,second)
         await read(2,b,None)
         await read(3,a,None)
-        other_channel=self.relay.channels[b]
+        other_channel=self.relay.links[b]
         grant=self.relay.row(a)
         async with self.relay.lock:
-            await self.relay.disconnect(a)
+            await self.relay.links.pop(a).shutdown(1012)
             self.assertFalse(await self.relay.probe(grant))
             await read(3,b,second)
         async with asyncio.timeout(20):
-            while a not in self.relay.channels or not await self.relay.probe(grant):
+            while a not in self.relay.links or not await self.relay.probe(grant):
                 await asyncio.sleep(.08)
         self.assertEqual(grant,self.relay.row(a))
-        self.assertIs(other_channel,self.relay.channels[b])
+        self.assertIs(other_channel,self.relay.links[b])
         await read(2,a,first)
         await read(3,a,None)
         await read(3,b,second)

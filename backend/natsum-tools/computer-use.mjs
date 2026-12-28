@@ -20,27 +20,26 @@ function pngSize(buffer){
  return {width:buffer.readUInt32BE(16),height:buffer.readUInt32BE(20)};
 }
 
-// 主屏点尺寸缓存。JXA 的 ObjC 类方法（NSScreen）在本机 osascript 上不可用，
-// 改用 Finder 桌面窗口边界（点坐标，含主屏全局原点）；缩放倍数由截屏像素推导。
+// Use the main display's live pixel mode. The Finder desktop bounds combine
+// monitors and can silently aim a click at the wrong app on a Retina display.
 const DISPLAY_CACHE={at:0,value:null};
-async function mainDisplay(){
- if(DISPLAY_CACHE.value&&Date.now()-DISPLAY_CACHE.at<60000)return DISPLAY_CACHE.value;
- let value={width:0,height:0,originX:0,originY:0,scale:1};
- try{
-  const out=await run('/usr/bin/osascript',['-e','tell application "Finder" to get bounds of window of desktop']);
-  const parts=String(out).trim().split(',').map(Number);
-  if(parts.length===4&&parts.every(Number.isFinite))
-   value={width:parts[2]-parts[0],height:parts[3]-parts[1],originX:parts[0],originY:parts[1],scale:1};
- }catch{}
+export async function mainDisplay(){
+ if(DISPLAY_CACHE.value&&Date.now()-DISPLAY_CACHE.at<1000)return DISPLAY_CACHE.value;
+ const out=await jxa(`ObjC.import('CoreGraphics');
+  const id=$.CGMainDisplayID(),b=$.CGDisplayBounds(id),m=$.CGDisplayCopyDisplayMode(id);
+  JSON.stringify({width:b.size.width,height:b.size.height,originX:b.origin.x,originY:b.origin.y,
+    scale:Number($.CGDisplayModeGetPixelWidth(m))/Number($.CGDisplayModeGetWidth(m))});`);
+ const value=JSON.parse(out);
+ if(![value.width,value.height,value.scale].every(n=>Number.isFinite(n)&&n>0))throw Error('无法读取显示器尺寸');
  DISPLAY_CACHE.at=Date.now();DISPLAY_CACHE.value=value;
  return value;
 }
 
 export async function computerScreenshot(){
- const file=join(tmpdir(),`natsum-cua-${Date.now()}-${process.pid}.png`);
+ const dir=await fs.mkdtemp(join(tmpdir(),'natsum-screen-'));
+ const file=join(dir,'main.png');
  try{
-  // -x 静默（无快门音）；不带 -D 时捕获主屏，与点坐标映射一致。
-  await run('/usr/sbin/screencapture',['-x','-t','png',file]);
+  await run('/usr/sbin/screencapture',['-x','-D','1','-t','png',file]);
   const buffer=await fs.readFile(file);
   const size=pngSize(buffer);
   const display=await mainDisplay();
@@ -51,13 +50,15 @@ export async function computerScreenshot(){
    pixelSize:size,points:{width:display.width,height:display.height},scale,
    note:'主屏截屏；click 坐标使用截图像素，内部自动按缩放换算回全局点坐标。'};
  }finally{
-  await fs.unlink(file).catch(()=>{});
+  await fs.rm(dir,{recursive:true,force:true});
  }
 }
 
 // 截图像素 → CGEvent 全局点（除以缩放倍数并平移到主屏全局原点）。
 const coordinate=async(x,y)=>{
  const display=await mainDisplay();
+ if(!(x>=0&&y>=0&&x<display.width*display.scale&&y<display.height*display.scale))
+  throw Error('坐标超出截图范围');
  const pointX=Number(x)/display.scale+display.originX;
  const pointY=Number(y)/display.scale+display.originY;
  if(!Number.isFinite(pointX)||!Number.isFinite(pointY))throw Error('坐标无效：需要屏幕像素数字。');
@@ -179,7 +180,7 @@ end clean
 on walk(el, depth, out, maxN)
   tell application "System Events"
  if (count of out) ≥ maxN then return out
- if depth > 4 then return out
+ if depth > 12 then return out
  set roleName to ""
  try
   set roleName to my clean((role of el) as text)
@@ -196,8 +197,11 @@ on walk(el, depth, out, maxN)
  end try
  set val to ""
  try
-  set val to my clean(((value of el) as text))
-  if (length of val) > 120 then set val to text 1 thru 120 of val
+  if (subrole of el as text) is not "AXSecureTextField" then
+   set rawText to (value of el) as text
+   if (length of rawText) > 120 then set rawText to text 1 thru 120 of rawText
+   set val to my clean(rawText)
+  end if
  end try
  set posX to 0
  set posY to 0
@@ -230,8 +234,9 @@ end walk
 on collect(el, depth, flat, maxN)
   tell application "System Events"
  if (count of flat) ≥ maxN then return flat
- if depth > 4 then return flat
+ if depth > 12 then return flat
  try
+  set roleName to (role of el) as text
   set end of flat to el
  on error
   return flat
@@ -314,7 +319,7 @@ end run
 `;
 
 export async function computerElements({app}={}){
- const raw=await run('/usr/bin/osascript',['-e',AX_WALK_AS(String(app??'')),String(app??'')]);
+ const raw=await run('/usr/bin/osascript',['-e',AX_WALK_AS(String(app??'')),'--',String(app??'')]);
  const rows=String(raw).split('\n').filter(row=>row.trim());
  const elements=rows.map((row,index)=>{
   const [role,title,desc,value,x,y,w,h,actions]=row.split('\t');
@@ -342,7 +347,7 @@ export async function computerClickPoints({x,y}={}){
 export async function computerAct({id,action='press',value='',app}={}){
  const index=Number(id);
  if(!Number.isSafeInteger(index)||index<0)throw Error('computer_act 需要非负整数 id（来自 computer_elements）。');
- const raw=await run('/usr/bin/osascript',['-e',AX_ACT_AS(String(app??'')),
+ const raw=await run('/usr/bin/osascript',['-e',AX_ACT_AS(String(app??'')),'--',
   String(app??''),String(index),String(action),String(value??'')]);
  const text=String(raw).trim();
  if(text.startsWith('ERR'))throw Error('AX 操作失败：'+text.slice(4));
@@ -352,4 +357,13 @@ export async function computerAct({id,action='press',value='',app}={}){
   return {id:index,action,via:'CGEvent-center',...result};
  }
  return {id:index,action,via:text.replace('OK ',''),at:new Date().toISOString()};
+}
+export async function computerDrag({x,y,toX,toY}){
+ const a=await coordinate(x,y),b=await coordinate(toX,toY);
+ await jxa(`ObjC.import("CoreGraphics");
+  function post(type,x,y){$.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,type,$.CGPointMake(x,y),0))}
+  const a=${JSON.stringify(a)},b=${JSON.stringify(b)};
+  post(1,a.pointX,a.pointY);
+  try{for(let i=1;i<=18;i++){post(6,a.pointX+(b.pointX-a.pointX)*i/18,a.pointY+(b.pointY-a.pointY)*i/18);delay(.015)}}finally{post(2,b.pointX,b.pointY)};`);
+ return {ok:true};
 }

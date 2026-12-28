@@ -3,7 +3,7 @@ import {spawnGuarded as spawn} from '../native-runtime.mjs';
 import {spawn as spawnTransport} from 'node:child_process';
 import {windowsShell} from '../natsum-dsh/windows-command.mjs';
 import {windowsFormatters} from './windows-formatter.mjs';
-import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
+import {hostFileApproval,hostActions,knowledgeReads,manualApproval} from '../native-runtime.mjs';
 import {createGoalBridge,permittedEdit,planDirectory} from './goals.mjs';
 import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,resolve,sep} from 'node:path';
@@ -80,6 +80,8 @@ try{
  const restrict=(action,effect='deny')=>config.permissions.push({action,resource:'*',effect});
  // 问答本身已由原生表单交给用户，不能在只读时被工具审批提前拒绝。
  restrict('question','allow');
+ for(const name of [...knowledgeReads,...hostActions])
+  restrict('natsum_host_'+name,'allow');
  const plans=await planDirectory(runtime);
  const readable=call=>localRead(call,runtime.workspace,plans);
  const manual=manualApproval(runtime);

@@ -6,7 +6,16 @@
 //
 // Helper 权限状态走 useCuaPermissionStatus：事件驱动（进入页面 / 窗口重获焦点 / 显式 refresh）
 // 各查一次，不再定时轮询；状态存在共享缓存里，与输入框常驻入口读同一份。
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ContextType,
+  type ReactNode,
+} from "react";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { builtinPluginId } from "@/lib/pluginStoreNavigation.js";
 import type { CuaOsSupport, CuaPermissionKind, RemoteTarget } from "@gloom/shared";
@@ -59,7 +68,92 @@ interface ComputerUseSectionProps {
   localWorkspacePath?: string | null;
 }
 
-export function ComputerUseSection({
+type Control = NonNullable<NonNullable<ContextType<typeof NatsumIntegration>>["computerControl"]>;
+
+export function ComputerUseSection(props: ComputerUseSectionProps) {
+  const host = useContext(NatsumIntegration);
+  if (host?.computerControl) return <DesktopComputerControl control={host.computerControl} />;
+  return <OriginalComputerUseSection {...props} />;
+}
+
+function DesktopComputerControl({ control }: { control: Control }) {
+  const { intl } = useGloomIntl();
+  const title = intl.formatMessage({ id: "settings.computerUse.toggleLabel" });
+  const [status, setStatus] = useState<Awaited<ReturnType<Control>>>();
+  const [pending, setPending] = useState(false);
+  const request = useRef(0);
+  const sync = useCallback(
+    async (action?: Parameters<Control>[0]) => {
+      const id = ++request.current;
+      if (action !== undefined) setPending(true);
+      try {
+        const next = await control(action);
+        if (id === request.current) setStatus(next);
+      } catch {
+        if (id === request.current) toast("无法更新电脑控制");
+      } finally {
+        if (id === request.current) setPending(false);
+      }
+    },
+    [control],
+  );
+  useEffect(() => {
+    const refresh = () => void sync();
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      request.current++;
+    };
+  }, [sync]);
+
+  return (
+    <SettingsGroupCard>
+      <SettingsRow
+        searchId="settings.computerUse.toggleLabel"
+        label={title}
+        detail={status?.reason}
+        control={
+          <Switch
+            aria-label={title}
+            data-testid="computer-control-toggle"
+            checked={status?.enabled === true}
+            disabled={pending || !status?.available}
+            onCheckedChange={(next) => void sync(next)}
+          />
+        }
+      />
+      {status?.enabled && status.platform === "darwin"
+        ? (
+            [
+              ["accessibility", "辅助功能", status.accessibility],
+              ["screen_recording", "屏幕录制", status.screenRecording],
+            ] as const
+          ).map(([permission, label, state]) => (
+            <SettingsRow
+              key={permission}
+              label={label}
+              control={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => void sync(permission)}
+                >
+                  <StatusDot tone={state === "granted" ? "green" : "muted"} />
+                  {state === "granted" ? "已允许" : "去设置"}
+                  <ExternalLink className="size-3" />
+                </Button>
+              }
+            />
+          ))
+        : null}
+    </SettingsGroupCard>
+  );
+}
+
+function OriginalComputerUseSection({
   isDesktop = false,
   isMacDesktop,
   isWindowsDesktop = false,
@@ -140,8 +234,9 @@ export function ComputerUseSection({
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
   const togglingPluginId = usePluginManagementStore((state) => state.togglingPluginId);
   const officialPluginId = builtinPluginId(GLOOM_CUA_OFFICIAL_PLUGIN_ID);
-  const cuaPlugin = plugins.find((plugin) => plugin.id === officialPluginId)
-    ?? plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID);
+  const cuaPlugin =
+    plugins.find((plugin) => plugin.id === officialPluginId) ??
+    plugins.find((plugin) => plugin.id === GLOOM_CUA_OFFICIAL_PLUGIN_ID);
   const cuaPluginId = cuaPlugin?.id ?? officialPluginId;
   const cuaEnabled = cuaPlugin?.enabled ?? false;
   const cuaToggling = togglingPluginId === cuaPluginId;

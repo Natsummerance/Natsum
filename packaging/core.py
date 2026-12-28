@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 WEB=ROOT/"frontend/gloom-app"
 MODULES=WEB/"node_modules"
 OUT=ROOT/".release"
-SKIP={".git","__pycache__","node_modules",".cache",".DS_Store","test","tests","fixtures","coverage"}
+SKIP={"provider-builtin.json.lock",".git","__pycache__","node_modules",".cache",".DS_Store","test","tests","fixtures","coverage"}
 def dependencies(roots):
     seen=set()
     pending=[(MODULES,name) for name in roots]
@@ -74,6 +74,11 @@ def main(argv=None):
     web = args.web_dist.resolve(strict=True) if args.web_dist else WEB / 'natsum-web-dist'
     tree(web, Path("frontend/gloom-app/natsum-web-dist"))
     tree(WEB/"package.json")
+    # Knowledge uses the same pinned PDF.js as Gloom. Text extraction needs
+    # no native canvas package and opens no network or system font paths.
+    for part in ('package.json','LICENSE','legacy/build/pdf.mjs','legacy/build/pdf.worker.mjs',
+                 'cmaps','standard_fonts'):
+        tree(MODULES/'pdfjs-dist'/part, Path('node_modules/pdfjs-dist')/part)
     tree(ROOT/"scripts/run_local.py")
     tree(ROOT/"backend/natsum-electron/private-project-ports.mjs")
     tree(ROOT/"design", exclude=("__pycache__",))
@@ -117,6 +122,8 @@ def main(argv=None):
     if args.electron:
         product=json.loads((ROOT/'docs/electron-product-entry.json').read_text())
         roots+=product['externalNpmRoots']
+        # Keep the signed-in browser connector in the verified, replaceable core.
+        tree(WEB/'packages/desktop/resources/chrome-extension')
         for name in product['requiredTrees']:
             if not (ROOT/name).is_dir():raise FileNotFoundError('Missing original Electron owner tree: '+name)
         for name in product['requiredFiles']:
@@ -132,7 +139,8 @@ def main(argv=None):
     for p in [ROOT/"LICENSE",ROOT/"NOTICE.md",WEB/"LICENSE",WEB/"NOTICE.md",WEB/"THIRD-PARTY-NOTICES.md",ROOT/"backend/natsum-workflow/ZCODE-LICENSE", ROOT/"frontend/dumps-host/public/LICENSE-Dumps.txt", ROOT/"backend/natsum-pi/upstream/LICENSE"]:
         if p.is_file(): tree(p,Path("licenses")/p.relative_to(ROOT))
     assert (web/"natsum.html").is_file() and (ROOT/"backend/natsum-pi/dist/main.mjs").is_file()
-    required = ['backend/natsum-tools/native-server.mjs','backend/natsum-tools/browser-server.mjs',
+    required = ['backend/natsum-tools/computer-action.mjs','backend/natsum-service/desktop_control.py',
+                'backend/natsum-service/win_computer.py','backend/natsum-tools/native-server.mjs','backend/natsum-tools/browser-server.mjs',
                 'backend/natsum-tools/computer-server.mjs','backend/natsum-tools/computer-use.mjs',
                 'backend/natsum-tools/node_modules/@playwright/mcp/package.json',
                 'backend/natsum-mcp/pi-web/server.mjs','backend/natsum-mcp/pi-web/native-server.mjs',
@@ -166,7 +174,7 @@ def main(argv=None):
     # 进入 required——任何过滤规则或目录调整把它们排除时，打包立刻报错而不是
     # 在升级重打包后静默丢失热修。
     required += ['backend/natsum-service/native_history.py', 'backend/natsum-service/native_services.py',
-                 'backend/natsum-service/native_projection.py', 'backend/natsum-service/remote.py', 'backend/natsum-service/native_attachments.py', 'backend/natsum-service/idle_tasks.py','backend/natsum-service/saved_workflows.py','backend/natsum-service/native_details.py',
+                 'backend/natsum-service/native_projection.py', 'backend/natsum-service/remote.py', 'backend/natsum-service/pocket-link.mjs', 'backend/natsum-service/native_attachments.py', 'backend/natsum-service/idle_tasks.py','backend/natsum-service/saved_workflows.py','backend/natsum-service/native_details.py',
                  'backend/natsum-core/src/service-events.mjs', 'backend/natsum-core/src/services-jsonl.mjs']
     # In-tree service and CLI adapters in the editable source manifest are
     # runtime dependencies. Missing one must stop assembly before signing.
@@ -179,6 +187,18 @@ def main(argv=None):
             'backend/natsum-service/native_services.py','backend/natsum-electron/dist/main/index.js',
             'backend/natsum-electron/dist/host/index.js','frontend/gloom-app/natsum-web-dist/assets/electron/natsum.html',
             *('node_modules/'+name+'/package.json' for name in product['externalNpmRoots'])]
+    required += ['backend/natsum-mcp/pi-web/retrieval-client.mjs',
+                 'backend/natsum-dsh/retrieval-client.mjs',
+                 'backend/natsum-service/provider_wire/__init__.py',
+                 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+                 *('backend/natsum-service/knowledge/'+name for name in (
+                     '__init__.py','chapter.py','channels.py','documents.py','e5.mjs','library.py',
+                     'browser.py','neural.py','packs.json','pdf.mjs','plugin.py','public-search.mjs',
+                     'relay.py','retrieval.py','store.py','tools.py','tor.py','tor-sources.json','web.py','dns.py'))]
+    if args.electron:
+        required += ['frontend/gloom-app/packages/desktop/resources/chrome-extension/manifest.json']
+    if any(path.endswith(('.onnx','.safetensors')) or '/tor-expert-bundle-' in path for path in files):
+        raise ValueError('Optional retrieval plugins must not be embedded in core')
     missing = [name for name in required if name not in files]
     if missing:raise FileNotFoundError('Missing release input: ' + ', '.join(missing))
     if args.verify:

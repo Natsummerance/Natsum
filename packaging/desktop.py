@@ -17,13 +17,28 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 # -I excludes the script directory. Only add the bundled platform module.
 sys.path.insert(0, str(HERE if (HERE/'host_platform.py').is_file() else HERE.parent/'backend/natsum-service'))
-from host_platform import WINDOWS, EXE, TARGET, CODEX_TRIPLE, alive, data_root, lock_exclusive
+from host_platform import WINDOWS, EXE, TARGET, CODEX_TRIPLE, alive, data_root, lock_exclusive, claim_user_home
 
 MAC = sys.platform == "darwin"
+LOCATIONS = None
 DATA = data_root()
-DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
-if DATA.is_symlink() or (WINDOWS and DATA.is_junction()):
-    raise ValueError("Natsum 数据目录不能是链接")
+
+
+def set_directories(install_location=None):
+    global LOCATIONS, DATA
+    if WINDOWS and (HERE / 'windows_locations.py').is_file():
+        from windows_locations import layout
+        LOCATIONS = (layout(Path(install_location), install=True) if install_location
+                     else layout(HERE.parent))
+        if LOCATIONS:
+            DATA = LOCATIONS['runtime']
+    DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if DATA.is_symlink() or (WINDOWS and DATA.is_junction()):
+        raise ValueError("Natsum 数据目录不能是链接")
+
+
+if __name__ != "__main__":
+    set_directories()
 
 def link_linux_terminal(staging):
     # Gloom resolves from its frontend package. Reuse the *whole* matching
@@ -229,6 +244,27 @@ def start(workspace=None, desktop_pid=None):
                     connection.close()
         except (OSError, ValueError, KeyError):
             pass
+    # 旧客户端可能仍在写 WAL。正常交接前不能移动正在使用的会话文件。
+    if status.exists():
+        try:
+            previous = json.loads(status.read_text())
+            old = previous.get('pid') if isinstance(previous, dict) else None
+            if alive(old):
+                from urllib.parse import urlsplit
+                address = urlsplit(previous.get('url', ''))
+                if address.hostname == '127.0.0.1' and address.port:
+                    probe = http.client.HTTPConnection("127.0.0.1", address.port, timeout=2)
+                    try:
+                        probe.connect()
+                        raise RuntimeError("已有 Natsum 本机服务在运行，请等待旧版退出")
+                    finally:
+                        probe.close()
+        except (OSError, ValueError, TypeError):
+            pass
+    personal = claim_user_home(DATA, LOCATIONS['data'] if LOCATIONS else None)
+    if LOCATIONS:
+        from windows_locations import attach_plugins
+        attach_plugins(LOCATIONS)
     empty = DATA / "defaults.json"
     if not empty.exists(): empty.write_text("{}\n")
     catalog = DATA / "models.json"
@@ -245,6 +281,8 @@ def start(workspace=None, desktop_pid=None):
                                   *([] if WINDOWS else ['/opt/homebrew/bin', '/usr/local/bin']),
                                   env.get('PATH', os.defpath)])
     env['NATSUM_NODE'] = str(HERE / 'bin' / ('node' + EXE))
+    if sys.platform=='darwin':
+        env['NATSUM_MAC_CONTROL']=str(HERE/'bin/NatsumComputerControl')
     if git.is_dir():
         env.update(bundled_git_environment(git))
     configure_bundled_trust(env, root)
@@ -258,7 +296,11 @@ def start(workspace=None, desktop_pid=None):
     # explicitly selects the Claude kernel, which is the "download on first
     # selection" the kernel menu advertises.
     env["NATSUM_NPM_CLI"] = str(HERE/"lib/node_modules/npm/bin/npm-cli.js")
-    env["NATSUM_DATA_ROOT"] = str(DATA)
+    env.pop("NATSUM_PLUGIN_ROOT", None)
+    if LOCATIONS:
+        env["NATSUM_PLUGIN_ROOT"] = str(LOCATIONS['plugins'])
+    env["NATSUM_DATA_ROOT"] = str(personal)
+    env["NATSUM_DESKTOP_ROOT"] = str(DATA)
     env["NATSUM_SERVICES_CONFIG"] = str(cfg_file)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     # Keep the bundled interpreter independent of shell/virtualenv settings.
@@ -270,7 +312,7 @@ def start(workspace=None, desktop_pid=None):
                "--frontend-dir", str(root/"frontend/gloom-app/natsum-web-dist"), "--enable-omlx",
                "--omlx-port", str(cfg.get("omlxPort",8000)), "--omlx-settings", str(cfg.get("omlxSettings",empty)),
                "--model-catalog", str(cfg.get("modelCatalog",catalog)), "--model-policy", str(cfg.get("modelPolicy",empty)),
-               "--history-db", str(DATA/"natsum.sqlite")]
+               "--history-db", str(personal/"natsum.sqlite")]
     if cfg.get("deeksuckPort") or cfg.get("deeksuckBaseUrl"):
         command.extend(["--enable-deeksuck","--deeksuck-port",str(cfg.get("deeksuckPort",8800))])
     with (DATA/"desktop.log").open("ab") as log:
@@ -294,7 +336,11 @@ if __name__ == "__main__":
     parser.add_argument("--electron-parent", action="store_true")
     parser.add_argument("--workspace")
     parser.add_argument("--prepare", action="store_true", help="Verify and expand application modules without running a service")
+    parser.add_argument("--install-location")
     args=parser.parse_args()
+    if args.install_location and not (WINDOWS and args.prepare):
+        parser.error("Installation locations require Windows setup")
+    set_directories(args.install_location)
     if args.prepare:
         with (DATA / "launcher.lock").open("a+") as lock:
             lock_exclusive(lock)
@@ -302,4 +348,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     url,pid,owner=start(args.workspace, os.getppid() if args.electron_parent else None)
     if args.open: webbrowser.open(url)
-    print(json.dumps({"url":url,"pid":pid,"owner":owner}) if args.json else url,flush=True)
+    result = {"url":url,"pid":pid,"owner":owner}
+    if LOCATIONS:
+        result.update(runtime=str(DATA), personal=str(LOCATIONS['data']), plugins=str(LOCATIONS['plugins']))
+    print(json.dumps(result) if args.json else url,flush=True)

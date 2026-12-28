@@ -442,7 +442,7 @@ def run(data):
         settings['toolPermissions']={'subagent':'deny'}
     if files_only:
         settings.setdefault('toolPermissions',{})['bash']='deny'
-    settings['mcpServers']={name:{'url':os.environ[key]} for name,key in (('natsum_web','NATSUM_WEB_MCP_URL'),('natsum_host','NATSUM_KERNEL_MCP_URL'),('natsum_browser','NATSUM_BROWSER_MCP_URL'),('natsum_computer','NATSUM_COMPUTER_MCP_URL')) if os.environ.get(key)}
+    settings['mcpServers']={name:{'url':os.environ[key]} for name,key in (('natsum_web','NATSUM_WEB_MCP_URL'),('natsum_host','NATSUM_KERNEL_MCP_URL')) if os.environ.get(key)}
     limits=data.get('limits') or {}
     state_file=profile/'session.json'
     try:

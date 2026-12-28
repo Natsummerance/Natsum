@@ -1,23 +1,23 @@
-// 安装必须由系统接手。只替换 Gloom 里承诺“立即重启”的文案，保留原组件、按钮与本地化格式。
+// Native Gloom update actions use the verified local installer.
 const labels={
- 'zh-CN':['显示安装包','自动下载更新','后台下载并校验新版，安装时间由你决定。','任务仍在运行。请等任务结束后再安装。','已下载 v{version}','安装在“应用程序”中的 Natsum 还会在完全退出后定时更新。'],
- 'en-US':['Show installer','Download updates automatically','Download and verify in the background. Choose when to install.','Tasks are running. Wait for them to finish before installing.','Downloaded v{version}','Copies in Applications also update on a schedule after Natsum fully quits.'],
- 'es-ES':['Mostrar instalador','Descargar actualizaciones automáticamente','Descarga y verifica en segundo plano. Tú eliges cuándo instalar.','Espera a que terminen las tareas antes de instalar.','Se descargó v{version}','En Aplicaciones, Natsum también se actualiza de forma programada tras cerrarse por completo.'],
- 'hi-IN':['इंस्टॉलर दिखाएँ','अपडेट अपने आप डाउनलोड करें','बैकग्राउंड में डाउनलोड और जाँच करें। इंस्टॉल करने का समय चुनें।','इंस्टॉल करने से पहले चालू काम पूरे होने दें।','v{version} डाउनलोड हुआ','Applications में Natsum पूरी तरह बंद होने पर तय समय पर अपडेट भी होता है।'],
- 'id-ID':['Tampilkan penginstal','Unduh pembaruan otomatis','Unduh dan verifikasi di latar belakang. Pilih waktu penginstalan.','Tunggu tugas selesai sebelum menginstal.','v{version} diunduh','Di Applications, Natsum juga diperbarui sesuai jadwal setelah ditutup sepenuhnya.'],
- 'ja-JP':['インストーラを表示','アップデートを自動ダウンロード','バックグラウンドでダウンロードと検証を行います。インストール時期を選べます。','実行中のタスクが完了してからインストールしてください。','v{version} をダウンロード済み','アプリケーションフォルダ内の Natsum は、完全終了後に定期更新も行います。'],
- 'ko-KR':['설치 파일 보기','업데이트 자동 다운로드','백그라운드에서 다운로드하고 검증합니다. 설치할 시점을 선택하세요.','실행 중인 작업이 끝난 후 설치하세요.','v{version} 다운로드 완료','응용 프로그램 폴더의 Natsum은 완전히 종료된 후 예약 업데이트도 진행합니다.'],
- 'pt-BR':['Mostrar instalador','Baixar atualizações automaticamente','Baixe e verifique em segundo plano. Escolha quando instalar.','Aguarde o fim das tarefas antes de instalar.','v{version} baixada','Em Aplicativos, o Natsum também recebe atualizações agendadas quando está fechado.'],
- 'ru-RU':['Показать установщик','Загружать обновления автоматически','Фоновая загрузка и проверка. Выберите время установки.','Дождитесь завершения задач перед установкой.','Версия {version} загружена','В папке «Программы» Natsum также обновляется по расписанию после полного выхода.'],
- 'tr-TR':['Yükleyiciyi göster','Güncellemeleri otomatik indir','Arka planda indir ve doğrula. Ne zaman kurulacağını seç.','Kurulumdan önce görevlerin bitmesini bekleyin.','v{version} indirildi','Uygulamalar klasöründeki Natsum tamamen kapandıktan sonra zamanlanmış güncellemeleri de alır.'],
+ "zh-CN":["安装更新","自动更新","退出后安装，系统可能需要确认。","任务仍在运行，退出后安装。","已下载 v{version}","退出后安装。","退出后安装"],
+ "en-US":["Install update","Automatic updates","Install on quit. System approval may be required.","Tasks are running. Install when you quit?","Downloaded v{version}","Install after quitting.","Install on quit"],
+ "es-ES":["Instalar actualización","Actualizaciones automáticas","Se instala al salir. El sistema puede pedir confirmación.","Hay tareas en curso. ¿Instalar al salir?","Se descargó v{version}","Instalar al salir.","Instalar al salir"],
+ "hi-IN":["अपडेट इंस्टॉल करें","स्वचालित अपडेट","बंद करने पर इंस्टॉल करें। सिस्टम की अनुमति लग सकती है।","काम चल रहे हैं। बंद करने पर इंस्टॉल करें?","v{version} डाउनलोड हुआ","बंद करने पर इंस्टॉल करें।","बंद करने पर इंस्टॉल करें"],
+ "id-ID":["Instal pembaruan","Pembaruan otomatis","Instal saat keluar. Izin sistem mungkin diperlukan.","Tugas berjalan. Instal saat keluar?","v{version} diunduh","Instal saat keluar.","Instal saat keluar"],
+ "ja-JP":["更新をインストール","自動更新","終了時にインストールします。確認が必要な場合があります。","タスクを実行中です。終了時にインストールしますか？","v{version} をダウンロード済み","終了時にインストールします。","終了時にインストール"],
+ "ko-KR":["업데이트 설치","자동 업데이트","종료 시 설치합니다. 시스템 승인이 필요할 수 있습니다.","작업이 실행 중입니다. 종료 시 설치할까요?","v{version} 다운로드 완료","종료 시 설치합니다.","종료 시 설치"],
+ "pt-BR":["Instalar atualização","Atualizações automáticas","Instalar ao sair. O sistema pode pedir confirmação.","Há tarefas em execução. Instalar ao sair?","v{version} baixada","Instalar ao sair.","Instalar ao sair"],
+ "ru-RU":["Установить обновление","Автообновление","Установка при выходе. Может потребоваться подтверждение.","Есть активные задачи. Установить при выходе?","Версия {version} загружена","Установить при выходе.","Установить при выходе"],
+ "tr-TR":["Güncellemeyi yükle","Otomatik güncellemeler","Çıkışta yüklenir. Sistem onayı gerekebilir.","Görevler sürüyor. Çıkışta yüklensin mi?","v{version} indirildi","Çıkışta yüklenir.","Çıkışta yükle"],
 };
 export function updateLabels(locale,mac=false){
- const [reveal,auto,detail,running,downloaded,agent]=labels[locale]??labels['en-US'];
+ const [install,auto,detail,running,downloaded,agent,defer]=labels[locale]??labels['en-US'];
  return {
-  'updateDialog.restartToUpdate':reveal,'updateReady.confirm.ok':reveal,
+  'updateDialog.restartToUpdate':install,'updateReady.confirm.ok':defer,
   'updateReady.confirm.title':downloaded,'updateReady.confirm.description':running,
   'updateReady.tooltip':downloaded,'update.toast.ready':downloaded,
-  'desktopMenu.help.restartToUpdate':reveal+' ({version})',
+  'desktopMenu.help.restartToUpdate':install+' ({version})',
   'updateDialog.autoDownloadAndInstall':auto,'settings.autoDownloadAndInstallUpdates':auto,
   'settings.autoDownloadAndInstallUpdatesDescription':mac?agent:detail,
  };

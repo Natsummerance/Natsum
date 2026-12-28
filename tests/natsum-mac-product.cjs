@@ -25,10 +25,10 @@ async function alive(pid){
   try{process.kill(pid,0);return true}catch(e){if(e.code!=='ESRCH')throw e;return false}
 }
 // Exercise the unmodified Gloom fixture through its real composer.status item.
-async function checkSessionWrites(page,call,data,checks){
+async function checkSessionWrites(page,call,data,checks,personal){
   const slot=page.locator('[data-extension-item="e2e-ext-writes@inline/run"]').first()
   await slot.waitFor({timeout:20000})
-  const folder=path.join(data,'features/.gloom/v2/logs')
+  const folder=path.join(personal,'features/.gloom/v2/logs')
   let seq=0
   async function step(ops){
     seq++
@@ -300,6 +300,10 @@ async function main(){
     const sha=async name=>(await fs.readFile(path.join(root,name+'.sha256'),'utf8')).trim().split(/\s+/)[0]
     const digest=createHash('sha256').update(await sha('core')+await sha('kernels')).digest('hex')
     const record=await json(path.join(data,'process.json'))
+    assert.ok((await fs.stat(path.join(home,'.natsum/natsum.sqlite'))).isFile())
+    assert.equal(await fs.stat(path.join(data,'natsum.sqlite')).catch(()=>null),null)
+    if(extension||writes)assert.ok((await fs.stat(path.join(home,'.natsum/kernel-homes/zcode/.zcode/cli/config.json'))).isFile())
+    checks.push('per-machine .natsum state')
     assert.equal(record.url,url);assert.equal(record.workspace,workspace);assert.equal(record.version,digest)
     const call=async (route,body={})=>{
       const r=await fetch(url+'/natsum-files/v1/'+route,{method:'POST',headers:{Origin:url,
@@ -347,6 +351,56 @@ async function main(){
     for(let i=0;i<40&&!await fs.stat(path.join(data,'window-check')).catch(()=>false);i++)await delay(250)
     assert.equal(await fs.readFile(path.join(data,'window-check'),'utf8'),'ready')
     if(out)await page.screenshot({path:path.join(out,'native.png')})
+    if(process.env.NATSUM_PRODUCT_KNOWLEDGE==='1'){
+      const prefs=async enabled=>{
+        await page.getByTestId('task-settings-button').first().click({timeout:10000})
+        await page.getByTestId('settings-section-nav-browser').first().click({timeout:7000})
+        const control=page.getByRole('switch',{name:'启用浏览器控制'}).first()
+        await control.waitFor({timeout:6000})
+        await page.waitForFunction(()=>document.querySelector('[role="switch"][aria-label="启用浏览器控制"]')?.getAttribute('disabled')==null)
+        assert.equal(await control.getAttribute('aria-checked'),String(!enabled))
+        await control.click()
+        for(let n=0;n<90;n++){
+          if((await call('natsum/knowledge',{op:'browser'})).enabled===enabled)break
+          await delay(150)
+        }
+        assert.equal((await call('natsum/knowledge',{op:'browser'})).enabled,enabled)
+        assert(!/安装扩展|安装插件|chrome:\/\/extensions/.test(await page.locator('body').innerText()))
+        if(out)await page.screenshot({path:path.join(out,'browser-'+enabled+'.png')})
+        await page.getByTestId('settings-section-nav-computerUse').first().click({timeout:6000})
+        const computer=page.getByTestId('computer-control-toggle')
+        await computer.waitFor({timeout:6000})
+        await page.waitForFunction(()=>document.querySelector('[data-testid="computer-control-toggle"]')?.getAttribute('disabled')==null)
+        assert.equal(await computer.getAttribute('aria-checked'),String(!enabled))
+        await computer.click()
+        await page.waitForFunction(next=>document.querySelector('[data-testid="computer-control-toggle"]')?.getAttribute('aria-checked')===String(next),enabled,{timeout:8000})
+        if(enabled){
+          await page.getByText('辅助功能',{exact:true}).first().waitFor({timeout:4000})
+          await page.getByText('屏幕录制',{exact:true}).first().waitFor({timeout:4000})
+        }
+        if(out)await page.screenshot({path:path.join(out,'computer-'+enabled+'.png')})
+        await page.getByText('返回工作区',{exact:true}).first().click()
+      }
+      await prefs(true)
+      // HTTP settings can work while the original plugin/sync port on a
+      // reloaded renderer is still waiting for a startup state snapshot.
+      await page.addInitScript(()=>{
+        const state=window.__nativeHandshake={ready:null,port:null}
+        window.addEventListener('message',e=>{
+          if(e.source!==window)return
+          if(e.data?.type==='gloom:database-startup-state'&&e.data.state?.phase==='ready')state.ready=e.data.state.startupId
+          if(e.data?.type==='gloom:service-port'&&e.ports.length)state.port=e.data.databaseStartupId
+        })
+      })
+      await page.reload({waitUntil:'domcontentloaded'})
+      await executor.waitFor({timeout:30000})
+      await page.waitForFunction(()=>window.__nativeHandshake?.port&&window.__nativeHandshake.port===window.__nativeHandshake.ready,null,{timeout:10000})
+      checks.push('matching Window Host startup proof and assigned port after reload')
+      await prefs(false)
+      checks.push('native browser / desktop control consent, macOS permissions, reload and revocation')
+      await require('./api-settings-browser.cjs')({page,output:out,report:{checks}})
+      await page.getByText('返回工作区',{exact:true}).first().click()
+    }
     for(const [id,label] of Object.entries(names)){
       await executor.click({timeout:5000})
       const option=page.getByRole('option',{name:label}).first()
@@ -499,7 +553,8 @@ async function main(){
       if(out)await page.screenshot({path:path.join(out,'background.png')})
       checks.push('quit during task, resume original owner, inspect result after reopening')
     }
-    if(writes)await checkSessionWrites(page,call,data,checks)
+    if(writes)await checkSessionWrites(page,call,data,checks,path.join(home,'.natsum'))
+    if(app){await app.close();app=null}
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(failed,[])
     console.log(JSON.stringify({version:identity.version,digest,checks,errors,external}))
   }catch(error){

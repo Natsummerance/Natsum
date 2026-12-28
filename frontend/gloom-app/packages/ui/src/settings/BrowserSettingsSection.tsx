@@ -1,5 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- Browser Plugin、Chrome 数据导入与清理共享同一平台状态机，拆分会扩大 pending/失败回收边界。 */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ChromeBrowserDataImportResult } from "@gloom/shared";
 import { Button } from "@/components/ui/button.js";
@@ -16,6 +16,7 @@ import {
 import { Switch } from "@/components/ui/switch.js";
 import { toast } from "@/components/ui/toast.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
+import { NatsumIntegration } from "@/NatsumIntegration.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useGloomIntl } from "@/i18n/IntlProvider.js";
 import { invalidateDeferredDraftSessionForSkillChange } from "@/lib/gloomDraftSkillInvalidation.js";
@@ -85,6 +86,24 @@ export function BrowserSettingsSection({
 }: BrowserSettingsSectionProps) {
   const { intl } = useGloomIntl();
   const platform = usePlatform();
+  const browserResearch = useContext(NatsumIntegration)?.browserResearch;
+  const [researchEnabled, setResearchEnabled] = useState<boolean>();
+  const [savingResearch, setSavingResearch] = useState(false);
+  useEffect(() => {
+    if (!browserResearch) return;
+    let disposed = false;
+    void browserResearch().then(
+      (enabled) => {
+        if (!disposed) setResearchEnabled(enabled);
+      },
+      () => {
+        if (!disposed) setResearchEnabled(false);
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [browserResearch]);
   const { pluginManagementService, skillsService } = useServices();
   const browserUsePlugin = usePluginManagementStore((state) =>
     state.plugins.find((plugin) => plugin.id === OFFICIAL_BROWSER_USE_PLUGIN_ID),
@@ -147,11 +166,18 @@ export function BrowserSettingsSection({
         trigger: "switch",
       });
       try {
-        await setPluginEnabled(OFFICIAL_BROWSER_USE_PLUGIN_ID, enabled, pluginManagementService);
+        if (browserResearch) {
+          setSavingResearch(true);
+          if (!enabled) setResearchEnabled(await browserResearch(false));
+        }
+        if (!browserResearch || (browserUsePlugin && browserUsePlugin.enabled !== enabled)) {
+          await setPluginEnabled(OFFICIAL_BROWSER_USE_PLUGIN_ID, enabled, pluginManagementService);
+        }
+        if (browserResearch && enabled) setResearchEnabled(await browserResearch(true));
         const refreshedPlugin = usePluginManagementStore
           .getState()
           .plugins.find((plugin) => plugin.id === OFFICIAL_BROWSER_USE_PLUGIN_ID);
-        if (refreshedPlugin?.enabled === enabled) {
+        if (refreshedPlugin?.enabled === enabled || browserResearch) {
           await refreshAfterPluginChange();
           toast(
             intl.formatMessage({
@@ -167,10 +193,20 @@ export function BrowserSettingsSection({
         });
       } catch (error) {
         trace.fail({ failureStage: "plugin_update" });
-        throw error;
+        if (!browserResearch) throw error;
+        toast(error instanceof Error ? error.message : "浏览器设置未保存");
+      } finally {
+        setSavingResearch(false);
       }
     },
-    [intl, pluginManagementService, refreshAfterPluginChange, setPluginEnabled],
+    [
+      browserResearch,
+      browserUsePlugin,
+      intl,
+      pluginManagementService,
+      refreshAfterPluginChange,
+      setPluginEnabled,
+    ],
   );
 
   const handleImport = useCallback(async () => {
@@ -247,21 +283,31 @@ export function BrowserSettingsSection({
           <SettingsRow
             searchId="settings.browser.control.title"
             label={intl.formatMessage({ id: "settings.browser.control.title" })}
-            description={intl.formatMessage({
-              id: "settings.browser.control.description",
-            })}
+            description={
+              browserResearch
+                ? undefined
+                : intl.formatMessage({
+                    id: "settings.browser.control.description",
+                  })
+            }
             control={
               <Switch
                 aria-label={intl.formatMessage({
                   id: "settings.browser.control.title",
                 })}
-                checked={browserUsePlugin?.enabled === true}
-                disabled={pluginUnavailable || pluginTogglePending}
+                checked={
+                  browserResearch ? researchEnabled === true : browserUsePlugin?.enabled === true
+                }
+                disabled={
+                  browserResearch
+                    ? savingResearch || researchEnabled === undefined
+                    : pluginUnavailable || pluginTogglePending
+                }
                 onCheckedChange={(checked) => void handleBrowserEnabledChange(checked)}
               />
             }
             detail={
-              pluginError ? (
+              pluginError && !browserResearch ? (
                 <div className="text-ui-base text-destructive">{pluginError}</div>
               ) : undefined
             }

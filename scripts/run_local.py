@@ -49,7 +49,7 @@ def main():
     parser.add_argument("--deeksuck-url", default=os.environ.get('NATSUM_DEEKSUCK_URL','https://ai.iphone5.cn'), help="DeekSuck 账号和模型服务地址")
     parser.add_argument("--no-account", action="store_true")
     parser.add_argument("--no-history", action="store_true")
-    parser.add_argument("--state-dir", type=Path, default=ROOT / "runtime")
+    parser.add_argument("--state-dir", type=Path, default=Path.home() / ".natsum")
     parser.add_argument("--build", action="store_true")
     args = parser.parse_args()
     path = args.workspace.expanduser().resolve(strict=True)
@@ -58,6 +58,8 @@ def main():
     db = args.state_dir.expanduser().resolve() / "natsum.sqlite"
     if not args.no_history and db.is_relative_to(path):
         parser.error("请选择工作区之外的 --state-dir，避免通过文件预览访问历史数据库")
+    db.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    os.environ['NATSUM_DATA_ROOT']=str(db.parent)
     if args.build or not (DIST / "natsum.html").exists():
         build()
     if not os.environ.get('NATSUM_SERVICES_CONFIG'):

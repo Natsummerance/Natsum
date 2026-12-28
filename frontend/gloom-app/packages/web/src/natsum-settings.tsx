@@ -65,7 +65,7 @@ function Routing({runtime}: {runtime: Runtime}) {
       <SettingsRow label="适用模型"
         control={<Select value={modelKey(model)} onValueChange={setModelId} disabled={busy}>
           <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64"><SelectValue/></SelectTrigger>
-          <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.provider} · {m.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.providerName || m.provider} · {m.name}</SelectItem>)}</SelectContent>
         </Select>}/>
       {tasks.map(([task, label]) => {
         const matches = (r: Rule) => r.model === model.id && r.provider === model.provider && r.task === task;
@@ -119,7 +119,7 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
         const active=current?.id===m.id && current.provider===m.provider;
         const local=m.provider==="oMLX";
         return <SettingsRow key={JSON.stringify([m.provider,m.id])} label={m.name}
-          description={[local?engineName(m.engine):m.provider, m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
+          description={[local?engineName(m.engine):m.providerName || m.provider, m.contextWindow && "上下文 " + formatTokens(m.contextWindow),
             m.maxOutputTokens && "单次输出 " + formatTokens(m.maxOutputTokens), ...acceleration].filter(Boolean).join(" · ")}
           detail={m.name!==m.id?<span className="break-all text-ui-sm text-muted-foreground">{m.id}</span>:undefined}
           control={<SettingsBadge>{active&&m.loaded?"当前模型":m.loaded?(local?"已驻留":"可用"):m.loading?"加载中":local?"未驻留":"不可用"}</SettingsBadge>}/>;

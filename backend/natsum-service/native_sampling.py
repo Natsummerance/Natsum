@@ -41,7 +41,8 @@ def dispatch(owner,bridge,sid,binding,operation_id,request,*,principal):
         selected=owner.projection._selection(config,turns)
         if not selected or bridge is None:
             raise ModelError(409,'model_required','此会话尚未选择模型')
-        if selected['providerId'] not in ('oMLX','DeekSuck'):
+        from model_services import registered_model
+        if not registered_model(bridge, selected['providerId'], selected['modelId']):
             raise ModelError(409,'sampling_provider_unavailable','此提供商未启用本机交互页面采样')
         if selected['providerId']=='DeekSuck' and row['account'][1] is None:
             raise ModelError(401,'not_authenticated','请登录当前 DeekSuck 账号')
@@ -128,7 +129,8 @@ class _Sample:
     def bind(self,active,request,payload,bridge):
         from deeksuck_models import DeekSuckModels
         frozen=getattr(active,'model_bridge',bridge)
-        expected=DeekSuckModels if self.service=='deeksuck' else OmlxBridge
+        from provider_models import ProviderModels
+        expected={'deeksuck': DeekSuckModels, 'personal': ProviderModels}.get(self.service, OmlxBridge)
         if type(frozen) is DeekSuckModels:
             account=frozen._session()
             if (account['origin'],account['user']['id'])!=self.principal:
@@ -144,8 +146,9 @@ class _Sample:
     def options(self,model,values):
         self.check()
         self.provider,self.service=model.get('provider'),model.get('service')
-        if (self.provider,self.service) not in {('oMLX','omlx'),('oMLX','splash'),('DeekSuck','deeksuck')}:
-            raise ModelError(409,'sampling_provider_unavailable','仅支持当前本机或 DeekSuck 模型')
+        personal = (self.service == 'personal' and self.provider not in ('oMLX', 'DeekSuck') and model.get('apiType'))
+        if not personal and (self.provider,self.service) not in {('oMLX','omlx'),('oMLX','splash'),('DeekSuck','deeksuck')}:
+            raise ModelError(409,'sampling_provider_unavailable','此模型不可用于采样')
         formats=model.get('inputFormats') or ['text']
         if any(part['type'] not in formats for _,parts in self.messages for part in parts):
             _invalid('当前模型不支持此采样内容类型')
@@ -162,11 +165,19 @@ class _Sample:
     def project(self,protocol,body):
         # Keep official multimodal blocks. Neither plugin metadata, model
         # preferences nor the parent conversation are part of this request.
-        if protocol!='openai-chat-completions':_invalid('采样模型协议已改变')
-        for row,(_,blocks) in zip(body['messages'][-len(self.messages):],self.messages,strict=True):
-            row['content']=[{'type':'text','text':block['text']} if block['type']=='text' else
-                {'type':'image_url','image_url':{'url':'data:'+block['mimeType']+';base64,'+block['data']}}
-                for block in blocks]
+        from provider_wire.request import parts
+        rows = body.get('messages') or body.get('contents') or body.get('input')
+        if not isinstance(rows, list):_invalid('采样模型协议已改变')
+        for row,(_,blocks) in zip(rows[-len(self.messages):],self.messages,strict=True):
+            values = []
+            for block in blocks:
+                if block['type'] == 'text':
+                    values.append({'text':block['text']} if protocol == 'google-generative-ai' else
+                                  {'type': 'input_text' if protocol == 'openai-responses' else 'text', 'text':block['text']})
+                else:
+                    values.extend(parts([{'type':'image', 'source':{'type':'base64',
+                        'media_type':block['mimeType'], 'data':block['data']}}], protocol))
+            row['parts' if protocol == 'google-generative-ai' else 'content'] = values
 
     def complete(self,server,bridge,selection):
         self.messages=[]

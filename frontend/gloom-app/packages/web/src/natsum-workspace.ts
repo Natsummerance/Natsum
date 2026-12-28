@@ -96,7 +96,7 @@ export async function pocketQuery<T>(service:string, method:string, signal:Abort
 
 export function requestLocal(action: string, params: object, signal?: AbortSignal, workspace?: string) {
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
-  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
+  const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform", "knowledge"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
   const background = action==="gloom" && "service" in values && values.service==="events" &&
     "method" in values && (values.method==="poll" || values.method==="pollBatch");
@@ -160,7 +160,7 @@ export async function localValue<T>(action: string, params: object): Promise<T> 
     (action==="gloom" && (paneQueries.has(rpc.service+"."+rpc.method) ||
       (rpc.service==="runtime" && rpc.method==="describe")))
   );
-  const timeout = startupRead || (action==="modes" && mountedPocket()) ? 45000 : 15000;
+  const timeout = action==="knowledge" ? 120000 : startupRead || (action==="modes" && mountedPocket()) ? 45000 : 15000;
   const invoke = async () => {
     const response = await requestLocal(action, params, AbortSignal.timeout(timeout));
     const body = await response.json();

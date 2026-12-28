@@ -84,6 +84,14 @@ async function verify() {
     PATH:win?path.join(process.env.SystemRoot,'System32'):'/usr/bin:/bin', LANG:'zh_CN.UTF-8'})
   await fs.mkdir(data,{recursive:true,mode:0o700})
   await fs.mkdir(project)
+  if(win){
+    const pointer=path.join(env.LOCALAPPDATA,'Natsum.Desktop')
+    await fs.mkdir(pointer,{recursive:true})
+    await fs.mkdir(path.join(home,'Plugins'))
+    await fs.writeFile(path.join(pointer,'locations.json'),JSON.stringify({
+      application:path.dirname(resources), runtime:data, data:path.join(home,'.natsum'), plugins:path.join(home,'Plugins')
+    }))
+  }
   const config = {port,workspace:project,deeksuckPort:await freePort()}
   await fs.writeFile(path.join(data,'desktop.json'), JSON.stringify(config), {mode:0o600})
   const digest = async name => (await fs.readFile(path.join(resources,name+'.sha256'),'utf8')).trim().split(/\s+/)[0]
@@ -117,6 +125,28 @@ async function verify() {
     const tools = page.getByTestId('natsum-composer-tools').first()
     const menu = page.getByTestId('chat-attachment-button').first()
     console.log('Native composer ready',expected,process.platform,process.arch,elapsed(launchTime))
+    if(win||mac){
+      assert.equal(await page.evaluate(()=>window.__NATSUM_DESKTOP_PLATFORM__),process.platform)
+      await page.getByTestId('task-settings-button').first().click({timeout:15000})
+      if(win){
+        await page.getByTestId('settings-section-nav-general').first().click({timeout:12000})
+        for(const location of [path.dirname(resources),path.join(home,'.natsum'),path.join(home,'Plugins')]){
+          await page.getByText(location,{exact:true}).first().waitFor({timeout:15000})
+        }
+      }
+      await page.getByTestId('settings-section-nav-computerUse').first().click({timeout:12000})
+      const control=page.getByTestId('computer-control-toggle')
+      await control.waitFor({timeout:12000})
+      for(const enabled of [true,false]){
+        await control.click()
+        await page.waitForFunction(next=>document.querySelector('[data-testid=computer-control-toggle]')?.getAttribute('aria-checked')===String(next),enabled,{timeout:15000})
+      }
+      await page.getByTestId('settings-section-nav-browser').first().click({timeout:12000})
+      await page.getByRole('switch',{name:'启用浏览器控制'}).first().waitFor({timeout:12000})
+      assert(!/安装扩展|安装插件|chrome:\/\/extensions/.test(await page.locator('body').innerText()))
+      await page.getByText('返回工作区',{exact:true}).first().click()
+      console.log('Device settings',process.platform,'browser + desktop control',win?'Windows storage roots':'')
+    }
     for (const [key,pattern] of Object.entries(names)) {
       await executor.click()
       const option = page.getByRole('option',{name:pattern}).first()
