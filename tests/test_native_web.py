@@ -42,9 +42,12 @@ class NativeWeb(NativeHarness):
         preload.write_text(NETWORK_FIXTURE.replace('__WEB_TEST_PACKAGE__',json.dumps(
             str(ROOT/'frontend/gloom-app/package.json'))), encoding="utf-8")
         self.network_log = self.root / "network.jsonl"
+        # A developer's real, owner-only retrieval gateway must never take
+        # synthetic requests or bypass the fixture's transport assertions.
         self.web = subprocess.Popen(["node", "--import", str(preload), str(ROOT / "backend/natsum-mcp/pi-web/native-server.mjs")],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                    env={**os.environ, "NATSUM_TEST_NETWORK_LOG": str(self.network_log)})
+                                    env={**os.environ, "NATSUM_SKIP_GATEWAY": "1",
+                                         "NATSUM_TEST_NETWORK_LOG": str(self.network_log)})
         def close():
             self.web.terminate()
             try: self.web.wait(timeout=3)
@@ -60,7 +63,7 @@ class NativeWeb(NativeHarness):
         super().prepare(kernel)
         self.direct = kernel in ("pi", "dsh")
         if self.direct:
-            self.native_env.update(NODE_OPTIONS="--import=" + (self.root / "fixture-network.mjs").as_uri(),
+            self.native_env.update(NATSUM_SKIP_GATEWAY="1", NODE_OPTIONS="--import=" + (self.root / "fixture-network.mjs").as_uri(),
                                    NATSUM_TEST_NETWORK_LOG=str(self.network_log))
         else:
             self.native_env["NATSUM_WEB_MCP_URL"] = self.endpoint
