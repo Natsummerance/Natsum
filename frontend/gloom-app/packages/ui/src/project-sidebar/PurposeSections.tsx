@@ -29,6 +29,7 @@ const sectionDragModifiers: Modifier[] = [({ transform }) => ({ ...transform, x:
 
 /** 折叠和分区顺序继续使用旧偏好；项目/任务数据始终由 Host 提供。 */
 export function PurposeSections({
+  recentSessions,
   projects,
   tasks,
   onAdd,
@@ -38,6 +39,7 @@ export function PurposeSections({
   onToggleProjects,
   revealSection,
 }: {
+  recentSessions: boolean;
   projects: ReactNode;
   tasks: ReactNode;
   onAdd(): void;
@@ -90,7 +92,7 @@ export function PurposeSections({
         <div className="grid grid-cols-1 gap-3" data-purpose-section-list="true">
           {preferences.sectionOrder.map((id) => {
             const isProject = id === "projects";
-            const title = msg(isProject ? "projects" : "tasks");
+            const title = msg(isProject ? "projects" : recentSessions ? "recentSessions" : "tasks");
             const section = (
               <WorkspacePurposeSection
                 sortableId={id}

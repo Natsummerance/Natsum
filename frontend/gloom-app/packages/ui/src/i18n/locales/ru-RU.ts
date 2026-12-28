@@ -310,6 +310,8 @@ const ruRU: Record<string, string> = {
   "project.collapseAll": "Свернуть все проекты",
   "project.new": "Новый проект",
   "project.tasks": "Задачи",
+  "project.recentSessions": "Недавние чаты",
+  "settings.account.loginAction": "Войти в Deeksuck",
   "project.createTask": "Новая задача",
   "project.showMore": "Показать ещё",
   "project.restore": "Восстановить проект",
@@ -5720,7 +5722,7 @@ const ruRU: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "Неофициальные маркетплейсы плагинов могут содержать вредоносные плагины, способные навредить устройству. Перед добавлением проверьте источник и примите меры предосторожности.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "Я понимаю риски, проверил источник и принял меры предосторожности.",
+    "Я доверяю источнику. Плагины могут запускать код на этом устройстве.",
   "settings.plugins.marketplaces.update": "Обновить маркетплейс",
   "settings.plugins.marketplaces.remove": "Удалить маркетплейс",
   "settings.plugins.marketplaces.empty": "Маркетплейсы не добавлены",

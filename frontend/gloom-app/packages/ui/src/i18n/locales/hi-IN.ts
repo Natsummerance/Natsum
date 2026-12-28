@@ -448,6 +448,8 @@ const hiIN: Record<string, string> = {
   "project.collapseAll": "सभी प्रोजेक्ट समेटें",
   "project.new": "नया प्रोजेक्ट",
   "project.tasks": "टास्क",
+  "project.recentSessions": "हाल की चैट",
+  "settings.account.loginAction": "Deeksuck में साइन इन करें",
   "project.createTask": "नया टास्क",
   "project.showMore": "और दिखाएँ",
   "project.restore": "प्रोजेक्ट बहाल करें",
@@ -5973,7 +5975,7 @@ const hiIN: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "अनौपचारिक मार्केटप्लेस में हानिकारक प्लगइन हो सकते हैं जो आपके डिवाइस को नुकसान पहुँचा सकते हैं। मार्केटप्लेस जोड़ने से पहले स्रोत की पुष्टि करें और ज़रूरी सावधानियाँ बरतें।",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "मुझे जोखिमों की समझ है। मैंने स्रोत की पुष्टि की है और ज़रूरी सावधानियाँ बरती हैं।",
+    "मुझे इस स्रोत पर भरोसा है। प्लगइन इस डिवाइस पर कोड चला सकते हैं।",
   "settings.plugins.marketplaces.update": "मार्केटप्लेस अपडेट करें",
   "settings.plugins.marketplaces.remove": "मार्केटप्लेस हटाएँ",
   "settings.plugins.marketplaces.empty": "कोई मार्केटप्लेस नहीं जोड़ा गया",

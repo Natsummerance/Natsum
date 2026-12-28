@@ -84,6 +84,7 @@ document.addEventListener("click", (event) => {
 
 // Internal presentation key only: not a real path, project, or persisted session.
 const offlineWorkspaceKey = "natsum://未连接";
+const nativeDesktop=window.__NATSUM_POCKET__!==true && "gloom" in window;
 
 type Model = NatsumModel & {engine?: string; loading?: boolean; contextWindow?: number; maxOutputTokens?: number; acceleration?: Record<string, unknown>};
 interface PocketWorkspaceSwitcher {
@@ -111,10 +112,13 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
   };
   const stopPersistSelection=models.onPreference(saveSelection);
   const serviceBridge=createNatsumServiceBridge({
-    batchEvents:window.__NATSUM_POCKET__===true && window.__NATSUM_BASE_PATH__ ? "web-remote-replayable" : true,
+    batchEvents:window.__NATSUM_POCKET__===true && window.__NATSUM_BASE_PATH__ ? "web-remote-replayable"
+      : nativeDesktop ? "desktop-continuous" : true,
     executor:()=>runtime.getView().executor,watchExecutor:runtime.chat.subscribe,workspacePath:()=>info.root,
-    // 同一次网络中断会同时拒绝多项事件轮询。原生提示仅合并同文错误，保留不同故障。
-    onError:error=>toast(error.message,mountedPocket()?{dedupeKey:"natsum-pocket:"+error.message}:undefined),
+    // 多批并行事件都超时，只保留一条同类超时提示。各项授权和业务错误照常显示。
+    onError:error=>toast(error.message,mountedPocket()?{dedupeKey:"natsum-pocket:"+error.message}
+      :nativeDesktop&&(error.name==="AbortError"||error.name==="TimeoutError")
+        ?{dedupeKey:"natsum-events:"+error.name+":"+error.message}:undefined),
     afterCall:async(service,method,args)=>{
     if(service==="tasks"&&!/^(list|get|read|preview|initialize|release|query|subscribe|unsubscribe|resync)/.test(method))await runtime.refreshSessions();
     if(service==="providerSettings"&&!["getView","resolveModelConfig","testModelConnectivity"].includes(method))await refreshModels();
@@ -175,7 +179,7 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
     try{
       const [next,status]=await Promise.all([
         localValue<{models:Model[]}>("models",{}),
-        initial?Promise.resolve(info):getWorkspaceInfo(AbortSignal.timeout(10000)),
+        initial?Promise.resolve(info):getWorkspaceInfo(AbortSignal.timeout(nativeDesktop?45000:10000)),
       ]);
       if(disposed||request!==revision)return;
       if(status.root!==info.root)throw new Error("工作区已切换，请重新打开模型设置");
@@ -403,13 +407,16 @@ function NatsumApp() {
   useEffect(()=>{
     if(!runtime)return;
     const refresh=()=>{if(document.visibilityState==="visible")void runtime.refreshModels().catch(()=>{});};
-    window.addEventListener("focus",refresh);
+    // 窗口初次展示和前台切换会同时触发 focus、visibilitychange。首载或刷新中沿用当前请求。
+    // 重新联网、切换账号和供应商后的强制刷新仍会分配新 revision。
+    const resume=()=>{if(!nativeDesktop||!runtime.getCatalogState().loading)refresh();};
+    window.addEventListener("focus",resume);
     window.addEventListener("online",refresh);
-    document.addEventListener("visibilitychange",refresh);
+    document.addEventListener("visibilitychange",resume);
     return ()=>{
-      window.removeEventListener("focus",refresh);
+      window.removeEventListener("focus",resume);
       window.removeEventListener("online",refresh);
-      document.removeEventListener("visibilitychange",refresh);
+      document.removeEventListener("visibilitychange",resume);
     };
   },[runtime]);
   useEffect(()=>{
@@ -666,7 +673,7 @@ function NatsumApp() {
       composerPermission: runtime ? <AgentPermission runtime={runtime}/> : undefined,
       composerTools: runtime ? <SessionControls runtime={runtime}/> : undefined,
       // 对话框底部统计固定采用 DSH 底部统计（detailed）：计数·TPS＋总量胶囊＋可点开的「会话统计」弹窗。
-      composerStats: runtime ? <DumpsComposerStats chat={runtime.chat} mode="detailed" catalog={runtime.catalog}/> : undefined,
+      composerStats: runtime ? <DumpsComposerStats chat={runtime.chat} mode={chatPrefs.performanceUsage} catalog={runtime.catalog}/> : undefined,
       chatPresentation: {...getDumpsPresentationPolicy(chatPrefs), workDisclosure, performanceUsage: chatPrefs.performanceUsage}, ...sessionUsage(runtime),
       showAccount: accountEnabled ? () => setAccountOpen(true) : undefined,
       settings: runtime ? section => settingsFor(runtime, section) : undefined,

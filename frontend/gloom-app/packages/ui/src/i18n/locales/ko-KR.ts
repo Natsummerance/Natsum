@@ -311,6 +311,8 @@ const koKR: Record<string, string> = {
   "project.collapseAll": "모든 프로젝트 접기",
   "project.new": "새 프로젝트",
   "project.tasks": "작업",
+  "project.recentSessions": "최근 대화",
+  "settings.account.loginAction": "Deeksuck 로그인",
   "project.createTask": "새 작업",
   "project.showMore": "더 보기",
   "project.restore": "프로젝트 복원",
@@ -5598,7 +5600,7 @@ const koKR: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "비공식 플러그인 마켓플레이스에는 기기에 해를 끼칠 수 있는 악성 플러그인이 포함되어 있을 수 있습니다. 추가하기 전에 출처를 확인하고 예방 조치를 취하세요.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "위험을 이해했으며 출처를 확인하고 예방 조치를 취했습니다.",
+    "이 출처를 신뢰합니다. 플러그인이 이 기기에서 코드를 실행할 수 있습니다.",
   "settings.plugins.marketplaces.update": "마켓플레이스 업데이트",
   "settings.plugins.marketplaces.remove": "마켓플레이스 제거",
   "settings.plugins.marketplaces.empty": "추가된 마켓플레이스가 없습니다",

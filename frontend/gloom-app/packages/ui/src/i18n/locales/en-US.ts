@@ -499,6 +499,7 @@ const enUS: Record<string, string> = {
   "project.collapseAll": "Collapse all projects",
   "project.new": "New project",
   "project.tasks": "Tasks",
+  "project.recentSessions": "Recent chats",
   "project.createTask": "New task",
   "project.showMore": "Show more",
   "project.restore": "Restore project",
@@ -6263,7 +6264,7 @@ const enUS: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "Unofficial plugin marketplaces may contain malicious plugins that can harm your device. Verify the source and take precautions before adding.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "I understand the risks, have verified the source, and have taken precautions.",
+    "I trust this source. Plugins can run code on this device.",
   "settings.plugins.marketplaces.update": "Update marketplace",
   "settings.plugins.marketplaces.remove": "Remove marketplace",
   "settings.plugins.marketplaces.empty": "No marketplaces added",

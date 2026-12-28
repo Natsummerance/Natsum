@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
-import { FolderOpen, LoaderCircle, Plus } from "lucide-react";
+import { FolderOpen, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
@@ -19,23 +19,26 @@ export function AddMarketplaceSourceDialog({
   onOpenChange,
   onAddMarketplace,
   activeOperations,
+  initialSource = "",
   error,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAddMarketplace: (source: string) => Promise<boolean>;
   activeOperations: ReadonlyArray<{ id: string }>;
+  initialSource?: string;
   error?: string | null;
 }) {
   const { intl } = useGloomIntl();
   const platform = useOptionalPlatform();
   // 仅桌面端能把拖拽 File / 目录选择框解析成 agent 可访问的本地绝对路径；Web 端隐藏这些入口。
   const canPickPath = platform?.canSelectFilePath ?? false;
-  const [source, setSource] = useState("");
+  const [source, setSource] = useState(initialSource);
   const [dragActive, setDragActive] = useState(false);
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const riskAcknowledgementId = useId();
   const trimmedSource = source.trim();
+  const preset = Boolean(initialSource) && trimmedSource === initialSource;
   const adding = activeOperations.some(
     (operation) => operation.id === `marketplace:add:${trimmedSource}`,
   );
@@ -45,9 +48,9 @@ export function AddMarketplaceSourceDialog({
   const pendingRef = useRef(false);
 
   useEffect(() => {
-    // 风险确认仅属于本次弹框，关闭后不得沿用上次勾选。
-    if (!open) setRiskAcknowledged(false);
-  }, [open]);
+    // 确认仅属于本次选择的来源，换库或关闭后不沿用。
+    setRiskAcknowledged(false);
+  }, [open, trimmedSource]);
 
   const handleAdd = async () => {
     // 按钮和 Enter 共用门槛，避免键盘提交绕过风险确认。
@@ -79,7 +82,7 @@ export function AddMarketplaceSourceDialog({
     event.preventDefault();
     setDragActive(false);
     const file = event.dataTransfer.files[0];
-    if (!file) return;
+    if (adding || !file) return;
     const path = platform?.getPathForFile?.(file)?.trim();
     if (path) setSource(path);
   };
@@ -89,7 +92,7 @@ export function AddMarketplaceSourceDialog({
       <DialogContent
         data-testid="plugin-store-add-source-dialog"
         className={cn(
-          "w-[min(420px,calc(100vw-2rem))] max-w-none transition-colors",
+          "max-h-[calc(100dvh-2rem)] w-[min(420px,calc(100vw-2rem))] max-w-none overflow-y-auto transition-colors",
           canPickPath && dragActive ? "border-border-hover bg-surface-hover" : "",
         )}
         onDragOver={
@@ -116,7 +119,7 @@ export function AddMarketplaceSourceDialog({
         </DialogTitle>
         <DialogDescription
           data-testid="plugin-store-add-source-risk-warning"
-          className="rounded-xl bg-warning-surface p-3 text-ui-base text-warning-surface-foreground"
+          className="sr-only"
         >
           {intl.formatMessage({ id: "settings.plugins.marketplaces.riskWarning" })}
         </DialogDescription>
@@ -135,6 +138,7 @@ export function AddMarketplaceSourceDialog({
           size="lg"
           autoFocus
           aria-label={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
+          disabled={adding}
           value={source}
           onChange={(event) => setSource(event.target.value)}
           onCompositionStart={() => {
@@ -158,11 +162,6 @@ export function AddMarketplaceSourceDialog({
           }}
           placeholder={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
         />
-        {canPickPath ? (
-          <p className="text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.plugins.marketplaces.dropHint" })}
-          </p>
-        ) : null}
         <div className="flex items-start gap-2">
           <Checkbox
             id={riskAcknowledgementId}
@@ -176,12 +175,13 @@ export function AddMarketplaceSourceDialog({
             {intl.formatMessage({ id: "settings.plugins.marketplaces.riskAcknowledgement" })}
           </Label>
         </div>
-        <div className="flex justify-end gap-2">
-          {canPickPath ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canPickPath && !preset ? (
             <Button
               type="button"
               variant="outline"
               size="lg"
+              disabled={adding}
               onClick={() => void handleChooseDirectory()}
             >
               <FolderOpen data-icon="inline-start" aria-hidden="true" />
@@ -191,6 +191,7 @@ export function AddMarketplaceSourceDialog({
           <Button
             type="button"
             data-testid="plugin-store-add-source-submit"
+            className="min-w-16"
             variant="default"
             size="lg"
             disabled={!riskAcknowledged || trimmedSource.length === 0 || adding}
@@ -198,10 +199,8 @@ export function AddMarketplaceSourceDialog({
           >
             {adding ? (
               <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Plus data-icon="inline-start" aria-hidden="true" />
-            )}
-            {intl.formatMessage({ id: "settings.plugins.marketplaces.add" })}
+            ) : null}
+            {intl.formatMessage({ id: "settings.plugin.add" })}
           </Button>
         </div>
       </DialogContent>

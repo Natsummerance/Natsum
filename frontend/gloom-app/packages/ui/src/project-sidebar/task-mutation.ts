@@ -76,8 +76,8 @@ export async function mutateProjectTask(
   }
 }
 
-/** 单项预检：批量方法不可用（旧 Host）时逐项回退使用。 */
-function previewProjectTaskDeletion(
+/** 单项预检与删除必须解析到同一台设备、同一目录和同一条会话。 */
+export function previewProjectTaskDeletion(
   ports: ProjectTaskPorts,
   task: ProjectTaskRef,
   remoteSessionId?: string | null,

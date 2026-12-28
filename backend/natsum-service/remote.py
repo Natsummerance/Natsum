@@ -198,7 +198,7 @@ class RemoteBinding:
         with self.lifecycle:
             if generation!=self.generation:return
             self.stop(revoke=True)
-            with self.lock:self.info.update(reason=reason)
+            with self.lock:self.info.update(reason=reason,failed=True)
 
     def stop(self,*,revoke=False,if_expired=False):
         with self.lifecycle:
@@ -216,6 +216,7 @@ class RemoteBinding:
             process=self.process;self.process=None
             registration=self.registration;self.registration=None
             self.info.pop('pocketUrl',None)
+            self.info.pop('failed',None)
             self.info.pop('deviceId',None)
             self.info.update(enabled=False,online=False,reason='远控已停用' if self.manually_disabled else '远控已断开，登录 DeekSuck 后自动重连')
         if process and process.poll() is None:

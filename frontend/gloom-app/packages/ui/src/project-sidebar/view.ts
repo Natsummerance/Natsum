@@ -63,6 +63,7 @@ export function stabilizeProjectTree(previous: ProjectTree, next: ProjectTree): 
 
 export type ProjectRowSelection =
   | { kind: "project"; projectId: string | null; hostId?: string }
+  | { kind: "recent" }
   | { kind: "timeline" }
   | { kind: "unread" }
   | { kind: "pinned" };
@@ -74,7 +75,7 @@ export function compareProjectTaskRows(
   kind: ProjectRowSelection["kind"],
 ): number {
   return (
-    (kind === "timeline" || kind === "unread"
+    (kind === "timeline" || kind === "unread" || kind === "recent"
       ? compareTaskListItemsByTime(left, right, "updated")
       : compareGloomTaskListItems(left, right, "updated")) ||
     JSON.stringify([right.hostId, buildTaskEntityKey(right)]).localeCompare(
@@ -91,6 +92,25 @@ export function selectProjectRows(
     return selectUnreadProjectRows(tree).sort((left, right) =>
       compareProjectTaskRows(left, right, selection.kind),
     );
+  if (selection.kind === "recent") {
+    const projects = new Set(
+      tree.projects.filter((p) => p.hostId === "local" && !p.deleted).map((p) => p.id),
+    );
+    // 软删项目保留原会话，不能因此在最近列表重新暴露已移除的入口。
+    const seen = new Set<string>();
+    return tree.tasks
+      .filter((task) =>
+        task.hostId === "local" && !task.workspaceIdentity?.trim() && !task.archived &&
+        (task.projectId == null || projects.has(task.projectId)),
+      )
+      .sort((left, right) => compareProjectTaskRows(left, right, selection.kind))
+      .filter((task) => {
+        const key = unreadTaskKey(task);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
   return tree.tasks
     .filter((task) => {
       if (selection.kind === "pinned") return task.pinned && !task.archived;

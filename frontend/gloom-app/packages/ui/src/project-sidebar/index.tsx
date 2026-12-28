@@ -388,6 +388,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                             onReorder={reorder}
                           />
                           <ProjectSections
+                            recentSessions={Boolean(localChat)}
                             tree={tree}
                             projects={projects}
                             directory={directory}

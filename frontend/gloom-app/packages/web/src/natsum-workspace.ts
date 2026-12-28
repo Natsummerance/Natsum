@@ -151,7 +151,16 @@ export function checkPocketAccess(status:number, body:unknown) {
 
 export async function localValue<T>(action: string, params: object): Promise<T> {
   // 网站模式请求还要经过设备隧道和账号校验。为一次写入等回执，超时只读回状态。
-  const timeout = action==="modes" && mountedPocket() ? 45000 : 15000;
+  const rpc=params as {service?:string;method?:string;op?:string};
+  // 首次安装时磁盘、系统签名检查和界面初始化可能同时发生。
+  // 仅为桌面首屏查询延长回执窗口，不重试写操作或权限请求。
+  const startupRead = typeof window!=="undefined" && window.__NATSUM_POCKET__!==true && "gloom" in window && (
+    ((action==="settings" || action==="models") && Object.keys(params).length===0) ||
+    (action==="history" && rpc.op==="list") ||
+    (action==="gloom" && (paneQueries.has(rpc.service+"."+rpc.method) ||
+      (rpc.service==="runtime" && rpc.method==="describe")))
+  );
+  const timeout = startupRead || (action==="modes" && mountedPocket()) ? 45000 : 15000;
   const invoke = async () => {
     const response = await requestLocal(action, params, AbortSignal.timeout(timeout));
     const body = await response.json();
@@ -160,7 +169,6 @@ export async function localValue<T>(action: string, params: object): Promise<T> 
     if (!response.ok || !body || !("value" in body)) throw serviceError(response.status, body?.error);
     return body.value as T;
   };
-  const rpc=params as {service?:string;method?:string};
   return action==="gloom" && rpc.service && rpc.method
     ? pocketQuery(rpc.service,rpc.method,undefined,invoke) : invoke();
 }

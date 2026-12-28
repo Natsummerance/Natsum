@@ -62,7 +62,7 @@ function Routing({runtime}: {runtime: Runtime}) {
         <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64"><SelectValue/></SelectTrigger>
         <SelectContent><SelectItem value="quality">质量</SelectItem><SelectItem value="speed">耗时</SelectItem><SelectItem value="tokens">Token 消耗</SelectItem></SelectContent>
       </Select>}/>
-      <SettingsRow label="适用模型" description="规则只在自动路由时生效，按工作区保存。手动指定的执行器优先。"
+      <SettingsRow label="适用模型"
         control={<Select value={modelKey(model)} onValueChange={setModelId} disabled={busy}>
           <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64"><SelectValue/></SelectTrigger>
           <SelectContent>{runtime.catalog.map(m => <SelectItem key={modelKey(m)} value={modelKey(m)}>{m.provider} · {m.name}</SelectItem>)}</SelectContent>
@@ -92,7 +92,6 @@ function Routing({runtime}: {runtime: Runtime}) {
         </Select>}/>;
       })}
     </SettingsGroupCard>
-    <p className="mt-2 text-ui-sm text-muted-foreground">按当前模型和任务匹配规则，优先使用可比较的评测记录。缺少记录时采用初始任务策略。模型自主选择会增加一次模型请求。</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -111,7 +110,7 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
   const current=selection ? JSON.parse(selection) : null;
   return <div data-testid="natsum-local-models"><SettingsGroupCard>
       <SettingsRow label="模型目录" description={state.error ? (runtime.catalog.length?"上次刷新失败，保留已有目录。":"模型目录暂不可用。")+state.error
-          : !state.loading&&!runtime.catalog.length?"暂无模型。请检查 oMLX 或登录 DeekSuck。":undefined}
+          : !state.loading&&!runtime.catalog.length?"暂无可用模型":undefined}
         control={<Button variant="outline" disabled={state.loading}
           onClick={()=>void runtime.refreshModels().catch(()=>{})}>{state.loading?"刷新中…":"刷新模型"}</Button>}/>
       {runtime.catalog.map(m => {
@@ -132,13 +131,7 @@ export function LocalModels({runtime}: {runtime: Runtime}) {
 
 function DumpsPreferences({runtime, section}: {runtime: Runtime; section: "shell" | "agentLoop" | "subagentLimits"}) {
   const scopes = useMemo(() => createDumpsScopes(runtime.preferences.adapter), [runtime]);
-  const limits = runtime.info.agentTools;
   return <div className="natsum-dumps-theme" data-testid={"natsum-settings-" + section}>
-    <p className="mb-3 text-ui-base text-foreground-subtle">设置保存在当前工作区。自主工具使用这些并发、超时与模型设置。子代理只能读取，不能代为批准写入。</p>
-    {limits && <p className="mb-3 text-ui-sm text-muted-foreground">{section === "subagentLimits"
-      ? "每轮最多派出 " + limits.maxChildren + " 名子代理，嵌套上限 " + limits.maxDepth + " 层。"
-      : section === "agentLoop" ? "每个代理最多 " + limits.maxSteps + " 步，整组共 " + limits.maxTotalSteps + " 步。独立读取最多并行 10 项，写入按顺序执行。"
-      : "模型使用只读终端，超时上限 600 秒，单次最多返回 128 KiB。"}</p>}
     <DumpsSettingsSurface scopes={scopes} section={section} models={runtime.catalog}/>
   </div>;
 }
@@ -164,7 +157,6 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
   const {adapter} = runtime.preferences;
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const [error, setError] = useState("");
-  const limits = runtime.info.agentTools;
   const permission = typeof state.values.defaultPermission === "string" ? state.values.defaultPermission : "workspace-write";
   const permissions=permissionPresets.filter(value=>hasSessionFeature(runtime.info,"auto","standard",value));
   const confirmMode=useYoloModeConfirmation(runtime,permission==="danger-full-access"?"yolo":permission);
@@ -178,7 +170,7 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
   };
   return <div data-testid="natsum-agent-behavior-settings">
     <SettingsGroupCard>
-      <SettingsRow label="默认权限" description="新会话启动时使用的权限级别；会话中仍可按需调整。"
+      <SettingsRow label="默认权限"
         control={<Select value={permission} onValueChange={value => {
           if(value&&value!==permission&&permissions.some(id=>id===value))
             confirmMode(value==="danger-full-access"?"yolo":value,()=>void save({defaultPermission:value}));
@@ -186,18 +178,14 @@ function AgentBehaviorSettings({runtime}: {runtime: Runtime}) {
           <SelectTrigger size="lg" className="w-56 max-w-full truncate sm:w-64" data-testid="natsum-default-permission"><SelectValue/></SelectTrigger>
           <SelectContent>
             {permissions.map(value => <SelectItem key={value} value={value}>
-              {value === "read-only" ? "只读" : value === "workspace-write" ? "工作区写入" : "完全访问"}
+              {value === "read-only" ? "只读" : value === "workspace-write" ? "工作区内修改" : "完全权限"}
             </SelectItem>)}
           </SelectContent>
         </Select>}/>
-      <SettingsRow label="并行工具调用" description="智能体每步最多并行执行的独立读取工具数量；写入按顺序执行。"
+      <SettingsRow label="并行工具调用"
         control={<NumberSetting value={parallel} min={1} max={64} testId="natsum-max-parallel-tools"
           onCommit={next => void save({maxParallelToolCalls: next})}/>}/>
     </SettingsGroupCard>
-    <p className="mt-2 text-ui-sm text-muted-foreground">
-      {limits ? "每个代理最多 " + limits.maxSteps + " 步，整组共 " + limits.maxTotalSteps + " 步。设置保存在当前工作区；子代理只能读取，不能代为批准写入。"
-        : "设置保存在当前工作区。自主工具使用这些并发与模型设置。"}
-    </p>
     {error && <p role="alert" className="mt-2 text-ui-sm text-destructive">{error}</p>}
   </div>;
 }
@@ -221,7 +209,6 @@ function SubagentLimitsSettings({runtime}: {runtime: Runtime}) {
   const {adapter} = runtime.preferences;
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const [error, setError] = useState("");
-  const limits = runtime.info.agentTools;
   const active = typeof state.values.maxActiveSubagents === "number" ? state.values.maxActiveSubagents : 8;
   const depth = typeof state.values.maxDepth === "number" ? state.values.maxDepth : 1;
   const selectionEnabled = state.values.subagentModelSelectionEnabled === true;
@@ -251,13 +238,13 @@ function SubagentLimitsSettings({runtime}: {runtime: Runtime}) {
   };
   return <div data-testid="natsum-subagent-limits" className="space-y-3">
     <SettingsGroupCard>
-      <SettingsRow label="活跃子智能体上限" description="每轮协作任务中可同时派出的子智能体数量。"
+      <SettingsRow label="活跃子智能体上限"
         control={<NumberSetting value={active} min={1} max={64} testId="natsum-max-active-subagents"
           onCommit={next => void save({maxActiveSubagents: next})}/>}/>
-      <SettingsRow label="嵌套深度上限" description="子智能体再派出子智能体的最大嵌套层数。"
+      <SettingsRow label="嵌套深度上限"
         control={<NumberSetting value={depth} min={0} max={8} testId="natsum-max-subagent-depth"
           onCommit={next => void save({maxDepth: next})}/>}/>
-      <SettingsRow label="子智能体模型限定" description="开启后子代理只能使用下方勾选的已驻留模型；关闭时沿用主会话模型。"
+      <SettingsRow label="子智能体模型限定"
         control={<Switch aria-label="子智能体模型限定" checked={selectionEnabled}
           onCheckedChange={checked => {
             // 后端在启用且清单为空时会取 routes[0] 失败；空清单时先提示再阻断。
@@ -266,14 +253,14 @@ function SubagentLimitsSettings({runtime}: {runtime: Runtime}) {
           }}/>}/>
     </SettingsGroupCard>
     {selectionEnabled && <SettingsGroupCard>
-      {models.length === 0 && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">没有已驻留的模型；先在模型设置中加载或连接模型服务。</p>}
+      {models.length === 0 && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">暂无可用模型</p>}
       {models.map(item => {
         const route: ModelRoute = {provider: item.provider, model: item.id};
         return <SettingsRow key={routeKey(route)} label={item.name} description={item.provider + " · " + item.id}
           control={<Checkbox aria-label={"允许 " + item.name} checked={allowedKeys.has(routeKey(route))}
             onCheckedChange={checked => setAllowed(route, checked === true)}/>}/>;
       })}
-      {allowed.length > 1 && <SettingsRow label="默认子代理模型" description="子任务未指定模型时使用；仍需在允许清单内。"
+      {allowed.length > 1 && <SettingsRow label="默认子代理模型"
         control={<Select value={defaultRoute ? routeKey(defaultRoute) : undefined}
           onValueChange={value => {
             const route = allowed.find(item => routeKey(item) === value);
@@ -285,10 +272,6 @@ function SubagentLimitsSettings({runtime}: {runtime: Runtime}) {
           </SelectContent>
         </Select>}/>}
     </SettingsGroupCard>}
-    <p className="text-ui-sm text-muted-foreground">
-      {limits ? "当前内核每轮最多派出 " + limits.maxChildren + " 名子代理，嵌套上限 " + limits.maxDepth + " 层。子代理只能读取，不能代为批准写入。"
-        : "设置保存在当前工作区。子代理只能读取，不能代为批准写入。"}
-    </p>
     {error && <p role="alert" className="text-ui-sm text-destructive">{error}</p>}
   </div>;
 }

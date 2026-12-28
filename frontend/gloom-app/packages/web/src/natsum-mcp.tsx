@@ -168,23 +168,26 @@ export function NatsumMcpSettings() {
     <Dialog open={Boolean(review)} onOpenChange={open => { if (!open) setReview(undefined); }}>
       {review && <DialogContent className="max-h-[82dvh] overflow-auto">
         <DialogHeader>
-          <DialogTitle>{review.id}</DialogTitle>
-          <DialogDescription>{review.transport === "stdio"
-            ? "启用后会在当前工作区启动此程序。它可以访问自身权限范围内的文件，请核对程序和参数。"
-            : "启用后会连接下面的本机 HTTP 服务并读取工具目录。"}</DialogDescription>
+          <DialogTitle className="break-all pr-6">{review.id}</DialogTitle>
+          <DialogDescription>{review.enabled ? "停用后，此服务的工具将不可用。" : review.transport === "stdio"
+            ? "此程序将在工作区运行，可访问本机文件。"
+            : "连接本机服务并读取工具列表。"}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-3 text-ui-sm">
           <pre className="whitespace-pre-wrap break-all rounded-lg bg-surface p-3">{review.display}</pre>
           <p>{review.transport} · 超时 {review.timeoutMs / 1000} 秒 · {review.allowedTools === null
             ? "允许服务公开的对话工具" : review.allowedTools.join("、") || "不公开工具"}</p>
-          <p className="break-all text-foreground-subtle">配置 SHA-256　{review.digest}</p>
+          <details className="text-foreground-subtle">
+            <summary className="cursor-pointer">SHA-256</summary>
+            <code className="mt-1 block break-all select-text">{review.digest}</code>
+          </details>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setReview(undefined)}>关闭</Button>
+          <Button variant="outline" onClick={() => setReview(undefined)}>取消</Button>
           <Button data-testid="natsum-mcp-confirm" disabled={Boolean(pending)} onClick={() => {
             setReview(undefined);
             void run(review.enabled ? "disable" : "enable", review);
-          }}>{review.enabled ? "停用服务" : "确认并启用"}</Button>
+          }}>{review.enabled ? "停用" : "启用"}</Button>
         </DialogFooter>
       </DialogContent>}
     </Dialog>

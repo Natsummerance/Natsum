@@ -321,6 +321,8 @@ const jaJP: Record<string, string> = {
   "project.collapseAll": "すべてのプロジェクトを折りたたむ",
   "project.new": "新しいプロジェクト",
   "project.tasks": "タスク",
+  "project.recentSessions": "最近の会話",
+  "settings.account.loginAction": "Deeksuck にログイン",
   "project.createTask": "新しいタスク",
   "project.showMore": "さらに表示",
   "project.restore": "プロジェクトを復元",
@@ -5739,7 +5741,7 @@ const jaJP: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "非公式のプラグインマーケットプレイスには、デバイスに損害を与える悪意のあるプラグインが含まれている可能性があります。追加する前に提供元を確認し、対策を講じてください。",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "リスクを理解し、提供元を確認して対策を講じました。",
+    "この提供元を信頼し、プラグインがこの端末でコードを実行できることを理解しました。",
   "settings.plugins.marketplaces.update": "マーケットプレイスを更新",
   "settings.plugins.marketplaces.remove": "マーケットプレイスを削除",
   "settings.plugins.marketplaces.empty": "マーケットプレイスが追加されていません",

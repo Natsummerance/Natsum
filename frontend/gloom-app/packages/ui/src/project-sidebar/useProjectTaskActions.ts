@@ -1,5 +1,10 @@
 import { useCallback, useContext, useMemo } from "react";
-import { mutateProjectTask, type ProjectTaskMutation } from "@/project-sidebar/task-mutation.js";
+import {
+  mutateProjectTask,
+  permanentlyDeleteProjectTask,
+  previewProjectTaskDeletion,
+  type ProjectTaskMutation,
+} from "@/project-sidebar/task-mutation.js";
 import type { ProjectTask } from "@/project-sidebar/contract.js";
 import { ProjectTaskListContext } from "@/project-sidebar/ProjectTaskListContext.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -132,21 +137,15 @@ export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<
   );
   const remove = useCallback(
     async (_taskId: string) => {
-      const previewTarget = {
-        taskId: task.taskId,
-        workspacePath: task.workspacePath,
-        ...(task.workspaceIdentity ? { workspaceIdentity: task.workspaceIdentity } : {}),
-      };
+      // 直接调用当前页面的 tasks 会把另一项目的会话送往错误工作区。预检、
+      // 归档和删除都应由同一窗口控制器按行的完整地址处理。
+      const ports = { service, controller };
+      const readPreview = () => previewProjectTaskDeletion(ports, target, remoteSessionId);
       try {
-        let preview = await service.previewArchivedTaskDeletion(previewTarget);
-        if (preview.blockedReason === "not-archived") {
-          // 活跃会话先归档再走同一条删除链；preview revision 由归档态参与计算，
-          // 归档后必须重新预检，不能复用归档前的 revision。
-          await service.archiveTask(previewTarget);
-          await refresh();
-          preview = await service.previewArchivedTaskDeletion(previewTarget);
-        }
-        if (preview.blockedReason && !preview.completed && !preview.incomplete) {
+        let preview = await readPreview();
+        if (preview.sessionId !== target.taskId) throw new Error(deleteReasonLabel("changed"));
+        const needsArchive = preview.blockedReason === "not-archived";
+        if (preview.blockedReason && !needsArchive) {
           toast(deleteReasonLabel(preview.blockedReason));
           return;
         }
@@ -171,11 +170,27 @@ export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<
           confirmVariant: "destructive",
         });
         if (!confirmed) return;
-        const result = await service.permanentlyDeleteArchivedTask({
-          ...previewTarget,
-          revision: preview.revision,
-          operationId: crypto.randomUUID(),
-        });
+        if (needsArchive) {
+          // 取消不能把会话留在归档里。确认后先校验用户看到的版本，再归档并
+          // 换用新 revision。归档影响版本，但不能扩大用户已确认的删除范围。
+          const current = await readPreview();
+          if (current.sessionId !== target.taskId || current.revision !== preview.revision ||
+              current.blockedReason !== "not-archived") {
+            throw new Error(deleteReasonLabel("changed"));
+          }
+          await mutate({ kind: "archive", archived: true });
+          const archived = await readPreview();
+          if (archived.blockedReason) throw new Error(deleteReasonLabel(archived.blockedReason));
+          if (archived.sessionId !== target.taskId || archived.deletedFiles !== preview.deletedFiles ||
+              JSON.stringify(archived.sessionIds) !== JSON.stringify(preview.sessionIds) ||
+              JSON.stringify(archived.forks) !== JSON.stringify(preview.forks)) {
+            throw new Error(deleteReasonLabel("changed"));
+          }
+          preview = archived;
+        }
+        const result = await permanentlyDeleteProjectTask(
+          ports, target, preview.revision, crypto.randomUUID(), remoteSessionId,
+        );
         if (result.status === "deleted") {
           removeTaskState(task.workspacePath, task.taskId, task.workspaceIdentity);
           await refresh();
@@ -195,6 +210,9 @@ export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<
     },
     [
       service,
+      controller,
+      remoteSessionId,
+      mutate,
       confirm,
       intl,
       refresh,
@@ -337,7 +355,7 @@ export function useProjectTaskActions(task: ProjectTask, refresh: () => Promise<
         );
       }
     },
-    [managedWorktreeService, intl, task, target, forkBoundary, watchCreation],
+    [managedWorktreeService, agentService, intl, task, target, forkBoundary, watchCreation],
   );
 
   return { remoteSessionId, rename, pin, archive, unread, remove, fork };

@@ -1,6 +1,7 @@
 import { useUiPluginRecommendations } from "@/plugin-ui/index.js";
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 /* eslint-disable max-lines -- 商店列表页把搜索/公开-社区-个人分段/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
+import { ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PluginStoreOrder, GloomPluginMarketplaceSummary } from "@gloom/shared";
 import { isPluginStoreVisible } from "@gloom/shared";
@@ -22,7 +23,7 @@ import {
   type PersonalMarketplaceGroup,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
-import { resolveMarketplaceDisplayName } from "@/settings/pluginSourceLabel.js";
+import { githubSources, resolveMarketplaceDisplayName } from "@/settings/pluginSourceLabel.js";
 
 // 分类/市场分组手动收起后的展示数量；默认完整展示，避免较少的插件又被自动隐藏。
 const CATEGORY_VISIBLE_LIMIT = 6;
@@ -39,6 +40,7 @@ export function PluginStoreListView({
   query,
   onQueryChange,
   onSearchSubmit,
+  onGithubSource,
   segment,
   onSegmentChange,
 }: {
@@ -49,6 +51,7 @@ export function PluginStoreListView({
   loading: boolean;
   query: string;
   onSearchSubmit?: () => void;
+  onGithubSource?: (repo: string, id: string) => Promise<void>;
   onQueryChange: (query: string) => void;
   segment: PluginStoreSegment;
   onSegmentChange: (segment: PluginStoreSegment) => void;
@@ -138,6 +141,13 @@ export function PluginStoreListView({
       );
   }, [segmentItems, keyword, locale]);
 
+  const repositories =
+    segment === "community" && onGithubSource
+      ? githubSources.filter(([label, repo]) =>
+          ("GitHub " + label + " " + repo).toLowerCase().includes(keyword),
+        )
+      : [];
+
   const toggleGroup = (key: string) => {
     setExpandedGroups((current) => ({ ...current, [key]: !(current[key] ?? true) }));
   };
@@ -204,7 +214,40 @@ export function PluginStoreListView({
         </section>
       ) : null}
 
-      {keyword ? (
+      {repositories.length > 0 ? (
+        <StoreSection title="GitHub">
+          <div className="grid gap-x-6 gap-y-1 @min-[40rem]/plugin-store:grid-cols-2">
+            {repositories.map(([, repo, id]) => {
+              const current = marketplaces.find((item) => item.id === id);
+              const Action = !current ? Plus : current.pluginCount ? ChevronRight : RefreshCw;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid="plugin-store-community-source"
+                  data-repo={repo}
+                  disabled={loading}
+                  title={current?.pluginCount ? repo : intl.formatMessage({
+                    id: current ? "settings.plugins.store.sources.update" : "settings.plugins.marketplaces.add",
+                  })}
+                  onClick={() => void onGithubSource?.(repo, id)}
+                  className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-2 text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-input-border-focused"
+                >
+                  <span className="min-w-0 grow truncate text-ui-base text-foreground">
+                    {repo}
+                  </span>
+                  {current?.pluginCount ? (
+                    <span className="text-ui-base text-foreground-subtle">{current.pluginCount}</span>
+                  ) : null}
+                  <Action className="size-4 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </StoreSection>
+      ) : null}
+
+      {keyword && repositories.length > 0 && !searchResults.length ? null : keyword ? (
         <StoreSection
           key="search"
           title={intl.formatMessage(
@@ -222,7 +265,7 @@ export function PluginStoreListView({
         </StoreSection>
       ) : segment !== "personal" ? (
         <>
-          {segment === "community" && segmentItems.length === 0 && !loading ? (
+          {segment === "community" && !repositories.length && !segmentItems.length && !loading ? (
             <p
               data-testid="plugin-store-community-empty"
               className="py-8 text-center text-ui-base text-foreground-subtle"
@@ -230,7 +273,7 @@ export function PluginStoreListView({
               {intl.formatMessage({ id: "settings.plugins.store.communityEmpty" })}
             </p>
           ) : null}
-          {loading ||
+          {(loading && !repositories.length) ||
           categoryGroups.length > 0 ||
           featuredItems.length > 0 ||
           (segment === "public" && uiItems.length === 0) ? (

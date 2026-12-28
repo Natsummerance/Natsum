@@ -280,7 +280,8 @@ export const createPluginManagementStore = (initialService?: IPluginManagementSe
           const blockingDiagnostic = result.diagnostics?.find(
             (diagnostic) =>
               diagnostic.severity === "error" &&
-              diagnostic.pluginId !== CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+              (marketplace === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID ||
+                diagnostic.pluginId !== CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID),
           );
           if (blockingDiagnostic) {
             refreshError = blockingDiagnostic.message;

@@ -41,9 +41,10 @@ export const ProjectTaskRow = memo(function Row({
       onSelect(task.workspacePath, task.taskId, task.workspaceIdentity, undefined, task.unreadAt),
     [onSelect, task],
   );
+  const { onOpenTaskFiles } = presentation;
   const openFiles = useCallback(
-    () => presentation.onOpenTaskFiles?.(task, remoteSessionId ?? undefined),
-    [presentation.onOpenTaskFiles, task, remoteSessionId],
+    () => onOpenTaskFiles?.(task, remoteSessionId ?? undefined),
+    [onOpenTaskFiles, task, remoteSessionId],
   );
   // 原因：内联 JSX 每次都会创建新引用，导致 TaskList 的 memo 比较失效。
   const organizationActions = useMemo(() => <TaskGroupTaskMenu task={task} />, [task]);
@@ -63,7 +64,7 @@ export const ProjectTaskRow = memo(function Row({
         isWorkspaceActive={presentation.activeWorkspaceKey === workspaceKey}
         mobileActiveTaskKey={presentation.mobileActiveTaskKey}
         onOpenFileTree={
-          presentation.onOpenTaskFiles &&
+          onOpenTaskFiles &&
           showFiles &&
           (!task.workspaceIdentity?.trim() || remoteSessionId)
             ? openFiles
@@ -98,14 +99,14 @@ export function ProjectTaskRows({
   showEmptyState = true,
 }: {
   showEmptyState?: boolean;
-  kind?: "project" | "pinned" | "timeline" | "unread";
+  kind?: "project" | "pinned" | "timeline" | "unread" | "recent";
   tasks: ProjectTask[];
   onSelect: ProjectSidebarProps["onSelectTask"];
   refresh(): Promise<void>;
 }) {
   const { intl, locale } = useGloomIntl();
   const chronological = kind === "timeline" || kind === "unread";
-  const pageSize = chronological ? 20 : 5;
+  const pageSize = chronological || kind === "recent" ? 20 : 5;
   const [limit, setLimit] = useState(pageSize);
   const [showAll, setShowAll] = useState(false);
   const ordered = useMemo(

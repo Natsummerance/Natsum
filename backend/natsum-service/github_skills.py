@@ -20,7 +20,7 @@ import unicodedata
 
 import host_process
 from omlx import ModelError
-from zcode_home import _directory, _linked
+from zcode_home import _directory, _linked, _write
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,8 @@ _NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}')
 _RESERVED = re.compile(r'^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])(?:\.|$)', re.I)
 _MUTATIONS = ('plugins/marketplace/add', 'plugins/marketplace/update', 'plugins/marketplace/remove')
 _sync = threading.Lock()
+_CLAUDE_SOURCE = {'source': 'github', 'repo': 'anthropics/claude-plugins-official'}
+_CLAUDE_DIRS = ['.claude-plugin', 'plugins', 'external_plugins']
 
 
 def _invalid(detail):
@@ -274,6 +276,34 @@ class GithubSkills:
         self.pending = {}
         self.lock = threading.Lock()
 
+    def _official_transport(self, row):
+        """Select ZCode's native sparse Git transport for the large official index.
+
+        Its default zipball request can exceed the CLI's 30-second limit on
+        the redirects alone. Keep the original trusted id, repo, validation
+        and atomic activation. Never replace a user's pinned/custom source.
+        This runs under the registry mutation lock, only on explicit refresh.
+        """
+        if row.get('id') != 'claude-plugins-official' or row.get('source') != _CLAUDE_SOURCE:
+            return
+        folder = _directory(self.base, self.base / 'kernel-homes' / 'zcode' / 'plugins')
+        path = folder / 'known_marketplaces.json'
+        if _linked(path):
+            raise ModelError(409, 'storage_symlink', '插件来源配置不能是链接')
+        if not path.is_file():
+            return
+        raw = path.read_bytes()
+        try:
+            doc = json.loads(raw)
+        except (ValueError, UnicodeError):
+            return
+        if not isinstance(doc, dict) or doc.get('version') != 1 or not isinstance(doc.get('marketplaces'), list):
+            return
+        matches = [m for m in doc['marketplaces'] if isinstance(m, dict) and m.get('id') == row['id']]
+        if len(matches) == 1 and matches[0].get('source') == _CLAUDE_SOURCE and path.read_bytes() == raw:
+            matches[0]['source']['sparsePaths'] = _CLAUDE_DIRS
+            _write(path, doc)
+
     def source(self, row):
         origin = row.get('source', {})
         if not isinstance(origin, dict) or origin.get('source') != 'directory':
@@ -336,7 +366,7 @@ class GithubSkills:
         if method == 'plugins/marketplace/remove' and target not in {s.id for s in COLLECTIONS}:
             return exchange(method, params)
         if method == 'plugins/marketplace/update' and target and target not in {s.id for s in COLLECTIONS}:
-            if target != 'zcode-plugins-official':
+            if target not in ('zcode-plugins-official', 'claude-plugins-official'):
                 return exchange(method, params)
 
         # Read the real registry. A user-provided marketplace that happens to
@@ -375,6 +405,7 @@ class GithubSkills:
             source = self.source(row)
             args = dict(params, marketplace=name)
             try:
+                self._official_transport(row)
                 part = (self.sync(source, method, args, exchange, stop) if source
                         else exchange(method, args))
                 for key in reply:

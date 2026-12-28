@@ -458,6 +458,8 @@ const idID: Record<string, string> = {
   "project.collapseAll": "Ciutkan semua proyek",
   "project.new": "Proyek baru",
   "project.tasks": "Tugas",
+  "project.recentSessions": "Percakapan terbaru",
+  "settings.account.loginAction": "Masuk ke Deeksuck",
   "project.createTask": "Tugas baru",
   "project.showMore": "Tampilkan lebih banyak",
   "project.restore": "Pulihkan proyek",
@@ -6163,7 +6165,7 @@ const idID: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "Marketplace plugin tidak resmi mungkin berisi plugin berbahaya yang dapat merusak perangkat Anda. Verifikasi sumbernya dan ambil langkah pencegahan sebelum menambahkannya.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "Saya memahami risikonya, sudah memverifikasi sumbernya, dan sudah mengambil langkah pencegahan.",
+    "Saya memercayai sumber ini. Plugin dapat menjalankan kode di perangkat ini.",
   "settings.plugins.marketplaces.update": "Perbarui marketplace",
   "settings.plugins.marketplaces.remove": "Hapus marketplace",
   "settings.plugins.marketplaces.empty": "Belum ada marketplace yang ditambahkan",

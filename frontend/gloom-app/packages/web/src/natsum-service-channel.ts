@@ -36,10 +36,14 @@ export function createNatsumServiceBridge(options:{
   executor?:()=>string;
   watchExecutor?:(listener:()=>void)=>()=>void;
   workspacePath?:()=>string;
-  batchEvents?:boolean|"web-remote-replayable";
+  batchEvents?:boolean|"desktop-continuous"|"web-remote-replayable";
   request?:typeof requestLocal;
 }={}):NatsumServiceBridge {
   const attachmentId=crypto.randomUUID();
+  const desktop=options.batchEvents==="desktop-continuous";
+  // 冷启动期间渲染线程可能还在加载原生面板。只延长桌面事件登记和等待其 ACK 的时限。
+  const registrationTimeout=desktop?45000:15000;
+  const reportedBatches=new WeakSet<object>();
   let closed=false;
   const subscriptions=new Set<()=>void>();
   const services=new Map<string,object>();
@@ -55,7 +59,8 @@ export function createNatsumServiceBridge(options:{
       ...(executor&&scoped.has(typeof eventOwner==="string"?eventOwner:service)?{executor}:{})};
     return pocketQuery(service,method,signal,async()=>{
       if(closed && service!=="events")throw new DOMException("服务连接已关闭","AbortError");
-      const response=await (options.request??requestLocal)("gloom",payload,signal??AbortSignal.timeout(15000));
+      const registering=service==="events"&&(method==="subscribe"||method==="subscribeBatch");
+      const response=await (options.request??requestLocal)("gloom",payload,signal??AbortSignal.timeout(registering?registrationTimeout:15000));
       const body=await response.json();
       if(!response.ok||!body||!("value" in body))throw serviceError(response.status,body?.error);
       return decodeServiceValue(body.value) as T;
@@ -82,7 +87,7 @@ export function createNatsumServiceBridge(options:{
       });
     }catch(error){rows.forEach(row=>row.reject(error));}
   }
-  // 每个桥只属于一个 attachment。网站首屏同步登记大量事件，逐条 HTTP 会挤占发消息的连接。
+  // 每个桥只属于一个 attachment。首屏同步登记大量事件，逐条 HTTP 会挤占发消息的连接。
   // 按原执行器及方向在微任务末尾发送，不延长轮询时间。关闭后仍需发出退订和迟到 ACK 的释放。
   const controls=new Map<string,Pending<unknown>[]>();
   function enqueueControl(method:Control,name:string,route:string|undefined,input:object){
@@ -100,7 +105,7 @@ export function createNatsumServiceBridge(options:{
       });
     });
   }
-  async function pollRemote(route:string|undefined,rows:Poll[]){
+  async function pollShared(route:string|undefined,rows:Poll[]){
     // 切核和关页会释放旧监听。仍有一个监听要读这一批时，不能取消共享请求。
     const controller=new AbortController();
     const stop=()=>{if(rows.every(row=>row.signal.aborted))controller.abort();};
@@ -132,7 +137,7 @@ export function createNatsumServiceBridge(options:{
               return false;
             });
             if(!rows.length)continue;
-            if(remote)await pollRemote(route,rows);
+            if(remote||desktop)await pollShared(route,rows);
             else await submitBatch("poll",route,rows);
           }
         }finally{
@@ -155,7 +160,7 @@ export function createNatsumServiceBridge(options:{
             let timeout:ReturnType<typeof setTimeout>|undefined;
             try{
               await Promise.race([Promise.all(registrations), new Promise<never>((_,reject)=>{
-                timeout=setTimeout(()=>reject(new Error("服务事件连接超时，请重试")),15000);
+                timeout=setTimeout(()=>reject(new Error("服务事件连接超时，请重试")),registrationTimeout);
               })]);
             }finally{if(timeout)clearTimeout(timeout);}
           }
@@ -181,7 +186,7 @@ export function createNatsumServiceBridge(options:{
               const id=crypto.randomUUID(), route=executor;
               const send=<T,>(method:Control|"poll",params:object,signal?:AbortSignal)=>{
                 const input={id,service:name,...params};
-                if(options.batchEvents==="web-remote-replayable" && method!=="poll")
+                if((desktop||options.batchEvents==="web-remote-replayable") && method!=="poll")
                   return enqueueControl(method,name,route,input) as Promise<T>;
                 return call<T>("events",method,[input],signal,route);
               };
@@ -244,7 +249,13 @@ export function createNatsumServiceBridge(options:{
                   if((status>=400&&status<500&&status!==429&&status!==408&&!renewed)||status===501){
                     report(error);stop();return;
                   }
-                  if(!reported&&!renewed){report(error);reported=true;}
+                  if(!reported&&!renewed){
+                    // 同一批传输失败时，所有观察者收到的是同一个异常。每项鉴权失败仍独立上报。
+                    const shared=desktop&&!status&&error&&typeof error==="object"?error:undefined;
+                    if(!shared||!reportedBatches.has(shared))report(error);
+                    if(shared)reportedBatches.add(shared);
+                    reported=true;
+                  }
                   delay=Math.min(5000,Math.max(500,delay*2));
                 }
                 if(!dead&&!closed)timer=setTimeout(()=>void poll(),delay);

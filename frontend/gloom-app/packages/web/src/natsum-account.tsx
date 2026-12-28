@@ -1,20 +1,21 @@
 // Deeksuck 账号入口对话框。
 // 登录/注册表单复用原生 Gloom 登录布局与交互（对照 references/gloom packages/ui/src/login/LoginApiKeyForm.tsx
 // 与 WelcomeScreen.tsx LoginPanel）：Label+Input 字段组、destructive Alert 报错、
-// 等待态全宽主按钮内嵌 LoaderCircle、outline 按钮切换登录/注册模式、底部文字提示。
-// 对话框外壳、Pocket 远控状态卡与同源传输保持原有实现，只重写表单层。
+// 主按钮提交，次按钮切换登录与注册。
+// 桌面账号复用 Pocket 设备状态，手机账号由站点管理。
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Eye, EyeOff, LoaderCircle, TriangleAlertIcon } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, LoaderCircle, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "../../ui/src/components/ui/alert.js";
 import { Button } from "../../ui/src/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/src/components/ui/dialog.js";
 import { Input } from "../../ui/src/components/ui/input.js";
 import { Label } from "../../ui/src/components/ui/label.js";
+import { Switch } from "../../ui/src/components/ui/switch.js";
 import { localValue, natsumPath } from "./natsum-chat.js";
 import type { Root } from "@gloom/ui";
 import type { Runtime } from "./natsum-offline.js";
 
-type RemoteState={direct?:boolean;pocketUrl?:string;enabled:boolean;online:boolean;owner?:{id:number;username:string};deviceName:string;deviceId?:string;reason?:string|null};
+type RemoteState={direct?:boolean;failed?:boolean;pocketUrl?:string;enabled:boolean;online:boolean;owner?:{id:number;username:string};deviceName:string;deviceId?:string;reason?:string|null};
 
 // Deeksuck 用户投影：与后端 deeksuck_auth.public_user 契约一致（id/username/role）。
 // 原类型声明在 deeksuck/login.d.ts；该文件随 mountLogin 死代码清理后收敛到本文件。
@@ -100,18 +101,24 @@ function RemoteStatus({open,runtime,signedIn}:{open:boolean;runtime?:Runtime;sig
     catch(reason){setError(reason instanceof Error?reason.message:"Deeksuck 远控状态未更新");}
     finally{setBusy(false);}
   }
-  return <section className="space-y-2 border-t border-border pt-3" data-testid="natsum-remote-status">
-    <div className="flex items-center justify-between gap-2 text-ui-base">
-      <span className="truncate" title={state?.deviceName}>Pocket · {state?.deviceName??"本机"}</span>
-      <span className="shrink-0 text-ui-sm text-muted-foreground" data-testid="natsum-remote-online">
-        {error?"状态未知":!state?"读取中…":state.online?"在线":state.direct?"离线":state.enabled?"连接中":"已停用"}
+  const problem=error||(state?.failed||state?.direct&&!state.online?state.reason:"");
+  const status=error?"未知":!state?"读取中…":state.online?"在线":state.direct||state.failed?"离线":state.enabled?"连接中":"已停用";
+  return <section className="min-w-0 space-y-2" data-testid="natsum-remote-status">
+    <div className="flex min-h-9 items-center gap-2 text-ui-base">
+      <span>Pocket</span>
+      <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground-subtle" title={state?.deviceName}>
+        {state?.deviceName??"本机"}
       </span>
+      <span className="shrink-0 text-ui-sm text-foreground-subtle" role="status" title={state?.reason??undefined}
+        data-testid="natsum-remote-online">{status}</span>
+      {state?.direct?<a className="rounded-md p-1 hover:bg-hover focus-visible:ring-2" href="https://ai.iphone5.cn/natsum/"
+          target="_blank" rel="noreferrer" title="打开 Pocket" aria-label="打开 Pocket">
+          <ArrowUpRight className="size-4" aria-hidden="true"/>
+        </a>:<Switch checked={Boolean(state?.enabled)} disabled={busy||!state||!signedIn}
+          aria-label="Pocket 远控" title={state?.enabled?"停用远控":"启用远控"} data-testid="natsum-remote-toggle"
+          onCheckedChange={enabled=>void change(enabled?"enable":"disable")}/>}
     </div>
-    {signedIn&&state?.reason&&<p className="text-ui-sm text-foreground-subtle" role="status">{state.reason}</p>}
-    {error&&<p className="text-ui-sm text-destructive" role="alert">{error}</p>}
-    {state?.direct?<a className="text-ui-sm underline" href="https://ai.iphone5.cn/natsum/" target="_blank" rel="noreferrer">打开本站 Pocket</a>:<div className="flex justify-end"><Button variant="outline" size="sm" disabled={busy||!state||!signedIn} data-testid="natsum-remote-toggle" onClick={()=>void change(state?.enabled?"disable":"enable")}>
-      {state?.enabled?"停用远控":"启用远控"}
-    </Button></div>}
+    {problem&&<p className="break-words text-ui-sm text-destructive" role="alert">{problem}</p>}
   </section>;
 }
 
@@ -185,25 +192,21 @@ function DeeksuckLoginForm({onUser,initialize,onInitialize}:{
     {mode==="register"&&<div className="space-y-1.5">
       <Label htmlFor="natsum-deeksuck-invitation">邀请码</Label>
       <Input id="natsum-deeksuck-invitation" size="lg" className="h-10" value={invitationCode} maxLength={80}
-        placeholder="请输入管理员发放的邀请码" autoComplete="off" spellCheck={false} disabled={busy}
+        autoComplete="off" spellCheck={false} disabled={busy}
         onChange={event=>setInvitationCode(event.target.value)}/>
-      <p className="text-ui-xs text-foreground-subtle">管理员生成，默认 7 天有效；成功注册后立即失效。</p>
     </div>}
     <div className="space-y-1.5">
       <Label htmlFor="natsum-deeksuck-username">用户名</Label>
-      <Input id="natsum-deeksuck-username" size="lg" className="h-10" value={username} maxLength={20}
-        placeholder="请输入用户名" autoComplete="username" spellCheck={false} disabled={busy}
+      <Input id="natsum-deeksuck-username" size="lg" className="h-10" value={username} maxLength={mode==="setup"?12:20}
+        placeholder={mode==="setup"?"最多 12 字":mode==="register"?"最多 20 字，不含空格":undefined} autoComplete="username" spellCheck={false} disabled={busy}
         onChange={event=>setUsername(event.target.value)}/>
-      <p className="text-ui-xs text-foreground-subtle">
-        {mode==="setup" ? "本地管理员，最多 12 字" : mode==="register" ? "最多 20 字，不含空白字符" : "使用管理员创建或邀请注册的用户名"}
-      </p>
     </div>
     <div className="space-y-1.5">
       <Label htmlFor="natsum-deeksuck-password">密码</Label>
       <div className="relative">
         <Input id="natsum-deeksuck-password" ref={passwordInput} type={showPassword?"text":"password"} size="lg"
           className="h-10 pr-10" value={password} minLength={mode==="login"?1:8} maxLength={128}
-          placeholder={mode==="login"?"请输入密码":"设置 8–128 位密码"}
+          placeholder={mode==="login"?undefined:"8–128 位"}
           autoComplete={mode==="login"?"current-password":"new-password"} disabled={busy}
           onChange={event=>setPassword(event.target.value)}/>
         <button type="button" className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-foreground-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -216,7 +219,7 @@ function DeeksuckLoginForm({onUser,initialize,onInitialize}:{
     {mode==="register"&&<div className="space-y-1.5">
       <Label htmlFor="natsum-deeksuck-confirm">确认密码</Label>
       <Input id="natsum-deeksuck-confirm" type="password" size="lg" className="h-10" value={confirmPassword}
-        minLength={8} maxLength={128} placeholder="请再次输入密码" autoComplete="new-password" disabled={busy}
+        minLength={8} maxLength={128} autoComplete="new-password" disabled={busy}
         onChange={event=>setConfirmPassword(event.target.value)}/>
     </div>}
     {error&&<Alert variant="destructive" data-testid="natsum-deeksuck-login-error">
@@ -226,9 +229,9 @@ function DeeksuckLoginForm({onUser,initialize,onInitialize}:{
     {notice&&<p className="text-ui-xs text-foreground-subtle" role="status">{notice}</p>}
     <Button type="submit" size="lg" className="h-10 w-full" disabled={busy} data-testid="natsum-deeksuck-login-submit">
       {busy?<LoaderCircle className="size-4 animate-spin"/>:null}
-      {busy?"正在提交…":mode==="setup"?"初始化本地账号":mode==="register"?"注册":"登录"}
+      {busy?"提交中…":mode==="setup"?"初始化本地账号":mode==="register"?"注册":"登录"}
     </Button>
-    {mode!=="setup"&&<Button type="button" variant="outline" size="lg" className="h-10 w-full" disabled={busy}
+    {mode!=="setup"&&<Button type="button" variant="ghost" size="lg" className="w-full text-foreground-subtle" disabled={busy}
       onClick={()=>switchMode(mode==="login"?"register":"login")}>
       {mode==="login"?"邀请码注册":"立即登录"}
     </Button>}
@@ -275,8 +278,8 @@ export function AccountDialog({ open, onOpenChange, user, onUser, onChanged, run
     finally{setBusy(false);setChecking(false);}
   };
   return <Dialog open={open} onOpenChange={next => {setNotice(""); onOpenChange(next);}}>
-    <DialogContent className="natsum-account">
-      <DialogTitle>{user?.username??"登录 DeekSuck"}</DialogTitle>
+    <DialogContent className="natsum-account max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogTitle className="min-w-0 truncate pr-6" title={user?.username}>{user?.username??"DeekSuck"}</DialogTitle>
       <DialogDescription className="sr-only">管理 DeekSuck 账号和 Pocket 连接</DialogDescription>
       {checking&&!user?<LoaderCircle className="mx-auto size-4 animate-spin" aria-label="读取账号"/>:
         !user&&!window.__NATSUM_POCKET__&&<DeeksuckLoginForm onUser={next=>{epoch.current++;setChecking(false);void changeUser(next);}} initialize={initialize} onInitialize={setInitialize}/>}
@@ -286,7 +289,7 @@ export function AccountDialog({ open, onOpenChange, user, onUser, onChanged, run
       {user&&!window.__NATSUM_POCKET__&&<Button variant="outline" size="lg" className="h-10 w-full" disabled={busy} data-testid="natsum-account-logout"
         onClick={()=>void logout()}>
         {busy?<LoaderCircle className="size-4 animate-spin"/>:null}
-        退出 Deeksuck
+        退出登录
       </Button>}
     </DialogContent>
   </Dialog>;

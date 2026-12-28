@@ -1,6 +1,16 @@
 import type { GloomPluginMarketplaceSummary } from "@gloom/shared";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
 
+// 仅保存公开地址，不在打开市场时触发下载。目录、组件与更新由原生市场统一管理。
+export const githubSources = [
+  ["Natsummerance", "Natsummerance/skills", "natsummerance-skills"],
+  ["OpenAI", "openai/skills", "openai-skills"],
+  ["Anthropic", "anthropics/skills", "anthropics-skills"],
+  ["Vercel", "vercel-labs/agent-skills", "vercel-agent-skills"],
+  ["Superpowers", "obra/superpowers-marketplace", "superpowers-marketplace"],
+  ["Claude Code", "anthropics/claude-plugins-official", "claude-plugins-official"],
+] as const;
+
 // 官方插件在 agent 侧的 source 取值；其余取值（如 inline 本地目录）一律按「内置」处理。
 // 注意: 从市场安装的插件 source 为 "cache"，其真实归属在 plugin.marketplace 上。
 const MARKETPLACE_INSTALLED_SOURCE = "cache";

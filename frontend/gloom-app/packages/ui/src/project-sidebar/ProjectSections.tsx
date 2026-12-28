@@ -11,6 +11,7 @@ import { selectProjectRows } from "@/project-sidebar/view.js";
 import { ProjectTaskRows } from "@/project-sidebar/ProjectTaskRows.js";
 import { PurposeSections } from "@/project-sidebar/PurposeSections.js";
 export function ProjectSections({
+  recentSessions,
   tree,
   projects,
   directory,
@@ -25,6 +26,7 @@ export function ProjectSections({
   onReorder,
   loading,
 }: {
+  recentSessions: boolean;
   tree: ProjectTree;
   projects: VirtualProject[];
   directory: RemoteProjectDirectory;
@@ -54,11 +56,16 @@ export function ProjectSections({
           : undefined
         : "conversations"
       : undefined;
-  const localTasks = selectProjectRows(tree, { kind: "project", projectId: null }).filter(
+  // 原“任务”只取未分配项目的会话，导致已关联项目的本机历史全部缺席。
+  const localTasks = selectProjectRows(
+    tree,
+    recentSessions ? { kind: "recent" } : { kind: "project", projectId: null },
+  ).filter(
     (task) => task.hostId === "local" && !foreignHosts.has(task.hostId),
   );
   return (
     <PurposeSections
+      recentSessions={recentSessions}
       revealSection={revealSection}
       onAdd={onAddProject}
       hasExpandedProjects={hasExpandedProjects}
@@ -74,8 +81,9 @@ export function ProjectSections({
       }
       tasks={
         // 原因：任务分区遗漏项目内列表的左侧留白，导致整行背景和文字贴左；统一内缩 8px。
-        <div className="pl-2">
+        <div className={recentSessions ? "px-2" : "pl-2"}>
           <ProjectTaskRows
+            kind={recentSessions ? "recent" : "project"}
             tasks={localTasks}
             onSelect={onSelect}
             refresh={refresh}

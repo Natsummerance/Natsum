@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import {
+  ChevronDown,
   Copy,
   PencilRuler,
   Globe,
@@ -86,11 +87,6 @@ function getSidebarProfileBadge(
   return formatMessage({ id: "sidebar.profile.notLoggedIn" });
 }
 
-function getAvatarFallbackText(user: UserInfo | null | undefined): string {
-  const source = user?.displayName?.trim() || user?.username?.trim() || "Z";
-  return source[0]?.toUpperCase() ?? "Z";
-}
-
 export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterComponent({
   theme,
   localeMenuValue,
@@ -102,7 +98,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   onLogin,
   onLogout,
   settingsButtonMode = "settings",
-  user,
+  user: sessionUser,
   workspacePath,
   workspaceIdentity,
   workspaceRemoteSessionId,
@@ -132,7 +128,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   banner?: ReactNode;
   className?: string;
 }) {
-  const { intl, locale } = useGloomIntl();
+  const { intl } = useGloomIntl();
   const platform = usePlatform();
   const openRewards = useOpenRewards();
   const interfaceMode = useGloomStore((state) => state.interfaceMode);
@@ -142,10 +138,19 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
   const isRestoringOAuthSession = useGloomStore((state) => state.isRestoringOAuthSession);
   const natsum = useContext(NatsumIntegration);
-  const profileBadge = natsum ? natsum.username ?? (locale === "en-US" ? "Local workspace" : "本机工作区") : getSidebarProfileBadge(user, intl.formatMessage);
-  const avatarFallbackText = getAvatarFallbackText(user);
-  const avatarKey = user?.avatarUrl ?? user?.id ?? "guest";
-  const showAuthRestoreLoading = !user && isRestoringOAuthSession;
+  // Deeksuck 已更新时，Gloom 的登录广播可能还在路上。名称和头像必须来自同一账号，
+  // 不能在退出或换号后短暂显示上一账号的 ID，也不能用工作区名称充当用户。
+  const accountName = natsum?.username?.trim();
+  const user = !natsum || (accountName && sessionUser?.username === accountName) ? sessionUser : null;
+  const signedIn = natsum ? Boolean(accountName) : Boolean(user);
+  const showAuthRestoreLoading = !signedIn && isRestoringOAuthSession;
+  const loginLabel = intl.formatMessage({ id: "settings.account.loginAction" });
+  const profileBadge = natsum
+    ? accountName || (showAuthRestoreLoading ? intl.formatMessage({ id: "common.loading" }) : loginLabel)
+    : getSidebarProfileBadge(user, intl.formatMessage);
+  const openLogin = !signedIn && !showAuthRestoreLoading ? natsum?.showAccount : undefined;
+  const avatarFallbackText = Array.from(profileBadge)[0]?.toUpperCase();
+  const avatarKey = user?.avatarUrl ?? user?.id ?? accountName ?? "guest";
   const usageSummaryState = useWorkspaceSidebarFooterUsageSummaryState({
     enabled: !natsum,
     workspaceIdentity,
@@ -165,7 +170,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
       <Avatar key={avatarKey} size="default">
         {user?.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={profileBadge} /> : null}
         <AvatarFallback className="bg-background text-foreground">
-          {user ? (
+          {signedIn ? (
             avatarFallbackText
           ) : showAuthRestoreLoading ? (
             <>
@@ -237,21 +242,32 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
     <footer className={cn("flex shrink-0 flex-col gap-2.5 px-4 pt-2 pb-4", className)}>
       {banner}
       <div className="flex min-w-0 gap-2">
+        {/* 未登录时点击名称直接登录，保留同一行的菜单入口供访客调整偏好。 */}
+        {openLogin ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-l-2xl border-0 px-0"
+            data-testid="natsum-account-sign-in"
+            onClick={openLogin}
+          >
+            {profileContent}
+          </Button>
+        ) : null}
         <DropdownMenu open={profileMenuOpen} onOpenChange={setProfileMenuOpen}>
           <DropdownMenuTrigger asChild>
-            {/* Bugfix: 头像和 Login 之前直接绑定到登录动作，导致用户无法从这里打开偏好设置。
-              现在把这一块改成统一的设置菜单入口，登录/退出留在菜单项里，交互职责更清晰。 */}
             <Button
               type="button"
               variant="ghost"
-              size={"lg"}
-              className="min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-tl-2xl rounded-bl-2xl border-0 pl-0"
+              size={openLogin ? "icon-lg" : "lg"}
+              className={openLogin ? "text-foreground-subtle" : "min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-l-2xl border-0 pl-0"}
               data-testid={TID_LOGIN_TRIGGER}
-              aria-label={profileBadge}
+              aria-label={openLogin ? intl.formatMessage({ id: "common.more" }) : profileBadge}
             >
               {/* Bugfix: Button 默认 shrink-0 且带 whitespace-nowrap，超长用户名会把 footer 撑出 sidebar。
                 这里让触发按钮和文本列都允许收缩，并只在用户名自身做单行截断。 */}
-              {profileContent}
+              {openLogin ? <ChevronDown className="size-4" /> : profileContent}
             </Button>
           </DropdownMenuTrigger>
           {/* Bugfix: 菜单内容保持挂载，避免每次点击头像菜单都重建 footer 内部状态。 */}
@@ -260,14 +276,14 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
             className="w-max min-w-50 max-w-[calc(100vw-2rem)]"
             forceMount
           >
-            {user ? (
+            {signedIn ? (
               <>
                 <div
                   data-testid="profile-menu-header"
                   className="flex max-w-80 items-center gap-2 px-2 py-1.5"
                 >
                   <Avatar key={avatarKey} size="default">
-                    {user.avatarUrl ? (
+                    {user?.avatarUrl ? (
                       <AvatarImage src={user.avatarUrl} alt={profileBadge} />
                     ) : null}
                     <AvatarFallback className="bg-background text-foreground">
@@ -282,14 +298,14 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                       >
                         {profileBadge}
                       </span>
-                      <span
+                      {!natsum && <span
                         data-testid="profile-menu-plan"
                         className="flex shrink-0 [&>span]:border-border/50 [&>span]:bg-transparent [&>span]:font-normal"
                       >
                         <WorkspaceSidebarFooterPlanBadge state={usageSummaryState} />
-                      </span>
+                      </span>}
                     </div>
-                    {user.id ? (
+                    {user?.id ? (
                       <div className="flex min-w-0 items-center gap-1 text-ui-sm text-foreground-subtle">
                         <span data-testid="profile-menu-id" className="min-w-0 truncate">
                           {intl.formatMessage({ id: "sidebar.profile.accountId" }, { id: user.id })}
@@ -434,7 +450,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
               onUsageClick={usageButtonClick}
               onUpgradeClick={onUpgradeClick}
             />
-            {user ? (
+            {user && !natsum ? (
               <DropdownMenuItem onSelect={() => openRewards?.()} data-testid="rewards-menu-item">
                 <Gift className="size-4" />
                 {intl.formatMessage({ id: "rewards.menuTitle" })}
@@ -446,9 +462,12 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </Badge>
               </DropdownMenuItem>
             ) : null}
-            {natsum?.showAccount && <DropdownMenuItem onSelect={natsum.showAccount} data-testid="natsum-account-open">
-              <LogInIcon className="size-4" />DeekSuck 账号
-            </DropdownMenuItem>}
+            {natsum?.showAccount && (
+              <DropdownMenuItem onSelect={natsum.showAccount} data-testid="natsum-account-open">
+                {signedIn ? <User className="size-4" /> : <LogInIcon className="size-4" />}
+                {signedIn ? intl.formatMessage({ id: "settings.accountTitle" }) : loginLabel}
+              </DropdownMenuItem>
+            )}
             {onLogin && !user && !natsum ? (
               <>
                 <DropdownMenuSeparator />
@@ -458,8 +477,8 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </DropdownMenuItem>
               </>
             ) : null}
-            {onLogout ? <DropdownMenuSeparator /> : null}
-            {onLogout ? (
+            {signedIn && onLogout ? <DropdownMenuSeparator /> : null}
+            {signedIn && onLogout ? (
               <DropdownMenuItem onSelect={onLogout} data-testid={TID_LOGOUT_BUTTON}>
                 <LogOut className="size-4" />
                 {intl.formatMessage({ id: "app.logout" })}

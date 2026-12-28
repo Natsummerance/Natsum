@@ -14,6 +14,7 @@ const fixture=(options={})=>{
   const request=async(action,params,signal)=>{
     assert.equal(action,'gloom')
     calls.push(params)
+    if(options.transportFailure && params.method===options.transportFailure)throw new DOMException('test timeout','TimeoutError')
     if(options.hold && params.method.startsWith('subscribe') && params.executor==='dsh')await gate
     if(options.holdPoll && params.method==='pollBatch' && params.executor==='dsh'){
       options.pollStarted?.(signal)
@@ -22,19 +23,21 @@ const fixture=(options={})=>{
     if(options.holdQuery && params.method==='readTree')await gate
     const one=row=>params.method.startsWith('subscribe') ? {id:row.id,cursor:7}
       : params.method.startsWith('poll') ? {events:[],cursor:row.after,closed:false} : {closed:true}
-    const value=params.method.endsWith('Batch') ? params.args.map((row,i)=>options.fail && params.method==='subscribeBatch' && i===0 ?
+    const value=params.method.endsWith('Batch') ? params.args.map((row,i)=>options.refused && params.method==='subscribeBatch' ?
+      {status:options.refused[i],error:{code:String(options.refused[i]),message:'access denied'}} :
+      options.fail && params.method==='subscribeBatch' && i===0 ?
       {status:409,error:{code:'blocked',message:'independent'}} : {value:one(row)}) : one(params.args[0])
     return Response.json({value})
   }
-  const bridge=createNatsumServiceBridge({batchEvents:options.desktop?true:'web-remote-replayable',request,
-    onError:e=>errors.push(e.code),executor:()=>route,watchExecutor:listener=>{listeners.add(listener);return ()=>listeners.delete(listener)}})
+  const bridge=createNatsumServiceBridge({batchEvents:options.desktop?true:options.native?'desktop-continuous':'web-remote-replayable',request,
+    onError:e=>errors.push(e.name==='TimeoutError'?e.name:e.code),executor:()=>route,watchExecutor:listener=>{listeners.add(listener);return ()=>listeners.delete(listener)}})
   return {bridge,calls,errors,release,switch(){route='pi';for(const fn of listeners)fn()}}
 }
 const event=(bridge,name='agent')=>bridge.service(name).onDidChange(()=>{})
 const controls=(calls,method)=>calls.filter(c=>c.method.startsWith(method))
 const ids=rows=>rows.flatMap(p=>p.args.map(x=>x.id)).sort()
-{
-  const {bridge,calls,errors,release}=fixture({hold:true})
+for(const native of [false,true]){
+  const {bridge,calls,errors,release}=fixture({native,hold:true})
   for(let i=0;i<34;i++)event(bridge)
   event(bridge,'tasks');event(bridge,'fixture');event(bridge,'other')
   const request=bridge.service('agent').initialize()
@@ -49,8 +52,8 @@ const ids=rows=>rows.flatMap(p=>p.args.map(x=>x.id)).sort()
   assert.deepEqual(ids(controls(calls,'subscribe')),ids(controls(calls,'unsubscribe')))
   assert.deepEqual(errors,[])
 }
-{
-  const {bridge,calls,errors,release,switch:change}=fixture({hold:true})
+for(const native of [false,true]){
+  const {bridge,calls,errors,release,switch:change}=fixture({native,hold:true})
   event(bridge);event(bridge);await Promise.resolve()
   change();await tick()
   assert.deepEqual(calls.map(x=>x.executor),['dsh','pi'])
@@ -61,13 +64,31 @@ const ids=rows=>rows.flatMap(p=>p.args.map(x=>x.id)).sort()
   assert.deepEqual(ids(controls(calls,'subscribe')),ids(controls(calls,'unsubscribe')))
   assert.deepEqual(errors,[])
 }
-{
-  const {bridge,calls,errors}=fixture({fail:true})
+for(const native of [false,true]){
+  const {bridge,calls,errors}=fixture({native,fail:true})
   event(bridge);event(bridge);await bridge.service('agent').initialize()
   bridge.dispose();await tick()
   assert.deepEqual(errors,['blocked'])
   assert.deepEqual(ids(controls(calls,'unsubscribe')),[calls[0].args[1].id])
   assert.equal(calls.at(-1).method,'unsubscribe')
+}
+for(const transportFailure of ['subscribeBatch','pollBatch']){
+  const {bridge,calls,errors}=fixture({native:true,transportFailure})
+  for(const name of ['agent','tasks','agent'])event(bridge,name)
+  await tick()
+  if(transportFailure==='pollBatch')await new Promise(done=>setTimeout(done,80))
+  assert.equal(controls(calls,transportFailure).length,1)
+  assert.deepEqual(errors,['TimeoutError'],'one transport failure must not generate a toast for every observer')
+  bridge.dispose();await tick()
+}
+{
+  const {bridge,calls,errors}=fixture({native:true,refused:[401,403,409]})
+  for(const name of ['agent','tasks','agent'])event(bridge,name)
+  await tick()
+  assert.deepEqual(errors,['401','403','409'],'individual refusals with identical text must reach their callers')
+  assert.equal(calls.length,1)
+  bridge.dispose();await tick()
+  assert.equal(calls.length,1)
 }
 for(const desktop of [true,false]){
   const {bridge,calls}=fixture({desktop})
@@ -100,9 +121,9 @@ for(const desktop of [true,false]){
   bridge.dispose();await tick()
   assert.deepEqual(errors,[])
 }
-{
+for(const native of [false,true]){
   let signal
-  const f=fixture({holdPoll:true,pollStarted:s=>{signal=s}})
+  const f=fixture({native,holdPoll:true,pollStarted:s=>{signal=s}})
   const one=event(f.bridge)
   event(f.bridge,'tasks')
   await new Promise(done=>setTimeout(done,80))
@@ -133,4 +154,4 @@ for(const remote of [true,false]){
   bridge.dispose()
   if(remote)delete globalThis.window
 }
-console.log('Pocket subscription ACK, bounded reads, route, disposal, item isolation and desktop checks passed')
+console.log('Native and Pocket subscription ACK, bounded reads, route, disposal, transport and item errors passed')

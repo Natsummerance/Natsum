@@ -66,6 +66,28 @@ class GithubSkills(unittest.TestCase):
             self.assertNotIn(OWN.id, [row['id'] for row in act('overview')['marketplaces']])
             self.assertFalse((self.data / 'github-skill-sources').exists())
 
+    def test_official_source_uses_bundled_git_without_changing_other_sources(self):
+        adapter = catalog.GithubSkills(self.data)
+        path = self.data / 'kernel-homes/zcode/plugins/known_marketplaces.json'
+        path.parent.mkdir(parents=True)
+        default = dict(id='claude-plugins-official', source=dict(catalog._CLAUDE_SOURCE), pluginCount=123)
+        custom = dict(id='mine', source=dict(catalog._CLAUDE_SOURCE), description='keep')
+        pinned = dict(default, source=dict(catalog._CLAUDE_SOURCE, ref='main'))
+        for entry in (pinned, dict(default, source={'source':'github', 'repo':'other/plugins'})):
+            original = json.dumps(dict(version=1, marketplaces=[entry, custom])).encode()
+            path.write_bytes(original)
+            adapter._official_transport(default)
+            self.assertEqual(path.read_bytes(), original)
+        raw = dict(version=1, marketplaces=[custom, default])
+        path.write_text(json.dumps(raw), encoding='utf-8')
+        adapter._official_transport(default)
+        self.assertEqual(json.loads(path.read_bytes()), dict(version=1, marketplaces=[
+            custom, dict(default, source=dict(catalog._CLAUDE_SOURCE,
+                          sparsePaths=['.claude-plugin', 'plugins', 'external_plugins']))]))
+        with patch.object(catalog, '_write', side_effect=AssertionError):
+            adapter._official_transport(default)
+            adapter._official_transport(custom)
+
     def test_relative_paths_and_resource_limits(self):
         for name in ['../a', '/root', 'x\\abs', 'C:/box', 'x/.git/obj', 'con.txt', 'a./NUL', 'bad\x01']:
             with self.assertRaises(ModelError):
@@ -148,11 +170,19 @@ class PublicCatalog(unittest.TestCase):
             self.assertTrue(act('describe', pluginName=name, marketplace=source.id)['components'])
             self.assertFalse(act('marketplace/remove', marketplace=source.id)['diagnostics'])
             print(source.repo, row['pluginCount'], flush=True)
-        act('marketplace/add', source='obra/superpowers-marketplace')
-        act('marketplace/update', marketplace='claude-plugins-official')
+        added = act('marketplace/add', source='obra/superpowers-marketplace')
+        self.assertTrue(added.get('marketplace', {}).get('pluginCount'), added.get('diagnostics'))
+        print('superpowers-marketplace', added['marketplace']['pluginCount'], flush=True)
+        refreshed = act('marketplace/update', marketplace='claude-plugins-official')
+        self.assertTrue(refreshed.get('marketplaces'), refreshed.get('diagnostics'))
+        official = refreshed['marketplaces'][0]
+        self.assertEqual(official['source']['sparsePaths'], catalog._CLAUDE_DIRS)
+        print('claude-plugins-official', official['pluginCount'], flush=True)
         for market, name in (('superpowers-marketplace', 'superpowers'),
                              ('claude-plugins-official', 'code-review')):
-            self.assertTrue(act('describe', marketplace=market, pluginName=name)['components'])
+            detail = act('describe', marketplace=market, pluginName=name)
+            self.assertTrue(detail['components'], (market, detail.get('diagnostics')))
+            print('native plugin', market, name, len(detail['components']), flush=True)
 
 
 if __name__ == '__main__':

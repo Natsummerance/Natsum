@@ -15,7 +15,15 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
  root=Path(tmp).resolve();launch=root/'launch';other=root/'other';launch.mkdir();other.mkdir()
  (other/'source.txt').write_text('synthetic source remains')
  private=root/'state';private.mkdir();filename=str(private/'history.sqlite')
- if os.getenv('NATSUM_PLUGIN_UI'):
+ if os.getenv('NATSUM_RECENT_UI'):
+  home=root/'recent-home';home.mkdir()
+  os.environ.update(HOME=str(home),NATSUM_DATA_ROOT=str(private),XDG_CONFIG_HOME=str(home/'.config'),
+                    NATSUM_SERVICES_CONFIG=str(private/'services.json'))
+ if os.getenv('NATSUM_PLUGIN_UI')=='github':
+  home=root/'catalog-home';home.mkdir()
+  os.environ.update(HOME=str(home),NATSUM_DATA_ROOT=str(private),XDG_CONFIG_HOME=str(home/'.config'),
+                    NATSUM_SERVICES_CONFIG=str(private/'services.json'))
+ elif os.getenv('NATSUM_PLUGIN_UI'):
   sys.path.insert(0,str(Path.cwd()/'tests'))
   from live_personal_plugins import prepare
   prepare(root/'personal-source')
@@ -109,7 +117,16 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
    bridge.models=lambda:[m for m in inventory() if m.get('loaded') and m['provider']=='oMLX' and m['id']==loaded[0]]
   (launch/'sample.txt').write_text("Natsum 37")
  workspace=Workspace(str(launch));frontend=Workspace(sys.argv[1])
- server=Server(port,workspace,'http://127.0.0.1:'+str(port),frontend=frontend,omlx=bridge,title_provider=lambda _:None)
+ account=None
+ if os.getenv('NATSUM_RECENT_UI'):
+  from test_deeksuck_auth import FakeDeekSuck,DeekSuckBridge,ThreadingHTTPServer
+  from local_services import parse_endpoint
+  site=ThreadingHTTPServer(('127.0.0.1',0),FakeDeekSuck)
+  site.active=False;site.calls=[]
+  site_thread=threading.Thread(target=site.serve_forever,daemon=True);site_thread.start()
+  account=DeekSuckBridge(site.server_port)
+  account.target=lambda:parse_endpoint('http://127.0.0.1:'+str(site.server_port))
+ server=Server(port,workspace,'http://127.0.0.1:'+str(port),frontend=frontend,omlx=bridge,deeksuck=account,title_provider=lambda _:None)
  server.data_root=str(private);server.history=History(filename,str(launch),None)
  if os.getenv('NATSUM_MODE_UI') and os.getenv('NATSUM_AUTOROUTE_UI'):
   loaded=[m for m in bridge.models() if m.get('loaded') and m['provider']=='oMLX']
@@ -171,6 +188,8 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
   if server.local_features:server.local_features.close()
   if server.terminals:server.terminals.close()
   server.history.close();workspace.close();frontend.close()
+  if account:
+   site.shutdown();site.server_close();site_thread.join()
 `;
 async function main(){
  const output=process.env.NATSUM_PROJECT_REPORT||path.join(root,'reports/projects-browser');await fs.mkdir(output,{recursive:true});
@@ -220,6 +239,13 @@ async function main(){
   for(let i=0;i<3;i++){
    if(!await skip.isVisible())break;
    await skip.click();await skip.waitFor({state:'hidden',timeout:2000}).catch(()=>{});
+  }
+  if(process.env.NATSUM_RECENT_UI){
+   await require('./recent-sessions-browser.cjs')({page,info,output,report})
+   assert.deepEqual(report.pageErrors,[])
+   assert.deepEqual(report.external,[])
+   report.ok=true
+   return
   }
   if(process.env.NATSUM_PLUGIN_UI){
    await require('./personal-plugin-browser.cjs')({page,source:path.join(info.launch,'..','personal-source'),output,report})

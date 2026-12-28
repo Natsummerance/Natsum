@@ -12,7 +12,7 @@ import type { createPreferences } from "./natsum-preferences.js";
 import type { LocalConversation, LocalSnapshot } from "../../ui/src/v4/NatsumConversation.js";
 import {workflowProjectionFor} from "./natsum-workflow/index.js";
 import type { createNatsumModelService } from "./natsum-model-service.js";
-import {createNatsumProjects, type NatsumProjectService} from "./natsum-projects.js";
+import {createNatsumProjects, projectHistoryTree, type NatsumProjectService} from "./natsum-projects.js";
 
 import {admitRunMode,applyTurnUsage,guide,isManualCompaction,mergeSession,reconnectableEvents,syncSessionRuns,writesFiles,stopRun,type ActiveRun,sessionActivity,workspaceReview,sessionRows, interactionQueue, type Session, type LocalTurn, type SideSession,
   type ServerRun,type RunningSummary,type LocalQueue,type RunSnapshot,type WorkflowRequest,type Summary} from "./natsum-conversation/index.js";
@@ -693,22 +693,10 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     },
     readTree: async (params?: Parameters<typeof projects.readTree>[0]) => {
       await listing;
-      const tree = await projects.readTree(params);
-      const project = (await projects.readProjects({includeDeleted:true})).find(item => item.hostId === "local" && item.roots.some(item => item.rootPath === root));
-      const projectId = (id:string) => tree.tasks.find(item => item.taskId === id && item.workspacePath === root)?.projectId ?? project?.id ?? null;
-      const archived = [...saved.values()].filter(s => !s.deleted && !sessions.has(s.id)).map(s => ({
-        taskId: s.id, traceId: s.id, title: s.title, workspacePath: root, createdAt: s.createdAt, updatedAt: s.updatedAt,
-        mode: "default" as const, projectId: projectId(s.id), hostId: "local", archived: !!s.archived, pinned: !!s.pinned, unreadAt:s.unreadAt,
-      }));
-      const live = [...sessions.values()].filter(s=>!saved.get(s.id)?.deleted&&(s.turns.length||saved.has(s.id))).map(s => {
-      const first = s.turns[0], last = s.turns.at(-1);
-      const meta=saved.get(s.id);
-      return { taskId: s.id, traceId: s.id, title: meta?.title ?? first?.workflowStep?.name ?? first?.text.slice(0, 80) ?? s.id, workspacePath: root,
-        createdAt: meta?.createdAt ?? first!.started, updatedAt: last?.ended ?? last?.started ?? meta!.updatedAt, mode: "default" as const, model: last?.model,
-        thoughtLevel: last?.effort, projectId: projectId(s.id), hostId: "local", archived: !!meta?.archived, pinned: !!meta?.pinned, unreadAt:meta?.unreadAt };
-      });
-      const overlay = [...live, ...archived];
-      return {...tree, tasks: [...tree.tasks.filter(item => !overlay.some(local => local.taskId === item.taskId && local.workspacePath === item.workspacePath)), ...overlay].sort((a,b) => b.updatedAt - a.updatedAt)};
+      const directory = await projects.readTree(params);
+      if (params?.hostId && params.hostId !== "local") return directory;
+      return projectHistoryTree(directory, root, saved, sessions,
+        info.historyEnabled && !side && params?.includeDeletedTasks ? localValue : undefined);
     },
   };
   type SearchSummary = Summary & {searchSnippet?: string; searchSnippets?: string[]};

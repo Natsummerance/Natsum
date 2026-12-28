@@ -457,6 +457,8 @@ const trTR: Record<string, string> = {
   "project.collapseAll": "Tüm projeleri daralt",
   "project.new": "Yeni proje",
   "project.tasks": "Görevler",
+  "project.recentSessions": "Son sohbetler",
+  "settings.account.loginAction": "Deeksuck hesabına giriş yap",
   "project.createTask": "Yeni görev",
   "project.showMore": "Daha fazla göster",
   "project.restore": "Projeyi geri yükle",
@@ -6187,7 +6189,7 @@ const trTR: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "Resmî olmayan eklenti mağazaları, cihazınıza zarar verebilecek kötü amaçlı eklentiler içerebilir. Mağazayı eklemeden önce kaynağı doğrulayın ve gerekli önlemleri alın.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "Riskleri anlıyorum, kaynağı doğruladım ve gerekli önlemleri aldım.",
+    "Bu kaynağa güveniyorum. Eklentiler bu cihazda kod çalıştırabilir.",
   "settings.plugins.marketplaces.update": "Eklenti mağazasını güncelle",
   "settings.plugins.marketplaces.remove": "Eklenti mağazasını kaldır",
   "settings.plugins.marketplaces.empty": "Henüz eklenti mağazası eklenmedi",

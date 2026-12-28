@@ -599,6 +599,7 @@ const zhCN: Record<string, string> = {
   "project.manual": "按项目排序",
   "project.recent": "按活动时间",
   "project.tasks": "任务",
+  "project.recentSessions": "最近会话",
   "settings.source.currentProfile": "当前",
   "settings.source.info.version": "版本",
   "settings.source.info.hostname": "主机名",
@@ -5834,7 +5835,7 @@ const zhCN: Record<string, string> = {
   "settings.plugins.marketplaces.add": "添加插件市场",
   "settings.plugins.marketplaces.riskWarning":
     "非官方插件市场可能包含恶意插件，损害设备。请先核实来源并做好风险防范，再添加。",
-  "settings.plugins.marketplaces.riskAcknowledgement": "我已了解风险，并已核实来源、做好风险防范。",
+  "settings.plugins.marketplaces.riskAcknowledgement": "我信任此来源，了解插件可在本机执行代码",
   "settings.plugins.marketplaces.update": "更新插件市场",
   "settings.plugins.marketplaces.remove": "移除插件市场",
   "settings.plugins.marketplaces.empty": "暂无插件市场",

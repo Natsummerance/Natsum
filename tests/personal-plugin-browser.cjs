@@ -1,29 +1,54 @@
-// Gloom's existing store, pointed only at a temporary verified personal source.
+// Gloom's store in a disposable profile. Optional GitHub mode reads the public
+// skills catalog and never invokes the downloaded skills or runs a model.
 const assert=require('node:assert/strict'),path=require('node:path')
 module.exports=async function({page,source,output,report}){
  const t=name=>page.getByTestId(name)
  const click=name=>t(name).first().click({timeout:9000})
- const shot=name=>page.screenshot({path:path.join(output,name+'.png')})
- const id='frontend-design@natsum-acceptance'
+ const shot=name=>page.screenshot({path:path.join(output,name+'.png'),animations:'disabled'})
+ const github=process.env.NATSUM_PLUGIN_UI==='github'
+ const id=github?'weekly-report-creator@natsummerance-skills':'frontend-design@natsum-acceptance'
  const action=name=>page.locator('[data-testid="plugin-store-'+name+'"][data-plugin-id="'+id+'"]:visible').first()
  const receipt=method=>page.waitForResponse(res=>{
   if(!res.url().endsWith('/gloom'))return false
   const body=res.request().postDataJSON()
   return body?.method===method&&!body?.args?.[0]?.dryRun
- },{timeout:20000})
+ },{timeout:github?135000:20000})
  async function perform(method,cb){
   const [response]=await Promise.all([receipt(method),cb()])
   assert(response.ok(),method+' failed ('+response.status()+')')
   return (await response.json()).value
  }
  await click('plugin-store-sidebar-open')
- await click('plugin-settings-add')
- await click('plugin-store-add-source-menu-item')
- await t('plugin-store-add-source-input').fill(source)
+ if(!github){
+  await click('plugin-settings-add')
+  await click('plugin-store-add-source-menu-item')
+ }
+ if(github){
+  await page.getByText('浏览插件市场',{exact:true}).first().click()
+  await click('plugin-store-segment-community')
+  await t('plugin-store-community-source').first().and(page.locator(':enabled')).waitFor()
+  assert.equal(await t('plugin-store-community-source').count(),6)
+  await shot('github-community')
+  const choose=repo=>page.locator('[data-testid="plugin-store-community-source"][data-repo="'+repo+'"]').click()
+  await choose('openai/skills')
+  assert.equal(await t('plugin-store-add-source-input').inputValue(),'openai/skills')
+  await click('plugin-store-add-source-risk-acknowledgement')
+  await t('plugin-store-add-source-input').fill('other/source')
+  await t('plugin-store-add-source-submit').and(page.locator(':disabled')).waitFor()
+  await page.keyboard.press('Escape')
+  await t('plugin-store-add-source-dialog').waitFor({state:'hidden'})
+  await choose('Natsummerance/skills')
+  assert.equal(await t('plugin-store-add-source-input').inputValue(),'Natsummerance/skills')
+  await t('plugin-store-add-source-submit').and(page.locator(':disabled')).waitFor()
+  assert.equal(await page.getByRole('dialog').count(),1)
+  assert.equal((await t('plugin-store-add-source-submit').innerText()).trim(),'添加')
+  await t('plugin-store-add-source-dialog').screenshot({path:path.join(output,'github-source.png'),animations:'disabled'})
+ }else await t('plugin-store-add-source-input').fill(source)
  await click('plugin-store-add-source-risk-acknowledgement')
  await perform('addPluginMarketplace',()=>click('plugin-store-add-source-submit'))
  await t('plugin-store-add-source-dialog').waitFor({state:'hidden'})
  await click('plugin-store-segment-personal')
+ if(github)await t('plugin-store-search').fill('weekly-report-creator')
  await action('install').waitFor()
  await shot('marketplace')
  await perform('installPlugin',()=>action('install').click())
@@ -46,7 +71,7 @@ module.exports=async function({page,source,output,report}){
  const installed=page.locator('[data-testid="plugin-settings-plugin-row"][data-plugin-id="'+id+'"]')
  await installed.waitFor()
  await shot('plugin-after-reload')
- if(process.env.NATSUM_PLUGIN_PICK){
+ if(!github&&process.env.NATSUM_PLUGIN_PICK){
   await page.goto(new URL(page.url()).origin,{waitUntil:'domcontentloaded'})
   const kernel=process.env.NATSUM_MODE_UI
   if(!process.env.NATSUM_AUTOROUTE_UI){
@@ -96,14 +121,55 @@ module.exports=async function({page,source,output,report}){
   await click('plugin-store-sidebar-open')
  }
  await page.getByText('浏览插件市场',{exact:true}).first().click()
- await click('plugin-store-segment-personal')
+ if(github){
+  await click('plugin-store-segment-community')
+  await page.locator('[data-testid="plugin-store-community-source"][data-repo="Natsummerance/skills"]').click()
+  await t('plugin-store-segment-personal').and(page.locator('[aria-pressed=true]')).waitFor()
+  assert.equal(await t('plugin-store-search').inputValue(),'natsummerance-skills')
+  await t('plugin-store-search').fill('weekly-report-creator')
+ }else await click('plugin-store-segment-personal')
  await action('item-menu').click()
  await action('menu-uninstall').click()
  await perform('uninstallPlugin',()=>click('plugin-store-uninstall-confirm'))
  await action('install').waitFor()
  await click('plugin-store-sources-open')
- const row=t('plugin-store-source-row').filter({hasText:'natsum-acceptance'})
+ const row=t('plugin-store-source-row').filter({hasText:github?'Natsummerance/skills':'natsum-acceptance'})
+ if(github){
+  await perform('updatePluginMarketplace',()=>row.getByTestId('plugin-store-source-update').click())
+  await row.getByTestId('plugin-store-source-update').and(page.locator(':enabled')).waitFor()
+  report.checks.push('GitHub source selection, search, refresh and opt-in installation')
+ }
  await perform('removePluginMarketplace',()=>row.getByTestId('plugin-store-source-remove').click())
  await row.waitFor({state:'hidden'})
  report.checks.push('native reload, uninstall and source removal')
+ if(github&&process.env.NATSUM_CATALOG_ALL==='1'){
+  if(await page.getByRole('dialog').isVisible())await page.keyboard.press('Escape')
+  for(const [repo,market,plugin,official] of [
+    ['anthropics/claude-plugins-official','claude-plugins-official','code-review',true],
+    ['obra/superpowers-marketplace','superpowers-marketplace','superpowers'],
+    ['openai/skills','openai-skills','screenshot'],
+    ['anthropics/skills','anthropics-skills','algorithmic-art'],
+    ['vercel-labs/agent-skills','vercel-agent-skills','composition-patterns'],
+  ]){
+   await t('plugin-store-search').fill('')
+   await click('plugin-store-segment-community')
+   const source=page.locator('[data-testid="plugin-store-community-source"][data-repo="'+repo+'"]')
+   if(official){
+    const result=await perform('updatePluginMarketplace',()=>source.click())
+    assert.ok(result.marketplaces?.length,result.diagnostics?.map(d=>d.code).join(','))
+   }else{
+    await source.click()
+    assert.equal(await t('plugin-store-add-source-input').inputValue(),repo)
+    await click('plugin-store-add-source-risk-acknowledgement')
+    await perform('addPluginMarketplace',()=>click('plugin-store-add-source-submit'))
+    await t('plugin-store-add-source-dialog').waitFor({state:'hidden'})
+   }
+   await t('plugin-store-segment-personal').and(page.locator('[aria-pressed=true]')).waitFor()
+   await t('plugin-store-search').fill(plugin)
+   const card=page.locator('[data-testid="plugin-store-card"][data-plugin-id="'+plugin+'@'+market+'"]:visible').first()
+   await card.waitFor()
+   await card.screenshot({path:path.join(output,market+'.png'),animations:'disabled'})
+   report.checks.push(repo+' → '+plugin)
+  }
+ }
 }

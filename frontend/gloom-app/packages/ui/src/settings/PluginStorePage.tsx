@@ -56,7 +56,7 @@ import { useGloomStore } from "@/store/StoreProvider.js";
 import { PluginUninstallConfirmDialog } from "@/settings/PluginUninstallConfirmDialog.js";
 import { usePluginUninstall } from "@/settings/usePluginUninstall.js";
 import { claimMarketplaceAutoRefresh } from "@/settings/officialMarketplaceAutoRefresh.js";
-import { consumePluginStoreOpenTarget } from "@/lib/pluginStoreNavigation.js";
+import { consumePluginStoreOpenTarget, hasLocalPluginCatalog } from "@/lib/pluginStoreNavigation.js";
 import { SettingsBreadcrumbReporter } from "@/settings/SettingsHeaderBreadcrumb.js";
 import {
   buildPluginStoreTryMention,
@@ -162,6 +162,7 @@ export function PluginStorePage({
   const [refreshing, setRefreshing] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
+  const [githubSource, setGithubSource] = useState("");
   const [addMarketplaceError, setAddMarketplaceError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   // 返回列表页时恢复进入详情前的滚动位置（设置页 main 容器滚动）。
@@ -498,7 +499,10 @@ export function PluginStorePage({
         succeeded ? null : (usePluginManagementStore.getState().error ?? null),
       );
       // 自定义市场不属于公开分段；添加成功后直接切到「个人」，让用户立刻看到刚加的来源。
-      if (succeeded) setSegment("personal");
+      if (succeeded) {
+        setSegment("personal");
+        setQuery("");
+      }
       return succeeded;
     },
     [addMarketplace, operationService],
@@ -846,6 +850,24 @@ export function PluginStorePage({
           }}
           segment={segment}
           onSegmentChange={setSegment}
+          onGithubSource={
+            hasLocalPluginCatalog && !isWebRemoteControl
+              ? async (repo, id) => {
+                  const current = marketplaces.find((item) => item.id === id);
+                  if (!current) {
+                    setGithubSource(repo);
+                    setAddMarketplaceError(null);
+                    setAddSourceOpen(true);
+                    return;
+                  }
+                  if (!current.pluginCount && !(await updateMarketplace(id, operationService))) {
+                    return;
+                  }
+                  setSegment("personal");
+                  setQuery(id);
+                }
+              : undefined
+          }
         />
       </div>
 
@@ -896,8 +918,13 @@ export function PluginStorePage({
         activeOperations={activeOperations}
       />
       <AddMarketplaceSourceDialog
+        key={githubSource}
+        initialSource={githubSource}
         open={addSourceOpen}
-        onOpenChange={setAddSourceOpen}
+        onOpenChange={(open) => {
+          setAddSourceOpen(open);
+          if (!open) setGithubSource("");
+        }}
         onAddMarketplace={handleAddMarketplace}
         activeOperations={activeOperations}
         error={addMarketplaceError}

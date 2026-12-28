@@ -465,6 +465,8 @@ const ptBR: Record<string, string> = {
   "project.collapseAll": "Recolher todos os projetos",
   "project.new": "Novo projeto",
   "project.tasks": "Tarefas",
+  "project.recentSessions": "Conversas recentes",
+  "settings.account.loginAction": "Entrar no Deeksuck",
   "project.createTask": "Nova tarefa",
   "project.showMore": "Mostrar mais",
   "project.restore": "Restaurar projeto",
@@ -6214,7 +6216,7 @@ const ptBR: Record<string, string> = {
   "settings.plugins.marketplaces.riskWarning":
     "Marketplaces de plugins não oficiais podem conter plugins maliciosos que podem danificar seu dispositivo. Verifique a fonte e tome precauções antes de adicionar.",
   "settings.plugins.marketplaces.riskAcknowledgement":
-    "Entendo os riscos, verifiquei a fonte e tomei precauções.",
+    "Confio nesta fonte. Os plugins podem executar código neste dispositivo.",
   "settings.plugins.marketplaces.update": "Atualizar marketplace",
   "settings.plugins.marketplaces.remove": "Remover marketplace",
   "settings.plugins.marketplaces.empty": "Nenhum marketplace adicionado",
