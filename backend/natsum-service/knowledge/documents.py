@@ -18,7 +18,7 @@ from zipfile import ZipFile, BadZipFile
 
 from host_platform import node_executable
 from host_process import child_environment
-from .chapter import NUMS
+from .chapter import NUMS, label_id, titled_links
 
 MAX_BYTES = 64 * 1024**2
 MAX_TEXT = 16 * 1024**2
@@ -370,6 +370,8 @@ def parse(data,name,*,url='',kind=None,encoding='',title=''):
             blocks=pdf(data)
         elif kind in ('html','htm','xhtml'):
             label,body,links=html_page(data,url,encoding)
+            if url and links:
+                links=titled_links(links,body)
             title=title or label
             blocks=[('',body,0)]
         else:
@@ -381,6 +383,8 @@ def parse(data,name,*,url='',kind=None,encoding='',title=''):
         parts=list(sections(blocks))
     except (BadZipFile,ET.ParseError,KeyError,RuntimeError,NotImplementedError,RecursionError) as exc:
         raise ValueError('文档结构无效、加密或格式不受支持') from exc
-    if not parts:
+    # A page consisting solely of linked chapter headings has no prose.
+    # Preserve it for directory navigation, never invent a body to index.
+    if not parts and not (url and any(label_id(label) for label,_ in links)):
         raise ValueError('未发现可检索的正文' + ('，扫描件需要文字层' if kind=='pdf' else ''))
     return Document(clean(title or Path(name).stem or '未命名')[:200],kind,parts,links)

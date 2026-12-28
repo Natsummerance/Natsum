@@ -11,7 +11,7 @@ def exercise(action,server,post,sid,kernel,model,work,marker):
     if action.startswith("provider-"):
         from live_provider_loop import exercise as provider
         return provider(server, post, sid, kernel, model, work, marker, kind=action[9:])
-    if action in ('knowledge-collect','knowledge-range','knowledge-web','knowledge-ask','knowledge-pick'):
+    if action in ('knowledge-collect','knowledge-range','knowledge-web','knowledge-ask','knowledge-pick','knowledge-alternate','knowledge-plot'):
         from live_knowledge import intake
         return intake(server,post,sid,kernel,model,work,marker,action[10:])
     if action in ('knowledge','knowledge-bound'):

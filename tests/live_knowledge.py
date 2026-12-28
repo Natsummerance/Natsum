@@ -76,6 +76,19 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
                 '先用 web_research 检索《三国演义》目录，sites 为 ["zh.wikisource.org"]。'
                 '从目录、改编、书评和同名条目中自行辨别原著，选中正确的目录再调用 knowledge_collect 导入这两回。'
                 '只使用内置知识库和 web_research 工具，不运行命令，不导入其他内容。')
+    elif kind=='alternate':
+        # Use the same initial query as 'pick', but the best result for this
+        # assignment is a different work. Do not supply its name or address.
+        prompt=('我研究三国题材的改编。先用 web_research 搜索《三国演义》目录，限定 sites 为 ["zh.wikisource.org"]。'
+                '我想找一个书名与原书相反的改编。请在这批候选中自行选择符合条件的那个作品，'
+                '先用 web_research 加 urls 复查它的楔子，再用 knowledge_collect 把这一篇楔子保存到新建的「雾海档案」知识库。'
+                '不要保存原著、整本书、目录、消歧义页、评论等其他内容。仅使用这两个工具，给我来源网址即可，不运行命令。')
+    elif kind=='plot':
+        # No title of the chapter, index URL, tool name, or prescribed sequence.
+        label='师徒误会'
+        prompt=('我想研究《西游记》里的误会。中文维基文库原著里，白骨精三次变身欺骗唐僧、悟空被逐是哪一回？'
+                '帮我新建「师徒误会」知识库，只收这一回的原文，找出师徒决裂的那一段，给我能打开的库内引用。'
+                '请只用内置检索和知识库，不用终端和外部插件。')
     elif kind=='web':
         prompt=('请用 web_research 工具深度检索公开资料，query 为 "SQLite FTS5 bm25 tokenizer"，'
                 'sites 为 ["sqlite.org"]，limit 为 2。核实 BM25 函数名，回答函数名并给出证据原网址。只使用这个工具。')
@@ -109,7 +122,23 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
     assert result['selection']['book']==result['books'][0]['id']
     assert result['jobs'] and all(r['state']=='completed' for r in result['jobs'])
     sources=result['sources']
-    if kind in ('range','pick'):
+    if kind=='plot':
+        from urllib.parse import unquote,urlsplit
+        assert any(n.endswith('web_research') and state=='succeeded' for n,state in calls)
+        assert len(sources)==1 and sources[0]['chars']>2500
+        source=sources[0]
+        origin=urlsplit(source['origin'])
+        assert origin.hostname=='zh.wikisource.org' and unquote(origin.path)=='/wiki/西遊記/第027回'
+        assert '二十七' in answer or '27' in answer
+        ids=set(re.findall(r'#natsum-source-([a-f0-9]{24})',answer))
+        passages=[r for cid in sorted(ids) for r in post('knowledge',dict(op='read',cid=cid,before=0,after=0))['items']]
+        assert ids and passages and all(r['source']==source['id'] for r in passages)
+        assert any(re.search('貶書|贬书|花果山|逐|師父',r['body']) and re.search('行者|悟空',r['body']) for r in passages)
+        print('plot: chapter 27 only, reopened citations',len(ids),'characters',source['chars'],flush=True)
+    elif kind=='alternate':
+        verify_alternate(proof['tools'],sources)
+        print('alternate: rechecked and stored only the requested prologue',flush=True)
+    elif kind in ('range','pick'):
         assert [r['title'][:3] for r in sources]==['第一回','第二回']
         assert all(r['chars']>4000 for r in sources)
         if kind=='pick':
@@ -130,3 +159,26 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
         assert '渔火'+marker in answer and ids
         assert any(marker in r['body'] for cid in ids for r in
                    post('knowledge',dict(op='read',cid=cid,before=0,after=0))['items'])
+
+
+def verify_alternate(tools,sources):
+    from urllib.parse import unquote,urlsplit
+    def prologue(value):
+        parsed=urlsplit(value)
+        return parsed.hostname=='zh.wikisource.org' and unquote(parsed.path)=='/wiki/反三國演義/楔子'
+
+    assert len(sources)==1 and sources[0]['chars']>120 and prologue(sources[0]['origin'])
+    steps=[]
+    for row in tools:
+        if row.get('state')!='succeeded':continue
+        name=next((n for n in ('web_research','knowledge_collect') if row['name'].endswith(n)),None)
+        if not name:continue
+        args=row['input']
+        if isinstance(args,str):args=json.loads(args)
+        links=args.get('urls') or []
+        if name=='web_research' and not links:
+            if '三国演义' in args.get('query',''):steps.append('discover')
+        elif len(links)==1 and prologue(links[0]):
+            steps.append('recheck' if name=='web_research' else 'save')
+    assert steps and steps[0]=='discover' and 'recheck' in steps
+    assert 'save' in steps[steps.index('recheck')+1:]

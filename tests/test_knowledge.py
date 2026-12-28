@@ -336,6 +336,29 @@ class Knowledge(unittest.TestCase):
         for path in ('../escape.txt','.hidden/text.md','safe/.secret.txt'):
             with self.assertRaises(ValueError):file_paths(self.workspace,[path])
 
+    def test_epub_spine_and_persisted_source_scope(self):
+        data=io.BytesIO()
+        with ZipFile(data,'w') as z:
+            z.writestr('mimetype','application/epub+zip')
+            z.writestr('META-INF/container.xml',
+                       '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>')
+            z.writestr('OPS/book.opf',
+                       '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                       '<item id="b" href="chap/a%20b.xhtml" media-type="application/xhtml+xml"/>'
+                       '<item id="a" href="chap/z.xhtml" media-type="application/xhtml+xml"/>'
+                       '</manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+            z.writestr('OPS/chap/a b.xhtml','<html><body><h1>第二章</h1><p>信里只有紫藤的种子。</p></body></html>')
+            z.writestr('OPS/chap/z.xhtml','<html><body><h1>第一章</h1><p>那是以前航海用的罗盘。</p></body></html>')
+        source=self.store.ingest(self.book,data.getvalue(),'拾遗.epub')['id']
+        saved=Store(self.root,SimpleNamespace(name=None))
+        self.assertEqual([r['chapter'] for r in saved.outline(self.book,source)],[1,2])
+        for chapter,phrase in enumerate(('航海用的罗盘','紫藤的种子'),1):
+            hit,=saved.search(self.book,phrase,mode='quote',neural=False)['items']
+            self.assertEqual((hit['source'],hit['chapter']),(source,chapter))
+            page=saved.read(hit['cid'],book=self.book,before=0,after=0)
+            self.assertIn(phrase,page['items'][0]['body'])
+            self.assertFalse(saved.search(self.book,phrase,sources=[self.source],mode='quote',neural=False)['items'])
+
     def test_encoding_chunks_html_and_office(self):
         for enc in ['gb18030','utf-16','utf-8-sig']:
             data='第四章 晚安\n鹦鹉收起了深蓝色的翅膀。'.encode(enc)

@@ -50,3 +50,32 @@ def label_id(label):
             key=number(m[1])
             if key and key<=99999:return explicit,key
     return None
+
+
+def titled_links(links, body):
+    """A directory may link only the number and print the title beside it."""
+    labels = {}
+    for label, url in links:
+        found = label_id(label)
+        if found and found[0]:
+            labels.setdefault(found[1], set()).add((label, url))
+    if not labels:
+        return links
+    rows = {}
+    for line in body.splitlines():
+        if len(line) > 240:
+            continue
+        line = ' '.join(line.split())
+        found = label_id(line)
+        if not found or not found[0] or found[1] not in labels:
+            continue
+        key = found[1]
+        if len(labels[key]) != 1:
+            continue
+        label, _ = next(iter(labels[key]))
+        if line.startswith(label) and len(line) > len(label):
+            # Do not borrow text from a second edition or a neighbouring link.
+            if not re.search(rf'第\s*[{NUMS}]+\s*[章节節集回幕话話]|\bchapter\s+\w+', line[len(label):], re.I):
+                rows.setdefault(label, set()).add(line[:180])
+    singles = {k:next(iter(v)) for k,v in rows.items() if len(v) == 1}
+    return [(singles.get(label, label), url) for label, url in links]

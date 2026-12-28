@@ -230,13 +230,13 @@ def page_document(page,label=''):
     # An index and a chapter can spell the same heading with different
     # traditional variants. Prefer the original heading in that one case,
     # keeping distinct book and section labels intact.
-    heading=doc.segments[0].heading
+    heading=doc.segments[0].heading if doc.segments else ''
     if label and heading and heading!=doc.title and CHAPTER.match(heading):
         def heading_key(text):
             return ''.join(normal(text).translate(HEADING_FOLD).split())
         if heading_key(heading)==heading_key(doc.title):
             doc.title=heading
-    snippet=doc.segments[0].body[:200]
+    snippet=doc.segments[0].body[:200] if doc.segments else ''
     if BLOCKED.search(doc.title) or BLOCKED.search(snippet) or re.search(
             r'(登录后阅读|付费后继续|订阅后查看|购买本章|本章为VIP|captcha-delivery|cf-chl-)',snippet,re.I):
         raise ValueError('该来源需要登录、付费或验证')
@@ -392,8 +392,7 @@ def validate_range(first,last):
         raise ValueError('章节范围无效，每次最多 300 章')
 
 
-def chapters(doc,url,first,last):
-    validate_range(first,last)
+def chapter_links(doc,url):
     host=urlsplit(url).hostname
     numbered=defaultdict(dict)
     bare=defaultdict(dict)
@@ -405,7 +404,12 @@ def chapters(doc,url,first,last):
         except ValueError:continue
         if urlsplit(link).hostname!=host or link==url:continue
         (numbered if explicit else bare)[key].setdefault(link,label)
-    entries=numbered or bare
+    return numbered or bare
+
+
+def chapters(doc,url,first,last):
+    validate_range(first,last)
+    entries=chapter_links(doc,url)
     if not entries:raise ValueError('未识别章节编号，请提供带章号的目录')
     selected=[]
     for number in range(first,last+1):
@@ -426,6 +430,25 @@ def is_index(doc):
             len(doc.links)>=18 and sum(bool(CHAPTER.match(t)) for t,_ in doc.links)>=8 and text<4000)
 
 
+def directory(doc,url,start=1):
+    """A bounded, readable outline. It is a navigation aid, never a citation."""
+    entries=chapter_links(doc,url)
+    result={'type':'index','url':url,'title':doc.title,'chapters':len(entries)}
+    lines=[]
+    budget=4600
+    for number,variants in sorted(entries.items()):
+        if number<start:continue
+        titles=' / '.join(dict.fromkeys(' '.join(label.split()) for label in variants.values()))
+        line=f'{number} {titles[:150]}'
+        if len(lines)>=160 or len(line)+1>budget:
+            result['nextOutlineStart']=number
+            break
+        lines.append(line)
+        budget-=len(line)+1
+    if lines:result['outline']='\n'.join(lines)
+    return result
+
+
 def open_candidate(item,sites,topics,cancel,crawl,excluded=()):
     def check(url):
         if excluded and permitted(urlsplit(url).hostname,excluded):raise ValueError('来源跳转到了排除的站点')
@@ -433,13 +456,12 @@ def open_candidate(item,sites,topics,cancel,crawl,excluded=()):
     page=fetch(item['url'],sites=sites,limit=12*1024**2,timeout=17,cancel=cancel,check=check)
     doc=page_document(page)
     if is_index(doc):
-        return {'type':'index','url':page.url,'title':doc.title,
-                'chapters':sum(bool(CHAPTER.match(t)) for t,_ in doc.links)},None
+        return directory(doc,page.url,item.get('outlineStart',1)),None
     return list(web_evidence.shortlist(page,doc,item['title'],topics)),(page,doc)
 
 
 def research(query,*,questions=None,sites=None,limit=5,urls=None,encoder=None,cancel=lambda:False,crawl=None,
-             include_candidates=False):
+             include_candidates=False,fromChapter=None,toChapter=None,outlineStart=None):
     if type(limit)!=int or not 1<=limit<=10:raise ValueError('深度检索支持 1–10 个来源')
     query=public_query(query)
     if LOCAL.match(query):raise ValueError('本地文档仅供离线查询，不能作为公网关键词')
@@ -448,6 +470,15 @@ def research(query,*,questions=None,sites=None,limit=5,urls=None,encoder=None,ca
         questions=[public_query(q) for q in questions]
         if any(LOCAL.match(q) for q in questions):raise ValueError('本地文档仅供离线查询')
     scope,excluded=sites_for(query,sites)
+    preview=fromChapter is not None or toChapter is not None
+    if preview or outlineStart is not None:
+        if not isinstance(urls,list) or len(urls)!=1:raise ValueError('请指定一个目录链接')
+        if preview:
+            if toChapter is None:toChapter=fromChapter
+            validate_range(fromChapter,toChapter)
+            if toChapter-fromChapter>=3:raise ValueError('一次最多试读三章')
+            if outlineStart is not None:raise ValueError('请分别查看目录和试读章节')
+        elif type(outlineStart)!=int or not 1<=outlineStart<=99999:raise ValueError('目录起点无效')
     if urls is not None:
         # A follow-up from an agent must only open the links it selected.
         # Do not resubmit the query or add other URLs during this step.
@@ -460,7 +491,17 @@ def research(query,*,questions=None,sites=None,limit=5,urls=None,encoder=None,ca
     else:
         pool=discover(query,questions=questions,sites=scope,limit=min(16,limit*2+2),cancel=cancel)
     if cancel():raise InterruptedError('已取消')
-    crawl=crawl or Crawl(cancel)
+    crawl=crawl or Crawl(cancel,excluded=excluded)
+    index=None
+    if preview:
+        page=fetch(pool[0]['url'],sites=scope,cancel=cancel,check=crawl.check)
+        doc=page_document(page)
+        selected=chapters(doc,page.url,fromChapter,toChapter)
+        pool=[{'url':link,'title':title,'channel':'selected'} for link,title in selected]
+        limit=len(pool)
+        index=directory(doc,page.url)
+    elif outlineStart is not None:
+        pool[0]['outlineStart']=outlineStart
     topics=web_evidence.aspects(query,questions)
     wanted=publications.requested_work(query)
     documents={}
@@ -525,5 +566,14 @@ def research(query,*,questions=None,sites=None,limit=5,urls=None,encoder=None,ca
             if wanted:
                 match=publications.match_work(wanted,row.get('title',''),row['url'])
                 row['titleMatch']=('other','edition-or-part','exact')[match]
+    if index is not None:results['directories']=[index]
+    # Keep the first useful outline while discovering. The agent can inspect
+    # any other directory separately by URL without a second public query.
+    show=include_candidates
+    for entry in results['directories']:
+        if not show:
+            entry.pop('outline',None)
+            entry.pop('nextOutlineStart',None)
+        elif entry.get('outline'):show=False
     # Never store a search snippet or a failed page.
     return results,[documents[r['url']] for r in accepted]
