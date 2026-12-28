@@ -136,7 +136,7 @@ async function verifyWindowsCommands(){
     }
     if(kind==='cache'||kind==='local')env.PSMODULEANALYSISCACHEPATH=path.join(env.TEMP,kind+'.cache');
     if(kind==='system'||kind==='local')env.PSMODULEPATH=path.join(psHome,'Modules');
-    if(kind==='local')env.PATH=[path.dirname(psHome),psHome,path.join(env.SystemRoot,'System32'),env.SystemRoot].join(';');
+    if(kind==='local')env.PATH=[psHome,path.join(env.SYSTEMROOT,'System32'),env.SYSTEMROOT].join(';');
     const command=[
       "[Console]::WriteLine('A')",
       "[IO.File]::WriteAllText('"+kind+".raw','local')",
