@@ -130,7 +130,21 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
  await symlink(join(dir,'本地 克隆'),link,windows?'junction':'dir');
  await assert.rejects(host.call('file','readdir',{path:link}),/outside the active workspace/);
  await assert.rejects(resolveOwnedPath(join(link,'新增.txt'),[other]),/outside the active workspace/);
- const terminal=await host.call('terminal','create',{cols:94,rows:26,cwd:other});
+ const openTerminal=()=>host.call('terminal','create',{cols:94,rows:26,cwd:other});
+ const terminal=await openTerminal();
+ if(windows){
+  const sibling=await openTerminal();
+  assert.notEqual(sibling.id,terminal.id);
+  await host.call('terminal','write',{id:sibling.id,data:'echo hold > second-proof.txt\r'});
+  for(let i=0;i<160;i++){
+   if((await lstat(join(other,'second-proof.txt')).catch(()=>null))?.size)break;
+   await delay(75);
+  }
+  assert.ok((await lstat(join(other,'second-proof.txt'))).size);
+  await host.call('terminal','dispose',{id:sibling.id});
+  const remaining=await host.call('terminal','listTerminalIdsUnderPath',{path:other});
+  assert.deepEqual(remaining,[terminal.id]);
+ }
  assert.ok(terminal.id);
  await host.call('terminal','resize',{id:terminal.id,cols:100,rows:30});
  await host.call('terminal','write',{id:terminal.id,data:'git --version > git-proof.txt\rnode --version > node-proof.txt\rexit\r'});
@@ -143,6 +157,16 @@ test('原版 Host 项目切换、终端命令与本地会话持久化使用随�
    await delay(75);
   }
   assert.equal(output.trim(),file==='git-proof.txt'?runGit('--version'):process.version,file+' emitted by '+terminal.shell);
+ }
+ if(windows){
+  // Closing a tab and typing exit have different native disposal paths.
+  let ids;
+  for(let i=0;i<20;i++){
+   ids=await host.call('terminal','listTerminalIdsUnderPath',{path:other});
+   if(!ids.length)break;
+   await delay(250);
+  }
+  assert.deepEqual(ids,[],'shell exit must release the project');
  }
  await host.call('project','deleteProject',item.id,'local');
  const projects=await host.call('project','readTree',{});

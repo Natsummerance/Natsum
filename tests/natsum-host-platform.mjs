@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import {join,dirname} from 'node:path';
 import {mkdtemp,mkdir,realpath,readFile,rm,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {once} from 'node:events';
+import {createServer,Socket} from 'node:net';
+import {randomUUID} from 'node:crypto';
 import {hostToolEnvironment,bundledGitEnvironment,natsumRevealPath} from '../backend/natsum-electron/host-platform.mjs';
 import {sameLinkTarget,windowsFilePath,resolveOwnedPath} from '../backend/natsum-core/src/native-paths.mjs';
 import {needsDesktopConfirmation,openDesktopTarget} from '../backend/natsum-core/src/native-desktop.mjs';
@@ -125,6 +128,44 @@ test('only the pre-launch ConPTY DLL failure retries the Windows system console'
  assert.throws(()=>spawnNativeTerminal({spawn(){attempts++;throw Error('Access denied');}},'cmd',[],options,'win32'),/Access denied/);
  assert.equal(attempts,1);
  assert.throws(()=>spawnNativeTerminal(pty,'sh',[],options,'linux'),/Cannot launch/);
+});
+
+test('the Windows terminal relay drains its last output and releases its worker on EOF',{timeout:8000},async t=>{
+ // The pinned node-pty listener uses only Node sockets and a worker. Exercise
+ // the actual listener on every OS, in addition to the native Windows shell test.
+ const {ConoutConnection}=await import('../frontend/gloom-app/node_modules/node-pty/lib/windowsConoutConnection.js');
+ const win=process.platform==='win32';
+ const dir=win?null:await mkdtemp('/tmp/natsum-pty-');
+ const address=win?'\\\\.\\pipe\\natsum-pty-'+randomUUID():join(dir,'output');
+ const server=createServer();
+ const output=new Socket();
+ let relay,sender;
+ t.after(async()=>{
+  sender?.destroy();
+  output.destroy();
+  server.close();
+  if(relay?._worker.threadId>0)await relay._worker.terminate();
+  if(dir)await rm(dir,{recursive:true,force:true});
+ });
+ server.listen(address);
+ await once(server,'listening');
+ const connected=once(server,'connection');
+ relay=new ConoutConnection(address,true);
+ relay.onReady(()=>relay.connectSocket(output));
+ const ready=once(output,'connect');
+ [sender]=await connected;
+ await ready;
+ const input=new Socket();
+ const terminal={_agent:{_conoutSocketWorker:relay,inSocket:input},onExit:fn=>output.once('close',fn)};
+ const instance=spawnNativeTerminal({spawn:()=>terminal},'cmd.exe',[],{useConptyDll:true},'win32');
+ assert.equal(instance,terminal);
+ const exited=once(relay._worker,'exit');
+ let received='';
+ output.setEncoding('utf8').on('data',text=>{received+=text;});
+ sender.end('完成\n');
+ await exited;
+ assert.equal(received,'完成\n');
+ assert.equal(input.destroyed,true);
 });
 
 test('Windows workspace roots survive mobile navigation, UTF-8 headers and file selection',t=>{
