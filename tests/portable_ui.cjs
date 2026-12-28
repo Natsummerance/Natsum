@@ -102,7 +102,12 @@ async function verify() {
       console.log('Native switch',key,await tools.getAttribute('data-native-mode'))
     }
     assert.deepEqual(failures,[])
-    assert.equal(await fs.readFile(path.join(data,'window-check'),'utf8'),'ready')
+    assert.deepEqual(await page.evaluate(()=>({
+      bridge:typeof window.gloom,sandbox:!!window.gloomPluginSandbox,mac:window.__NATSUM_MAC_DESKTOP__,
+      node:typeof window.require,loading:!!document.querySelector('.natsum-wait'),
+      composer:!!document.querySelector('[contenteditable=true]'),
+    })),{bridge:'object',sandbox:true,mac,node:'undefined',loading:false,composer:true})
+    if(mac) assert.equal(await fs.readFile(path.join(data,'window-check'),'utf8'),'ready')
     console.log('PASS native Electron, launcher, composer, kernel switching, plan visibility')
     if (withKernelSuite) {
       await app.close()
