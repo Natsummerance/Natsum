@@ -10,7 +10,7 @@ from statistics import median
 import re
 import unicodedata
 
-from .neural import prefix
+from .neural import embedding_body, prefix
 
 WORDS = re.compile(r'[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\u3040-\u30ff\uac00-\ud7af]+|[^\W_]+',re.UNICODE)
 CJK = re.compile(r'[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\u3040-\u30ff\uac00-\ud7af]')
@@ -264,7 +264,7 @@ def _connect(db,store,rows,seeds,words,where,params,columns):
 
 
 def _text(row):
-    return '\n'.join((row['title'][:100],row['heading'][:100],row['body']))
+    return '\n'.join((row['title'][:100],row['heading'][:100],embedding_body(row['body'])))
 
 
 def _weights(query,words,rows):

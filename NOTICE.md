@@ -1,6 +1,6 @@
 # Natsum
 
-Natsum 原创代码采用 [Apache-2.0](LICENSE)。下列组件保留各自的许可证、版权声明及适用条款。0.2.19 的 macOS、Windows 和 Linux 桌面包共用前端与适配层，按平台选用原生依赖。
+Natsum 原创代码采用 [Apache-2.0](LICENSE)。下列组件保留各自的许可证、版权声明及适用条款。0.2.20 的 macOS、Windows 和 Linux 桌面包共用前端与适配层，按平台选用原生依赖。
 
 ## 界面与内核
 
@@ -15,8 +15,14 @@ Natsum 原创代码采用 [Apache-2.0](LICENSE)。下列组件保留各自的许
 - Git 与 dugite-native 保留 GNU GPL v2 许可文本。Git LFS、Git Credential Manager 和 Git 发行包中的其他工具各自保留许可。详见[对应版本源码与许可](packaging/licenses/README.md)。Windows 包将随 Git 分发的 GNU Bash 同时提供为 `sh.exe` 和 `bash.exe`。
 - Chisel（MIT）用于已授权的远程设备连接。fd（MIT 或 Apache-2.0）与 Codex 发行包中的 ripgrep 用于文件和文本搜索。这些工具由应用私有目录提供。
 
+## 本机检索
+
+- 简繁检索表取自 Unicode 17.0 的 kSimplifiedVariant，附带[数据来源与许可说明](docs/本机知识库与检索.md)。
+- [洋葱站点目录](backend/natsum-service/knowledge/onion-directory.json)摘编自 Alec Muffett 的 [Real-World Onion Sites](https://github.com/alecmuffett/real-world-onion-sites/blob/59b61ac89aa1d3dea333b992341817a37fb5f180/README.md)，保留原作的 CC BY-SA 许可。仅选取站名、分类和网址，去重后合并 [Tor Project 公开地址](https://onion.torproject.org/)。改编后的目录按相同许可提供，生成器见 [onion_directory.py](packaging/onion_directory.py)。
+- [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small) 与 [Tor Expert Bundle](https://www.torproject.org/download/tor/) 由用户按需安装，遵循各组件的许可。桌面安装包不含模型权重、Tor 程序或预装浏览器扩展。
+
 ## 本地服务与网站
 
-账号、充值与用量页面复用项目所有者提供的 DeekSuck 服务。修改后的 New API 作为独立回环进程运行，保留 [AGPL-3.0 许可](backend/natsum-deeksuck/NEW-API-LICENSE)和[附加声明](backend/natsum-deeksuck/NEW-API-NOTICE)。同版本 Release 的 `Natsum-0.2.19-local-services-source.tar.gz` 提供对应源码，文件摘要见 [new-api-source.json](backend/natsum-deeksuck/new-api-source.json)。应用用量查询和统计生成器复用保留许可的 ZCode 源码。
+账号、充值与用量页面复用项目所有者提供的 DeekSuck 服务。修改后的 New API 作为独立回环进程运行，保留 [AGPL-3.0 许可](backend/natsum-deeksuck/NEW-API-LICENSE)和[附加声明](backend/natsum-deeksuck/NEW-API-NOTICE)。同版本 Release 的 `Natsum-0.2.20-local-services-source.tar.gz` 提供对应源码，文件摘要见 [new-api-source.json](backend/natsum-deeksuck/new-api-source.json)。应用用量查询和统计生成器复用保留许可的 ZCode 源码。
 
 本地服务保留 Gloom 的记忆、技能、命令、钩子、自动化和任务组织实现。自定义命令展开代码从 Gloom 的 `apps/gloom-cli/packages/contracts/src/commands/index.ts` 复制到 `backend/natsum-core/vendor/gloom-custom-commands.ts`，沿用 Gloom 的许可和上游声明。

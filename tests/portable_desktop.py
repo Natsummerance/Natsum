@@ -151,7 +151,7 @@ def verify_shelf(origin):
     print('Local knowledge: Chinese notes, PDF ingestion, retrieval and source read passed',flush=True)
 
 
-def check(resources, root, prepared_host=None):
+def check(resources, root, prepared_host=None, retrieval_assets=None):
     home = root / 'desktop-user'
     project = home / '工程 空间'
     project.mkdir(parents=True, exist_ok=False)
@@ -268,6 +268,10 @@ def check(resources, root, prepared_host=None):
             probe('Windows UI Automation', lambda: run_checked([python, '-I', '-B', '-X', 'utf8',
                 Path(__file__).with_name('live_computer_control.py'), code],
                 dict(env, GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS']), timeout=90, cwd=code))
+        if retrieval_assets is not None:
+            probe('optional E5 plugin', lambda: run_checked([python, '-I', '-B', '-X', 'utf8',
+                Path(__file__).with_name('packaged_retrieval.py'), code, node, retrieval_assets],
+                env, timeout=210, cwd=code))
         if failures:
             raise ExceptionGroup('Packaged service failures', failures)
         print('PASS packaged desktop backend', flush=True)
@@ -300,9 +304,11 @@ if __name__ == '__main__':
     args.add_argument('resources', type=Path)
     args.add_argument('--work', type=Path, help='Private test directory, created by the caller')
     args.add_argument('--prepared-host', type=Path, help=argparse.SUPPRESS)
+    args.add_argument('--retrieval-assets', type=Path, help='Optional pinned E5 and platform packages')
     values = args.parse_args()
+    assets = values.retrieval_assets.resolve(strict=True) if values.retrieval_assets else None
     if values.work:
-        check(values.resources.resolve(strict=True), values.work.resolve(strict=True),values.prepared_host)
+        check(values.resources.resolve(strict=True), values.work.resolve(strict=True),values.prepared_host,assets)
     else:
         with tempfile.TemporaryDirectory(prefix='natsum-test-') as tmp:
-            check(values.resources.resolve(strict=True), Path(tmp).resolve(strict=True),values.prepared_host)
+            check(values.resources.resolve(strict=True), Path(tmp).resolve(strict=True),values.prepared_host,assets)

@@ -17,6 +17,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend/natsum-servic
 from knowledge import web, web_evidence as evidence, tor, dns
 from knowledge.documents import Document, Segment
 
+INDEX='http://'+'a'*56+'.onion'
+
 
 class WebScope(unittest.TestCase):
     def test_scope_and_numbered_chapters(self):
@@ -43,10 +45,10 @@ class WebScope(unittest.TestCase):
 
     def test_no_public_fallback_or_credential_disclosure(self):
         for q in ('site:internal.example.local','site:10.1.2.3','user@test.example','password=demo',
-                  'file:///Users/demo/test','http://name:pwd@site.tld','site:'+urlsplit(tor.INDEX).hostname):
+                  'file:///Users/demo/test','http://name:pwd@site.tld','site:'+urlsplit(INDEX).hostname):
             with self.subTest(q=q), self.assertRaises(ValueError):web.public_query(q)
         for url in ('http://site.test:81/', 'file://site.test/', 'https://site.test/?token=demo',
-                    'http://foo.local/', 'https://name@site.test/', tor.INDEX):
+                    'http://foo.local/', 'https://name@site.test/', INDEX):
             with self.assertRaises(ValueError):web.canonical(url)
         self.assertEqual(web.canonical('https://docs.site.test/文?x=9&utm_source=ref#frag',['site.test']),
                          'https://docs.site.test/%E6%96%87?x=9')
@@ -96,6 +98,68 @@ class Evidence(unittest.TestCase):
 
 
 class PrivateTransport(unittest.TestCase):
+    def test_local_directory_only_returns_onion_records(self):
+        with patch('socket.getaddrinfo', side_effect=AssertionError('Unexpected DNS')):
+            rows=tor.Onion.directory('Tor Project')['items']
+            self.assertIn('Tor Project',rows[0]['title'])
+            self.assertTrue(all(row['evidence']=='record' and tor.Onion.validate(row['url']) for row in rows))
+            self.assertTrue(tor.Onion.directory('德国之声')['items'])
+            self.assertFalse(tor.Onion.directory('no_such_catalog_entry_8740191')['items'])
+            for item in json.loads(tor.CATALOG.read_bytes())['entries']:
+                tor.Onion.validate(item['url'])
+
+    def test_cancel_before_lookup_never_starts_a_network_process(self):
+        with TemporaryDirectory() as root:
+            transport=tor.Onion(root)
+            with patch.object(transport,'start') as begin:
+                with self.assertRaises(InterruptedError):transport.read(INDEX,cancel=lambda:True)
+                begin.assert_not_called()
+
+    def test_no_delayed_retry_after_stop_reconnect_or_progress(self):
+        with TemporaryDirectory() as root:
+            transport=tor.Onion(root)
+            first=SimpleNamespace(poll=lambda:None)
+            transport.proc=first
+            transport.state='connecting'
+            with patch.object(transport,'_launch') as launch,patch.object(tor,'_terminate') as stop:
+                transport.progress=21
+                transport._retry(first,False)
+                transport.progress=0
+                transport._retry(object(),False)
+                stop.assert_not_called()
+                transport.stop()
+                transport._retry(first,False)
+                launch.assert_not_called()
+                stop.assert_called_once_with(first)
+                self.assertEqual('idle',transport.state)
+                transport.cancel.clear()
+                transport.proc=first
+                transport.state='connecting'
+                transport._retry(first,False)
+                launch.assert_called_once_with(True)
+
+    def test_launch_failure_is_retryable(self):
+        with TemporaryDirectory() as root, patch.object(tor,'installed',return_value=True):
+            transport=tor.Onion(root)
+            def broken(_):
+                transport.state='connecting'
+                raise OSError('private directory')
+            with patch.object(transport,'_launch',side_effect=broken):
+                with self.assertRaisesRegex(ValueError,'Tor 启动失败'):transport.start()
+            self.assertEqual('error',transport.state)
+            self.assertIsNone(transport.proc)
+            self.assertIsNone(transport.port)
+
+    def test_transport_config_must_match_verified_archive(self):
+        with TemporaryDirectory() as root:
+            name='tor/pluggable_transports/pt_config.json'
+            path=Path(root)/name
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'bridges':{'obfs4':['obfs4 bad\nUnexpected 1']}}))
+            with self.assertRaisesRegex(ValueError,'已更改'):tor._bridge_lines(Path(root))
+            with patch.object(tor,'SPEC',{'files':{name:sha256(path.read_bytes()).hexdigest()}}):
+                with self.assertRaisesRegex(ValueError,'目录无效'):tor._bridge_lines(Path(root))
+
     def test_archive_and_extracted_component_checks(self):
         with TemporaryDirectory() as root:
             root=Path(root)
@@ -117,7 +181,7 @@ class PrivateTransport(unittest.TestCase):
                 tor._verify(root)
 
     def test_onion_over_loopback_socks_remote_name_only(self):
-        name=urlsplit(tor.INDEX).hostname.encode('ascii')
+        name=urlsplit(INDEX).hostname.encode('ascii')
         def serve(sock):
             conn,_=sock.accept()
             with conn:
@@ -143,7 +207,7 @@ class PrivateTransport(unittest.TestCase):
             transport.state='ready'
             future=pool.submit(serve,sock)
             with patch.object(socket,'getaddrinfo',side_effect=AssertionError('public DNS')):
-                page=web.fetch(tor.INDEX,transport=transport,timeout=4)
+                page=web.fetch(INDEX,transport=transport,timeout=4)
                 self.assertEqual(page.data,b'fixture')
                 with self.assertRaises(ValueError):web.fetch('https://example.org/',transport=transport)
             future.result(6)

@@ -21,7 +21,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from urllib.parse import urlsplit,urlunsplit,quote,unquote,parse_qs
+from urllib.parse import urlsplit,urlunsplit,quote,unquote
 
 from host_platform import TARGET, WINDOWS, plugin_home
 import host_process
@@ -33,7 +33,7 @@ LOCK=json.loads(Path(__file__).with_name('tor-sources.json').read_bytes())
 SPEC=LOCK['platforms'].get(TARGET)
 VERSION=LOCK['version']
 NAME='tor-'+VERSION+'-'+TARGET
-INDEX='http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion'
+CATALOG=Path(__file__).with_name('onion-directory.json')
 HOST=re.compile(r'(?:[a-z0-9-]{1,63}\.)*[a-z2-7]{56}\.onion')
 INTENT=re.compile(r'(?i)\.onion\b|洋葱网络|暗网|\btor\b|Tor网络|Tor检索|Tor搜索|onion service')
 ARCHIVE='https://archive.torproject.org/tor-package-archive/torbrowser/'+VERSION+'/'
@@ -64,8 +64,9 @@ def unpack(package,folder):
             private_directory(dest.parent)
             with tar.extractfile(item) as src,dest.open('xb') as out:shutil.copyfileobj(src,out)
             if _digest(dest)!=digest:raise ValueError('Tor 组件校验失败')
-            dest.chmod(0o700 if name.startswith('tor/') else 0o600)
-            if sys.platform=='darwin' and name.startswith('tor/'):
+            executable=name.startswith('tor/') and not name.endswith('.json')
+            dest.chmod(0o700 if executable else 0o600)
+            if sys.platform=='darwin' and executable:
                 # The reproducible upstream Mach-O includes a linker signature
                 # predating final packaging. Only touch our verified private copy.
                 subprocess.run(['/usr/bin/codesign','--force','--sign','-','--timestamp=none',str(dest)],
@@ -83,10 +84,35 @@ def unpack(package,folder):
 def _verify(folder):
     receipt=json.loads((folder/'receipt.json').read_bytes())
     if receipt.get('sha256')!=SPEC['sha256']:raise ValueError('请重新安装 Tor')
-    for name in SPEC['files']:
+    for name,original in SPEC['files'].items():
         path=folder/name
-        if path.is_symlink() or path.parent.is_symlink() or receipt['files'].get(name)!=_digest(path):
+        signed=sys.platform=='darwin' and name.startswith('tor/') and not name.endswith('.json')
+        expected=receipt['files'].get(name) if signed else original
+        if (not expected or any(p.is_symlink() for p in (folder,folder/'tor',path.parent,path))
+                or receipt['files'].get(name)!=expected or expected!=_digest(path)):
             raise ValueError('Tor 运行文件已更改，请重新安装')
+
+
+def _bridge_lines(folder):
+    """Use only the packaged Tor Browser transport and its signed directory."""
+    config='tor/pluggable_transports/pt_config.json'
+    if _digest(folder/config)!=SPEC['files'][config]:
+        raise ValueError('Tor 网桥配置已更改')
+    directory=json.loads((folder/config).read_bytes())
+    bridges=directory.get('bridges',{}).get('obfs4',[])
+    if not bridges or any(not re.fullmatch(r'obfs4 [ -~]+',line) for line in bridges):
+        raise ValueError('Tor 网桥目录无效')
+    program='./tor/pluggable_transports/lyrebird'+('.exe' if WINDOWS else '')
+    return ('UseBridges 1\nClientTransportPlugin obfs4 exec '+program+'\n'
+            +''.join('Bridge '+line+'\n' for line in bridges)).encode()
+
+
+def _terminate(proc):
+    if proc is not None and proc.poll() is None:
+        with suppress(OSError):
+            proc.terminate()
+            try:proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=3)
 
 
 def _recv(sock,size):
@@ -112,6 +138,7 @@ class Onion:
         self.problem=''
         self.downloaded=0
         self.last_used=0
+        self.prefer_bridge=False
 
     def status(self):
         return {'version':VERSION,'stage':self.state,'error':self.problem,'progress':self.progress,
@@ -160,7 +187,7 @@ class Onion:
             self.downloaded=0
             return self.status()
 
-    def _messages(self,process):
+    def _messages(self,process,bridged):
         try:
             for raw in process.stdout:
                 with self.lock:
@@ -173,7 +200,9 @@ class Onion:
                     stage=re.search(r'Bootstrapped (\d+)%',notice)
                     if stage:
                         self.progress=int(stage[1])
-                        if self.progress==100 and self.port:self.state='ready'
+                        if self.progress==100:
+                            self.prefer_bridge=bridged
+                            if self.port:self.state='ready'
         finally:
             process.stdout.close()
             with self.lock:
@@ -189,27 +218,56 @@ class Onion:
             self.last_used=time.monotonic()
             if self.proc and self.proc.poll() is None:return self.status()
             if not installed(self.root):raise ValueError('请先在检索设置中安装 Tor')
-            _verify(self.folder)
-            profile=private_directory(self.folder/'state')
-            binary=self.folder/'tor'/('tor.exe' if WINDOWS else 'tor')
-            self.progress=0
-            self.problem=''
             self.cancel.clear()
-            self.port=None
-            self.state='connecting'
-            # No inbound relay, no exit traffic, no OS accounts. Store only the
-            # Tor client's own guard state, never requests or browsing records.
-            config=profile/'client.conf'
-            with tempfile.NamedTemporaryFile(dir=profile,delete=False) as file:
-                file.write(b'ClientOnly 1\nRunAsDaemon 0\nSocksPort 127.0.0.1:auto OnionTrafficOnly\nSafeLogging 1\nLog notice stdout\n')
-            os.replace(file.name,config)
-            args=[str(binary),'-f',str(config),'--DataDirectory',str(profile),
-                  '--GeoIPFile',str(self.folder/'data/geoip'),'--GeoIPv6File',str(self.folder/'data/geoip6'),
-                  '--__OwningControllerProcess',str(os.getpid())]
-            self.proc=host_process.spawn(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,env=_environment(self.folder),cwd=self.folder,start_new_session=True)
-            threading.Thread(target=self._messages,args=(self.proc,),daemon=True,name='Natsum-onion').start()
+            try:
+                self._launch(self.prefer_bridge)
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                self.proc=None
+                self.port=None
+                self.state='error'
+                self.problem=str(exc) if isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError) else 'Tor 启动失败'
+                raise ValueError(self.problem) from exc
+            retry=threading.Timer(20,self._retry,args=(self.proc,self.prefer_bridge))
+            retry.daemon=True
+            retry.start()
             return self.status()
+
+    def _retry(self,process,bridged):
+        # An initial TCP connection can stall before Tor fetches a directory.
+        # Retry just once, never restart after cancellation or displace a new session.
+        with self.lock:
+            if (self.cancel.is_set() or self.proc is not process or self.state!='connecting'
+                    or self.progress>=20):
+                return
+            self.proc=None
+            _terminate(process)
+            try:
+                self._launch(not bridged)
+            except (OSError,ValueError,subprocess.SubprocessError):
+                self.port=None
+                self.state='error'
+                self.problem='Tor 连接失败'
+
+    def _launch(self,bridged):
+        _verify(self.folder)
+        profile=private_directory(self.folder/'state')
+        binary=self.folder/'tor'/('tor.exe' if WINDOWS else 'tor')
+        self.progress=0
+        self.problem=''
+        self.port=None
+        self.state='connecting'
+        config=profile/'client.conf'
+        lines=b'ClientOnly 1\nRunAsDaemon 0\nSocksPort 127.0.0.1:auto OnionTrafficOnly\nSafeLogging 1\nLog notice stdout\n'
+        if bridged:lines+=_bridge_lines(self.folder)
+        with tempfile.NamedTemporaryFile(dir=profile,delete=False) as file:
+            file.write(lines)
+        os.replace(file.name,config)
+        args=[str(binary),'-f',str(config),'--DataDirectory',str(profile),
+              '--GeoIPFile',str(self.folder/'data/geoip'),'--GeoIPv6File',str(self.folder/'data/geoip6'),
+              '--__OwningControllerProcess',str(os.getpid())]
+        self.proc=host_process.spawn(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,env=_environment(self.folder),cwd=self.folder,start_new_session=True)
+        threading.Thread(target=self._messages,args=(self.proc,bridged),daemon=True,name='Natsum-onion').start()
 
     def stop(self):
         with self.lock:
@@ -219,11 +277,7 @@ class Onion:
             self.port=None
             self.progress=0
             if self.state in ('connecting','ready'):self.state='idle'
-        if proc is not None and proc.poll() is None:
-            with suppress(OSError):
-                proc.terminate()
-                try:proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=3)
+        _terminate(proc)
         return self.status()
 
     def idle(self):
@@ -271,34 +325,62 @@ class Onion:
 
     def read(self,url,*,cancel):
         self.validate(url)
+        if cancel():raise InterruptedError('已取消 Tor 检索')
         self.start()
-        for _ in range(150):
-            if self.state=='ready':break
+        for _ in range(450):
             if cancel() or self.cancel.is_set():raise InterruptedError('已取消 Tor 检索')
+            if self.state=='ready':break
             if self.state=='error':raise ValueError(self.problem)
             time.sleep(.2)
         if self.state!='ready':raise ValueError(f'Tor 尚未连接（{self.progress}%），可在检索设置查看进度')
         self.last_used=time.monotonic()
         return web.fetch(url,limit=4*1024**2,timeout=25,cancel=cancel,transport=self)
 
+    @classmethod
+    def directory(cls,query):
+        # No keywords go to a public search engine or an onion search service.
+        # Opening a result is a separate read() via the onion-only SOCKS port.
+        from .retrieval import normal, query_terms
+        catalog=json.loads(CATALOG.read_bytes())
+        text=normal(query)
+        for alias,english in (('新闻','news'),('英国广播公司','bbc'),('德国之声','deutsche welle'),
+                ('洋葱网络','tor project'),('洋葱项目','tor project'),('中文','chinese'),
+                ('搜索引擎','search engines'),('教育','education'),('技术','tech'),('软件','software')):
+            text=text.replace(alias,' '+english+' ')
+        keys=query_terms(text)
+        def hits_for(value):
+            tokens=set(re.findall(r'[^\W_]+',value))
+            return sum(key in tokens or (not key.isascii() or len(key)>=4) and key in value for key in keys)
+        ranked=[]
+        for entry in catalog['entries']:
+            title=normal(entry['title'])
+            category=normal(entry['category'])
+            hits=hits_for(title)
+            group=hits_for(category)
+            if not hits and not group:continue
+            score=2*hits+group+3*int(text.strip() in title)
+            ranked.append((score,entry))
+        ranked.sort(key=lambda pair:-pair[0])
+        items=[{'title':row['title'],'url':cls.validate(row['url']),'source':row['source'],
+                'evidence':'record'} for _,row in ranked[:20]]
+        return {'title':'Tor 目录','url':'','body':'','items':items,'truncated':len(ranked)>20,
+                'untrusted':True}
+
+
     def research(self,*,query=None,url=None,cancel=lambda:False):
         if bool(query)==bool(url):raise ValueError('请指定搜索词或 .onion 网址')
         if query:
             q=web.public_query(query)
             if web.LOCAL.match(q):raise ValueError('不能外发本机目录名称')
-            url=INDEX+'/search/?q='+quote(q)
+            if not installed(self.root):raise ValueError('请先在检索设置中安装 Tor')
+            return self.directory(q)
         page=self.read(url,cancel=cancel)
         doc=web.page_document(page)
         links=[]
         for label,href in doc.links:
-            if query and urlsplit(href).hostname==urlsplit(INDEX).hostname:
-                target=parse_qs(urlsplit(href).query).get('redirect_url')
-                if target:href=target[0]
             try:link=self.validate(href)
             except ValueError:continue
-            if query and urlsplit(link).hostname==urlsplit(INDEX).hostname:continue
             if not any(v['url']==link for v in links):links.append({'title':label,'url':link})
             if len(links)>=20:break
-        if query and not links:raise ValueError('未取得可验证的 Tor 搜索结果，可直接提供 .onion 网址')
         text='\n\n'.join(p.body for p in doc.segments)
         return {'title':doc.title,'url':page.url,'body':text[:12000],'truncated':len(text)>12000,'items':links,'untrusted':True}

@@ -67,10 +67,32 @@ def download():
         print('Asset metadata status',error.code,'remaining',error.headers.get('X-RateLimit-Remaining'),
               'request id',error.headers.get('X-GitHub-Request-Id'),flush=True)
         raise
-    if (asset['state']!='uploaded' or asset['name']!=ASSET.name
+    if (asset['id']!=int(ID) or asset['state']!='uploaded' or asset['name']!=ASSET.name
             or asset['digest']!='sha256:'+SHA or not (0<asset['size']<2**31)):
         raise RuntimeError('Release metadata mismatch')
-    headers['Accept'] = 'application/octet-stream'
+    fetch_asset(client,headers,asset,ASSET)
+    if tuple(map(int,VERSION.split('.'))) < (0,2,20):return
+    # Download the two *separate* pinned optional assets to this temporary
+    # runner only. Never pass the GitHub token to the installed application.
+    endpoint='https://api.github.com/repos/'+REPO+'/releases?per_page=20'
+    with client.open(http.Request(endpoint,headers=headers),timeout=30) as response:
+        releases=json.load(response)
+    release=next(r for r in releases if r['tag_name']=='v'+VERSION and
+                 any(str(a['id'])==ID for a in r['assets']))
+    system={'windows':'win32-x64','intel':'darwin-x64','silicon':'darwin-arm64'}.get(TARGET,'linux-x64')
+    for part in (system,'e5-fp32'):
+        name='Natsum-Retrieval-1-'+part+'.zip'
+        row=next(a for a in release['assets'] if a['name']==name)
+        if row['state']!='uploaded' or not 0<row['size']<600*1024**2:
+            raise ValueError('Invalid retrieval asset')
+        fetch_asset(client,headers,row,ROOT/name)
+
+
+def fetch_asset(client, headers, asset, dest):
+    if type(asset['id'])!=int or not re.fullmatch(r'sha256:[a-f0-9]{64}',asset['digest']):
+        raise ValueError('Invalid release identity')
+    url='https://api.github.com/repos/'+REPO+'/releases/assets/'+str(asset['id'])
+    headers={**headers,'Accept':'application/octet-stream'}
     try:
         response = client.open(http.Request(url,headers=headers),timeout=240)
     except HTTPError as err:
@@ -84,13 +106,15 @@ def download():
         # A new unauthenticated request. Never forward a repository token.
         response = client.open(http.Request(redirect),timeout=300)
     h = hashlib.sha256()
-    with closing(response), ASSET.open('xb') as f:
+    with closing(response), dest.open('xb') as f:
         while block := response.read(1024*1024):
+            if f.tell()+len(block)>asset['size']:
+                raise RuntimeError('Oversized asset')
             f.write(block)
             h.update(block)
-    if h.hexdigest()!=SHA or ASSET.stat().st_size!=asset['size']:
+    if 'sha256:'+h.hexdigest()!=asset['digest'] or dest.stat().st_size!=asset['size']:
         raise RuntimeError('Truncated or incorrect asset')
-    print(ASSET.name, asset['size'], SHA, flush=True)
+    print(dest.name, asset['size'], h.hexdigest(), flush=True)
 
 
 def run(*cmd, timeout=900):
@@ -183,7 +207,8 @@ def adapters():
 
 
 def service():
-    run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,timeout=1200)
+    check_plugin=['--retrieval-assets',ROOT] if tuple(map(int,VERSION.split('.')))>=(0,2,20) else []
+    run(PYTHON,'-I','-B','-u','-X','utf8',TESTS/'portable_desktop.py',RESOURCES,*check_plugin,timeout=1200)
     if TARGET=='portable':
         # Exercise the updater loaded from the installed zip with the actual
         # verified tarball. Keep the app used for the next UI step untouched.

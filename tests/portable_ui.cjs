@@ -31,6 +31,59 @@ async function freePort() {
   return port
 }
 
+// Like live_browser_research.py, use a local private address. Accept a
+// request only from the same interface and exact temporary host.
+async function verifyBrowserImport(origin) {
+  const proof=require('node:crypto').randomUUID()
+  const cookie='owned='+require('node:crypto').randomUUID()
+  const requests=[]
+  const addr=Object.values(os.networkInterfaces()).flat().find(v=>v && !v.internal &&
+    v.family==='IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v.address))?.address
+  assert(addr,'A private interface is required for the packaged intranet check')
+  const server=require('node:http').createServer((req,res)=>{
+    if(req.socket.remoteAddress!==addr || req.headers.host!==addr+':'+server.address().port || !['/start','/paper'].includes(req.url)){
+      res.writeHead(404).end()
+      return
+    }
+    if(req.url==='/start'){
+      requests.push('session')
+      res.writeHead(302,{'Set-Cookie':cookie+'; HttpOnly; Path=/; SameSite=Lax',Location:'/paper'}).end()
+      return
+    }
+    if(req.headers.cookie!==cookie){res.writeHead(401).end();return}
+    requests.push('read')
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'})
+    res.end('<title>Sample</title><main>独立资料 '+proof+'<input type="password" value="NOT_FOR_EXPORT"><div hidden>NOT_FOR_EXPORT</div></main>')
+  })
+  await new Promise((ok,no)=>server.once('error',no).listen(0,addr,ok))
+  async function rpc(op,params={}){
+    const r=await fetch(origin+'/natsum-files/v1/natsum/knowledge',{method:'POST',headers:{
+      Origin:origin,'Content-Type':'application/json','X-Natsum-Intent':'1'},signal:AbortSignal.timeout(65000),
+      body:JSON.stringify({sessionId:'shelf-'+proof,op,...params})})
+    const result=await r.json()
+    if(!r.ok) throw Error(op+' '+r.status+' '+result.error?.message)
+    return result.value
+  }
+  try {
+    assert((await rpc('browser')).enabled)
+    const book=(await rpc('create',{name:'Screen test'})).id
+    const url='http://'+addr+':'+server.address().port
+    const item=await rpc('browserImport',{book,url:url+'/start'})
+    const passage=JSON.stringify(await rpc('read',{source:item.id,seq:0}))
+    assert(passage.includes(proof) && !passage.includes('NOT_FOR_EXPORT') && !passage.includes(cookie))
+    assert((await rpc('browserImport',{book,source:item.id})).duplicate)
+    assert.deepEqual(requests,['session','read','read'])
+    console.log('Built-in browser reused the isolated login, imported only visible text')
+  } catch(error) {
+    console.error('Isolated browser requests',requests)
+    throw error
+  } finally {
+    server.closeAllConnections()
+    await new Promise(resolve=>server.close(resolve))
+  }
+}
+
+
 async function verifyKernelSuite(env, code) {
   const child = spawn(python, ['-I','-u','-B','-X','utf8',path.join(__dirname,'portable_matrix.py'),code,resources],
     {env, stdio:'inherit', windowsHide:true})
@@ -105,7 +158,7 @@ async function verify() {
     const {_electron} = require(path.join(code,'backend/natsum-tools/node_modules/playwright-core'))
     const expected = JSON.parse(await fs.readFile(path.join(code,'backend/natsum-version.json'),'utf8')).version
     const launchTime=Date.now()
-    app = await _electron.launch({executablePath:binary, env, chromiumSandbox:true, args:['--user-data-dir='+profile,'--check-window'], timeout:120000})
+    app = await _electron.launch({executablePath:binary, env, chromiumSandbox:true, args:['--user-data-dir='+profile,'--check-window','--no-proxy-server'], timeout:120000})
     const identity = await app.evaluate(({app})=>({packaged:app.isPackaged,version:app.getVersion(),user:app.getPath('userData')}))
     assert.equal(identity.packaged,true)
     assert.equal(identity.version,expected)
@@ -151,6 +204,7 @@ async function verify() {
           const el=[...document.querySelectorAll('[role="switch"]')].find(s=>s.getAttribute('aria-label')===label)
           return el?.getAttribute('aria-checked')===String(next)&&!el.disabled
         },{label,next:enabled},{timeout:15000})
+        if(enabled)await verifyBrowserImport('http://127.0.0.1:'+port)
       }
       assert(!/安装扩展|安装插件|install (?:the )?(?:chrome )?extension|chrome:\/\/extensions/i.test(await page.locator('body').innerText()))
       await page.getByText(/^(返回工作区|Back to workspace)$/i).first().click({timeout:15000})

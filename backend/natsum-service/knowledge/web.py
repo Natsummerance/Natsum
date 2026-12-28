@@ -22,6 +22,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 from host_platform import node_executable
+from host_process import child_environment
 from . import web_evidence
 from .documents import CHAPTER, MAX_BYTES, clean, parse
 from .chapter import label_id
@@ -249,8 +250,9 @@ def portable(query,limit):
     script=Path(__file__).with_name('public-search.mjs')
     result=subprocess.run([node_executable(),str(script)],
         input=json.dumps({'query':query,'limit':limit}).encode(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-        cwd=script.parent,env={'NATSUM_SKIP_GATEWAY':'1',**{k:os.environ[k] for k in ('SYSTEMROOT','WINDIR','PATH','LANG','TMPDIR','TEMP','TMP')
-                                if k in os.environ}},timeout=24)
+        cwd=script.parent,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
+        env=child_environment({'NATSUM_SKIP_GATEWAY':'1',**{k:os.environ[k] for k in ('SYSTEMROOT','WINDIR','PATH','LANG','TMPDIR','TEMP','TMP')
+                                if k in os.environ}}),timeout=24)
     if result.returncode!=0:raise ValueError('公开搜索暂不可用')
     value=json.loads(result.stdout)
     return value['sources']

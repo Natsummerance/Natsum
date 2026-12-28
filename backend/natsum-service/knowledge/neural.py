@@ -9,6 +9,8 @@ import socket
 import stat
 import sys
 
+from .documents import BREAK
+
 QWEN = 'qwen3-embedding-8b:bf16:desktop-v1'
 
 
@@ -90,9 +92,30 @@ class LocalEncoder:
         pass
 
 
+def embedding_body(text):
+    """Limit repetitive headers and OCR echoes in the encoder's input only."""
+    if len(text)<120:return text
+    chunks=[]
+    start=0
+    for boundary in BREAK.finditer(text):
+        chunks.append(text[start:boundary.end()])
+        start=boundary.end()
+    if start<len(text):chunks.append(text[start:])
+    if len(chunks)<4:return text
+    counts={}
+    result=[]
+    for sentence in chunks:
+        key=sentence.strip()
+        if len(key)>=5:
+            counts[key]=counts.get(key,0)+1
+            if counts[key]>2:continue
+        result.append(sentence)
+    return ''.join(result)
+
+
 def passage_views(row, name):
     """One citation can contain several E5 contexts. Keep offsets out of source IDs."""
-    body=row['body']
+    body=embedding_body(row['body'])
     title=row['title'][:100]
     heading=row['heading'][:100]
     if not name.startswith('multilingual-e5') or len(body)<=400 or (
@@ -100,8 +123,9 @@ def passage_views(row, name):
         return ['\n'.join(filter(None,(title,heading,body)))]
     # Keep a complete sentence across window boundaries when possible. The
     # chunks in documents.py are at most 800 characters, hence <=3 views.
-    width,overlap=360,64
-    count=math.ceil((len(body)-overlap)/(width-overlap))
+    max_width,overlap=360,64
+    count=math.ceil((len(body)-overlap)/(max_width-overlap))
+    width=math.ceil((len(body)+overlap*(count-1))/count)
     header='\n'.join(dict.fromkeys(filter(None,(title,heading))))[:100]
     starts=(round((len(body)-width)*i/(count-1)) for i in range(count))
     return ['\n'.join(filter(None,(header,body[start:start+width]))) for start in starts]

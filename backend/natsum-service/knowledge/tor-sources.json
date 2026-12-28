@@ -18,6 +18,8 @@
         "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
         "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
         "tor/libevent-2.1.7.dylib": "d51339ae695865b911c56c6d4da9a4084a74c9484c856c4fa5c22440ba82e0b9",
+        "tor/pluggable_transports/lyrebird": "8d46760255201ce3baadea3b4f8969072043e3eb2c2828d4d0228679539cb271",
+        "tor/pluggable_transports/pt_config.json": "2f7cf039710e96b70ea7d45473b905f9a6ce9a8b65e9f03e2507135ae8c75407",
         "tor/tor": "980c40538b7fcb3f1ae7e491d018044f477226763f95a43476e947097259dc4b"
       }
     },
@@ -35,6 +37,8 @@
         "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
         "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
         "tor/libevent-2.1.7.dylib": "25646a77c3f71f62f7cc3756320e6f7c3cc48174d5763b11ba03148daaae81e9",
+        "tor/pluggable_transports/lyrebird": "a5085bcfaaeb03087bad6827e8965d71800f40d4f499a048e732a34e7cb3d059",
+        "tor/pluggable_transports/pt_config.json": "2f7cf039710e96b70ea7d45473b905f9a6ce9a8b65e9f03e2507135ae8c75407",
         "tor/tor": "6feecbe49c5c5f1af57995a56dfa3c2981f0c9e5006b59f92b42ac475ec7fdaf"
       }
     },
@@ -52,6 +56,8 @@
         "docs/openssl.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
         "docs/tor.txt": "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766",
         "docs/zlib.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+        "tor/pluggable_transports/lyrebird.exe": "a4db7e0d98079297231b804dee9f530face815bc1127b19636a158eef77a417c",
+        "tor/pluggable_transports/pt_config.json": "3f11d303c30191b3b1d382b9badd882d87fd87550d061f7d25a1b31226fc9b75",
         "tor/tor.exe": "67a4e82af0ff88e04d0cda06d185ce9f140001f182d485295f6e0442925abf43"
       }
     },
@@ -71,6 +77,8 @@
         "tor/libcrypto.so.3": "5aeabfdc44a25644ba8aa1fca1195eb8d1ee5620dd997071de96e1e7c8e60323",
         "tor/libevent-2.1.so.7": "d252ad9c63de5ac276bdcf73f466ecf6ce0b390f33c3d241b6a32ea4e2f59ef6",
         "tor/libssl.so.3": "174da9f11040f8458da324dd9f12bd5580ac74106300b3fb37ac40ac429c3bcb",
+        "tor/pluggable_transports/lyrebird": "129e6ed4b4a825b62bf9e3874743636b471440f2a161a5f453ae4045a6d1d711",
+        "tor/pluggable_transports/pt_config.json": "2f7cf039710e96b70ea7d45473b905f9a6ce9a8b65e9f03e2507135ae8c75407",
         "tor/tor": "b552fc01a8d81f131b5f73cf3bbc88531fccc0af733ff5f18f309db7f688b742"
       }
     }

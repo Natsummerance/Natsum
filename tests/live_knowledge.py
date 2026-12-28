@@ -84,8 +84,10 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
                            ('knowledge_collect','knowledge_search','knowledge_read','web_research'))
     calls=[(r['name'],r.get('state')) for r in proof.get('tools',[])]
     answer=proof.get('answer') or ''
-    print(json.dumps(dict(kind=kind,executor=kernel,state=proof.get('state'),tools=calls,seconds=round(time.monotonic()-started,2),
-                          found=marker in answer,citation='#natsum-source-' in answer)),flush=True)
+    evidence=({'found':'bm25' in answer.lower(),'citation':'sqlite.org/fts5.html' in answer} if kind=='web' else
+              {'found':marker in answer,'citation':'#natsum-source-' in answer} if kind=='collect' else {})
+    print(json.dumps(dict(kind=kind,executor=kernel,state=proof.get('state'),tools=calls,
+                          seconds=round(time.monotonic()-started,2),**evidence)),flush=True)
     assert proof['state']=='completedSuccess'
     if kind=='web':
         assert any('web_research' in name and state=='succeeded' for name,state in calls)

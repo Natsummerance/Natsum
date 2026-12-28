@@ -174,10 +174,12 @@ class Knowledge(unittest.TestCase):
             def rerank(_,query,docs):return None
         self.store.encoder=Encoder()
         book=self.store.create('长文档')['id']
-        body='天色将明。'*144+'棱镜'
+        body=''.join(f'航程{i:03d}里。' for i in range(105))+'棱镜'
         for i in range(7):
-            self.store.ingest(book,((body if not i else '夜色已深。'*144)+str(i)).encode(),str(i)+'.txt')
+            self.store.ingest(book,((body if not i else body[:-2])+str(i)).encode(),str(i)+'.txt')
         self.assertEqual(embed_pending(self.store,batch=20),11)
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT max(length(full)) FROM vectors').fetchone()[0],3*2*4)
         results=self.store.search(book,'optical glass')['items']
         self.assertEqual([row['body'] for row in results],[body+'0'])
         self.assertEqual(self.store.read(results[0]['cid'])['focus'],0)
