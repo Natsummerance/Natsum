@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {hostFileApproval,manualApproval} from '../native-runtime.mjs';
+import {zcodeWindowsPreferences} from './windows-shell.mjs';
 import {modelProtocol,requests,actorMode,actorControls,actorReady,admitActorTurn,emit,loadState,saveState,prompt,instructions,approve,workspacePath,tool,rpcProcess,question,choosePermission,mcpServers as nativeMcpServers,waitForNativeIdle,auxiliaryPhase,nativeStatus,bindOrigin} from '../native-runtime.mjs';
 const cli=process.env.NATSUM_ZCODE_CLI??fileURLToPath(new URL('../../runtime/deps/zcode/zcode.cjs',import.meta.url));
 let child,rpc,configFile,sessionId,finish,fail,answered=false,backgroundTimer,compactRequested=false,importedSession=false,ledgerSession=false;
@@ -433,13 +434,19 @@ try{
    if(review&&!result.cancelled&&result.answers?.['0']==='revise')return {action:'accept',content:{answer:'用户要求继续完善计划'}};
    return result.cancelled?{action:'cancel'}:{action:'accept',content:{answers:Object.fromEntries(qs.map((q,i)=>[q.question,result.answers[String(i)]]))}};
   });
-  if(method==='session/requestRuntimePreferences'&&!forwardHostRequests)return {memoryEnabled:true,nativeSearchEnhancementsEnabled:true,toolSearchMode:'auto',totalTokensReminderEnabled:false,agentAlwaysBackgroundEnabled:true};
+  if(method==='session/requestRuntimePreferences'&&!forwardHostRequests){
+   const defaults={memoryEnabled:true,nativeSearchEnhancementsEnabled:true,toolSearchMode:'auto',totalTokensReminderEnabled:false,agentAlwaysBackgroundEnabled:true};
+   return confinedWindows?zcodeWindowsPreferences(defaults):defaults;
+  }
   if(method==='session/readReplyLanguage')return {replyLanguage:'zh-CN'};
-  if(forwardHostRequests)return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{hostRequests.delete(packet.id);reject(Object.assign(Error('Original Host request timed out'),{code:-32001}));},120000);
-   hostRequests.set(packet.id,{resolve,reject,timer});
-   emit({kind:'native_host_request',packet});
-  });
+  if(forwardHostRequests){
+   const answer=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{hostRequests.delete(packet.id);reject(Object.assign(Error('Original Host request timed out'),{code:-32001}));},120000);
+    hostRequests.set(packet.id,{resolve,reject,timer});
+    emit({kind:'native_host_request',packet});
+   });
+   return confinedWindows&&method==='session/requestRuntimePreferences'&&answer?zcodeWindowsPreferences(answer):answer;
+  }
   emit({kind:'native',executor:'zcode',method,params:p});throw Error('Unsupported native host request '+method);
  },{jsonrpc:false});
  child.once('exit',code=>fail(Error('ZCode exited '+code)));
@@ -568,6 +575,12 @@ try{
   await rpc.call('session/create',restrictTools({...message,mcpServers},runtime));
  }else await rpc.call('session/resume',restrictTools({sessionId,workspace,mcpServers,dynamicWorkflowEnabled:true,dynamicWorkflowMode:'alwaysOn'},runtime));
  await restoreMode(sessionId,runtime);
+ // The CLI starts MCP asynchronously. Its native draft preview waits for
+ // this session's actual registry, unlike mcp/list which opens a different
+ // connection. Do this only when the host file-change channel is permitted.
+ if(create&&process.env.NATSUM_KERNEL_MCP_URL&&(runtime.permission==='workspace-write'||manualApproval(runtime))){
+  await rpc.call('v4/conversation/contextComposition',{sessionId});
+ }
  importedSession=Boolean(runtime.importedHistory||state.nativeImported);
  await saveState(runtime,{sessionId,draft,...(importedSession?{nativeImported:true}:{})});
  await captureNativeView();

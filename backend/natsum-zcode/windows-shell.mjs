@@ -5,6 +5,15 @@ import {win32} from 'node:path'
 import {tmpdir} from 'node:os'
 import {windowsShell} from '../natsum-dsh/windows-command.mjs'
 
+// The Windows CLI supports cmd or Git Bash as its transport. Select cmd via
+// the native preferences RPC so it never starts an MSYS login shell to build
+// a snapshot before the confined PowerShell command. Keep all other settings.
+export function zcodeWindowsPreferences(preferences,systemRoot=process.env.SystemRoot??process.env.SYSTEMROOT) {
+ if(!systemRoot||!win32.isAbsolute(systemRoot))throw Error('Windows system directory unavailable')
+ return {...preferences,integratedTerminalShell:{mode:'shell',dialect:'cmd',id:'natsum:windows',
+   label:'Windows PowerShell',path:win32.join(systemRoot,'System32','cmd.exe')}}
+}
+
 const cmdSuffix=/\r\nset "__zcode_status=%ERRORLEVEL%"\r\nif "%__zcode_status%"=="0" cd > "([^"\r\n]+)"\r\nexit \/b %__zcode_status%$/
 const bashSuffix=/\n__zcode_status=\$\?\nif \[ "\$__zcode_status" -eq 0 \]; then pwd -P > '([^\n]+)'; fi\nexit "\$__zcode_status"$/
 
