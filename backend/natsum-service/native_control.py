@@ -11,6 +11,7 @@ from pathlib import Path
 from host_platform import node_executable
 import signal
 import subprocess
+import tempfile
 import host_process
 import threading
 from uuid import uuid4
@@ -189,11 +190,22 @@ class ZCodeControl:
             if os.environ.get(key):
                 env[key] = os.environ[key]
         plugin_path = ROOT / 'backend/natsum-zcode/plugin-path.cjs'
-        self.process = host_process.spawn([node_executable(), '--require', str(plugin_path),
-                                         str(cli), 'app-server', '--cwd', workspace,
-                                         '--surface', 'desktop'], cwd=workspace, env=env,
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                        start_new_session=True)
+        # ZCode listens on <tmp>/znr-<uuid>.sock. macOS permits 103 bytes
+        # before the NUL. Measure bytes, including for non-ASCII TMPDIRs.
+        self._short_tmp = None
+        if not fs.WINDOWS and len(os.fsencode(env.get('TMPDIR', '/tmp'))) + len('/znr-.sock') + 36 > 103:
+            self._short_tmp = tempfile.TemporaryDirectory(prefix='natsum-zc-', dir='/tmp')
+            env['TMPDIR'] = self._short_tmp.name
+        try:
+            self.process = host_process.spawn([node_executable(), '--require', str(plugin_path),
+                                              str(cli), 'app-server', '--cwd', workspace,
+                                              '--surface', 'desktop'], cwd=workspace, env=env,
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                             start_new_session=True)
+        except BaseException:
+            if self._short_tmp:
+                self._short_tmp.cleanup()
+            raise
         self.reader = threading.Thread(target=self._read, name='natsum-zcode-management', daemon=True)
         self.reader.start()
 
@@ -405,3 +417,5 @@ class ZCodeControl:
         self.reader.join(timeout=2)
         self.process.stdin.close()
         self.process.stdout.close()
+        if self._short_tmp:
+            self._short_tmp.cleanup()

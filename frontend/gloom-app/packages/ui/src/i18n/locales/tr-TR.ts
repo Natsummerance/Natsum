@@ -229,7 +229,7 @@ const trTR: Record<string, string> = {
   "archives.noResults": "Eşleşen arşivlenmiş oturum yok",
   "projectManagement.nav": "Proje yönetimi",
   "projectManagement.intro":
-    "Bir projeyi kaldırdığınızda proje kenar çubuğundan ve proje seçiciden kaldırılır. Oturumları Son Kullanılanlar bölümünde ve arama sonuçlarında görünmeye devam eder. Diskte hiçbir şey değişmez.",
+    "Projeler kaldırıldığında oturumlar ve diskteki dosyalar varsayılan olarak korunur.",
   "projectManagement.manage": "Projeleri yönet…",
   "projectManagement.suggestion.title": "{count} proje kullanılmıyor gibi görünüyor",
   "projectManagement.suggestion.titleOne": "1 proje kullanılmıyor gibi görünüyor",
@@ -278,10 +278,8 @@ const trTR: Record<string, string> = {
   "projectManagement.removeSelectedOne": "1 projeyi kaldır",
   "projectManagement.confirm.title": "{count} proje kaldırılsın mı?",
   "projectManagement.confirm.titleOne": "1 proje kaldırılsın mı?",
-  "projectManagement.confirm.description":
-    "Projeler kenar çubuğundan ve proje seçiciden kaldırılacak. Oturumları ({sessions}) Son Kullanılanlar bölümünde ve arama sonuçlarında görünmeye devam edecek. Diskteki klasörler değişmeyecek.",
-  "projectManagement.confirm.descriptionOne":
-    "Proje kenar çubuğundan ve proje seçiciden kaldırılacak. Oturumları ({sessions}) Son Kullanılanlar bölümünde ve arama sonuçlarında görünmeye devam edecek. Diskteki klasör değişmeyecek.",
+  "projectManagement.confirm.description": "Oturumlar ({sessions}) ve diskteki klasörler korunur.",
+  "projectManagement.confirm.descriptionOne": "Oturumlar ({sessions}) ve diskteki klasör korunur.",
   "projectManagement.confirm.remoteNote":
     "Projeler yalnızca bu bilgisayardan kaldırılacak. Diğer istemciler bu projelere {device} üzerinden erişmeye devam edebilecek.",
   "projectManagement.confirm.remoteNoteOne":

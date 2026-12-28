@@ -81,6 +81,7 @@ export function ProjectRemovalDialog({
   const summary = shown ? summarizeProjectRemoval(shown) : null;
   const hasLocal = summary?.devices.some((device) => device.hostId === "local");
   const hasRemote = summary?.devices.some((device) => device.hostId !== "local");
+  const localOnly = hasLocal && !hasRemote;
   const localCount = shown?.filter(isProjectDataCandidate).length ?? 0;
   const totals = data && data !== "measuring" ? data : null;
   const confirmWord = msg("confirm.data.word");
@@ -103,10 +104,17 @@ export function ProjectRemovalDialog({
         {shown && summary ? (
           <>
             <AlertDialogHeader>
-              <AlertDialogTitle>
-                {deleting
-                  ? count("confirm.data.title", shown.length)
-                  : count("confirm.title", shown.length)}
+              <AlertDialogTitle
+                className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1"
+                data-testid={localOnly ? "project-management-confirm-device" : undefined}
+                data-host-id={localOnly ? "local" : undefined}
+              >
+                <span>
+                  {deleting
+                    ? count("confirm.data.title", shown.length)
+                    : count("confirm.title", shown.length)}
+                </span>
+                {localOnly ? <DeviceTag /> : null}
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {deleting && totals
@@ -117,35 +125,37 @@ export function ProjectRemovalDialog({
                     count("confirm.description", shown.length, { sessions: summary.sessions })}
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <div className="divide-y divide-border rounded-xl border border-border bg-surface px-3">
-              {summary.devices.map((device) => (
-                <div
-                  key={device.hostId}
-                  data-testid="project-management-confirm-device"
-                  data-host-id={device.hostId}
-                  className="flex min-w-0 flex-col gap-0.5 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 text-ui-base">
-                      {count("projectsCount", device.count)}
-                    </span>
-                    <DeviceTag host={device.host} label={device.label} />
+            {localOnly ? null : (
+              <div className="divide-y divide-border rounded-xl border border-border bg-surface px-3">
+                {summary.devices.map((device) => (
+                  <div
+                    key={device.hostId}
+                    data-testid="project-management-confirm-device"
+                    data-host-id={device.hostId}
+                    className="flex min-w-0 flex-col gap-0.5 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 text-ui-base">
+                        {count("projectsCount", device.count)}
+                      </span>
+                      <DeviceTag host={device.host} label={device.label} />
+                    </div>
+                    {device.hostId !== "local" ? (
+                      <span className="text-ui-sm text-foreground-subtle">
+                        {formatCountMessage(
+                          intl,
+                          "projectManagement.confirm.remoteNote",
+                          device.count,
+                          {
+                            device: device.label ?? device.hostId,
+                          },
+                        )}
+                      </span>
+                    ) : null}
                   </div>
-                  {device.hostId !== "local" ? (
-                    <span className="text-ui-sm text-foreground-subtle">
-                      {formatCountMessage(
-                        intl,
-                        "projectManagement.confirm.remoteNote",
-                        device.count,
-                        {
-                          device: device.label ?? device.hostId,
-                        },
-                      )}
-                    </span>
-                  ) : null}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
             {data ? (
               <label
                 data-testid="project-management-confirm-data"

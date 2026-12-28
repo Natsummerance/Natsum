@@ -235,7 +235,7 @@ const esES: Record<string, string> = {
   "archives.noResults": "No hay sesiones archivadas que coincidan",
   "projectManagement.nav": "Gestión de proyectos",
   "projectManagement.intro":
-    "Quitar un proyecto lo saca de la barra lateral y del selector de proyectos. Sus sesiones siguen en Recientes y en la búsqueda, y no se toca nada en el disco.",
+    "Al quitar proyectos, se conservan por defecto las sesiones y los archivos del disco.",
   "projectManagement.manage": "Gestionar proyectos…",
   "projectManagement.suggestion.title": "{count} proyectos parecen sin uso",
   "projectManagement.suggestion.titleOne": "1 proyecto parece sin uso",
@@ -285,9 +285,9 @@ const esES: Record<string, string> = {
   "projectManagement.confirm.title": "¿Quitar {count} proyectos?",
   "projectManagement.confirm.titleOne": "¿Quitar 1 proyecto?",
   "projectManagement.confirm.description":
-    "Se quitarán de la barra lateral y del selector de proyectos. Sus sesiones ({sessions}) seguirán en Recientes y en la búsqueda. No se tocan las carpetas del disco.",
+    "Se conservan las sesiones ({sessions}) y las carpetas del disco.",
   "projectManagement.confirm.descriptionOne":
-    "Se quitará de la barra lateral y del selector de proyectos. Sus sesiones ({sessions}) seguirán en Recientes y en la búsqueda. No se toca la carpeta del disco.",
+    "Se conservan las sesiones ({sessions}) y la carpeta del disco.",
   "projectManagement.confirm.remoteNote":
     "Solo se quitan de este equipo. Se mantienen en {device} para sus otros clientes.",
   "projectManagement.confirm.remoteNoteOne":

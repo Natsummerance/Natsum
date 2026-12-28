@@ -147,7 +147,7 @@ function connectRuntime(info: WorkspaceInfo, initial: Preferences, featureMethod
       } : Reflect.get(target, key),
     }),
   };
-  const connected = createNatsumFullServiceProxy(serviceBridge,local);
+  const connected = createNatsumFullServiceProxy(serviceBridge,local,runtime.windowControllerService.subscribe);
   const connectedPlatform:IPlatformService=withNatsumShareImportPlatform(createNatsumNativePlatform({...platform,
     openExternal:url=>{void localValue("gloom",{service:"platform",method:"openExternal",args:[url]}).catch(()=>{});},
     openInFileManager:path=>localValue("gloom",{service:"platform",method:"openInFileManager",args:[path]}),

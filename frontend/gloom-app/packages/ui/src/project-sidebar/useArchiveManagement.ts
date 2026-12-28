@@ -174,7 +174,7 @@ export function useArchiveManagement() {
                     msg("deleteDescription"),
                     section("willDelete", willDelete),
                     section("willKeep", [...retained, msg("keepShares"), msg("keepExternal")]),
-                    section("cannotDelete", blocked),
+                    ...(blocked.length ? [section("cannotDelete", blocked)] : []),
                   ].join("\n\n"),
                   confirmLabel: msg("deleteCount", { count: previews.size }),
                   confirmDisabled: previews.size === 0,

@@ -269,8 +269,7 @@ const enUS: Record<string, string> = {
   "archives.empty": "No archived sessions",
   "archives.noResults": "No matching archived sessions",
   "projectManagement.nav": "Project Management",
-  "projectManagement.intro":
-    "Removing a project takes it out of the sidebar and the project picker. Its sessions stay in Recent and search, and nothing on disk is touched.",
+  "projectManagement.intro": "Removing projects keeps sessions and files on disk by default.",
   "projectManagement.manage": "Manage projects…",
   "projectManagement.suggestion.title": "{count} projects look unused",
   "projectManagement.suggestion.titleOne": "1 project looks unused",
@@ -320,9 +319,9 @@ const enUS: Record<string, string> = {
   "projectManagement.confirm.title": "Remove {count} projects?",
   "projectManagement.confirm.titleOne": "Remove 1 project?",
   "projectManagement.confirm.description":
-    "They leave the sidebar and the project picker. Their sessions ({sessions}) stay in Recent and search. Folders on disk are not touched.",
+    "Your sessions ({sessions}) and folders on disk are kept.",
   "projectManagement.confirm.descriptionOne":
-    "It leaves the sidebar and the project picker. Its sessions ({sessions}) stay in Recent and search. The folder on disk is not touched.",
+    "Your sessions ({sessions}) and folder on disk are kept.",
   "projectManagement.confirm.remoteNote":
     "Removed from this computer only. They stay on {device} for its other clients.",
   "projectManagement.confirm.remoteNoteOne":

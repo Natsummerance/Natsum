@@ -81,8 +81,7 @@ const jaJP: Record<string, string> = {
   "archives.empty": "アーカイブ済みセッションはありません",
   "archives.noResults": "一致するアーカイブ済みセッションはありません",
   "projectManagement.nav": "プロジェクト管理",
-  "projectManagement.intro":
-    "プロジェクトを削除すると、サイドバーとプロジェクト選択から外れます。セッションは「最近」と検索に残り、ディスク上のファイルには一切影響しません。",
+  "projectManagement.intro": "プロジェクトを外しても、既定ではセッションとディスク上のファイルは保持されます。",
   "projectManagement.manage": "プロジェクトを管理…",
   "projectManagement.suggestion.title": "{count} 個のプロジェクトが未使用のようです",
   "projectManagement.suggestion.titleOne": "1 個のプロジェクトが未使用のようです",
@@ -132,9 +131,9 @@ const jaJP: Record<string, string> = {
   "projectManagement.confirm.title": "{count} 個のプロジェクトを削除しますか？",
   "projectManagement.confirm.titleOne": "1 個のプロジェクトを削除しますか？",
   "projectManagement.confirm.description":
-    "サイドバーとプロジェクト選択から外れます。セッション（{sessions}）は「最近」と検索に残ります。ディスク上のフォルダには影響しません。",
+    "セッション（{sessions} 件）とディスク上のフォルダは保持されます。",
   "projectManagement.confirm.descriptionOne":
-    "サイドバーとプロジェクト選択から外れます。セッション（{sessions}）は「最近」と検索に残ります。ディスク上のフォルダには影響しません。",
+    "セッション（{sessions} 件）とディスク上のフォルダは保持されます。",
   "projectManagement.confirm.remoteNote":
     "このコンピューターからのみ削除されます。{device}の他のクライアントでは引き続き利用できます。",
   "projectManagement.confirm.remoteNoteOne":

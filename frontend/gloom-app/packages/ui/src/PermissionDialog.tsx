@@ -1295,7 +1295,7 @@ export function PermissionDialog({
           </div>
 
           {responseError ? (
-            <p role="alert" className="shrink-0 text-ui-base text-destructive">
+            <p role="alert" className="max-h-[18dvh] shrink-0 overflow-y-auto px-1 text-ui-base break-words text-destructive">
               {responseError}
             </p>
           ) : null}

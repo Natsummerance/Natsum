@@ -229,7 +229,7 @@ const idID: Record<string, string> = {
   "archives.noResults": "Tidak ada sesi arsip yang cocok",
   "projectManagement.nav": "Manajemen Proyek",
   "projectManagement.intro":
-    "Mengeluarkan proyek akan menghilangkannya dari sidebar dan pemilih proyek. Sesinya tetap ada di Terbaru dan pencarian, dan tidak ada yang diubah di disk.",
+    "Saat proyek dihapus, sesi dan file di disk tetap tersimpan secara default.",
   "projectManagement.manage": "Kelola proyek…",
   "projectManagement.suggestion.title": "{count} proyek tampaknya tidak digunakan",
   "projectManagement.suggestion.titleOne": "1 proyek tampaknya tidak digunakan",
@@ -278,10 +278,9 @@ const idID: Record<string, string> = {
   "projectManagement.removeSelectedOne": "Keluarkan 1 proyek",
   "projectManagement.confirm.title": "Keluarkan {count} proyek?",
   "projectManagement.confirm.titleOne": "Keluarkan 1 proyek?",
-  "projectManagement.confirm.description":
-    "Proyek-proyek ini akan hilang dari sidebar dan pemilih proyek. Sesinya ({sessions}) tetap ada di Terbaru dan pencarian. Folder di disk tidak diubah.",
+  "projectManagement.confirm.description": "Sesi ({sessions}) dan folder di disk tetap tersimpan.",
   "projectManagement.confirm.descriptionOne":
-    "Proyek ini akan hilang dari sidebar dan pemilih proyek. Sesinya ({sessions}) tetap ada di Terbaru dan pencarian. Folder di disk tidak diubah.",
+    "Sesi ({sessions}) dan folder di disk tetap tersimpan.",
   "projectManagement.confirm.remoteNote":
     "Hanya dikeluarkan dari komputer ini. Proyek-proyek ini tetap ada di {device} untuk klien lainnya.",
   "projectManagement.confirm.remoteNoteOne":

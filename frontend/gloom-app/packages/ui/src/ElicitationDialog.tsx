@@ -34,6 +34,8 @@ export interface ElicitationDialogRequest extends GloomElicitationRequest {
 
 interface ElicitationDialogProps {
   request: ElicitationDialogRequest;
+  responding?: boolean;
+  responseError?: string;
   autoResolution?: InteractionAutoResolution;
   onRespond: (
     requestId: string,
@@ -363,6 +365,8 @@ export function ElicitationDialog(props: ElicitationDialogProps) {
 
 function ElicitationDialogContent({
   request,
+  responding,
+  responseError,
   autoResolution,
   onRespond,
   onFirstInteraction,
@@ -994,6 +998,7 @@ function ElicitationDialogContent({
         ref={cardRef}
         tabIndex={activeOptionIndex < 0 ? 0 : -1}
         data-elicitation-dialog-card="true"
+        aria-busy={responding}
         className="relative z-1 flex w-full max-h-[min(72dvh,42rem)] flex-col overflow-hidden rounded-2xl border border-border bg-popover shadow-xs outline-none"
         onMouseEnter={() => reportFirstInteraction("panelHover")}
         onKeyDown={handleCardKeyDown}
@@ -1167,6 +1172,11 @@ function ElicitationDialogContent({
             </div>
           ) : null}
 
+          {responseError ? (
+            <p role="alert" className="max-h-[18dvh] shrink-0 overflow-y-auto px-1 text-ui-base break-words text-destructive">
+              {responseError}
+            </p>
+          ) : null}
           <div
             data-elicitation-dialog-footer="true"
             className={cn(
@@ -1174,7 +1184,7 @@ function ElicitationDialogContent({
               !isDialogExpanded ? "max-md:hidden" : undefined,
             )}
           >
-            <Button type="button" size="lg" variant="outline" onClick={dismiss}>
+            <Button type="button" size="lg" variant="outline" disabled={responding} onClick={dismiss}>
               {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
             </Button>
             <ControlHintTooltip title={keyboardHint} align="end">
@@ -1183,7 +1193,7 @@ function ElicitationDialogContent({
                 size="lg"
                 aria-description={keyboardHint}
                 onClick={questions.length === 0 ? submit : continueOrSubmit}
-                disabled={!!currentQuestion?.approvalValue && !getQuestionAnswers(currentQuestion, drafts).length}
+                disabled={responding || (!!currentQuestion?.approvalValue && !getQuestionAnswers(currentQuestion, drafts).length)}
                 className="bg-brand text-foreground-inverse hover:bg-brand/80"
               >
                 {intl.formatMessage({ id: primaryActionMessageId })}

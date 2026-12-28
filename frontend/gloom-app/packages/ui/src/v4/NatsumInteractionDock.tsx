@@ -6,7 +6,6 @@ import { natsumToolInput } from "./toolCallRowAdapter.js";
 import type { GloomPermissionOption, GloomPermissionRequest } from "@gloom/shared";
 import { ElicitationDialog, type ElicitationDialogRequest } from "@/ElicitationDialog.js";
 import { PermissionDialog } from "@/PermissionDialog.js";
-import { toast } from "@/components/ui/toast.js";
 import type {
   LocalApprovalRequest,
   LocalConversation,
@@ -146,6 +145,17 @@ function acpPermissionRequest(item: LocalQuestionRequest, sessionId: string): Gl
   };
 }
 
+// The browser cannot tell whether the server received a lost reply. Keep
+// the error on this request until retry or an authoritative snapshot settles it.
+function responseMessage(error: unknown) {
+  const message = error instanceof Error ? error.message.trim() : "";
+  if (!message || (error instanceof Error && error.name === "TimeoutError") ||
+      /^(?:failed to fetch|load failed|networkerror when attempting to fetch resource\.?|network request failed)$/i.test(message)) {
+    return "未确认提交，请重试";
+  }
+  return message;
+}
+
 function NatsumApprovalDock({
   item,
   controller,
@@ -175,7 +185,7 @@ function NatsumApprovalDock({
         setResponding(true);
         setResponseError(undefined);
         void answer.catch((error: unknown) => {
-          setResponseError(error instanceof Error ? error.message : "未确认本次操作");
+          setResponseError(responseMessage(error));
           setResponding(false);
         });
       }}
@@ -193,19 +203,21 @@ function NatsumQuestionDock({
   sessionId: string;
 }) {
   const [responding, setResponding] = useState(false);
+  const [responseError, setResponseError] = useState<string | undefined>();
   const request = natsumQuestionRequest(item, sessionId);
   return (
     <ElicitationDialog
       request={request}
+      responding={responding}
+      responseError={responseError}
       onRespond={(_requestId, action, content) => {
         if (responding || !controller.respondQuestion) return;
         setResponding(true);
-        const failure = "未能提交回答";
+        setResponseError(undefined);
         const settle = (run: Promise<void>) =>
           run
             .catch((error: unknown) => {
-              // 应答失败时提问仍在投影中，卡片保留；错误用 toast 表达，用户可直接重试。
-              toast(error instanceof Error ? error.message : failure);
+              setResponseError(responseMessage(error));
               setResponding(false);
             });
         if (action !== "accept") {
@@ -215,7 +227,7 @@ function NatsumQuestionDock({
         const answers = elicitationAnswers(item, content);
         if (!answers) {
           setResponding(false);
-          toast("请回答每个问题后再提交");
+          setResponseError("请回答每个问题后再提交");
           return;
         }
         void settle(controller.respondQuestion(item.requestId, item.id, answers));

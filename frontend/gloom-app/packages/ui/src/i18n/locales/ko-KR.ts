@@ -81,8 +81,7 @@ const koKR: Record<string, string> = {
   "archives.empty": "보관된 세션이 없습니다",
   "archives.noResults": "일치하는 보관된 세션이 없습니다",
   "projectManagement.nav": "프로젝트 관리",
-  "projectManagement.intro":
-    "프로젝트를 제거하면 사이드바와 프로젝트 선택기에서 사라집니다. 세션은 최근 항목과 검색에 그대로 남으며, 디스크의 파일은 변경되지 않습니다.",
+  "projectManagement.intro": "프로젝트를 제거해도 기본적으로 세션과 디스크의 파일은 유지됩니다.",
   "projectManagement.manage": "프로젝트 관리…",
   "projectManagement.suggestion.title": "프로젝트 {count}개가 사용되지 않는 것 같습니다",
   "projectManagement.suggestion.titleOne": "프로젝트 1개가 사용되지 않는 것 같습니다",
@@ -131,10 +130,9 @@ const koKR: Record<string, string> = {
   "projectManagement.removeSelectedOne": "프로젝트 1개 제거",
   "projectManagement.confirm.title": "프로젝트 {count}개를 제거하시겠습니까?",
   "projectManagement.confirm.titleOne": "프로젝트 1개를 제거하시겠습니까?",
-  "projectManagement.confirm.description":
-    "사이드바와 프로젝트 선택기에서 사라집니다. 세션({sessions})은 최근 항목과 검색에 그대로 남습니다. 디스크의 폴더는 변경되지 않습니다.",
+  "projectManagement.confirm.description": "세션 {sessions}개와 디스크의 폴더는 그대로 유지됩니다.",
   "projectManagement.confirm.descriptionOne":
-    "사이드바와 프로젝트 선택기에서 사라집니다. 세션({sessions})은 최근 항목과 검색에 그대로 남습니다. 디스크의 폴더는 변경되지 않습니다.",
+    "세션 {sessions}개와 디스크의 폴더는 그대로 유지됩니다.",
   "projectManagement.confirm.remoteNote":
     "이 컴퓨터에서만 제거됩니다. {device}의 다른 클라이언트에서는 그대로 유지됩니다.",
   "projectManagement.confirm.remoteNoteOne":

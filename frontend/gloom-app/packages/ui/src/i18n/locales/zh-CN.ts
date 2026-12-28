@@ -246,8 +246,7 @@ const zhCN: Record<string, string> = {
   "archives.empty": "暂无已归档会话",
   "archives.noResults": "没有匹配的归档会话",
   "projectManagement.nav": "项目管理",
-  "projectManagement.intro":
-    "移除项目只会把它从侧栏和项目选择器中拿掉。会话仍保留在最近和搜索中，磁盘上的文件不受影响。",
+  "projectManagement.intro": "移除项目时默认保留会话和磁盘上的文件。",
   "projectManagement.manage": "管理项目…",
   "projectManagement.suggestion.title": "{count} 个项目疑似不再使用",
   "projectManagement.suggestion.titleOne": "1 个项目疑似不再使用",
@@ -296,10 +295,8 @@ const zhCN: Record<string, string> = {
   "projectManagement.removeSelectedOne": "移除 1 个项目",
   "projectManagement.confirm.title": "移除 {count} 个项目？",
   "projectManagement.confirm.titleOne": "移除 1 个项目？",
-  "projectManagement.confirm.description":
-    "它们会从侧栏和项目选择器中移除，其中的会话（{sessions} 个）仍保留在最近和搜索中，磁盘上的文件夹不受影响。",
-  "projectManagement.confirm.descriptionOne":
-    "它会从侧栏和项目选择器中移除，其中的会话（{sessions} 个）仍保留在最近和搜索中，磁盘上的文件夹不受影响。",
+  "projectManagement.confirm.description": "移除后仍保留 {sessions} 个会话和磁盘上的文件夹。",
+  "projectManagement.confirm.descriptionOne": "移除后仍保留 {sessions} 个会话和磁盘上的文件夹。",
   "projectManagement.confirm.remoteNote": "只从本机移除，{device} 上的项目及其他客户端不受影响。",
   "projectManagement.confirm.remoteNoteOne":
     "只从本机移除，{device} 上的项目及其他客户端不受影响。",
@@ -320,9 +317,9 @@ const zhCN: Record<string, string> = {
   "projectManagement.confirm.data.title": "移除 {count} 个项目并删除其数据？",
   "projectManagement.confirm.data.titleOne": "移除 1 个项目并删除其数据？",
   "projectManagement.confirm.data.description":
-    "它们会离开侧栏和项目选择器。这 {count} 个本机项目的 {sessions}会连同文件一起删除。磁盘上的文件夹不受影响。",
+    "将删除这 {count} 个本机项目的 {sessions}及其会话文件。磁盘上的项目文件夹不受影响。",
   "projectManagement.confirm.data.descriptionOne":
-    "它们会离开侧栏和项目选择器。这个本机项目的 {sessions}会连同文件一起删除。磁盘上的文件夹不受影响。",
+    "将删除这个本机项目的 {sessions}及其会话文件。磁盘上的项目文件夹不受影响。",
   "projectManagement.confirm.data.noRestore": "这 {count} 个本机项目之后无法恢复。",
   "projectManagement.confirm.data.noRestoreOne": "这个本机项目之后无法恢复。",
   "projectManagement.confirm.data.type": "输入 {word} 以确认",

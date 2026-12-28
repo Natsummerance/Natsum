@@ -231,7 +231,7 @@ const ptBR: Record<string, string> = {
   "archives.noResults": "Nenhuma sessão arquivada correspondente",
   "projectManagement.nav": "Gerenciamento de projetos",
   "projectManagement.intro":
-    "Remover um projeto o tira da barra lateral e do seletor de projetos. As sessões dele continuam em Recentes e na pesquisa, e nada no disco é alterado.",
+    "Ao remover projetos, as sessões e os arquivos no disco são mantidos por padrão.",
   "projectManagement.manage": "Gerenciar projetos…",
   "projectManagement.suggestion.title": "{count} projetos parecem não estar em uso",
   "projectManagement.suggestion.titleOne": "1 projeto parece não estar em uso",
@@ -281,9 +281,9 @@ const ptBR: Record<string, string> = {
   "projectManagement.confirm.title": "Remover {count} projetos?",
   "projectManagement.confirm.titleOne": "Remover 1 projeto?",
   "projectManagement.confirm.description":
-    "Eles saem da barra lateral e do seletor de projetos. As sessões deles ({sessions}) continuam em Recentes e na pesquisa. As pastas no disco não são alteradas.",
+    "As sessões ({sessions}) e as pastas no disco serão mantidas.",
   "projectManagement.confirm.descriptionOne":
-    "Ele sai da barra lateral e do seletor de projetos. As sessões dele ({sessions}) continuam em Recentes e na pesquisa. A pasta no disco não é alterada.",
+    "As sessões ({sessions}) e a pasta no disco serão mantidas.",
   "projectManagement.confirm.remoteNote":
     "Removidos apenas deste computador. Eles continuam em {device} para os outros clientes.",
   "projectManagement.confirm.remoteNoteOne":

@@ -212,7 +212,7 @@ describe("项目管理", () => {
     await expect($("h2=项目管理")).toBeDisplayed();
     await expect($('[data-testid="settings-section-nav-projects"]')).toHaveText("项目管理");
     const main = $('main:has([data-testid="project-management"])');
-    expect(await main.getText()).toContain("会话仍保留在最近和搜索中");
+    expect(await main.getText()).toContain("默认保留会话和磁盘上的文件");
     // 设置导航入口位于归档管理之前。
     const nav = await browser.execute(() =>
       [...document.querySelectorAll('[data-testid^="settings-section-nav-"]')].map(
@@ -308,6 +308,10 @@ describe("项目管理", () => {
     const devices = await dialog.$$('[data-testid="project-management-confirm-device"]');
     expect(devices).toHaveLength(1);
     await expect(devices[0]!).toHaveText(expect.stringContaining("3 个项目"));
+    await expect(devices[0]!).toHaveText(expect.stringContaining("此电脑"));
+    await expect(dialog).toHaveText(expect.stringContaining("磁盘上的文件夹"));
+    await expect(dialog).toHaveText(expect.stringContaining("已移除的项目"));
+    expect(await dialog.getText()).not.toContain("最近和搜索");
     await browser.saveScreenshot(join(process.env.GLOOM_E2E_ARTIFACT_DIR!, "PJM03-confirm.png"));
     await dialog.$('[data-testid="project-management-confirm-remove"]').click();
     await dialog.waitForExist({ reverse: true });

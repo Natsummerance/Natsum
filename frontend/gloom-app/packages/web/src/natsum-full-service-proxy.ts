@@ -4,7 +4,8 @@ import {natsumServiceSlots} from "./natsum-service-slots.js";
 type Services=Parameters<typeof Root>[0]["services"];
 
 /** Transport coverage only: unavailable owners must return their actual integration error. */
-export function createNatsumFullServiceProxy(bridge:NatsumServiceBridge,overrides:Partial<Services>):Services {
+export function createNatsumFullServiceProxy(bridge:NatsumServiceBridge,overrides:Partial<Services>,
+    subscribeHistory?:(listener:()=>void)=>()=>void):Services {
   let directory:Services["windowProjectDirectory"];
   const cache=new Map<string,object>();
   const retired=(key:PropertyKey)=>key==="highspeedCardService"||key==="marketingTouchService";
@@ -31,9 +32,29 @@ export function createNatsumFullServiceProxy(bridge:NatsumServiceBridge,override
         cache.set(key,target);return target;
       }
       // 原 Directory 是三个独立 owner 的聚合，不能误当一个 RPC service。
-      return directory??=(Object.freeze({projectService:overrides.windowProjectDirectory?.projectService??slot("projectService"),
+      if(directory)return directory;
+      type Changes=NonNullable<Services["windowProjectDirectory"]>["changesService"];
+      const changes=overrides.windowProjectDirectory?.changesService??bridge.service<Changes>("windowProjectChanges");
+      // 原生侧栏存在窗口目录时不再订阅 state:projects。仅依赖远端事件可能漏掉稍后提交的
+      // 历史标题，故把本窗口已有的缓存更新也接到同一只读通知，保留原生目录订阅。
+      const changesService:Changes=subscribeHistory?{
+        getCapabilities:()=>changes.getCapabilities(),
+        onDidChange(listener){
+          let disposed=false;
+          const notify=()=>{if(!disposed)listener();};
+          const native=changes.onDidChange(notify);
+          const unsubscribe=subscribeHistory(notify);
+          return {dispose(){
+            if(disposed)return;
+            disposed=true;
+            unsubscribe();
+            native.dispose();
+          }};
+        },
+      }:changes;
+      return directory=Object.freeze({projectService:overrides.windowProjectDirectory?.projectService??slot("projectService"),
         remoteProjectService:overrides.windowProjectDirectory?.remoteProjectService??slot("remoteProjectService"),
-        changesService:overrides.windowProjectDirectory?.changesService??bridge.service("windowProjectChanges")})) as NonNullable<Services["windowProjectDirectory"]>;
+        changesService}) as NonNullable<Services["windowProjectDirectory"]>;
   };
   return new Proxy(overrides,{
     get(target,key){

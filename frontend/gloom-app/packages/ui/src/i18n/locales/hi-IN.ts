@@ -222,7 +222,7 @@ const hiIN: Record<string, string> = {
   "archives.noResults": "आर्काइव में कोई मेल खाता सेशन नहीं मिला",
   "projectManagement.nav": "प्रोजेक्ट प्रबंधन",
   "projectManagement.intro":
-    "प्रोजेक्ट हटाने पर वह साइडबार और प्रोजेक्ट चुनने की सूची से हट जाता है। उसके सेशन ‘हाल के’ और खोज में मिलते रहेंगे। डिस्क पर कुछ भी नहीं बदलेगा।",
+    "प्रोजेक्ट हटाने पर डिफ़ॉल्ट रूप से सेशन और डिस्क की फ़ाइलें सुरक्षित रहती हैं।",
   "projectManagement.manage": "प्रोजेक्ट प्रबंधित करें…",
   "projectManagement.suggestion.title": "लगता है कि {count} प्रोजेक्ट इस्तेमाल में नहीं हैं",
   "projectManagement.suggestion.titleOne": "लगता है कि 1 प्रोजेक्ट इस्तेमाल में नहीं है",
@@ -271,10 +271,8 @@ const hiIN: Record<string, string> = {
   "projectManagement.removeSelectedOne": "1 प्रोजेक्ट हटाएँ",
   "projectManagement.confirm.title": "{count} प्रोजेक्ट हटाएँ?",
   "projectManagement.confirm.titleOne": "1 प्रोजेक्ट हटाएँ?",
-  "projectManagement.confirm.description":
-    "ये प्रोजेक्ट साइडबार और प्रोजेक्ट चुनने की सूची से हट जाएँगे। इनके सेशन ({sessions}) ‘हाल के’ और खोज में मिलते रहेंगे। डिस्क पर मौजूद फ़ोल्डर नहीं बदलेंगे।",
-  "projectManagement.confirm.descriptionOne":
-    "यह प्रोजेक्ट साइडबार और प्रोजेक्ट चुनने की सूची से हट जाएगा। इसके सेशन ({sessions}) ‘हाल के’ और खोज में मिलते रहेंगे। डिस्क पर मौजूद फ़ोल्डर नहीं बदलेगा।",
+  "projectManagement.confirm.description": "सेशन ({sessions}) और डिस्क पर मौजूद फ़ोल्डर सुरक्षित रहेंगे।",
+  "projectManagement.confirm.descriptionOne": "सेशन ({sessions}) और डिस्क पर मौजूद फ़ोल्डर सुरक्षित रहेंगे।",
   "projectManagement.confirm.remoteNote":
     "ये प्रोजेक्ट सिर्फ़ इस कंप्यूटर से हटेंगे। दूसरे क्लाइंट के लिए ये {device} पर उपलब्ध रहेंगे।",
   "projectManagement.confirm.remoteNoteOne":

@@ -66,6 +66,26 @@ class GithubSkills(unittest.TestCase):
             self.assertNotIn(OWN.id, [row['id'] for row in act('overview')['marketplaces']])
             self.assertFalse((self.data / 'github-skill-sources').exists())
 
+    @unittest.skipIf(os.name == 'nt', 'Windows uses named pipes')
+    def test_management_connection_with_long_temp_path(self):
+        path = self.data / ('测试目录' * 12)
+        path.mkdir()
+        with patch.dict(os.environ, TMPDIR=str(path)):
+            control = ZCodeControl(self.data, self.workspace, lambda frame: None)
+            try:
+                folder = Path(control._short_tmp.name)
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+                result = control.request('plugins/overview', {
+                    'workspace': {'workspacePath': self.workspace, 'workspaceKey': self.workspace},
+                    'configScope': 'user',
+                })
+                self.assertIn('marketplaces', result)
+                self.assertEqual(os.environ['TMPDIR'], str(path))
+            finally:
+                control.close()
+            self.assertFalse(folder.exists())
+            self.assertTrue(path.is_dir())
+
     def test_official_source_uses_bundled_git_without_changing_other_sources(self):
         adapter = catalog.GithubSkills(self.data)
         path = self.data / 'kernel-homes/zcode/plugins/known_marketplaces.json'

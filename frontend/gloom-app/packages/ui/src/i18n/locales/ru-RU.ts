@@ -83,7 +83,7 @@ const ruRU: Record<string, string> = {
   "archives.noResults": "Подходящих архивных сеансов нет",
   "projectManagement.nav": "Управление проектами",
   "projectManagement.intro":
-    "Убранный проект исчезает с боковой панели и из выбора проектов. Его сеансы остаются в «Недавних» и в поиске, файлы на диске не затрагиваются.",
+    "При удалении проектов по умолчанию сохраняются сеансы и файлы на диске.",
   "projectManagement.manage": "Управление проектами…",
   "projectManagement.suggestion.title": "Похоже, не используются проекты: {count}",
   "projectManagement.suggestion.titleOne": "Похоже, 1 проект не используется",
@@ -132,10 +132,8 @@ const ruRU: Record<string, string> = {
   "projectManagement.removeSelectedOne": "Убрать 1 проект",
   "projectManagement.confirm.title": "Убрать проекты ({count})?",
   "projectManagement.confirm.titleOne": "Убрать 1 проект?",
-  "projectManagement.confirm.description":
-    "Они исчезнут с боковой панели и из выбора проектов. Их сеансы ({sessions}) останутся в «Недавних» и в поиске. Папки на диске не затрагиваются.",
-  "projectManagement.confirm.descriptionOne":
-    "Он исчезнет с боковой панели и из выбора проектов. Его сеансы ({sessions}) останутся в «Недавних» и в поиске. Папка на диске не затрагивается.",
+  "projectManagement.confirm.description": "Сеансы ({sessions}) и папки на диске сохранятся.",
+  "projectManagement.confirm.descriptionOne": "Сеансы ({sessions}) и папка на диске сохранятся.",
   "projectManagement.confirm.remoteNote":
     "Убираются только с этого компьютера. На {device} они остаются для других клиентов.",
   "projectManagement.confirm.remoteNoteOne":
