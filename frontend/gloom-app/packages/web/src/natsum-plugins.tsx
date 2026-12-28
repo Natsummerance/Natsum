@@ -58,7 +58,7 @@ export function WorkspaceTerminal({runtime}: {runtime: Runtime}) {
   }
   return <section aria-label="工作区只读终端" data-testid="natsum-workspace-terminal"
     className="natsum-dumps-theme flex min-h-0 h-full flex-col gap-2">
-    <p className="text-ui-sm text-muted-foreground">终端可读取当前工作区。关闭终端面板会结束该终端。</p>
+    <p className="sr-only">关闭面板会结束此终端。</p>
     <MountedPlugins runtime={runtime} ids="ui-sidebar-terminal"/>
     <div className="min-h-0 flex-1 overflow-auto"><DumpsTerminal key={runtime.info.root} call={terminalCall}/></div>
   </section>;

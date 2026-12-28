@@ -9,7 +9,8 @@ import {
 } from "react";
 import type { GloomElicitationQuestion, GloomElicitationRequest } from "@gloom/shared";
 import type { InteractionAutoResolution } from "@gloom/shared/gloom-protocol-v4";
-import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from "lucide-react";
+import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { MessageResponse } from "@/components/ai-elements/message.js";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
@@ -946,12 +947,17 @@ function ElicitationDialogContent({
     questions.length === 0 || questionIndex >= questions.length - 1
       ? "chat.elicitation.submit"
       : "chat.elicitation.continue";
-  const titleHeader = isPlanApproval
-    ? intl.formatMessage({ id: "chat.permission.title" })
-    : currentQuestion?.header;
   const titleQuestion = isPlanApproval
     ? intl.formatMessage({ id: "chat.permission.switchMode.placeholder" })
     : (currentQuestion?.question ?? intl.formatMessage({ id: "chat.elicitation.title" }));
+  // 旧请求会将同一条消息同时放入标题和问题。计划审批已有独立的操作标题。
+  const titleHeader =
+    isPlanApproval || currentQuestion?.header?.trim() === titleQuestion.trim()
+      ? undefined
+      : currentQuestion?.header;
+  const pageLabel =
+    questions.length > 1 ? `${Math.min(questionIndex + 1, questions.length)} / ${questions.length}` : null;
+  const keyboardHint = intl.formatMessage({ id: "chat.elicitation.keyboardHint" });
   const shouldOfferQuestionCollapse = titleQuestion.length > 80 || titleQuestion.includes("\n");
   const questionCollapseLabel = intl.formatMessage({
     id: isQuestionExpanded
@@ -1061,39 +1067,33 @@ function ElicitationDialogContent({
                     <ChevronUp className="size-3" />
                   )}
                 </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  disabled={!canGoPreviousPage}
-                  title={intl.formatMessage({
-                    id: "chat.elicitation.previousQuestion",
-                  })}
-                  aria-label={intl.formatMessage({
-                    id: "chat.elicitation.previousQuestion",
-                  })}
-                  onClick={goPreviousPage}
-                >
-                  <ChevronLeft className="size-3" />
-                </Button>
-                <span className="min-w-10 text-center">
-                  {`${Math.min(questionIndex + 1, Math.max(questions.length, 1))} / ${Math.max(questions.length, 1)}`}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  disabled={!canGoNextPage}
-                  title={intl.formatMessage({
-                    id: "chat.elicitation.nextQuestion",
-                  })}
-                  aria-label={intl.formatMessage({
-                    id: "chat.elicitation.nextQuestion",
-                  })}
-                  onClick={goNextPage}
-                >
-                  <ChevronRight className="size-3" />
-                </Button>
+                {pageLabel ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={!canGoPreviousPage}
+                      title={intl.formatMessage({ id: "chat.elicitation.previousQuestion" })}
+                      aria-label={intl.formatMessage({ id: "chat.elicitation.previousQuestion" })}
+                      onClick={goPreviousPage}
+                    >
+                      <ChevronLeft className="size-3" />
+                    </Button>
+                    <span className="min-w-10 text-center tabular-nums">{pageLabel}</span>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={!canGoNextPage}
+                      title={intl.formatMessage({ id: "chat.elicitation.nextQuestion" })}
+                      aria-label={intl.formatMessage({ id: "chat.elicitation.nextQuestion" })}
+                      onClick={goNextPage}
+                    >
+                      <ChevronRight className="size-3" />
+                    </Button>
+                  </>
+                ) : null}
               </div>
             </div>
 
@@ -1113,6 +1113,7 @@ function ElicitationDialogContent({
                 <div
                   role={currentQuestion.multiSelect ? "group" : "listbox"}
                   aria-label={titleQuestion}
+                  aria-description={keyboardHint}
                   className="space-y-1"
                 >
                   {currentQuestion.options.map((option, index) =>
@@ -1147,9 +1148,11 @@ function ElicitationDialogContent({
                 <span className="min-w-0 flex-1 truncate">{titleQuestion}</span>
               </button>
               {countdownButton}
-              <span className="shrink-0 text-ui-base font-medium text-foreground-subtlest">
-                {`${Math.min(questionIndex + 1, Math.max(questions.length, 1))} / ${Math.max(questions.length, 1)}`}
-              </span>
+              {pageLabel ? (
+                <span className="shrink-0 text-ui-base font-medium text-foreground-subtlest tabular-nums">
+                  {pageLabel}
+                </span>
+              ) : null}
               <Button
                 type="button"
                 size="icon-xs"
@@ -1167,30 +1170,25 @@ function ElicitationDialogContent({
           <div
             data-elicitation-dialog-footer="true"
             className={cn(
-              "flex shrink-0 items-center justify-between gap-2 px-1 max-sm:flex-wrap",
+              "flex shrink-0 flex-wrap items-center justify-end gap-2 px-1",
               !isDialogExpanded ? "max-md:hidden" : undefined,
             )}
           >
-            <p className="flex min-w-0 flex-1 items-center gap-2 text-ui-base text-foreground-subtle max-sm:basis-full">
-              <Info className="size-4 shrink-0 text-foreground" />
-              <span className="min-w-0">
-                {intl.formatMessage({ id: "chat.elicitation.keyboardHint" })}
-              </span>
-            </p>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button type="button" size="lg" variant="outline" onClick={dismiss}>
-                {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
-              </Button>
+            <Button type="button" size="lg" variant="outline" onClick={dismiss}>
+              {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
+            </Button>
+            <ControlHintTooltip title={keyboardHint} align="end">
               <Button
                 type="button"
                 size="lg"
+                aria-description={keyboardHint}
                 onClick={questions.length === 0 ? submit : continueOrSubmit}
                 disabled={!!currentQuestion?.approvalValue && !getQuestionAnswers(currentQuestion, drafts).length}
                 className="bg-brand text-foreground-inverse hover:bg-brand/80"
               >
                 {intl.formatMessage({ id: primaryActionMessageId })}
               </Button>
-            </div>
+            </ControlHintTooltip>
           </div>
         </div>
       </div>

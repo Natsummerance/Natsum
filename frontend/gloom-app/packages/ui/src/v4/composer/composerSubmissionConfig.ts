@@ -33,6 +33,8 @@ export function createComposerSubmissionConfig(
       ?.models.find((candidate) => candidate.modelId === selection.modelId);
   if (!mode.success || !selection || !model || !validateModelSelectionOptions(model, selection).ok)
     return null;
+  // 已加载的无档位模型会通过目录校验，但没有 options，切换到它时不能强制读档位。
+  const reasoningLevel = selection.options?.reasoningLevel;
   // 不读取 Session 或显示别名；复制所有选择叶子，防止 await 后用户切模改变本次请求。
   return Object.freeze({
     mode: mode.data === "plan" ? "build" : mode.data,
@@ -40,7 +42,7 @@ export function createComposerSubmissionConfig(
     modelSelection: Object.freeze({
       providerId: selection.providerId,
       modelId: selection.modelId,
-      options: Object.freeze({ reasoningLevel: selection.options!.reasoningLevel! }),
+      ...(reasoningLevel !== undefined ? { options: Object.freeze({ reasoningLevel }) } : {}),
     }),
   });
 }

@@ -5539,10 +5539,13 @@ export function SessionPane({
               modelId: model,
             })
           : undefined;
-      if (!selection?.options?.reasoningLevel) {
+      // completeNewModelSelection 已区分目录缺失和无档位模型。后者仍须等待原生切模回执，
+      // V4 的 thought 用空串表示无档位，确认草稿时则保持未设置，避免沿用旧模型的档位。
+      if (!selection) {
         toast(intl.formatMessage({ id: "chat.toolbar.connection.switchFailed" }));
         return;
       }
+      const selectedReasoning = selection.options?.reasoningLevel;
       // Bug 原因：面板共用 pending 会阻塞 B；按会话和请求归属，返回 A 仍保留门禁。
       const flight = Symbol();
       modelSelectionFlightsRef.current.set(modelSelectionOwnerKey, flight);
@@ -5556,7 +5559,7 @@ export function SessionPane({
             {
               provider: selection.providerId,
               model: selection.modelId,
-              thought: selection.options!.reasoningLevel,
+              thought: selectedReasoning ?? "",
             },
             { targetSessionId },
           ),
@@ -5567,14 +5570,14 @@ export function SessionPane({
           targetSessionId,
           status: ack.status,
           currentOwner: modelSelectionOwnerRef.current.key === modelSelectionOwnerKey,
-          thought: selection.options.reasoningLevel,
+          thought: selectedReasoning,
         });
         if (modelSelectionOwnerRef.current.key !== modelSelectionOwnerKey) return;
         // 返回原会话后使用当前草稿入口；旧闭包绑定的页面 scope 已失效。
         modelSelectionOwnerRef.current.confirm(
           selection.providerId,
           selection.modelId,
-          selection.options.reasoningLevel,
+          selectedReasoning,
         );
         showModelChangeNotice(sourceModel, {
           provider: selection.providerId,

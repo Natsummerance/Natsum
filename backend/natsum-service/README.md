@@ -94,6 +94,20 @@ python3 backend/natsum-service/service.py \
 
 开发模式若需要 Vite，在文件服务启动时使用 `--origin http://127.0.0.1:5188`，然后在 `packages/web` 以 `NATSUM_FILES_PORT=服务实际端口 ../../node_modules/.bin/vite --config vite.natsum.config.ts` 启动。开发入口转发前独立检查请求的 Origin、Host、方法和允许路径，转发至固定的 127.0.0.1；没有设置端口时保持断线状态，不配置旧服务代理。该开发代理不用于生产托管。
 
+## 本机 MCP 配置
+
+在工作区的 `.natsum/mcp.json` 中配置已审核的服务，或启动时用 `--mcp-config` 指定文件。保存后在「本机 MCP 服务」中刷新并启用。HTTP 仅使用本机回环地址。例如，服务监听 8765 端口时可使用以下配置。
+
+```json
+{
+  "mcpServers": {
+    "local": { "type": "http", "url": "http://127.0.0.1:8765/mcp", "timeoutMs": 30000 }
+  }
+}
+```
+
+使用 stdio 时，把 `type` 改为 `stdio`，移除 `url`，填写可执行文件绝对路径 `command` 和参数数组 `args`。`tools` 数组可限定原始工具名。参数不应包含密钥。启用前核对命令和参数。展开 SHA-256 可检查正在授权的配置摘要。
+
 ## 只使用临时目录的集成测试
 
 ```sh

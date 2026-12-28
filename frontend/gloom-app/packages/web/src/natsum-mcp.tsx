@@ -53,7 +53,7 @@ function ToolList({ item, busy, refresh }: { item: Server; busy: boolean; refres
       actions={<Button variant="ghost" size="sm" disabled={busy}
         data-testid={"natsum-mcp-refresh-" + item.id} onClick={refresh}>刷新工具</Button>}/>
     <SettingsGroupCard>
-      {item.tools.length === 0 && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">此服务未公开可用于对话的工具。</p>}
+      {item.tools.length === 0 && <p className="px-4 py-3 text-ui-sm text-foreground-subtle">暂无可用工具</p>}
       {item.tools.map(tool => <details key={tool.name} className="border-t border-border px-4 py-3 first:border-t-0" data-mcp-tool={tool.name}>
         <summary className="cursor-pointer break-words text-ui-base font-medium text-foreground">{tool.originalName}</summary>
         <div className="mt-2 space-y-2 text-ui-sm text-foreground-subtle">
@@ -142,14 +142,11 @@ export function NatsumMcpSettings() {
       {snapshot && <div inert={Boolean(pending)}>
         {window.__NATSUM_POCKET__===true&&!rows.length?<p className="text-ui-sm text-foreground-subtle">请在桌面端添加 MCP 服务。</p>:
         <McpServerList servers={rows} onCreate={()=>void openConfig()} onEdit={s => setReview(lookup(s.id))}
-          onToggle={toggle} emptyTitle="暂无服务" emptyDescription="在本机配置中添加服务，保存后返回即可刷新。"/>}
+          onToggle={toggle} emptyTitle="暂无服务" emptyDescription=""/>}
       </div>}
     </div>
     {web && <section className="space-y-2" data-testid="natsum-web-directory">
       <SettingsResourceGroupHeader title="网页工具" count={new Set([...web.search,...web.fetch].map(p=>p.id)).size}/>
-      {snapshot?.nativeWeb?.installed&&<p className="text-ui-sm leading-5 text-foreground-subtle" data-testid="natsum-native-web-status">
-        {snapshot.nativeWeb.actors.some(actor=>actor.connected)?"内置 Pi 网页工具已连接。":"内置 Pi 网页工具已安装，按需可用，使用时自动连接。"}
-      </p>}
       <SettingsGroupCard>
         <SettingsRow label="搜索网页" control={web.search.map(p=>p.title).join("、") || "尚未启用"}/>
         <SettingsRow label="读取网页" control={web.fetch.map(p=>p.title).join("、") || "尚未启用"}/>
@@ -157,12 +154,12 @@ export function NatsumMcpSettings() {
     </section>}
     {servers.filter(item => item.enabled).map(item => <ToolList key={item.id} item={item}
       busy={Boolean(pending)} refresh={() => void run("refresh", item)}/>)}
-    <details className="rounded-xl border border-border px-4 py-3 text-ui-sm text-foreground-subtle">
-      <summary className="cursor-pointer text-ui-base font-medium text-foreground">添加本机服务</summary>
+    <details className="px-1 text-ui-sm text-foreground-subtle">
+      <summary className="w-fit cursor-pointer rounded-md focus-visible:ring-2">MCP 配置示例</summary>
       <div className="mt-3 space-y-2 leading-5">
-        <p>在工作区的 <code>.natsum/mcp.json</code> 中配置已审核的服务，或启动时用 <code>--mcp-config</code> 指定独立文件。保存后点击「刷新服务列表」。</p>
+        <code>.natsum/mcp.json</code>
         <pre className="overflow-auto rounded-lg bg-surface p-3">{example}</pre>
-        <p>请换成本机服务的回环地址。使用 stdio 时把 type 改为 stdio，去掉 url，填入可执行文件的绝对路径 command 和参数数组 args。可通过 tools 数组限定原始工具名。请勿在参数里填写密钥。</p>
+        <p>请勿在参数中填写密钥。</p>
       </div>
     </details>
     <Dialog open={Boolean(review)} onOpenChange={open => { if (!open) setReview(undefined); }}>

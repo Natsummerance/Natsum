@@ -37,77 +37,67 @@ export function TaskRenameDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl overflow-hidden rounded-2xl p-0">
-        <div className="flex min-w-0 flex-col gap-6 p-6">
-          <DialogHeader className="space-y-2">
-            <DialogTitle>{intl.formatMessage({ id: "taskList.rename" })}</DialogTitle>
-          </DialogHeader>
-          <div className="flex min-w-0 flex-col space-y-4">
-            <Input
-              ref={inputRef}
-              value={value}
-              size="lg"
-              placeholder={intl.formatMessage({ id: "taskList.renamePlaceholder" })}
-              onChange={(event) => {
-                onChange(event.target.value);
-              }}
-              onCompositionEnd={() => {
-                compositionActiveRef.current = false;
-              }}
-              onCompositionStart={() => {
-                compositionActiveRef.current = true;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  if (
-                    isImeComposingKeyEvent({
-                      compositionActive: compositionActiveRef.current,
-                      nativeEvent: event.nativeEvent,
-                    })
-                  ) {
-                    // task 重命名里中文输入法 Enter 是候选确认，不是确认按钮。
-                    // 同时读取本地 composition 状态，避免平台事件时序让 isComposing 提前变 false。
-                    logger.debug("[TaskRenameDialog] ignore rename enter during IME", {
-                      valueLength: value.length,
-                    });
-                    return;
-                  }
-                  event.preventDefault();
-                  logger.info("[TaskRenameDialog] rename confirm via enter", {
-                    valueLength: value.length,
-                    trimmedLength: value.trim().length,
-                  });
-                  onConfirm();
-                }
-              }}
-            />
-          </div>
-          <DialogFooter className="flex items-center justify-end gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              className="h-10 min-w-0 px-5"
-              onClick={onCancel}
-            >
-              {intl.formatMessage({ id: "common.cancel" })}
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              className="h-10 min-w-0 px-5"
-              onClick={() => {
-                logger.info("[TaskRenameDialog] rename confirm via button", {
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md">
+        <DialogHeader className="pr-8">
+          <DialogTitle>{intl.formatMessage({ id: "taskList.rename" })}</DialogTitle>
+        </DialogHeader>
+        <Input
+          ref={inputRef}
+          value={value}
+          size="lg"
+          aria-label={intl.formatMessage({ id: "taskList.renamePlaceholder" })}
+          placeholder={intl.formatMessage({ id: "taskList.renamePlaceholder" })}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+          onCompositionEnd={() => {
+            compositionActiveRef.current = false;
+          }}
+          onCompositionStart={() => {
+            compositionActiveRef.current = true;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              if (
+                isImeComposingKeyEvent({
+                  compositionActive: compositionActiveRef.current,
+                  nativeEvent: event.nativeEvent,
+                })
+              ) {
+                // task 重命名里中文输入法 Enter 是候选确认，不是确认按钮。
+                // 同时读取本地 composition 状态，避免平台事件时序让 isComposing 提前变 false。
+                logger.debug("[TaskRenameDialog] ignore rename enter during IME", {
                   valueLength: value.length,
-                  trimmedLength: value.trim().length,
                 });
-                onConfirm();
-              }}
-            >
-              {intl.formatMessage({ id: "common.confirm" })}
-            </Button>
-          </DialogFooter>
-        </div>
+                return;
+              }
+              event.preventDefault();
+              logger.info("[TaskRenameDialog] rename confirm via enter", {
+                valueLength: value.length,
+                trimmedLength: value.trim().length,
+              });
+              onConfirm();
+            }
+          }}
+        />
+        <DialogFooter className="flex-row flex-wrap items-center justify-end">
+          <Button type="button" variant="secondary" size="lg" onClick={onCancel}>
+            {intl.formatMessage({ id: "common.cancel" })}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            onClick={() => {
+              logger.info("[TaskRenameDialog] rename confirm via button", {
+                valueLength: value.length,
+                trimmedLength: value.trim().length,
+              });
+              onConfirm();
+            }}
+          >
+            {intl.formatMessage({ id: "common.confirm" })}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

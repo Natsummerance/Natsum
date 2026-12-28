@@ -77,12 +77,14 @@ import { isSaveWorkflowToolCall } from "@/lib/workflowToolNames.js";
 import { useGloomStoreWithDefault } from "@/store/StoreProvider.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
 import { useGloomIntl } from "./i18n/IntlProvider.js";
-import { ChevronDownIcon, Info, LoaderCircle, WrenchIcon } from "lucide-react";
+import { ChevronDownIcon, LoaderCircle, WrenchIcon } from "lucide-react";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 
 const MCP_PERMISSION_TOOL_ICON = <WrenchIcon className="size-4 shrink-0 text-foreground-subtle" />;
 
 type PermissionBlockKind =
   | "file-read"
+  | "file-text"
   | "edit"
   | "execute"
   | "mcp"
@@ -338,6 +340,15 @@ function resolvePermissionBlockKind(
     return "search";
   }
 
+  // 旧内核的纯文本文件预览也会被通用提取器认作命令。仅在工具身份和原始
+  // 字符串均已确认时纠正，结构化差异仍由上方 edit 分支处理。
+  if (
+    (identity.family === "file-write" || identity.family === "file-read") &&
+    typeof readRawToolCallInput(toolCall.raw) === "string" &&
+    preview.command
+  ) {
+    return "file-text";
+  }
   if (preview.command) {
     return "execute";
   }
@@ -348,6 +359,7 @@ function resolvePermissionBlockKind(
 function getPermissionBlockInteraction(blockKind: PermissionBlockKind): PermissionBlockInteraction {
   switch (blockKind) {
     case "file-read":
+    case "file-text":
     case "fallback":
     case "edit":
       return {
@@ -901,6 +913,12 @@ export function PermissionDialog({
   // 矮屏（如横屏手机）上它们会高过上限、被窗口裁掉，确认按钮跟着消失。所以基础布局是整窗一个
   // 滚动区（选项随内容滚动），够高才切到「选项以上滚、选项钉底」；两种高度下都只有一个滚动容器。
   const bounded = shouldUseSaveWorkflowBlock;
+  const permissionTitle = intl.formatMessage({ id: "chat.permission.title" });
+  const permissionScope = blockKind === "file-text" ? "file" : preview.scope;
+  const keyboardHint = intl.formatMessage({ id: "chat.permission.keyboardHint" });
+  const showReason =
+    !shouldUseSwitchModePlaceholder && !shouldUseWorkflowBlock && !shouldUseSaveWorkflowBlock &&
+    displayReason && displayReason.trim() !== permissionTitle;
   return (
     <div ref={rootRef} className="w-full shrink-0 relative z-1">
       <div
@@ -926,18 +944,17 @@ export function PermissionDialog({
             )}
             {...(bounded ? { "data-permission-dialog-scroll": "true" } : {})}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-ui-base font-medium leading-tight text-foreground-subtle">
-                {intl.formatMessage({ id: "chat.permission.title" })}
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <p className="shrink-0 text-ui-base font-medium leading-5 text-foreground-subtle">
+                {permissionTitle}
               </p>
               <InteractionRequestOriginBadge origin={request.origin} />
+              {showReason ? (
+                <p className="min-w-0 text-ui-base leading-5 text-foreground [overflow-wrap:anywhere]">
+                  {displayReason}
+                </p>
+              ) : null}
             </div>
-            {!shouldUseSwitchModePlaceholder &&
-            !shouldUseWorkflowBlock &&
-            !shouldUseSaveWorkflowBlock &&
-            displayReason ? (
-              <p className="text-ui-base leading-5 text-foreground">{displayReason}</p>
-            ) : null}
             {shouldUseSwitchModePlaceholder ? (
               <div className="flex items-center gap-2 text-ui-base text-foreground">
                 <LoaderCircle className="size-4 shrink-0 animate-spin text-foreground-subtle" />
@@ -965,6 +982,13 @@ export function PermissionDialog({
             ) : shouldUseSaveWorkflowBlock ? (
               // 同上：保存 gate 的问句（保存 / 覆盖两句）由块自己给出，不复用协议 reason。
               <SaveWorkflowPermissionBlock request={request} />
+            ) : blockKind === "file-text" && typeof toolCall.input === "string" ? (
+              <pre
+                data-permission-file-preview=""
+                className="max-h-[min(10lh,25dvh)] min-w-0 overflow-auto font-mono text-ui-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+              >
+                {toolCall.input}
+              </pre>
             ) : (
               // 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。
               <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
@@ -977,7 +1001,8 @@ export function PermissionDialog({
           <div className="shrink-0 space-y-1">
             <div
               role="listbox"
-              aria-label={intl.formatMessage({ id: "chat.permission.title" })}
+              aria-label={permissionTitle}
+              aria-description={keyboardHint}
               className="space-y-1"
             >
               {orderedOptions.map((option, index) => {
@@ -986,7 +1011,7 @@ export function PermissionDialog({
                 const labelMessageId = officialCuaProjectPermission
                   ? "chat.permission.cua.allowForProject"
                   : option.name.trim().toLowerCase() === "always allow in this project" &&
-                      preview.scope === "command"
+                      permissionScope === "command"
                     ? "chat.permission.allowCommand"
                     : getOptionLabelMessageId(option.kind);
                 const nameMessageIds = getProviderOptionNameMessageIds(provider, option.name);
@@ -995,7 +1020,7 @@ export function PermissionDialog({
                   : labelMessageId === "chat.permission.allowCommand"
                     ? "chat.permission.allowCommand.description"
                     : (nameMessageIds?.description ??
-                      getOptionDescriptionMessageId(option.kind, preview.scope));
+                      getOptionDescriptionMessageId(option.kind, permissionScope));
                 // 工作流确认窗改过设置：放行的两项改口说「按调整后的设置」（docs/dynamic-workflow/launch.md
                 // 「The options」）。
                 const descriptionMessageId =
@@ -1274,27 +1299,26 @@ export function PermissionDialog({
               {responseError}
             </p>
           ) : null}
-          <div className="flex shrink-0 items-center justify-between gap-2 px-1">
-            <p className="flex gap-2 text-ui-base items-center text-foreground-subtle">
-              <Info className="text-foreground size-4 shrink-0" />
-              {intl.formatMessage({ id: "chat.permission.keyboardHint" })}
-            </p>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "common.confirm" })}
-              size="lg"
-              onClick={confirmSelection}
-              disabled={
-                responding ||
-                (isFeedbackSelected
-                  ? !feedback.trim()
-                  : orderedOptions[selectedIndex] === undefined ||
-                    isOptionBlocked(orderedOptions[selectedIndex]))
-              }
-              className="bg-brand text-foreground-inverse hover:bg-brand/80"
-            >
-              {intl.formatMessage({ id: "common.confirm" })}
-            </Button>
+          <div className="flex shrink-0 items-center justify-end px-1">
+            <ControlHintTooltip title={keyboardHint} align="end">
+              <Button
+                type="button"
+                aria-label={intl.formatMessage({ id: "common.confirm" })}
+                aria-description={keyboardHint}
+                size="lg"
+                onClick={confirmSelection}
+                disabled={
+                  responding ||
+                  (isFeedbackSelected
+                    ? !feedback.trim()
+                    : orderedOptions[selectedIndex] === undefined ||
+                      isOptionBlocked(orderedOptions[selectedIndex]))
+                }
+                className="bg-brand text-foreground-inverse hover:bg-brand/80"
+              >
+                {intl.formatMessage({ id: "common.confirm" })}
+              </Button>
+            </ControlHintTooltip>
           </div>
         </div>
       </div>
