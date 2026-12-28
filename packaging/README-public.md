@@ -22,7 +22,12 @@ Linux 需要 glibc 2.35+、libstdc++、GTK 3、libcurl4、NSS、图形与音频�
 2. 选择项目目录。默认工作区是主目录下的 `Natsum Workspace`。输入框下方可以选择模型、内核和权限。
 3. 使用本站模型时，登录 DeekSuck，选择当前账号有权使用的模型。已有本机模型服务时可免登录使用。安装包不含模型权重和账号数据。
 
-Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随包提供。Claude Code 是可选项。首次在桌面端明确选择「首次选择时下载」的 Claude Code 才会通过随包 npm 从 `registry.npmjs.org` 下载固定版本的 `@anthropic-ai/claude-agent-sdk`，当前为 `0.3.337`。依赖保存在应用的 `kernels` 目录。自动路由和 Pocket 只调用已经就绪的内核。第三方账号与授权要求见 [NOTICE](../NOTICE.md)。
+Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随包提供。Claude Code 是可选项。首次在桌面端明确选择「首次选择时下载」的 Claude Code 才会从 `registry.npmjs.org` 下载固定版本的 `@anthropic-ai/claude-agent-sdk`，当前为 `0.3.337`。平台包分段续传并核对 SHA-512，随包 npm 按原锁文件安装。网络不支持分段时由 npm 直接获取。依赖保存在应用的 `kernels` 目录。自动路由和 Pocket 只调用已经就绪的内核。第三方账号与授权要求见 [NOTICE](../NOTICE.md)。
+
+### 电脑和浏览器
+
+- 在 Mac 或 Windows 上打开「设置 → 电脑控制」。Mac 按系统提示授予辅助功能权限，需要截图时再授权屏幕录制。手机端无法代开本机权限。
+- 启用「浏览器控制」即可使用内置浏览器，无需安装扩展。访问需要登录的站点时，先在内置浏览器里登录，再到「知识库 → 网页」填入链接，点击底部的地球图标「用已登录的浏览器导入」。只导入页面可见的正文。
 
 ## 版本更新与签名
 

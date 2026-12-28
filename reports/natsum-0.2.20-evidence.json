@@ -1,0 +1,353 @@
+{
+  "release": "0.2.20",
+  "build": 32,
+  "regression": {
+    "modules": 137,
+    "cases": 1003,
+    "passed": 998,
+    "platform_specific_skips": 5,
+    "failed": 0,
+    "site_routing_cases": 13,
+    "marketplace_entries_at_check": {
+      "Natsummerance/skills": 338,
+      "openai/skills": 39,
+      "anthropics/skills": 19,
+      "vercel-labs/agent-skills": 9,
+      "superpowers-marketplace": 10,
+      "claude-plugins-official": 316
+    },
+    "packaged_git": "2.56.1",
+    "typecheck": "passed",
+    "frontend_lint_errors": 0,
+    "frontend_lint_warnings": 511,
+    "architecture": {
+      "changed_from": "v0.2.19",
+      "new_issues": 0,
+      "unmodified_existing_issues": 161
+    }
+  },
+  "real_kernel_inference": {
+    "public_web_research_and_sqlite_reference": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "explicit_search_and_citation": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "session_source_selection_and_citation": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "novel_two_names_and_cited_passage_zh": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "novel_two_names_and_cited_passage_en": [
+      "pi"
+    ],
+    "same_character_separate_citations_into_chapters_1_and_4": [
+      "pi"
+    ],
+    "personal_openai_chat_and_tool_result": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "personal_anthropic_messages_and_tool_result": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "personal_openai_responses_and_tool_result": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "two_chapters_ingested_and_restricted_query_verified": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "model_selected_original_edition_and_chapters": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "model_selected_rechecked_and_stored_adaptation_only": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude"
+    ],
+    "natural_request_no_tool_names": [
+      "pi",
+      "zcode",
+      "dsh",
+      "codex",
+      "opencode",
+      "loop",
+      "claude",
+      "auto (pi)"
+    ],
+    "from_plot_only": {
+      "route": "auto",
+      "selected_executor": "pi",
+      "searches": 3,
+      "chapter": 27,
+      "characters": 7145,
+      "reopened_citations": 3,
+      "source": "https://zh.wikisource.org/wiki/西遊記/第027回"
+    },
+    "plot_to_single_chapter_and_citation": {
+      "pi": {
+        "citations_reopened": 6,
+        "characters": 7145
+      },
+      "zcode": {
+        "citations_reopened": 6,
+        "characters": 7145
+      },
+      "dsh": {
+        "citations_reopened": 6,
+        "characters": 7145
+      },
+      "codex": {
+        "citations_reopened": 3,
+        "characters": 7145
+      },
+      "opencode": {
+        "citations_reopened": 6,
+        "characters": 7145
+      },
+      "loop": {
+        "citations_reopened": 3,
+        "characters": 7145
+      },
+      "claude": {
+        "citations_reopened": 6,
+        "characters": 7145
+      }
+    },
+    "chapter_preview": {
+      "first_probed": 11,
+      "second_probed": 27,
+      "stored_only": [
+        27
+      ],
+      "duplicate_submission_sources": 1
+    }
+  },
+  "desktop_library": {
+    "source": "https://zh.wikisource.org/wiki/紅樓夢",
+    "chapters": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "indexed_passages": 38,
+    "synthetic_long_document": {
+      "characters": 881291,
+      "chapters": 120,
+      "passages": 1200,
+      "exact_matches": 120,
+      "open_original": 120,
+      "excluded_by_chapter": 120,
+      "refresh_invalidated_old_reference": true
+    },
+    "zcode_disposable_local_profiles": {
+      "trials": 11,
+      "elapsed_seconds": [
+        1.1,
+        1.7
+      ]
+    },
+    "mixed_file_collection": {
+      "sources": [
+        "epub",
+        "docx",
+        "odt",
+        "txt (GB18030)",
+        "md",
+        "html",
+        "srt",
+        "csv",
+        "json"
+      ],
+      "links_restored": 10,
+      "excluded_by_source": 10
+    },
+    "observations": {
+      "simple": {
+        "zh_with_answer_marker_in_top5": 5,
+        "zh_questions": 5,
+        "en_with_answer_marker_in_top5": 0,
+        "en_questions": 1,
+        "unrelated_empty_result": true
+      },
+      "e5": {
+        "zh_with_answer_marker_in_top5": 5,
+        "zh_questions": 5,
+        "en_with_answer_marker_in_top5": 0,
+        "en_questions": 1,
+        "unrelated_empty_result": true
+      },
+      "qwen": {
+        "zh_with_answer_marker_in_top5": 5,
+        "zh_questions": 5,
+        "en_with_answer_marker_in_top5": 1,
+        "en_questions": 1,
+        "unrelated_empty_result": true
+      }
+    },
+    "metric": "presence of an expected string, not an answer correctness grade"
+  },
+  "public_pocket": {
+    "disposable_members": 2,
+    "isolated_devices": 2,
+    "kernels": 7,
+    "permission_checks": 21,
+    "plan_modes": 6,
+    "desktop_state_checks": 61,
+    "live_kernel_switches": 7,
+    "phone_reloads": 2,
+    "remote_file_read_tasks": 3,
+    "revoked_devices": 2,
+    "temporary_accounts_remaining": 0,
+    "real_phone_hardware": false,
+    "paid_inference": false
+  },
+  "distributions": {
+    "windows": {
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52338638413",
+      "commit": "9b4c8c7b9eb84d7e2d721a5bf7295d5fa80d5b6e",
+      "asset": 959536283,
+      "digest": "sha256:76cab8bf3c8998d97f33f472ac1a9e5382ae29d4fcb089b9f73ab5f42e5519df",
+      "runner_image": "windows-2022",
+      "verified_in_run": [
+        "electron_and_kernel_switch",
+        "notes_pdf_and_sources",
+        "pocket_device_lifecycle",
+        "semantic_plugin",
+        "browser_session",
+        "native_controls",
+        "profile_retained"
+      ]
+    },
+    "linux": {
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52338492787",
+      "commit": "9b4c8c7b9eb84d7e2d721a5bf7295d5fa80d5b6e",
+      "asset": 959535763,
+      "digest": "sha256:78f0a7374df8d5988bb29ab916fd99005251853cb1a1074bf94d44b5dbd5b92a",
+      "runner_image": "ubuntu-24.04",
+      "verified_in_run": [
+        "electron_and_kernel_switch",
+        "notes_pdf_and_sources",
+        "pocket_device_lifecycle",
+        "semantic_plugin"
+      ]
+    },
+    "portable": {
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52342152061",
+      "commit": "9b4c8c7b9eb84d7e2d721a5bf7295d5fa80d5b6e",
+      "asset": 959685961,
+      "digest": "sha256:c49ba7792089939652c47cda4aa6e6dad6062f785412db1ef511ce83f0f28557",
+      "runner_image": "ubuntu-22.04",
+      "verified_in_run": [
+        "electron_and_kernel_switch",
+        "notes_pdf_and_sources",
+        "pocket_device_lifecycle",
+        "semantic_plugin"
+      ]
+    },
+    "intel": {
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52338769536",
+      "commit": "9b4c8c7b9eb84d7e2d721a5bf7295d5fa80d5b6e",
+      "asset": 959539696,
+      "digest": "sha256:ce57fa1b1c7b416e993006207f5d4431810d0cd82abb203240e8eeb8ba4697e1",
+      "runner_image": "macos-15",
+      "verified_in_run": [
+        "electron_and_kernel_switch",
+        "notes_pdf_and_sources",
+        "pocket_device_lifecycle",
+        "semantic_plugin",
+        "browser_session"
+      ]
+    },
+    "silicon": {
+      "run": "https://github.com/Natsummerance/Natsum/actions/runs/52340253167",
+      "commit": "9b4c8c7b9eb84d7e2d721a5bf7295d5fa80d5b6e",
+      "asset": 959536828,
+      "digest": "sha256:a2e9807a1e183fa82553d2e26b93577bf12890c7eae92152f414f0f673c6182b",
+      "runner_image": "macos-26",
+      "verified_in_run": [
+        "electron_and_kernel_switch",
+        "notes_pdf_and_sources",
+        "pocket_device_lifecycle",
+        "semantic_plugin",
+        "browser_session"
+      ]
+    }
+  },
+  "shared_application_archive": {
+    "sha256": "6a66c48120f465c993a2393aa172da8044ada67f6ec2ac855134eca36846e54d",
+    "entries": 23210,
+    "backend_files_changed_since_019_and_compared": 94,
+    "front_end_entries_compared": 8213,
+    "web_build_entries_excluding_maps": 8198
+  },
+  "claude_first_selection": {
+    "locked_sdk": "0.3.337",
+    "command_version": "2.1.337",
+    "host": "darwin-arm64",
+    "interrupted_after_seconds": 12,
+    "retained_parts": 12,
+    "remaining_requests": 77,
+    "resumed_seconds": 96.1,
+    "unmodified_lock": true
+  }
+}
