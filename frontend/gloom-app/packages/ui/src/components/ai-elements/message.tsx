@@ -2119,8 +2119,8 @@ export const MessageResponse = memo(
         }: ComponentProps<"a"> & { node?: unknown }) => {
           const resolvedHref =
             typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
-          // 只有本机知识库签发的段落标识交给文档阅读器，其余未知协议继续降级为文字。
-          if (/^#natsum-source-[a-f0-9]{24}$/.test(resolvedHref)) {
+          // 只有本机知识库的段落或来源标识交给文档阅读器，其余未知协议继续降级为文字。
+          if (/^#natsum-source-[a-f0-9]{24}(?:[a-f0-9]{8})?$/.test(resolvedHref)) {
             return (
               <a href={resolvedHref} className={cn(messageLinkClassName, linkClassName)}>
                 {children}

@@ -57,7 +57,7 @@ try{
     }
     const options={pathToClaudeCodeExecutable:fileURLToPath(new URL(`./node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude${process.platform==='win32'?'.exe':''}`,import.meta.url)),
      cwd:runtime.workspace,settingSources:['project','local'],persistSession:true,...(!previous.draft?{resume:previous.sessionId}:{sessionId:previous.sessionId=randomUUID()}),
-     mcpServers:mcpServers(),...sdkPermissions(runtime,data.nativeHooks),
+     mcpServers:mcpServers('claude'),...sdkPermissions(runtime,data.nativeHooks),
      model:data.model,...(data.reasoning_effort?{effort:data.reasoning_effort}:{}),systemPrompt:{type:'preset',preset:'claude_code',...(instructions(data)?{append:instructions(data)}:{})},enableFileCheckpointing:true,includePartialMessages:true,
      hooks:{SessionStart:[{hooks:[goal.capture]}],PreCompact:[{hooks:[async()=>{await auxiliaryPhase(true);return {}; }]}],PostCompact:[{hooks:[async()=>{await auxiliaryPhase(false);return {}; }]}]},
      env:{...process.env,...providerEnv,CLAUDE_CONFIG_DIR:profile,CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',ANTHROPIC_MODEL:data.model,ANTHROPIC_SMALL_FAST_MODEL:data.model,CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(data.max_tokens??data.limits?.maxOutputTokens??65536),CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(data.limits?.contextWindow??262144)},

@@ -166,10 +166,13 @@ export function prompt(data,fresh=false){
 }
 export function instructions(data){return data.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');}
 // Browsing and computer control share the authenticated per-session host.
-export function mcpServers(){
+export function mcpServers(client){
+ // Claude's HTTP server option is a per-call deadline in milliseconds.
+ // Keep its other MCPs and all unrelated SDK operations at their defaults.
+ const budget=client==='claude'?{timeout:180_000}:{};
  return Object.fromEntries([['natsum_web',process.env.NATSUM_WEB_MCP_URL],
   ['natsum_host',process.env.NATSUM_KERNEL_MCP_URL]]
-  .filter(([,url])=>url).map(([name,url])=>[name,{type:'http',url}]));
+  .filter(([,url])=>url).map(([name,url])=>[name,{type:'http',url,...budget}]));
 }
 export function manualApproval(runtime){
  return runtime.permission==='read-only'&&runtime.manualApproval===true&&!runtime.planMode&&!runtime.parentWorkflowSession;

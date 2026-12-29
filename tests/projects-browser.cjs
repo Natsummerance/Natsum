@@ -19,6 +19,46 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
   home=root/'recent-home';home.mkdir()
   os.environ.update(HOME=str(home),NATSUM_DATA_ROOT=str(private),XDG_CONFIG_HOME=str(home/'.config'),
                     NATSUM_SERVICES_CONFIG=str(private/'services.json'))
+ if os.getenv('NATSUM_KNOWLEDGE_UI')=='terms':
+  from types import SimpleNamespace
+  from knowledge.store import Store
+  sys.path.insert(0,str(Path.cwd()/'tests'))
+  from test_knowledge_terminology import TEXT
+  os.environ.update(NATSUM_PLUGIN_ROOT=str(root/'plugins'),NATSUM_RETRIEVAL_SOCKET=str(root/'no-gateway'))
+  kb=Store(private,SimpleNamespace(name=None))
+  shelf=kb.create('野外笔记')['id']
+  kb.ingest(shelf,TEXT,'使用指南.md')
+  from test_knowledge_links import SOURCES
+  for i,source in enumerate(SOURCES):kb.ingest(shelf,source.encode(),f'资料{i}.txt')
+ if os.getenv('NATSUM_KNOWLEDGE_UI')=='partial':
+  import io
+  from types import SimpleNamespace
+  from knowledge.store import Store
+  kb=Store(private,SimpleNamespace(name=None))
+  shelf=kb.create('港口记录')['id']
+  broken=kb.ingest_stream(shelf,io.BytesIO('"潮位残页"'.encode()),'残页.jsonl')
+  target=next(kb.corpus.iterdir())/(broken['cid'][:16]+'.sqlite3')
+  kb.ingest_stream(shelf,io.BytesIO('"涨潮时的潮位已超过石阶。"'.encode()),'值班日志.jsonl')
+  target.unlink()
+ if os.getenv('NATSUM_KNOWLEDGE_UI')=='return':
+  from types import SimpleNamespace
+  from knowledge.store import Store
+  kb=Store(private,SimpleNamespace(name=None))
+  shelf=kb.create('田野记录')['id']
+  for n in range(96):
+   kb.ingest(shelf,f'第一章 木作\n第 {n} 份手记，记录画线和凿榫的时刻。'.encode(),f'现场-{n:03d}.txt')
+ if os.getenv('NATSUM_KNOWLEDGE_UI')=='semantic':
+  from contextlib import closing
+  sys.path.insert(0,str(Path.cwd()/'tests'))
+  from live_corpus_retrieval import populate,HELD_OUT
+  from knowledge.plugin import Engines,PACKS,TARGET,E5,extract
+  os.environ.update(NATSUM_PLUGIN_ROOT=str(root/'plugins'),NATSUM_RETRIEVAL_SOCKET=str(root/'no-gateway'))
+  with closing(Engines(private,lambda:None)) as encoder:
+   for name in ('e5-fp32',TARGET):
+    spec=PACKS[name]
+    extract(Path(os.environ['NATSUM_E5_ARCHIVES'])/spec['file'],encoder.folder,spec)
+   assert encoder.select('e5')['selected']==E5
+   populate(private,encoder,HELD_OUT)
  if os.getenv('NATSUM_PLUGIN_UI')=='github':
   home=root/'catalog-home';home.mkdir()
   os.environ.update(HOME=str(home),NATSUM_DATA_ROOT=str(private),XDG_CONFIG_HOME=str(home/'.config'),
@@ -96,6 +136,26 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
     continue
    if os.getenv('NATSUM_NATIVE_UI') and os.getenv('NATSUM_NATIVE_SEGMENTS'):
     projected['tools'][0].update(answerOffset=len(projected['answer']),reasoningOffset=0)
+  if os.getenv('NATSUM_KNOWLEDGE_UI')=='toolrefs' and kernel=='pi':
+   from knowledge.store import Store
+   from knowledge import study
+   from types import SimpleNamespace
+   kb=Store(private,SimpleNamespace(name=None))
+   shelf=kb.create('山谷')['id']
+   first=kb.ingest(shelf,'# 旧栈桥\n离岸的船留下两排白浪。\n# 归途\n远处有人在摇铃。'.encode(),'水路.md')
+   other=kb.ingest(shelf,'“几点钟了？”掌柜掩了账册。“天还没亮呢。”伙计擦着眼睛答道。'.encode(),'夜谈.txt')
+   third=kb.ingest(shelf,'铜壶滴漏在屋檐下响了一夜。'.encode(),'风雨.txt')
+   related=kb.search(shelf,'铜壶')['items'][0]
+   art=study.search(kb,shelf,'',sources=[other['id']],mode='style')['craft']
+   assert art['sequences']['examples']
+   result={'craft':art,'synthesis':{'evidence':[dict(related,related=True)]},
+      'items':[related,dict(related,cid='f'*24,title='无效引用')]}
+   projected['answer']='已整理资料。'
+   projected['tools']=[
+    {'id':'toc','name':'mcp__natsum_host__knowledge_read','input':{'source':first['id']},
+     'result':json.dumps({'outline':kb.outline(shelf,first['id'])},ensure_ascii=False),'state':'succeeded'},
+    {'id':'examples','name':'mcp__natsum_host__knowledge_search','input':{'query':'写法'},
+     'result':json.dumps(result,ensure_ascii=False),'state':'succeeded'}]
   if os.getenv('NATSUM_KNOWLEDGE_UI')=='citation' and kernel=='pi':
    from knowledge.store import Store
    from types import SimpleNamespace
@@ -103,7 +163,7 @@ with tempfile.TemporaryDirectory(prefix='natsum-project-browser-') as tmp:
    shelf=kb.create('拾光')['id']
    kb.ingest(shelf,'序言\n余温散去，掌心留下旧表的轮廓。'.encode(),'旧表.txt')
    hit=kb.search(shelf,'旧表')['items'][0]
-   projected['answer']='记录在[旧表的原文]('+hit['ref']+')里。'
+   projected['answer']='记录在[旧表的原文]('+hit['ref']+')里。另见[整篇来源](#natsum-source-'+hit['source']+')。'
    projected['tools']=[{'id':'lookup','name':'mcp__natsum_host__knowledge_search','input':{'query':'旧表'},
      'result':json.dumps({'items':[hit]},ensure_ascii=False),'state':'succeeded'}]
   seed.call({'op':'append','sessionId':'check-'+kernel,'expectedTurnCount':0,'turn':projected})
@@ -249,7 +309,13 @@ async function main(){
     if(body.service==='terminal'&&body.method==='write'&&body.args?.[0]?.data==='m')await new Promise(resolve=>setTimeout(resolve,55));
    }
    return route.continue();});
+  const knowledgeTheme=process.env.NATSUM_KNOWLEDGE_UI&&process.env.NATSUM_TEST_KNOWLEDGE_THEME
+  if(knowledgeTheme){
+   assert(['gloom-light','gloom-dark'].includes(knowledgeTheme))
+   await page.addInitScript(theme=>localStorage.setItem('gloom-theme',theme),knowledgeTheme)
+  }
   await page.goto(info.origin,{waitUntil:'domcontentloaded'});
+  if(knowledgeTheme)await page.locator('html.theme-'+knowledgeTheme).waitFor()
   const skip=page.getByText('跳过',{exact:true}).first();
   await skip.or(page.getByTestId('virtual-project-add')).first().waitFor();
   for(let i=0;i<3;i++){

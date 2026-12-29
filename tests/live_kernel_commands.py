@@ -8,6 +8,27 @@ from uuid import uuid4
 
 
 def exercise(action,server,post,sid,kernel,model,work,marker):
+    if action=='knowledge-chapters':
+        from live_premise_study import chapters
+        return chapters(server,post,sid,kernel,model,work)
+    if action=='knowledge-verify':
+        from live_premise_study import exercise as verify
+        return verify(server,post,sid,kernel,model,work)
+    if action=='knowledge-attribution':
+        from live_attribution_study import exercise as attribution
+        return attribution(server,post,sid,kernel,model,work)
+    if action=='knowledge-voices':
+        from live_voice_study import exercise as voices
+        return voices(server,post,sid,kernel,model,work)
+    if action=='knowledge-verse':
+        from live_verse_study import exercise as verse
+        return verse(server,post,sid,kernel,model,work)
+    if action=='knowledge-novel':
+        from live_novel_study import exercise as novel
+        return novel(server,post,sid,kernel,model,work)
+    if action=='knowledge-topic':
+        from live_topic_library import exercise as topic_library
+        return topic_library(server,post,sid,kernel,model,work)
     if action.startswith("provider-"):
         from live_provider_loop import exercise as provider
         return provider(server, post, sid, kernel, model, work, marker, kind=action[9:])

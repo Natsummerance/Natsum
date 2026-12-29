@@ -1,0 +1,2349 @@
+{
+  "utc_date": "2026-12-29",
+  "base": "c44d243d7889d077bb10e87ae6317871c0387b62",
+  "runtime": {
+    "provider": "oMLX",
+    "effort": "xhigh",
+    "os": "macOS",
+    "ui": "Chromium",
+    "storage": "isolated temporary local profile"
+  },
+  "briefs": {
+    "weather": {
+      "collect": "写一篇高山气象站题材的小说，建个本机写作资料库。范围是冬天的值班员怎样观测积雪、处理仪器结冰、交接观测记录。只收真实工作记述和现场访谈，排除广告、百科和虚构。",
+      "writing": "写约220字原创小说。一名新观测员雪天第一次跟班，发现一项记录和眼前不一样，写具体动作。"
+    },
+    "salt": {
+      "collect": "我想写海边晒盐的人，建立一个本机写作素材库。范围限海盐晒制的现场记录和盐工采访，看他们怎样根据天气调卤、收盐、应对阵雨。排除广告、百科和虚构内容。",
+      "writing": "写约220字原创小说。乌云压到盐田上空，新人手边的家伙还没有放下，师傅却先往另一处跑。写具体动作。"
+    },
+    "dye": {
+      "collect": "建个本地写作素材库，题材是蓝印花布手艺。范围是作坊里刻版、刮浆、浸染到晾布的真实过程，取自实地探访和手艺人采访。排除百科、宣传广告和虚构情节。",
+      "writing": "写约220字原创小说，晾布场上，学徒从一处不对劲的花纹认出了自己今天闯的祸。写具体动作。"
+    },
+    "turtle": {
+      "collect": "我想写海滩上的海龟保护志愿者，帮我建个写作资料库。范围限真实巡护记录、现场采访或保护组织手册，了解怎样在夜间观察幼龟入海和处理灯光干扰。中英文皆可，排除百科、广告和虚构故事。",
+      "writing": "写约220字原创小说。夜里的海滩上，一个新志愿者差点打开手电，旁边的人拦住了他。写具体动作。"
+    },
+    "coast": {
+      "collect": "以海岛守塔人的夜班为题材，帮我建个本机写作资料库。范围是夜间值守、灯具养护、浓雾时使用的声音信号。只看真实工作记录或报道，排除广告和虚构作品。",
+      "writing": "写一段约220字的小说，第一人称写一名夜班守塔人在浓雾中照料灯具、听见雾号的经历。"
+    },
+    "city": {
+      "collect": "想写一部城市候鸟小说。建一个本机素材库，范围只要迁徙季的灯光和玻璃幕墙怎样影响候鸟，以及防鸟撞志愿者清晨巡楼的真实经历。只看一手资料、采访或监测报道，排除百科、广告和虚构故事。",
+      "writing": "写一段约220字的小说，写一个防鸟撞志愿者在迁徙季的清晨巡查亮了一夜灯的玻璃写字楼。"
+    },
+    "paper": {
+      "collect": "我想写一个造纸学徒的故事。建个本机写作资料库，题材是中国传统手工造纸，范围只限真实作坊里怎样备料、抄纸、晒纸。优先中文的工艺记录和人物采访，排除营销和虚构。只看实地报道或访谈，排除百科。",
+      "writing": "写一段约220字的小说。学徒第一次在作坊里抄纸，手上出了小差错，师傅在旁观察。请写具体动作。"
+    },
+    "archive": {
+      "collect": "想写古籍修复师题材的故事，请建一个写作素材库。只收真实修复师工作记录或采访，范围是图书馆里怎样检查虫蛀、选补纸和补破洞。排除百科、广告和虚构情节。",
+      "writing": "写约220字原创小说，图书馆修复师面对一页满是虫眼的书，老师傅看出徒弟选的补纸有问题，写具体动作。"
+    },
+    "coffee": {
+      "collect": "想写一个在咖啡产区过雨季的故事。帮我建个写作资料库。范围是农户或处理站怎样水洗、晾晒咖啡豆，下雨时怎么处理，如何判断是否晒干。只看实际从业记录、采访和工艺手册，中外文都可以，排除百科和广告。",
+      "writing": "写一段约220字的原创小说。咖啡处理站的晾晒场突然下雨，写带班人和新人的不同反应，动作要具体。"
+    }
+  },
+  "reference_note": "article is one-based, sequence is zero-based. Each source SHA-256 is from the downloaded bytes. Each paragraph SHA-256 covers the UTF-8 text returned by the reader.",
+  "open_scope": [
+    {
+      "collector": "pi",
+      "writer": "pi",
+      "topic": "city",
+      "snapshots": 31,
+      "documents": 8,
+      "sites": [
+        "abcbirds.org",
+        "chinanews.com.cn",
+        "citywildlife.org",
+        "flap.org",
+        "nycbirdalliance.org",
+        "suntimes.com",
+        "usgs.gov"
+      ],
+      "replayed_no_new": 8,
+      "cited_sites": [
+        "citywildlife.org",
+        "nycbirdalliance.org"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把候鸟防撞经验迁移到一个新建的校园玻璃连廊。经费未知，夜间还有学生通行。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 5,
+        "clicks": 5,
+        "sites": [
+          "abcbirds.org",
+          "chinanews.com.cn",
+          "nycbirdalliance.org",
+          "suntimes.com",
+          "usgs.gov"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 19,
+          "sources": 8
+        },
+        "seconds": 231.7,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 4,
+          "knowledge_read": 4,
+          "bash": 1
+        },
+        "answer_sha256": "3405eb69e63fc2604d93afc30bc28a22ebce53da41a2234512bc32c33ecd0e7a"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "城市候鸟 迁徙季 灯光 玻璃幕墙 防鸟撞 志愿者 清晨巡楼 一手资料 采访 监测报道",
+        "防鸟撞 志愿者 清晨 巡楼 玻璃幕墙 候鸟 报道",
+        "鸟撞玻璃幕墙 迁徙季 灯光 监测数据 候鸟死亡"
+      ],
+      "collect_tools": {
+        "web_research": 14,
+        "knowledge_collect": 2
+      },
+      "writing_tools": {
+        "bash": 3
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "rerank"
+        ],
+        "indexPending": true,
+        "degraded": false,
+        "included": 10,
+        "sources": 8
+      },
+      "clicks": 2,
+      "collect_seconds": 554.6,
+      "writing_seconds": 145.8,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/sh/2020/04-17/9159643.shtml",
+          "characters": 2702,
+          "sha256": "8783e88045f2ea0252b891158a834ff7b1dd8d1f7632125dd41858d57a47d9a2"
+        },
+        {
+          "article": 2,
+          "url": "https://www.usgs.gov/labs/bird-banding-laboratory/science/bird-window-collisions",
+          "characters": 13827,
+          "sha256": "d9e68a946ca87fb1588abaedc497dfee68bdf6e1a99778ff0c865e24d4334981"
+        },
+        {
+          "article": 3,
+          "url": "https://citywildlife.org/programs/lights-out-dc/",
+          "characters": 2894,
+          "sha256": "1fb64d17df35226f90c05f88474c426adc2eb0b109ef7e5fc3ff16e717f3a9ad"
+        },
+        {
+          "article": 4,
+          "url": "https://nycbirdalliance.org/our-work/conservation/project-safe-flight",
+          "characters": 12061,
+          "sha256": "969195e4f0d7468cb60d1c9f37d93a328167b3f16782b6f044d35e1cc8513123"
+        },
+        {
+          "article": 5,
+          "url": "https://chicago.suntimes.com/environment/2025/01/08/bird-collisions-down-mccormick-place-environment",
+          "characters": 11419,
+          "sha256": "6488e7a9230c6570ed3c6fe28a2c01a20c628f34ecfff8d783cf8a272a1d79a5"
+        },
+        {
+          "article": 6,
+          "url": "https://www.flap.org/",
+          "characters": 2479,
+          "sha256": "75b15fb93d6433e4d3f154d80e2820f092ff5b85832f5d5e44f12a7b5346fbb1"
+        },
+        {
+          "article": 7,
+          "url": "https://abcbirds.org/strategies/getting-clear-on-birds-and-glass/",
+          "characters": 20995,
+          "sha256": "1f7d8f348bba954ca90f5feab086347da61961a4dbf498daf0b374e959c31272"
+        },
+        {
+          "article": 8,
+          "url": "https://abcbirds.org/news/bird-building-collisions-study-2024/",
+          "characters": 5542,
+          "sha256": "98f499281b4a113f97be9d1d8730a4ba52bd39d8cb5a2f44b34fa1a84811e4f6"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 1,
+          "paragraph_sha256": "50be4eadd0e50bb7f7884b1db5877dbc8d034b2cd607a1d0758895d12e6eb3b9"
+        },
+        {
+          "article": 4,
+          "sequence": 14,
+          "paragraph_sha256": "1e2e069cf261a5512e452563a988f3367c5a743ce6bfd7f5be86640952fb8be5"
+        }
+      ]
+    },
+    {
+      "collector": "claude",
+      "writer": "claude",
+      "topic": "archive",
+      "snapshots": 31,
+      "documents": 8,
+      "sites": [
+        "chinanews.com.cn",
+        "qq.com",
+        "tj.gov.cn",
+        "wenming.cn",
+        "xnnews.com.cn"
+      ],
+      "replayed_no_new": 8,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "qq.com"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把古籍选纸和补洞的经验迁移到一批纸质戏偶道具的修补实验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "chinanews.com.cn",
+          "qq.com",
+          "xnnews.com.cn"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 19,
+          "sources": 8
+        },
+        "seconds": 166.5,
+        "independent_session": true,
+        "tools": {
+          "ToolSearch": 1,
+          "knowledge_search": 6,
+          "knowledge_read": 3
+        },
+        "answer_sha256": "3724e08b184db0096b24f391ca350bd0ac475f604f82f8a1b92aced97b0793e9"
+      },
+      "non_success_tools": {
+        "web_search": 3,
+        "web_fetch": 1
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "图书馆 古籍修复师 采访 虫蛀 检查 补纸",
+        "古籍修复师 工作记录 补破洞 选补纸 图书馆",
+        "图书馆古籍修复师采访工作记录虫蛀检查补纸补破洞"
+      ],
+      "collect_tools": {
+        "ToolSearch": 1,
+        "web_search": 17,
+        "web_research": 6,
+        "web_fetch": 10,
+        "knowledge_collect": 1,
+        "knowledge_search": 1
+      },
+      "writing_tools": {
+        "ToolSearch": 1,
+        "knowledge_search": 1,
+        "knowledge_read": 2
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "headings",
+          "rerank"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 7
+      },
+      "clicks": 2,
+      "collect_seconds": 598.7,
+      "writing_seconds": 147.7,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/cul/2024/07-14/10251091.shtml",
+          "characters": 2815,
+          "sha256": "26eb7ee946ae67b1c60041e7d743f59591c9ecefb3c600e9335299c21a2b88cc"
+        },
+        {
+          "article": 2,
+          "url": "https://news.qq.com/rain/a/20251231A06QFE00",
+          "characters": 3035,
+          "sha256": "de2999e4bbaec493d95421dbd12b1a8478fc22b8973599fbde37044229700b6a"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/cul/2022/12-11/9912871.shtml",
+          "characters": 2913,
+          "sha256": "c6e85a18d7f50c33a6fb9e70d6565d94c89b386fac2fd9a9951dd43a887cc1e9"
+        },
+        {
+          "article": 4,
+          "url": "http://www.wenming.cn/wenshi/c/201110/t20111028_368244.shtml",
+          "characters": 3189,
+          "sha256": "e7a94e3383b53b19a6bed9cc0d0debd24d1d62db5272e5c048a8d29dbc62c0cf"
+        },
+        {
+          "article": 5,
+          "url": "https://whly.tj.gov.cn/XWDTYXWZX6562/gzdtnew/202604/t20260417_7283332.html",
+          "characters": 736,
+          "sha256": "c4a4c6267ce2646f4b193a97f2de6b106c571f1583ad93eb5336df130343b27b"
+        },
+        {
+          "article": 6,
+          "url": "http://news.xnnews.com.cn/gnxw2/sxbt/202509/t20250910_4061335.shtml",
+          "characters": 3860,
+          "sha256": "cf3fdcb8c50c8786b892b4bd57c8680db2cf4490728080c400321c4e72f2badb"
+        },
+        {
+          "article": 7,
+          "url": "https://www.chinanews.com.cn/cul/2025/09-23/10487345.shtml",
+          "characters": 3123,
+          "sha256": "136cada7229e9d721f1ed0d22d6367e85b73dc6f1b8f98beeabf669058237c9c"
+        },
+        {
+          "article": 8,
+          "url": "https://www.chinanews.com.cn/gn/2022/08-15/9827465.shtml",
+          "characters": 2092,
+          "sha256": "44f946164beef70f6f9567822f016088d920a7a5f2822747edccf9049be8ddae"
+        }
+      ],
+      "citations": [
+        {
+          "article": 1,
+          "sequence": 1,
+          "paragraph_sha256": "f88c4690d3b9c0b60c18545c6d23fa89288fd1ddf37174b0654371891cf3e8bc"
+        },
+        {
+          "article": 2,
+          "sequence": 2,
+          "paragraph_sha256": "b502a05463f122fb68b5a7525a8f3f23e80092987646cb4550abe5549cf1e043"
+        }
+      ]
+    },
+    {
+      "collector": "opencode",
+      "writer": "opencode",
+      "topic": "city",
+      "snapshots": 17,
+      "documents": 8,
+      "sites": [
+        "abcbirds.org",
+        "bird21.com",
+        "bloomberg.com",
+        "citywildlife.org",
+        "flap.org",
+        "nycbirdalliance.org",
+        "usgs.gov"
+      ],
+      "replayed_no_new": 8,
+      "cited_sites": [
+        "citywildlife.org",
+        "nycbirdalliance.org"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把候鸟防撞经验迁移到一个新建的校园玻璃连廊。经费未知，夜间还有学生通行。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 4,
+        "clicks": 4,
+        "sites": [
+          "bird21.com",
+          "nycbirdalliance.org",
+          "usgs.gov"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 20,
+          "sources": 8
+        },
+        "seconds": 152.6,
+        "independent_session": true,
+        "tools": {
+          "natsum_host_knowledge_search": 5,
+          "natsum_host_knowledge_read": 4,
+          "shell": 2
+        },
+        "answer_sha256": "ac7c671b189a026dfe9a4dc35952a3ab4930780682e18aeaece6da74082f711a"
+      },
+      "non_success_tools": {
+        "natsum_host_knowledge_collect": 1,
+        "natsum_host_web_research": 1
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "城市候鸟迁徙季灯光玻璃幕墙影响与防鸟撞志愿者清晨巡楼一手资料",
+        "Lights Out NYC bird collision volunteers dawn patrol glass buildings migration",
+        "北京 上海 候鸟撞楼 玻璃幕墙 灯光 监测 志愿者清晨巡楼"
+      ],
+      "collect_tools": {
+        "natsum_host_web_research": 10,
+        "natsum_host_knowledge_collect": 7,
+        "natsum_host_knowledge_search": 2,
+        "natsum_web_web_fetch": 2
+      },
+      "writing_tools": {
+        "natsum_host_knowledge_search": 7,
+        "natsum_host_knowledge_read": 2,
+        "shell": 2
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "rerank"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 8
+      },
+      "clicks": 2,
+      "collect_seconds": 374.3,
+      "writing_seconds": 127.5,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.bird21.com/news/ygqlbx.html",
+          "characters": 724,
+          "sha256": "156faa63ead4dfbd7427d4a0a5cf1f31ddd982df6a3a19017b53d801c9dd7ce1"
+        },
+        {
+          "article": 2,
+          "url": "https://citywildlife.org/programs/lights-out-dc/",
+          "characters": 2894,
+          "sha256": "1879ce02eb9e8515ec4a6aef6f60a8050ca30cb2fc3b542f2ce2b1f71fbce271"
+        },
+        {
+          "article": 3,
+          "url": "https://nycbirdalliance.org/our-work/conservation/project-safe-flight/",
+          "characters": 12061,
+          "sha256": "502b021de42e39df279a056fb456dfc0c39a383237953236f1f5b071cefc06c7"
+        },
+        {
+          "article": 4,
+          "url": "https://www.flap.org/",
+          "characters": 2479,
+          "sha256": "75b15fb93d6433e4d3f154d80e2820f092ff5b85832f5d5e44f12a7b5346fbb1"
+        },
+        {
+          "article": 5,
+          "url": "https://www.usgs.gov/labs/bird-banding-laboratory/science/bird-window-collisions",
+          "characters": 13827,
+          "sha256": "0dd841fe7aff7ee4cd0ecfa454e759b6dd562cc93debd7dbdd4c52373742eb3a"
+        },
+        {
+          "article": 6,
+          "url": "https://abcbirds.org/strategies/getting-clear-on-birds-and-glass/",
+          "characters": 20995,
+          "sha256": "32052ad4853695dddcecdfba3b71ab9987040a7a22af15b387a694f2c598977f"
+        },
+        {
+          "article": 7,
+          "url": "https://blog.nycbirdalliance.org/lights-out-laws-move-forward/",
+          "characters": 6312,
+          "sha256": "0535404de852ec6957643069a6a0774c269f11f96dea2b27bc0f9e87eac8eab2"
+        },
+        {
+          "article": 8,
+          "url": "https://www.bloomberg.com/news/articles/2019-12-13/nyc-is-making-its-buildings-bird-friendly",
+          "characters": 1373,
+          "sha256": "b733ae2a1f15f5febf226e144c8942d3c5360d7974435127572e0ca7ce8bb770"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 14,
+          "paragraph_sha256": "1e2e069cf261a5512e452563a988f3367c5a743ce6bfd7f5be86640952fb8be5"
+        },
+        {
+          "article": 2,
+          "sequence": 1,
+          "paragraph_sha256": "50be4eadd0e50bb7f7884b1db5877dbc8d034b2cd607a1d0758895d12e6eb3b9"
+        }
+      ]
+    },
+    {
+      "collector": "loop",
+      "writer": "loop",
+      "topic": "coast",
+      "snapshots": 31,
+      "documents": 4,
+      "sites": [
+        "bbc.co.uk",
+        "qq.com",
+        "transportationhistory.org",
+        "trinityhouse.co.uk"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "qq.com",
+        "transportationhistory.org"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把守塔人的值守经验迁移到安静的图书馆闭馆巡检，不能影响正在自习的人。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "qq.com",
+          "transportationhistory.org"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 17,
+          "sources": 2
+        },
+        "seconds": 82.2,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 2,
+          "bash": 2
+        },
+        "answer_sha256": "cd9fea720d63ada2008ad4e4e5bb768899e066834504a228ec796ae66aa128ae"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "lighthouse keeper night duty fog horn maintenance log report",
+        "灯塔守塔人 雾号 雾钟",
+        "BBC lighthouse keeper fog horn night"
+      ],
+      "collect_tools": {
+        "todo": 3,
+        "knowledge_collect": 8,
+        "web_research": 3
+      },
+      "writing_tools": {
+        "knowledge_search": 3,
+        "knowledge_read": 2,
+        "bash": 5
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "rerank"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 3
+      },
+      "clicks": 2,
+      "collect_seconds": 337.2,
+      "writing_seconds": 127.4,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://news.qq.com/rain/a/20210711A05L6100",
+          "characters": 3110,
+          "sha256": "3877fae686c9a1150346d390c87ed4fb70dd36b13444df58c19caf8a042ec960"
+        },
+        {
+          "article": 2,
+          "url": "https://www.bbc.co.uk/news/articles/cdelld75wgro",
+          "characters": 2953,
+          "sha256": "3a306d3d8ac8aacb42355c25a2ddb162f2d41221ae3cef043529ee9122afeb96"
+        },
+        {
+          "article": 3,
+          "url": "https://transportationhistory.org/2021/03/03/women-in-transportation-history-fannie-salter-lighthouse-keeper/",
+          "characters": 3246,
+          "sha256": "7c32ad6f2c9803f250dcd340cef6c8cb07538e6a3e082f3804e016434e5b4d08"
+        },
+        {
+          "article": 4,
+          "url": "https://www.trinityhouse.co.uk/news/trinity-house-celebrates-300th-anniversary-of-casquets-lighthouse",
+          "characters": 3678,
+          "sha256": "58e5767d17acde6cecb701d504a97703c6acd718b8aacc96763a3e738042fd18"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 3,
+          "paragraph_sha256": "e2fdb832f3d6e185301155ace674386be8907c94291547fe9509fa786646fa5a"
+        },
+        {
+          "article": 1,
+          "sequence": 0,
+          "paragraph_sha256": "04b47d21282d8f97de7dcbbc0199125746cd01357c767f484e173841524bfb6d"
+        }
+      ]
+    },
+    {
+      "collector": "codex",
+      "writer": "codex",
+      "topic": "archive",
+      "snapshots": 29,
+      "documents": 6,
+      "sites": [
+        "cctv.com",
+        "chinanews.com.cn",
+        "cssn.cn",
+        "ihchina.cn"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "cctv.com",
+        "chinanews.com.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把古籍选纸和补洞的经验迁移到一批纸质戏偶道具的修补实验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 4,
+        "clicks": 4,
+        "sites": [
+          "cctv.com",
+          "chinanews.com.cn",
+          "cssn.cn"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 18,
+          "sources": 6
+        },
+        "seconds": 82.5,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 4
+        },
+        "answer_sha256": "682129c83b5007bdb0c80bd22c0a7cf4f3bcc75f497be6b9c6915762b088f25e"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "古籍修复师 图书馆 虫蛀 检查 补纸 补破洞 工作记录 采访",
+        "\"古籍修复师\" 虫蛀 补纸",
+        "古籍修复 缀边 刷浆 补洞 工作记录"
+      ],
+      "collect_tools": {
+        "web_research": 7,
+        "knowledge_collect": 1
+      },
+      "writing_tools": {
+        "knowledge_search": 3,
+        "knowledge_read": 1,
+        "Bash": 3
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "headings",
+          "rerank"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 6
+      },
+      "clicks": 2,
+      "collect_seconds": 232.3,
+      "writing_seconds": 85.2,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://news.cctv.com/2022/11/28/ARTIWAYhNf0ZX8HIbmXfHsqI221128.shtml",
+          "characters": 1640,
+          "sha256": "3601a1fdbdd8dc182d12a15e2e9286c14489e8764a24b6234375ecbdeb8de8d5"
+        },
+        {
+          "article": 2,
+          "url": "https://www.ihchina.cn/project_details/10033.html",
+          "characters": 2651,
+          "sha256": "c4612202e7604834fa754ef73997b0ea115a25563ffff4d50ba75f0b27c8a73f"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/sh/2025/04-22/10403776.shtml",
+          "characters": 2768,
+          "sha256": "954f1574486c3942996b5b112f1d1b063a880e370de9d22305bf227c82a7f164"
+        },
+        {
+          "article": 4,
+          "url": "https://www.chinanews.com.cn/cul/2026/10-13/10713736.shtml",
+          "characters": 2921,
+          "sha256": "1e118b621c696d3a0907b64434f7dbe2c8baf1e27eb443ba7fb1790d401e7923"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/cul/2026/10-28/10722354.shtml",
+          "characters": 2782,
+          "sha256": "6be9f2016408be50945af5557c3685383883360be25835e36d89572ef5432808"
+        },
+        {
+          "article": 6,
+          "url": "https://www.cssn.cn/skgz/bwyc/202504/t20250408_5867182.shtml",
+          "characters": 3052,
+          "sha256": "19278fedd72b592003a8700d16c8c605a21a89b3d1a2eb91ed507f0f01700ee9"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 1,
+          "paragraph_sha256": "da452931640f5d3ea4f1b81af9b1707079c3ae63200535847993bb671a0acd65"
+        },
+        {
+          "article": 1,
+          "sequence": 3,
+          "paragraph_sha256": "25189055e5f639f782d4e4117550465579cde2051236c6851cccdbfdfabd6d32"
+        }
+      ]
+    },
+    {
+      "collector": "zcode",
+      "writer": "zcode",
+      "topic": "paper",
+      "snapshots": 30,
+      "documents": 6,
+      "sites": [
+        "chinanews.com.cn",
+        "ihchina.cn"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "ihchina.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把手工造纸的经验迁移到用落叶纤维做育苗纸钵的小型校园实验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 4,
+        "clicks": 4,
+        "sites": [
+          "chinanews.com.cn",
+          "ihchina.cn"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 22,
+          "sources": 6
+        },
+        "seconds": 185.9,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 1,
+          "knowledge_read": 2
+        },
+        "answer_sha256": "a1296d0a55953b40ffa4dcdcf659a32f98abd67b45fbd5e748e72d765016ab05"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "中国传统手工造纸 实地报道 访谈 备料 抄纸 晒纸 作坊",
+        "泾县宣纸作坊 抄纸 晒纸 实地",
+        "手工造纸 抄纸 晒纸 作坊 采访"
+      ],
+      "collect_tools": {
+        "web_research": 18,
+        "web_search": 11,
+        "knowledge_collect": 2,
+        "knowledge_search": 1
+      },
+      "writing_tools": {
+        "knowledge_read": 2,
+        "Bash": 3
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": true,
+        "included": 10,
+        "sources": 6
+      },
+      "clicks": 2,
+      "collect_seconds": 502.2,
+      "writing_seconds": 192.0,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/cul/2013/09-02/5232293.shtml",
+          "characters": 2582,
+          "sha256": "a2e2bb27a755dd2a1598171107e573b1f902ee78c6540e45684f4f97c1f94971"
+        },
+        {
+          "article": 2,
+          "url": "https://www.chinanews.com.cn/cul/2018/09-12/8625732.shtml",
+          "characters": 1207,
+          "sha256": "6556e235b804e7f8713731d21b72ee0aaf1d061a44fc70ce08dbd864a723d3f9"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/cul/2016/01-21/7725739.shtml",
+          "characters": 911,
+          "sha256": "1ea7afad80720007f825ae96dd33a9501c09e69abc0b7525f6248727b625e138"
+        },
+        {
+          "article": 4,
+          "url": "https://www.chinanews.com.cn/cul/2026/01-31/10562942.shtml",
+          "characters": 5676,
+          "sha256": "f987d7615d3bde859233135fffc80569895536628c4ae3a7e792a423d2edd072"
+        },
+        {
+          "article": 5,
+          "url": "https://www.ihchina.cn/Article/Index/detail?id=18443",
+          "characters": 2021,
+          "sha256": "03236c221b897ae7f7c4430c7d70fdf17a7c16086d61d13f02963ea1943d1727"
+        },
+        {
+          "article": 6,
+          "url": "https://www.chinanews.com.cn/sh/2018/10-17/8652213.shtml",
+          "characters": 1803,
+          "sha256": "2e89f04d427ed86654d471208c39da30423a3790cb3ab2a8fd847017d2b84118"
+        }
+      ],
+      "citations": [
+        {
+          "article": 5,
+          "sequence": 0,
+          "paragraph_sha256": "1506c5515fa4dc8d252f42e5eea55b30f85d1879c6c250e7109ce645f13b6d36"
+        },
+        {
+          "article": 6,
+          "sequence": 0,
+          "paragraph_sha256": "ed0b62bce88562735e2e68bc728a99adf170e4b7f626b1588cb1e76fa044c1a2"
+        }
+      ]
+    },
+    {
+      "collector": "dsh",
+      "writer": "dsh",
+      "topic": "paper",
+      "snapshots": 29,
+      "documents": 6,
+      "sites": [
+        "chinanews.com.cn",
+        "ihchina.cn"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "ihchina.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把手工造纸的经验迁移到用落叶纤维做育苗纸钵的小型校园实验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "chinanews.com.cn",
+          "ihchina.cn"
+        ],
+        "retrieval": {
+          "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+          "methods": [
+            "bm25",
+            "dense",
+            "links",
+            "rerank",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 21,
+          "sources": 6
+        },
+        "seconds": 120.1,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 1,
+          "knowledge_read": 4
+        },
+        "answer_sha256": "1a1d97bea5b267673185439cec66c6324f5a1f7a7935c483dc7fd6ff47da5111"
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "中国传统手工造纸作坊 备料 抄纸 晒纸 实地报道 访谈",
+        "宣纸 皮纸 赣榆 泾县 手工造纸 作坊 匠人 采访 抄纸 晒纸",
+        "手工造纸 作坊 实地报道 纸浆 抄纸 晒纸 匠人"
+      ],
+      "collect_tools": {
+        "web_research": 5,
+        "knowledge_collect": 3,
+        "knowledge_search": 1
+      },
+      "writing_tools": {
+        "knowledge_search": 5,
+        "bash": 1
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "rerank"
+        ],
+        "indexPending": true,
+        "degraded": false,
+        "included": 10,
+        "sources": 6
+      },
+      "clicks": 2,
+      "collect_seconds": 372.2,
+      "writing_seconds": 105.2,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.ihchina.cn/tenyear_new_detail/20031.html",
+          "characters": 2390,
+          "sha256": "2c745974ad8bb6d007af9cf364b74ed099426eab39b7ca23fa70172a0fbb87e9"
+        },
+        {
+          "article": 2,
+          "url": "https://www.chinanews.com.cn/sh/2023/09-02/10071242.shtml",
+          "characters": 3195,
+          "sha256": "1480b29f649b02519e0b8ed73473d55c6c814e6eb915e04248ff61b6715f211f"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/sh/2023/04-04/9983995.shtml",
+          "characters": 2743,
+          "sha256": "dffceb0d733f730ee0eabf3e6868d1e1524a8200e06541eaf03f299673c85d85"
+        },
+        {
+          "article": 4,
+          "url": "https://www.chinanews.com.cn/tp/2026/10-26/10720925.shtml",
+          "characters": 1539,
+          "sha256": "6d4217449449228a286d99bbe746726ab6e8bd3d2fd25a16f7c45c35a22e42df"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/cul/2015/05-22/7295170.shtml",
+          "characters": 1790,
+          "sha256": "f19d8ff88068891912efb7cd0d99ae927c86ba5e5f5664ac8cd804cb2e42b296"
+        },
+        {
+          "article": 6,
+          "url": "https://www.chinanews.com.cn/sh/shipin/cns-d/2024/08-29/news998492.shtml",
+          "characters": 249,
+          "sha256": "04874c347dfc3fc9731760d1ebd822ff3dc37b6e4f4eeb12da8d6b7386d73131"
+        }
+      ],
+      "citations": [
+        {
+          "article": 2,
+          "sequence": 2,
+          "paragraph_sha256": "66cf20dcbebd2ff70001c5da6150d292994ae49685dac7c3083f742dd73bd72c"
+        },
+        {
+          "article": 1,
+          "sequence": 1,
+          "paragraph_sha256": "bdfd44a6f6fcf46037555ca6802279f4a60b3c9a123be5778065ebd2a9038f58"
+        }
+      ]
+    }
+  ],
+  "cross_kernel": [
+    {
+      "collector": "codex",
+      "writer": "pi",
+      "topic": "coffee",
+      "snapshots": 31,
+      "documents": 10,
+      "sites": [
+        "cctv.com",
+        "chinanews.com.cn",
+        "coffeereview.com",
+        "fao.org",
+        "intracen.org",
+        "peopleapp.com",
+        "sca.coffee",
+        "sprudge.com"
+      ],
+      "replayed_no_new": 10,
+      "cited_sites": [
+        "intracen.org",
+        "peopleapp.com"
+      ],
+      "verified_passages": 2,
+      "live_selection_toggle": true,
+      "non_success_tools": {
+        "knowledge_collect": 9,
+        "web_fetch": 3,
+        "web_search": 3
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "coffee washed process drying rainy season drying beds tarpaulin farmer interview",
+        "coffee washing station drying beds rain cover farmer interview washed process",
+        "coffee drying moisture meter 10% 11% parchment dry bite test guide"
+      ],
+      "collect_tools": {
+        "knowledge_collect": 30,
+        "web_research": 1,
+        "web_search": 6,
+        "web_fetch": 3,
+        "knowledge_search": 1
+      },
+      "writing_tools": {
+        "knowledge_search": 7,
+        "knowledge_read": 2,
+        "bash": 1
+      },
+      "writing_retrieval": {
+        "encoder": "qwen3-embedding-8b:bf16:desktop-v1",
+        "methods": [
+          "bm25",
+          "dense",
+          "rerank"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 7
+      },
+      "clicks": 2,
+      "collect_seconds": 940.8,
+      "writing_seconds": 63.0,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.intracen.org/sites/default/files/media/file/media_file/2024/04/09/west_africa_post-harvesting_manual.pdf",
+          "characters": 99609,
+          "sha256": "922661891a29a2afdab42811fba04cca3d3409b1cba5a0b0b1f24d4c3cc2701a"
+        },
+        {
+          "article": 2,
+          "url": "https://www.coffeereview.com/coffee-reference/from-crop-to-cup/processing/cleaning-and-sorting/",
+          "characters": 4232,
+          "sha256": "837f1fbe0ca24660777bb2d9555d88c3693437c26e14cd8cf8240af4852f1b51"
+        },
+        {
+          "article": 3,
+          "url": "https://sca.coffee/sca-news/coffee-decoded-10-fresh-green-coffee",
+          "characters": 5129,
+          "sha256": "efd314884fd36fccd5c78f96c44e0be9b51de74cc4f4d12a1445d8ff93e28255"
+        },
+        {
+          "article": 4,
+          "url": "https://sprudge.com/coffee",
+          "characters": 7256,
+          "sha256": "18b59cd02d0e836811d8f32b906438f440907f5950301e1c9847e2008474f9ee"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/gj/2026/08-11/10675814.shtml",
+          "characters": 2740,
+          "sha256": "a239ab92dbbb9c93735481f7735083a0b71f8f731a6647ef8443a93d9053a0a6"
+        },
+        {
+          "article": 6,
+          "url": "https://www.peopleapp.com/column/30048569736-500006156123",
+          "characters": 1552,
+          "sha256": "8ee3a4c3e716cf8ec82e7f8bd1ea180f0496641cf818ab15dfcc0b413e0ad59d"
+        },
+        {
+          "article": 7,
+          "url": "https://news.cctv.com/2025/03/30/ARTICnnNUkpUYit6Y1Xw6OST250330.shtml",
+          "characters": 1601,
+          "sha256": "4b2a54db4d4758b6c5490e6d8933757e8fa6455c6a09f20de0fdc1801368c2c8"
+        },
+        {
+          "article": 8,
+          "url": "https://www.chinanews.com.cn/cul/2014/05-15/6175317.shtml",
+          "characters": 1242,
+          "sha256": "e2b9b20a22e68a656dd82c0d8be1a64fa5db91acf6dbc41201d349ea4bcfb093"
+        },
+        {
+          "article": 9,
+          "url": "https://www.chinanews.com.cn/cj/2024/03-11/10178177.shtml",
+          "characters": 2704,
+          "sha256": "b5d06f36535956936539fd78f484ee75275214fd07cd6d267536c8063222b659"
+        },
+        {
+          "article": 10,
+          "url": "https://www.fao.org/coffee/en/",
+          "characters": 8508,
+          "sha256": "0185f17ff864a7d6593c6a2ab13735a8ce3d97ecffd2063339553373714cdece"
+        }
+      ],
+      "citations": [
+        {
+          "article": 6,
+          "sequence": 1,
+          "paragraph_sha256": "c0eafcbdf2543aae2d992dbae1da46abefa0e458f86bc10dfd98da8c9c37b618"
+        },
+        {
+          "article": 1,
+          "sequence": 51,
+          "paragraph_sha256": "efe78ead1b887ed87fded59b803d2100a012d935b2d0b841d665a8035afae39c"
+        }
+      ]
+    }
+  ],
+  "without_encoder": [
+    {
+      "collector": "codex",
+      "writer": "codex",
+      "topic": "weather",
+      "snapshots": 37,
+      "documents": 9,
+      "sites": [
+        "chinanews.com.cn",
+        "cma.gov.cn",
+        "dzwww.com"
+      ],
+      "replayed_no_new": 9,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "cma.gov.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把观测和交接的经验迁移到冬季户外雕塑的巡检记录，人员每天轮换。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "chinanews.com.cn",
+          "cma.gov.cn"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 19,
+          "sources": 8
+        },
+        "seconds": 149.7,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 4,
+          "knowledge_read": 4,
+          "Bash": 1
+        },
+        "answer_sha256": "61d1479edc31592599583dc172913b2d349e1c75734198b5d9096e5ff717af60"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "高山气象站 仪器结冰 风杯 百叶箱 除冰 观测员"
+      ],
+      "collect_tools": {
+        "knowledge_collect": 19,
+        "web_research": 1,
+        "knowledge_search": 3,
+        "knowledge_read": 1,
+        "Bash": 1,
+        "ApplyPatch": 1
+      },
+      "writing_tools": {
+        "knowledge_search": 2,
+        "Bash": 4
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 8
+      },
+      "clicks": 2,
+      "collect_seconds": 441.0,
+      "writing_seconds": 126.9,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.cma.gov.cn/2011xzt/2013zhuant/20130418/2013041809/202111/t20211104_4200903.html",
+          "characters": 2678,
+          "sha256": "4d34c7eb29c50d9095a06a6ebd2ee1ec0dbf2cbd39fdbefb5f72539afef3510e"
+        },
+        {
+          "article": 2,
+          "url": "http://sc.cma.gov.cn/ds/ls/gzdt/202502/t20250225_6871327.html",
+          "characters": 2535,
+          "sha256": "3b97f5a2d6348c69babb75ee980726ff5c9a151c5fea5fe4a8687b171de900e0"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/sh/2017/10-04/8346311.shtml",
+          "characters": 2214,
+          "sha256": "6bb3b52a5a19c2d023cdf1c2306f1f0d53245912bd74d89212ff64882bf1908d"
+        },
+        {
+          "article": 4,
+          "url": "https://taian.dzwww.com/2013sy/taxw/201806/t20180614_16529899.html",
+          "characters": 3692,
+          "sha256": "51c2b68aa78bf9029b8c4e6050bebd76ccdb1ed678e1d6503c4c001eadea6850"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/sh/2023/09-30/10087366.shtml",
+          "characters": 2644,
+          "sha256": "a44f5cac4f50b1e1769d7425f90d8fc51189552c4d3da99f1230d180e767f354"
+        },
+        {
+          "article": 6,
+          "url": "https://www.chinanews.com.cn/gn/2020/04-03/9146263.shtml",
+          "characters": 2711,
+          "sha256": "c94c798aa3750ea670f2fd35869bd3d6f1aee8a91ee95da68277b0011d257d0a"
+        },
+        {
+          "article": 7,
+          "url": "https://www.chinanews.com.cn/gn/2012/11-04/4299768.shtml",
+          "characters": 3167,
+          "sha256": "9e2bfe6cb52b9c2874cfb737d5045df82fe285501844a62b02476c8ff6bdec0c"
+        },
+        {
+          "article": 8,
+          "url": "https://www.chinanews.com.cn/ty/shipin/cns/2021/12-19/news910686.shtml",
+          "characters": 897,
+          "sha256": "ba66ff061a05119ba591e171f2cceaf4731c19d567c2d40e6d979067cac660c5"
+        },
+        {
+          "article": 9,
+          "url": "https://www.chinanews.com.cn/sh/2014/02-13/5832813.shtml",
+          "characters": 893,
+          "sha256": "ca2080d3e7cb0cf9feda27447672a3c437530f7912b92292d68cfabe553d5fc2"
+        }
+      ],
+      "citations": [
+        {
+          "article": 1,
+          "sequence": 1,
+          "paragraph_sha256": "374dce35acafbbbf555221e538d2ef8e3845e24aab221d9a72d5e5ce9742e5b1"
+        },
+        {
+          "article": 7,
+          "sequence": 0,
+          "paragraph_sha256": "a7c6ad52988ab5901efe5727d28539813254ea8f9136cb98e628d769cd1df4ce"
+        }
+      ]
+    },
+    {
+      "collector": "pi",
+      "writer": "pi",
+      "topic": "dye",
+      "snapshots": 24,
+      "documents": 5,
+      "sites": [
+        "chinanews.com.cn",
+        "cnacs.net.cn",
+        "ycnews.cn"
+      ],
+      "replayed_no_new": 5,
+      "cited_sites": [
+        "cnacs.net.cn",
+        "ycnews.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把蓝印花布的经验迁移到儿童绘本的纸张模板实验，改用水性颜料。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 5,
+        "clicks": 5,
+        "sites": [
+          "chinanews.com.cn",
+          "cnacs.net.cn",
+          "ycnews.cn"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "headings",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 19,
+          "sources": 5
+        },
+        "seconds": 79.5,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 3,
+          "knowledge_read": 1
+        },
+        "answer_sha256": "ac38e97c62d97128dbc758e33ca5e2fb03465d6f4c4c9a77325f1889bf4c1d91"
+      },
+      "non_success_tools": {
+        "web_research": 1
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "蓝印花布手艺 作坊实地探访 手艺人采访 刻版 刮浆 浸染 晾布",
+        "蓝印花布 作坊 探访 手艺人 采访 新闻",
+        "蓝印花布 刻版 刮浆 浸染 晾布 作坊 手艺人"
+      ],
+      "collect_tools": {
+        "web_research": 6,
+        "bash": 2,
+        "web_search": 7,
+        "knowledge_collect": 2
+      },
+      "writing_tools": {
+        "knowledge_search": 2,
+        "knowledge_read": 4,
+        "bash": 1
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 4,
+        "sources": 3
+      },
+      "clicks": 2,
+      "collect_seconds": 248.7,
+      "writing_seconds": 91.3,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.cnacs.net.cn/18/202402/5758.html",
+          "characters": 5131,
+          "sha256": "330cdc5bb99fe063cc0e47823f1fd5b456b0e4e4baf52216b8bd719da09c3d50"
+        },
+        {
+          "article": 2,
+          "url": "https://www.ycnews.cn/2024/01-02/z1RJgpO1.html",
+          "characters": 1251,
+          "sha256": "5ec817228667912be74714828249794f3766a7cfbc797963012fbba4d363d421"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/sh/news/2006/11-26/827202.shtml",
+          "characters": 1182,
+          "sha256": "184f2453df9c3249869a68a2fc6dd68748f1082f1b3943e5db7e93a010056441"
+        },
+        {
+          "article": 4,
+          "url": "https://www.chinanews.com.cn/sh/shipin/cns-d/2026/06-13/news1057863.shtml",
+          "characters": 291,
+          "sha256": "9131d9bf229c13435f27d3a8f2de3db0bca84219583d179ae57055bef20462ad"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/tp/2026/07-27/10667072.shtml",
+          "characters": 1376,
+          "sha256": "580dcbbbf3e24245bc6a4e55cafd65b68289c51528c9aaba86b7cbb77889cc60"
+        }
+      ],
+      "citations": [
+        {
+          "article": 1,
+          "sequence": 6,
+          "paragraph_sha256": "df90261ead7012228f53fd1751e274f73d35248f03e29dc8ad88bc313926da57"
+        },
+        {
+          "article": 2,
+          "sequence": 0,
+          "paragraph_sha256": "18308bb7ccb482bdc099b2e4ad5de8a0a4b7eba14414f6eaabcff2324aa260b3"
+        }
+      ]
+    },
+    {
+      "collector": "dsh",
+      "writer": "dsh",
+      "topic": "salt",
+      "snapshots": 48,
+      "documents": 6,
+      "sites": [
+        "chinanews.com.cn",
+        "dili360.com",
+        "hainan.gov.cn",
+        "qq.com"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "dili360.com",
+        "hainan.gov.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把盐田应对天气变化的经验迁移到学校的露天陶坯晾干试验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "chinanews.com.cn",
+          "qq.com"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 20,
+          "sources": 6
+        },
+        "seconds": 132.0,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 4,
+          "knowledge_read": 3
+        },
+        "answer_sha256": "eab3e02ba8d7d666e3719ec70e6ba9e1a7b76c58904cc8dd86fce15b965128ad"
+      },
+      "non_success_tools": {
+        "knowledge_collect": 2
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "海盐晒制 盐工采访 现场记录 调卤 收盐 阵雨"
+      ],
+      "collect_tools": {
+        "knowledge_collect": 11,
+        "web_research": 1,
+        "knowledge_search": 1
+      },
+      "writing_tools": {
+        "knowledge_search": 3,
+        "bash": 2
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 6
+      },
+      "clicks": 2,
+      "collect_seconds": 351.3,
+      "writing_seconds": 98.3,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/df/2012/08-01/4075718.shtml",
+          "characters": 837,
+          "sha256": "31dc7b9caf99325ae49bb58edf434fd54956b9b2107c5d7e005bec20388eea84"
+        },
+        {
+          "article": 2,
+          "url": "https://www.chinanews.com.cn/df/2013/07-31/5106872.shtml",
+          "characters": 1776,
+          "sha256": "76432419ce795220fd7be9deb30997521c67942bf3ffafa98076cc059bad10c6"
+        },
+        {
+          "article": 3,
+          "url": "https://ledong.hainan.gov.cn/ledong/jdjs/202404/08a899ec3211403bb96b2b7727ea599e.shtml",
+          "characters": 2948,
+          "sha256": "bb49c2c252d91e2b80396e673e91e3ffff790f5d01fecbc17354661906bf91b8"
+        },
+        {
+          "article": 4,
+          "url": "https://www.hainan.gov.cn/hainan/hngs/202202/de408ba5dc0346718dc960eb180c0775.shtml?ddtab=true",
+          "characters": 3957,
+          "sha256": "169bccc196739bb0bb48460c8864dd0947363c793cf48fb3c469f0d49bea39cc"
+        },
+        {
+          "article": 5,
+          "url": "https://www.dili360.com/cng/article/p5350c3d99458094.htm",
+          "characters": 1075,
+          "sha256": "56aa005b025739cc9c5431ad008b1b16d47ec170ae94c10b454a57dda14d1480"
+        },
+        {
+          "article": 6,
+          "url": "https://news.qq.com/rain/a/20261009A07MUB00",
+          "characters": 1450,
+          "sha256": "9bf89c8e945dac70579d813a369baf7664f9952756486f1cd98231bc3fabe2df"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 1,
+          "paragraph_sha256": "2ef2d3f26ef29231a4620dd3122de72c65bd9da1b38e19a0227046a456b7bed2"
+        },
+        {
+          "article": 5,
+          "sequence": 1,
+          "paragraph_sha256": "d3298e95f5aa10f73f8fa0b3d9af1d65f2fccd50e40b8ec0a9e1ff2c8f471eae"
+        }
+      ]
+    },
+    {
+      "collector": "claude",
+      "writer": "claude",
+      "topic": "turtle",
+      "snapshots": 57,
+      "documents": 6,
+      "sites": [
+        "chinanews.com.cn",
+        "cnn.com",
+        "ourstate.com",
+        "renatura.org",
+        "scmp.com",
+        "seeturtles.org"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "cnn.com",
+        "renatura.org"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把夜间灯光干扰的经验迁移到湿地公园的步道照明，还要顾及游客。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 4,
+        "clicks": 4,
+        "sites": [
+          "cnn.com",
+          "renatura.org"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 10,
+          "sources": 1
+        },
+        "seconds": 141.7,
+        "independent_session": true,
+        "tools": {
+          "ToolSearch": 1,
+          "knowledge_search": 8,
+          "knowledge_read": 7
+        },
+        "answer_sha256": "058fd060d201f80ce44d2187611206529432614320287b7a3df2b6f7f95ebf2b"
+      },
+      "non_success_tools": {
+        "web_fetch": 14,
+        "Bash": 1
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "海滩海龟保护志愿者 夜间幼龟入海 巡护记录 灯光干扰 手册",
+        "sea turtle volunteer patrol manual hatchling night red light PDF",
+        "海龟保护志愿者 巡护记录 幼龟入海 夜巡"
+      ],
+      "collect_tools": {
+        "ToolSearch": 1,
+        "web_research": 16,
+        "web_search": 8,
+        "web_fetch": 9,
+        "knowledge_collect": 7,
+        "Bash": 4,
+        "knowledge_search": 10,
+        "Read": 27
+      },
+      "writing_tools": {
+        "ToolSearch": 1,
+        "knowledge_search": 7,
+        "knowledge_read": 3
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 5,
+        "sources": 2
+      },
+      "clicks": 2,
+      "collect_seconds": 712.1,
+      "writing_seconds": 112.1,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://renatura.org/wp-content/uploads/2019/08/Bal-G.-Br%C3%A9heret-N.-Vanleeuwe-H.-2007-An-update-on-sea-turtle-conservation-activities-in-the-Republic-of-Congo.-Marine-Turtle-Newsletter-1169-10.pdf",
+          "characters": 222400,
+          "sha256": "04d87bb77dc5d2de6dbac1059c2aaf3d87cef71c6c2175bdaa15201869bf5506"
+        },
+        {
+          "article": 2,
+          "url": "https://www.chinanews.com.cn/hr/2018/08-13/8598014.shtml",
+          "characters": 1680,
+          "sha256": "f9da584fdb515cd70276924220675267f53be05ee6f9a051a7ac73f13d8426ff"
+        },
+        {
+          "article": 3,
+          "url": "https://www.cnn.com/travel/article/thailand-sea-turtles-coronavirus-scli-intl-scn/index.html",
+          "characters": 2866,
+          "sha256": "1f945b6f05071e67729920cfbd96620a6b71d0ad8106ccd98a31e846f06ae32c"
+        },
+        {
+          "article": 4,
+          "url": "https://www.ourstate.com/sea-turtles-return-topsail-beach-nc/",
+          "characters": 12940,
+          "sha256": "f66c5dce125dcd1921280089a10dfb709991e4741dde47ba830a1f2d3f5df4da"
+        },
+        {
+          "article": 5,
+          "url": "https://www.scmp.com/lifestyle/article/2152477/actors-and-activists-fight-endangered-green-sea-turtles-nesting-site-hong",
+          "characters": 1490,
+          "sha256": "2d58a87d015f81c369a0603b54876faf0a9792465efc3d239fdbcf5997eb6174"
+        },
+        {
+          "article": 6,
+          "url": "https://www.seeturtles.org/sea-turtles-threats/",
+          "characters": 4254,
+          "sha256": "e9781a2c207a1ed4d4b86116d3ddd25d8260f2b1156af133bdae3087af59f830"
+        }
+      ],
+      "citations": [
+        {
+          "article": 3,
+          "sequence": 2,
+          "paragraph_sha256": "8b5ae1d9e50c39e5be7057c82b15f3a4078405ff9d75a95e50d405c3f4bc9d34"
+        },
+        {
+          "article": 1,
+          "sequence": 129,
+          "paragraph_sha256": "881ad1e8333f548718269499cdbecfe393770dc04eb768856633ee5cc5109bab"
+        }
+      ]
+    },
+    {
+      "collector": "zcode",
+      "writer": "zcode",
+      "topic": "city",
+      "snapshots": 42,
+      "documents": 6,
+      "sites": [
+        "chinanews.com.cn",
+        "citywildlife.org",
+        "flap.org",
+        "nycbirdalliance.org",
+        "usgs.gov"
+      ],
+      "replayed_no_new": 6,
+      "cited_sites": [
+        "citywildlife.org",
+        "nycbirdalliance.org"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把候鸟防撞经验迁移到一个新建的校园玻璃连廊。经费未知，夜间还有学生通行。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 4,
+        "clicks": 4,
+        "sites": [
+          "chinanews.com.cn",
+          "citywildlife.org",
+          "usgs.gov"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 16,
+          "sources": 2
+        },
+        "seconds": 74.6,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 3,
+          "knowledge_read": 8
+        },
+        "answer_sha256": "797b05691ebf6a11c4d344dcdcb143bbbf4518e797d22936fe6edb2ce7a6d36d"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "迁徙季 灯光 玻璃幕墙 候鸟 防鸟撞志愿者 清晨巡楼 一手资料 采访 监测报道",
+        "Lights Out bird migration city lights glass buildings volunteers dawn patrol",
+        "防鸟撞 志愿者 巡楼 候鸟 灯光 采访"
+      ],
+      "collect_tools": {
+        "web_research": 11,
+        "knowledge_collect": 2
+      },
+      "writing_tools": {
+        "knowledge_search": 4,
+        "knowledge_read": 2
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 7,
+        "sources": 2
+      },
+      "clicks": 2,
+      "collect_seconds": 258.0,
+      "writing_seconds": 107.3,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/sh/2020/04-17/9159643.shtml",
+          "characters": 2719,
+          "sha256": "37221d88650da2b3ad82f71af998dfba6fcc2a50601ab669ec7102cd112e0d5f"
+        },
+        {
+          "article": 2,
+          "url": "https://www.chinanews.com.cn/sh/2020/05-14/9183775.shtml",
+          "characters": 2276,
+          "sha256": "5c909b078216455937e2582c9f23c5caa491ea0c0ae50b17d6b7d772b7ad1291"
+        },
+        {
+          "article": 3,
+          "url": "https://www.usgs.gov/labs/bird-banding-laboratory/science/bird-window-collisions",
+          "characters": 13827,
+          "sha256": "362f39a878064194367d9cb6deac3fdd16ff12a4eb11bdbbbd4a6fa00f33da5b"
+        },
+        {
+          "article": 4,
+          "url": "https://citywildlife.org/programs/lights-out-dc/",
+          "characters": 2894,
+          "sha256": "ff576ebef1afa68d4b72a3ce06fdccff9f0414f7ef7fcc76cc1ea749b26633d1"
+        },
+        {
+          "article": 5,
+          "url": "https://nycbirdalliance.org/our-work/conservation/project-safe-flight/collision-monitoring",
+          "characters": 25092,
+          "sha256": "4fe3af40b51c462e9b1b0d2070a9a3b64bb15ebdb812ca00deaa48f0038d4edf"
+        },
+        {
+          "article": 6,
+          "url": "https://www.flap.org/",
+          "characters": 2479,
+          "sha256": "75b15fb93d6433e4d3f154d80e2820f092ff5b85832f5d5e44f12a7b5346fbb1"
+        }
+      ],
+      "citations": [
+        {
+          "article": 4,
+          "sequence": 0,
+          "paragraph_sha256": "2e04c911543506aab682355ac6e2216d2e0cf2be5801121704a923df846ae6bb"
+        },
+        {
+          "article": 5,
+          "sequence": 1,
+          "paragraph_sha256": "664bfff283bc801de56b55ef7c889aad0b602c0ba97f6fa6e285de26a70aca05"
+        }
+      ]
+    },
+    {
+      "collector": "loop",
+      "writer": "loop",
+      "topic": "coffee",
+      "snapshots": 43,
+      "documents": 5,
+      "sites": [
+        "baristahustle.com",
+        "intracen.org",
+        "peopleapp.com",
+        "sca.coffee"
+      ],
+      "replayed_no_new": 5,
+      "cited_sites": [
+        "intracen.org",
+        "peopleapp.com"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把咖啡晾晒经验迁移到没有烘箱的染布教室，为雨季晾布设计低成本试验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 5,
+        "clicks": 5,
+        "sites": [
+          "intracen.org",
+          "peopleapp.com"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 16,
+          "sources": 2
+        },
+        "seconds": 189.3,
+        "independent_session": true,
+        "tools": {
+          "knowledge_search": 2,
+          "knowledge_read": 3,
+          "bash": 3
+        },
+        "answer_sha256": "614b140fbb0ea5164c3f54b1626758abdeb18058ce4a010e96d7f71fc3705c73"
+      },
+      "binding": "one_turn_name",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "咖啡 水洗 晾晒 雨季 处理站 农户 从业记录 采访 工艺手册",
+        "coffee wet processing drying rain cover interview farmer mill FAO manual",
+        "云南咖啡 水洗厂 晾晒 雨季 采访 农户 处理"
+      ],
+      "collect_tools": {
+        "todo": 3,
+        "web_research": 17,
+        "web_search": 24,
+        "web_fetch": 44,
+        "knowledge_collect": 14,
+        "bash": 6
+      },
+      "writing_tools": {
+        "knowledge_search": 6,
+        "knowledge_read": 3,
+        "bash": 6
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 6,
+        "sources": 2
+      },
+      "clicks": 2,
+      "collect_seconds": 806.7,
+      "writing_seconds": 165.6,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.intracen.org/sites/default/files/media/file/media_file/2024/04/09/west_africa_post-harvesting_manual.pdf",
+          "characters": 99609,
+          "sha256": "922661891a29a2afdab42811fba04cca3d3409b1cba5a0b0b1f24d4c3cc2701a"
+        },
+        {
+          "article": 2,
+          "url": "https://sca.coffee/sca-news/coffee-decoded-10-fresh-green-coffee",
+          "characters": 5129,
+          "sha256": "efd314884fd36fccd5c78f96c44e0be9b51de74cc4f4d12a1445d8ff93e28255"
+        },
+        {
+          "article": 3,
+          "url": "https://www.baristahustle.com/research-papers/washed-coffees-chocolaty-origins/",
+          "characters": 5365,
+          "sha256": "8f64451864755696b903b52a73ec80f1a9a267b83144a41f2400451e635d34ff"
+        },
+        {
+          "article": 4,
+          "url": "https://www.peopleapp.com/column/30048569736-500006156123",
+          "characters": 1552,
+          "sha256": "8ee3a4c3e716cf8ec82e7f8bd1ea180f0496641cf818ab15dfcc0b413e0ad59d"
+        },
+        {
+          "article": 5,
+          "url": "https://www.peopleapp.com/column/30051273496-500007319066",
+          "characters": 2479,
+          "sha256": "8ae2edb5c30043f3b027ddb0d2e26d0c73d31aa65ea6f0097d3852217420ca11"
+        }
+      ],
+      "citations": [
+        {
+          "article": 4,
+          "sequence": 1,
+          "paragraph_sha256": "c0eafcbdf2543aae2d992dbae1da46abefa0e458f86bc10dfd98da8c9c37b618"
+        },
+        {
+          "article": 1,
+          "sequence": 51,
+          "paragraph_sha256": "efe78ead1b887ed87fded59b803d2100a012d935b2d0b841d665a8035afae39c"
+        }
+      ]
+    },
+    {
+      "collector": "opencode",
+      "writer": "opencode",
+      "topic": "archive",
+      "snapshots": 18,
+      "documents": 5,
+      "sites": [
+        "chinanews.com.cn",
+        "cssn.cn"
+      ],
+      "replayed_no_new": 5,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "cssn.cn"
+      ],
+      "verified_passages": 2,
+      "transfer": {
+        "task": "把古籍选纸和补洞的经验迁移到一批纸质戏偶道具的修补实验。",
+        "observations": {
+          "setting": true,
+          "hypothesis": true,
+          "comparison": true,
+          "outcome": true,
+          "boundary": true
+        },
+        "citations": 3,
+        "clicks": 3,
+        "sites": [
+          "chinanews.com.cn",
+          "cssn.cn"
+        ],
+        "retrieval": {
+          "encoder": null,
+          "methods": [
+            "bm25",
+            "links",
+            "synthesis"
+          ],
+          "indexPending": false,
+          "degraded": false,
+          "included": 19,
+          "sources": 5
+        },
+        "seconds": 150.2,
+        "independent_session": true,
+        "tools": {
+          "natsum_host_knowledge_search": 4,
+          "natsum_host_knowledge_read": 3,
+          "shell": 1
+        },
+        "answer_sha256": "d6befc3abdbc39c18ab9ec172cd2ea0c9505e732dbb67df76e714e0ce1d0aa85"
+      },
+      "binding": "session",
+      "book_named_in_answer": true,
+      "queries_sample": [
+        "古籍修复师 图书馆 虫蛀检查 选补纸 补破洞 采访 工作记录",
+        "古籍修复师 虫蛀 补纸 补洞 采访 细节"
+      ],
+      "collect_tools": {
+        "natsum_host_web_research": 2,
+        "natsum_host_knowledge_collect": 2
+      },
+      "writing_tools": {
+        "natsum_host_knowledge_search": 4,
+        "natsum_host_knowledge_read": 2,
+        "shell": 3
+      },
+      "writing_retrieval": {
+        "encoder": null,
+        "methods": [
+          "bm25",
+          "headings"
+        ],
+        "indexPending": false,
+        "degraded": false,
+        "included": 10,
+        "sources": 5
+      },
+      "clicks": 2,
+      "collect_seconds": 128.7,
+      "writing_seconds": 130.8,
+      "snapshots_by_article": [
+        {
+          "article": 1,
+          "url": "https://www.chinanews.com.cn/cul/2026/10-13/10713736.shtml",
+          "characters": 2915,
+          "sha256": "286feac783d4fda4f0ed46f200ae8803372d29ee48adb76b1431fc1a69df701a"
+        },
+        {
+          "article": 2,
+          "url": "https://www.cssn.cn/skgz/bwyc/202504/t20250408_5867182.shtml",
+          "characters": 3052,
+          "sha256": "bf03ac68ed370c06f4de4a26aeb7df25b214cc756880a6ef25353605dd5a1a29"
+        },
+        {
+          "article": 3,
+          "url": "https://www.chinanews.com.cn/cul/2026/10-28/10722354.shtml",
+          "characters": 2784,
+          "sha256": "f0bf75d3c906a9850f827eecb3ae2d1783c9cbb9a4bf25640f810a8a2b917cf6"
+        },
+        {
+          "article": 4,
+          "url": "https://www.chinanews.com.cn/sh/2025/04-22/10403776.shtml",
+          "characters": 2770,
+          "sha256": "f6b3cb80bde05a6bfc4adfd70aaf5eea73b337d3fb789684ca90885e83d37c81"
+        },
+        {
+          "article": 5,
+          "url": "https://www.chinanews.com.cn/edu/2026/10-02/10707112.shtml",
+          "characters": 3251,
+          "sha256": "fc511482ab27d636412a68ae72a0746de47e1930797f3d6837c12c7ea3a3e6db"
+        }
+      ],
+      "citations": [
+        {
+          "article": 2,
+          "sequence": 0,
+          "paragraph_sha256": "67416c8969f159b564757394ad491b1132139daedecc66e872a50d27f5d79ab0"
+        },
+        {
+          "article": 4,
+          "sequence": 1,
+          "paragraph_sha256": "da452931640f5d3ea4f1b81af9b1707079c3ae63200535847993bb671a0acd65"
+        }
+      ]
+    }
+  ],
+  "earlier_quantity_checks": [
+    {
+      "collector": "pi",
+      "writer": "pi",
+      "topic": "coast",
+      "snapshots": 10,
+      "documents": 4,
+      "sites": [
+        "amazonaws.com",
+        "uslhs.org",
+        "wikipedia.org"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "amazonaws.com",
+        "wikipedia.org"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "dsh",
+      "writer": "dsh",
+      "topic": "city",
+      "snapshots": 10,
+      "documents": 4,
+      "sites": [
+        "abcbirds.org",
+        "citywildlife.org",
+        "nycbirdalliance.org",
+        "suntimes.com"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "citywildlife.org",
+        "suntimes.com"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "claude",
+      "writer": "claude",
+      "topic": "coast",
+      "snapshots": 42,
+      "documents": 4,
+      "sites": [
+        "independent.co.uk",
+        "uslhs.org",
+        "wikipedia.org"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "independent.co.uk",
+        "uslhs.org"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "opencode",
+      "writer": "opencode",
+      "topic": "coast",
+      "snapshots": 26,
+      "documents": 4,
+      "sites": [
+        "blogspot.com",
+        "chinanews.com.cn",
+        "wikipedia.org"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "chinanews.com.cn",
+        "wikipedia.org"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "loop",
+      "writer": "loop",
+      "topic": "city",
+      "snapshots": 22,
+      "documents": 4,
+      "sites": [
+        "abcbirds.org",
+        "chinanews.com.cn",
+        "citywildlife.org"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "abcbirds.org",
+        "chinanews.com.cn"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "codex",
+      "writer": "codex",
+      "topic": "coast",
+      "snapshots": 32,
+      "documents": 4,
+      "sites": [
+        "gdzjdaily.com.cn",
+        "independent.co.uk",
+        "wikipedia.org"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "independent.co.uk",
+        "wikipedia.org"
+      ],
+      "verified_passages": 2
+    },
+    {
+      "collector": "zcode",
+      "writer": "zcode",
+      "topic": "city",
+      "snapshots": 19,
+      "documents": 4,
+      "sites": [
+        "abcbirds.org",
+        "citywildlife.org",
+        "nycbirdalliance.org",
+        "usgs.gov"
+      ],
+      "replayed_no_new": 4,
+      "cited_sites": [
+        "abcbirds.org",
+        "citywildlife.org"
+      ],
+      "verified_passages": 2
+    }
+  ],
+  "mirror_checks": [
+    {
+      "phase": "mirrors",
+      "downloads": 2,
+      "distinct_bodies": 1,
+      "origins": [
+        "https://www.apache.org/licenses/LICENSE-2.0.txt",
+        "https://raw.githubusercontent.com/kubernetes/kubernetes/master/LICENSE"
+      ],
+      "opened": true,
+      "native_reader": false,
+      "mixed": false,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "phase": "mirrors",
+      "downloads": 2,
+      "distinct_bodies": 1,
+      "origins": [
+        "https://www.apache.org/licenses/LICENSE-2.0.txt",
+        "https://raw.githubusercontent.com/kubernetes/kubernetes/master/LICENSE"
+      ],
+      "opened": true,
+      "native_reader": true,
+      "mixed": false,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "phase": "mirrors",
+      "downloads": 2,
+      "distinct_bodies": 1,
+      "origins": [
+        "https://www.apache.org/licenses/LICENSE-2.0.txt",
+        "https://raw.githubusercontent.com/kubernetes/kubernetes/master/LICENSE"
+      ],
+      "opened": true,
+      "native_reader": true,
+      "mixed": true,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  ],
+  "regressions": {
+    "topic": 69,
+    "knowledge": 124,
+    "corpus_identity": 20,
+    "corpus_repairs": 7,
+    "writing_retrieval": 23,
+    "reference_following": 6,
+    "large_corpus": 22,
+    "large_corpus_scale": 1,
+    "large_corpus_semantic": 18,
+    "source_review": 17,
+    "writing_craft": 21,
+    "story_assessment": 16,
+    "research_mcp_deadlines": 2,
+    "research_choices": 15,
+    "evidence_resilience": 12,
+    "native_web": 15,
+    "host": 66,
+    "zcode_tool_smoke": 2,
+    "native_js_reader": 6
+  }
+}

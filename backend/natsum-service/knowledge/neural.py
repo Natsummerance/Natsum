@@ -131,35 +131,108 @@ def passage_views(row, name):
     return ['\n'.join(filter(None,(header,body[start:start+width]))) for start in starts]
 
 
-def embed_pending(store,*,source=None,batch=5,cancel=None):
-    """Index one bounded batch. No transaction held while an encoder is running."""
-    name=store.encoder.name
-    if not name:return 0
-    with store.db() as db:
-        rows=list(db.execute('''SELECT c.idx,c.cid,s.title,c.heading,c.body FROM chunks c
-                    JOIN sources s ON s.id=c.source LEFT JOIN vectors v ON c.idx=v.idx AND v.encoder=?
-                    WHERE v.idx IS NULL '''+('AND s.id=? ' if source else '')+
-                    'ORDER BY c.idx LIMIT ?', [name,*([source] if source else []),batch]))
-    if not rows or cancel and cancel():return 0
+def encode_rows(store,name,rows,cancel):
+    """Shared encoder path for ordinary chunks and sampled disk passages."""
     views=[passage_views(row,name) for row in rows]
     docs=[text for group in views for text in group]
     vectors=[]
-    for start in range(0,len(docs),16):
-        if name!=store.encoder.name or cancel and cancel():return 0
-        inputs=docs[start:start+16]
-        encoded=store.encoder.embed(inputs)
+    # Never lower precision or silently switch encoders. A busy local worker
+    # may be able to complete a smaller batch. Retry once per subdivision,
+    # within a fixed limit, without publishing half a passage or a stale ID.
+    start=0
+    capacity=16
+    while start<len(docs):
+        if name!=store.encoder.name or cancel and cancel():return []
+        inputs=docs[start:start+capacity]
+        try:
+            encoded=store.encoder.embed(inputs)
+        except OSError:
+            if name!=store.encoder.name or cancel and cancel():return []
+            if len(inputs)<=1 or name!=QWEN:raise
+            capacity=(len(inputs)+1)//2
+            continue
         if len(encoded)!=len(inputs):raise ValueError('向量批次缺失')
         vectors.extend(encoded)
-    if name!=store.encoder.name or cancel and cancel():return 0
-    written=offset=0
+        start+=len(inputs)
+    if name!=store.encoder.name or cancel and cancel():return []
+    offset=0
+    result=[]
+    for group in views:
+        batch_views=vectors[offset:offset+len(group)]
+        offset+=len(group)
+        head=b''.join(prefix(vec).tobytes() for vec in batch_views)
+        full=b''.join(vec.tobytes() for vec in batch_views)
+        result.append((head,full))
+    return result
+
+
+def _ordinary_batch(store,db,name,source,batch,marker):
+    """Seek past committed work instead of rescanning the prefix every batch."""
+    if source:
+        # UNIQUE(source,seq) starts from zero again after replacement. Scope
+        # this hint to one catalog generation; never advance the global queue.
+        previous,after=getattr(store,'_ordinary_source',(None,-1))
+        if previous!=(marker,source):after=-1
+        field,first='c.seq',-1
+    else:
+        # Stable AUTOINCREMENT ids also survive process restarts and deletes.
+        cursor=db.execute('SELECT value FROM index_state WHERE key=?',('vector-after:'+name,)).fetchone()
+        value=cursor[0] if cursor else None
+        after=int(value) if isinstance(value,str) and len(value)<=19 and value.isdecimal() else 0
+        if after>=2**63:after=0
+        field,first='c.idx',0
+    clause='c.source=? AND ' if source else ''
+    scope=[source] if source else []
+    sql=('''SELECT c.idx,c.cid,c.seq,s.title,c.heading,c.body FROM chunks c
+             JOIN sources s ON s.id=c.source LEFT JOIN vectors v ON c.idx=v.idx AND v.encoder=?
+             WHERE v.idx IS NULL AND '''+clause+field+'>? ORDER BY '+field+' LIMIT ?')
+    rows=list(db.execute(sql,[name,*scope,after,batch]))
+    if not rows and after>first:
+        # A removed encoder or an interrupted repair can leave older holes.
+        # The cursor is only a hint. Consult per-source counts before paying
+        # for another walk, and ignore sharded sources with no ordinary rows.
+        missing=db.execute('''SELECT coalesce(sum(max(0,s.segments-coalesce(v.indexed,0))),0)
+            FROM sources s LEFT JOIN vector_counts v ON v.source=s.id AND v.encoder=?
+            WHERE '''+('s.id=? AND ' if source else '')+
+            'EXISTS(SELECT 1 FROM chunks WHERE source=s.id)',[name,*scope]).fetchone()[0]
+        if missing:
+            # Stop as soon as the last hole is found, keeping the high-water
+            # mark when this batch repairs the entire prefix.
+            rows=list(db.execute(sql,[name,*scope,first,min(batch,missing)]))
+            if len(rows)==missing:return rows,after
+    return rows,rows[-1]['seq' if source else 'idx'] if rows else after
+
+
+def embed_pending(store,*,source=None,batch=5,cancel=None):
+    """Index one bounded batch. No transaction held while an encoder is running."""
+    name=store.encoder.name
+    if not name or batch<1 or cancel and cancel():return 0
+    marker=(name,store.revision)
+    rows=[]
+    if source or getattr(store,'_ordinary_done',None)!=marker:
+        with store.db() as db:
+            db.execute('BEGIN')
+            rows,position=_ordinary_batch(store,db,name,source,batch,marker)
+    if not rows:
+        from .corpus_semantic import advance
+        done=advance(store,name,source,batch,cancel)
+        # Do not repeat a full ordinary backlog check for every shard batch.
+        if not source:store._ordinary_done=marker if done else None
+        return done
+    blobs=encode_rows(store,name,rows,cancel)
+    if not blobs:return 0
+    written=0
     with store.db(True) as db:
-        for row,group in zip(rows,views):
-            batch_views=vectors[offset:offset+len(group)]
-            offset+=len(group)
-            head=b''.join(prefix(vec).tobytes() for vec in batch_views)
-            full=b''.join(vec.tobytes() for vec in batch_views)
+        if name!=store.encoder.name or cancel and cancel():return 0
+        for row,(head,full) in zip(rows,blobs):
             # A refresh, removal, or cancellation can race a long inference.
             written+=db.execute('''INSERT OR IGNORE INTO vectors(idx,encoder,head,full)
                       SELECT idx,?,?,? FROM chunks WHERE idx=? AND cid=?''',
                       (name,head,full,row['idx'],row['cid'])).rowcount
+        if written and not source:
+            db.execute('INSERT OR REPLACE INTO index_state(key,value) VALUES(?,?)',
+                       ('vector-after:'+name,str(position)))
+    if written:
+        if source:store._ordinary_source=((marker,source),position)
+        store._route_sweep=(None,0)
     return written

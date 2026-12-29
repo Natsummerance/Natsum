@@ -220,6 +220,7 @@ class Engines:
         self.cores=os.cpu_count() or 1
         self.changed=changed
         self.worker=Worker(self.folder)
+        self.references={}
         self.lock=threading.RLock()
         self.cancel=threading.Event()
         self.thread=None
@@ -330,6 +331,45 @@ class Engines:
         if self.name==E5:return self.worker.call([text],True)[0]
         if self.name==QWEN:return self.local.query(text)
         raise OSError('未启用语义检索')
+
+    def routing_center(self):
+        """Local E5 centre for hashing only. No user text enters this cache."""
+        prompts=('', '?', '？', '。', '.')
+        with self.lock:
+            if self.name!=E5:return None
+            if prompts not in self.references:
+                vectors=self.worker.call(prompts)+self.worker.call(prompts,True)
+                self.references[prompts]=array('f',(sum(col)/len(vectors) for col in zip(*vectors)))
+            return self.references[prompts]
+
+    def _reference(self,text,as_query):
+        if any('\u3400'<=c<='\u9fff' for c in text):
+            prompts=('问题','什么','为什么？','如何？','怎么样？')
+        elif text.isascii():
+            prompts=('question','what','why?','how?','which?')
+        else:return None
+        key=(as_query,*prompts)
+        with self.lock:
+            if self.name!=E5:return None
+            if key not in self.references:
+                vectors=self.worker.call(prompts,as_query)
+                self.references[key]=array('f',(sum(col)/len(vectors) for col in zip(*vectors)))
+            return self.references[key]
+
+    def query_reference(self,text):
+        """A local, input-independent estimate of E5's generic question bias."""
+        return self._reference(text,True)
+
+    def reverse_affinity(self,text,docs):
+        """Check a bounded shortlist with the E5 query/passage roles exchanged."""
+        if not 1<=len(docs)<=8:return None
+        with self.lock:
+            control=self._reference(text,False)
+            if control is None:return None
+            target=self.worker.call([text[:900]],False)[0]
+            delta=array('f',(x-y for x,y in zip(target,control)))
+            passages=self.worker.call([doc[:1000] for doc in docs],True)
+            return [sum(x*y for x,y in zip(vec,delta)) for vec in passages]
 
     def rerank(self,query,docs):
         return self.local.rerank(query,docs) if self.name==QWEN else None

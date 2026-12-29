@@ -94,7 +94,10 @@ try{
  const tools=fileURLToPath(new URL('../../runtime/deps/file-tools/'+platform,import.meta.url));
  // 联网搜索去 MCP 化：web_search/web_fetch 由 pi-web 扩展经 pi.registerTool 原生注册
  // （内核原生工具，不再经过 natsum_web MCP 服务）；natsum_host 内核工具通道保留。
- await writeFile(runtime.profile+'/mcp.json',JSON.stringify({mcpServers:Object.fromEntries(Object.entries(mcpServers()).filter(([name])=>name!=='natsum_web').map(([name,s])=>[name,{url:s.url,exposure:'direct'}]))}),{mode:0o600});
+ // Pi's per-server request timeout is in seconds. Keep other servers' defaults.
+ const servers=Object.entries(mcpServers()).filter(([name])=>name!=='natsum_web')
+  .map(([name,s])=>[name,{url:s.url,exposure:'direct',...(name==='natsum_host'?{timeout:180}:{})}]);
+ await writeFile(runtime.profile+'/mcp.json',JSON.stringify({mcpServers:Object.fromEntries(servers)}),{mode:0o600});
  const args=[cli,'--mode','rpc','--agent-dir',runtime.profile,'--provider','natsum','--model',data.model,'--offline',...trust.flags(),'--session-dir',runtime.profile+'/sessions','--extension',fileURLToPath(new URL('./permission-extension.ts',import.meta.url)),'--extension',fileURLToPath(new URL('../natsum-mcp/pi-web/extension.ts',import.meta.url))];
  if(process.env.NATSUM_AUX_MODEL||data.limits?.backendContextWindow)args.push('--extension',fileURLToPath(new URL('./compaction-extension.ts',import.meta.url)));
  if(data.reasoning_effort)args.push('--thinking',data.reasoning_effort);

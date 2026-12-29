@@ -77,6 +77,8 @@ class KernelMcp(http.server.BaseHTTPRequestHandler):
             resolved.write_text(str(arguments.get('content', '')))
             payload = {'path': str(resolved), 'created': True}
         elif name == 'read_file':
+            if self.server.fail_read:
+                return {'content': [{'type': 'text', 'text': MARKER}], 'isError': True}
             text = resolved.read_text()
             payload = {'path': str(resolved), 'content': text, 'bytesRead': len(text.encode())}
         else:
@@ -159,6 +161,12 @@ class ModelRelay(http.server.BaseHTTPRequestHandler):
 
 class ZcodeToolSmoke(unittest.TestCase):
     def test_write_file_read_file_round_produces_native_tool_events_and_a_real_file(self):
+        self.verify_round(False)
+
+    def test_host_error_remains_visible_after_a_successful_mcp_transport(self):
+        self.verify_round(True)
+
+    def verify_round(self, fail_read):
         temporary = Path(tempfile.mkdtemp(prefix='natsum-zcode-smoke-')).resolve()
         self.addCleanup(shutil.rmtree, temporary, True)
         workspace, profile = temporary / 'workspace', temporary / 'profile'
@@ -167,6 +175,7 @@ class ZcodeToolSmoke(unittest.TestCase):
 
         kernel = http.server.ThreadingHTTPServer(('127.0.0.1', 0), KernelMcp)
         kernel.workspace = str(workspace)
+        kernel.fail_read = fail_read
         threading.Thread(target=kernel.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()
         self.addCleanup(kernel.server_close)
         self.addCleanup(kernel.shutdown)
@@ -218,7 +227,8 @@ class ZcodeToolSmoke(unittest.TestCase):
         self.assertIn('running', states.get('write', set()), msg=str(tools)[:600])
         self.assertIn('succeeded', states.get('write', set()), msg=str(tools)[:600])
         self.assertIn('running', states.get('read', set()), msg=str(tools)[:600])
-        self.assertIn('succeeded', states.get('read', set()), msg=str(tools)[:600])
+        self.assertEqual(states.get('read',set())-{'running'}, {'failed' if fail_read else 'succeeded'},
+                         msg=str(tools)[:600])
 
         written = workspace / TARGET
         self.assertTrue(written.is_file(), 'the tool round did not commit the file')

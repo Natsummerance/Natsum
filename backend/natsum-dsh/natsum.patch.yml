@@ -85,6 +85,8 @@
         transport: streamable-http
         serverName: natsum_host
         url: !!js process.env.NATSUM_KERNEL_MCP_URL
+        # 多站检索可能超过默认一分钟。仅本机宿主调用采用此时限。
+        toolCallTimeoutMs: 180000
         failOnStartupError: true
         toolLoading: eager
 

@@ -1,0 +1,319 @@
+[
+  {
+    "q": "听螺的第一篇散文投给了哪家杂志？",
+    "paragraphs": [
+      "春季特展借来了三位岛上作者的投稿簿。纸边上的小圆点是编辑收到稿子后用蓝铅笔点的。",
+      "沈亦苹把第一篇散文寄给了《河岸月刊》。退稿信折成四折，至今夹在簿子的扉页里。",
+      "和她同在码头长大的周文杏把第一篇散文投给了《岛灯》，后来在那里连载了十年的渔家故事。",
+      "《岛灯》有时给作者寄两册样刊，有时用一小叠邮票抵稿酬，收据上都写得很清楚。",
+      "末柜收着一枚木刻签名章。“听螺”是沈亦苹的笔名，章上那只小螺是她的妹妹添刻的。"
+    ],
+    "answer": 1,
+    "link": 4,
+    "case": "pen_name"
+  },
+  {
+    "q": "叶承圆给哪家书铺刻过藏书印？",
+    "paragraphs": [
+      "叶承圆，字照川，少时在南门外学刻竹，后来兼做印章。他常把收印人的名字刻在印石侧面。",
+      "当时城中有两家书铺对街而开，都肯把新到的书借给街坊过夜。",
+      "同门的何春洲替东面的拾叶堂刻过一对藏书印，印泥的朱色还能在账簿上找到。",
+      "照川为西面的枕石书铺刻了一方藏书印，店主拿两部旧棋谱抵了工钱。"
+    ],
+    "answer": 3,
+    "link": 0,
+    "case": "courtesy_name"
+  },
+  {
+    "q": "榆影堂搬家以前，每周哪天能去借书？",
+    "paragraphs": [
+      "旧街上的桥堍书屋只在星期四借书，遇上集市，门口放还书篮的长凳就得往屋里挪。",
+      "同街的织补社把星期六定为借书日，只外借花样册和裁剪书。",
+      "修桥那年，桥堍书屋搬到山坡上的旧茶场，改名为“榆影堂”。门楣上的三个字是孩子们描红填成的。",
+      "茶场的阅览室朝南。搬进新址以后，星期二和星期日都可以办外借。",
+      "织补社留在了原地，去年添了两台脚踏缝纫机，借书架改放在后窗边。"
+    ],
+    "answer": 0,
+    "link": 2,
+    "case": "rename"
+  },
+  {
+    "q": "想看那盏雁尾灯，应该找几号展柜？",
+    "paragraphs": [
+      "北厅新换了展柜，参观路线从门边的火石、灯捻一直排到靠窗的玻璃罩灯。",
+      "七号展柜陈列着一盏青釉双耳灯。两只耳都能系绳，出行时方便提着走。",
+      "水鸟形铜灯原来在九号展柜，本次轮换后已经送回库房。",
+      "青陶分枝灯的别称是“雁尾灯”。从灯盘上方看，末端两片薄薄的陶叶正好叉开。",
+      "十一号展柜里并排放着青陶分枝灯和一块试烧的灯盘残片。灯座下方装了一面小镜子。",
+      "靠窗的十三号展柜只放玻璃器，下午光强时会放下纱帘。"
+    ],
+    "answer": 4,
+    "link": 3,
+    "case": "alias"
+  },
+  {
+    "q": "方苇青在儿童副刊上写的专栏叫什么？",
+    "paragraphs": [
+      "这一叠报纸由印刷所的老校对保存，每周的儿童副刊都单独折好，按月份扎成一捆。",
+      "撰稿人名册用红笔补过几处。本名方苇青，笔名“池上客”，旁边还画着一支歪歪扭扭的笔。",
+      "儿童副刊的《窗边一刻》由石葵执笔，常登孩子们画的昆虫。",
+      "池上客最早为周末版写《巷口听戏》，那时他的稿纸还印着戏院的抬头。",
+      "改版后，周末版和儿童副刊各多出半个版面，编辑部向读者征集过一批新栏名。",
+      "池上客在儿童副刊开了个专栏叫《口袋里的小船》。第一期教孩子把糖纸折成一艘平底驳船。"
+    ],
+    "answer": 5,
+    "link": 1,
+    "case": "pen_name"
+  },
+  {
+    "q": "江心气象哨是哪一年从码头迁走的？",
+    "paragraphs": [
+      "参观站史室时，先看沿河的三张老地图。码头、菜场和船厂都用当年的叫法标注。",
+      "上游的白蒲雨量点在一九六二年离开码头，搬到粮仓顶上，原址只剩一块水泥墩。",
+      "木桥气象站的搬迁簿记着，一九七四年全站从码头迁往东堤，百叶箱由两辆板车分开运走。",
+      "一九八一年，东堤新铺了石路，运送记录纸的自行车总算不用绕行菜场。",
+      "门楣下的两块木牌其实属于同一个单位。江心气象哨在增设日照观测后正式更名为木桥气象站。"
+    ],
+    "answer": 2,
+    "link": 4,
+    "case": "rename"
+  },
+  {
+    "q": "给拢线梳补一根梳齿，竹片该削到多宽？",
+    "paragraphs": [
+      "修织机前，先把卸下来的竹片摊在黑布上，挑出有虫孔的另放一边。断齿也要留下来量尺寸。",
+      "分色排架的齿用四毫米宽的竹片削成。齿头涂一点靛蓝，穿线时就能认清正反。",
+      "双列经纱整序器的每根梳齿都用宽两毫米的竹片，削好后要在旧棉布上蹭掉毛刺。",
+      "另有一种宽六毫米的薄竹片，专给卷布轴两头做垫片用。",
+      "工坊的领料簿一向写全名。双列经纱整序器在织娘口中叫作“拢线梳”，上课领工具时记得对上这两个名字。"
+    ],
+    "answer": 2,
+    "link": 4,
+    "case": "technical"
+  },
+  {
+    "q": "修过的小偏尺要怎么检查才知道已经归零了？",
+    "paragraphs": [
+      "这批教学星盘的背面装有赤纬微调标尺，维护手册里简称“小偏尺”。尺面刻线很浅，擦拭时借点侧光就能看清。",
+      "校正外圈的时标盘时，把柄朝下悬起，十二时的长线要与铅垂线重合。",
+      "若换过指针轴，先将星盘平放，轻推指针两次，看看是否有擦碰。",
+      "检查赤纬微调标尺的零位时，把校验片推到底。两条短刻线刚好合成一条直线，就算归零了。",
+      "收工前再看一眼方位环。它的零位以三角尖正对铜钉为准，磨掉的白漆要补上。"
+    ],
+    "answer": 3,
+    "link": 0,
+    "case": "technical"
+  },
+  {
+    "q": "夜露条末尾为什么要空出一截？",
+    "paragraphs": [
+      "夜间露滴取样纸带的末端留出两指宽，套在纸夹里不沾露水。读数时要拿这段干纸比对底色。",
+      "雨量记录卷纸的末尾也得留白，方便下一班粘接新纸，两头搭接一指宽就够。",
+      "站里的夜班交接单上常见几个短名字。“夜露条”是夜间露滴取样纸带的简称，按卷领取。",
+      "清晨收回的雾滴卡要平放在木盒里。卡片右上角那块空白专供填观测员编号。"
+    ],
+    "answer": 0,
+    "link": 2,
+    "case": "technical"
+  },
+  {
+    "q": "装弧面瓷片定位夹具时，箭头要朝哪边？",
+    "paragraphs": [
+      "瓷片拼接课每桌发一只木盒。盒底画有器物的轮廓，拆完夹具可以对着轮廓清点。",
+      "平托板上印有白箭头，使用时朝向自己，免得挡住台灯。",
+      "材料表里的弧面瓷片定位夹具，师傅们惯称“月牙扣”。这批新品的弹簧藏在木柄里面。",
+      "橡皮垫的光面贴着木柄，绒面朝外。旧垫子边角卷起时就该换了。",
+      "把月牙扣扣在断口两侧时，刻在柄上的箭头一律朝向器物口沿，这样才留得出补缝的位置。",
+      "装底座的三角撑时，箭头则要指向桌面中央，以免撑脚伸出桌边。",
+      "下课前将木柄擦干，弹簧保持松开。若木盒盖不严，先检查托板有没有放反。"
+    ],
+    "answer": 4,
+    "link": 2,
+    "case": "technical"
+  },
+  {
+    "q": "How often does the gallery crew replace the pads in the BHM?",
+    "paragraphs": [
+      "The textile room uses different pads in the window cases and the free-standing cases. Supplies for both are kept in the east cupboard.",
+      "Fit fresh pads in the Bookcase Humidity Module every six weeks. Write the date on the paper tab before sliding the tray home.",
+      "The smaller window units take felt pads. Replace these every ten days during the summer exhibition.",
+      "Each quarter, the crew also replaces the wool pads under the feet of the display stands.",
+      "The diagram inside the cupboard door identifies the Bookcase Humidity Module (BHM) by a blue square. Its tray has a matching blue handle."
+    ],
+    "answer": 1,
+    "link": 4,
+    "case": "acronym"
+  },
+  {
+    "q": "Where does the club keep the spare lens for the Twilight Survey Camera?",
+    "paragraphs": [
+      "The Twilight Survey Camera (TSC) is the little silver instrument on the west platform. Its name is written out in full on the brass plate.",
+      "After the evening session, return the large finder scope to the padded trunk by the stairs.",
+      "The spare lens for the cloud recorder lives in the top drawer of the map cabinet. Leave the cloth wrapper on.",
+      "New members often look for optical parts in the workshop. The drawers there hold only spare knobs and screws.",
+      "A second eyepiece for the TSC is clipped to the inside of the logbook cover.",
+      "For the TSC, the club keeps a spare lens in a red tin behind the tide clock. Please put the lid back on tightly."
+    ],
+    "answer": 5,
+    "link": 0,
+    "case": "acronym"
+  },
+  {
+    "q": "SMC 每晚拍的第一张照片要留给谁？",
+    "paragraphs": [
+      "观测队有三台相机共用一间暗房。每晚冲洗时都从最早拍下的那格开始编号。",
+      "云底相机的首张照片留给气象组，值班员在背后标好当晚云量。",
+      "器材登记表沿用了厂方的英文名，Skyglow Mapping Camera 缩写为 SMC，镜头盖上也刻着这三个字母。",
+      "Skyglow Mapping Camera 每晚拍下的第一张照片要留给镇图书馆的地方志室，供他们逐年比较街灯的变化。",
+      "流星相机拍的第一张则交给夜校老师，周五用来给学生练习认星。"
+    ],
+    "answer": 3,
+    "link": 2,
+    "case": "acronym"
+  },
+  {
+    "q": "What colour tag goes on a newly received item in the RSL?",
+    "paragraphs": [
+      "In the Rare Serials Ledger, mark each new arrival with a violet tag and pencil in the date it came through the door.",
+      "The bindery keeps its own repair book. Each new arrival there gets an orange tag, even if it only needs a new endpaper.",
+      "Once a month the volunteers sort the loose sheets. Green tags flag items that can go back to the lending desk.",
+      "The librarians use the initials RSL for the Rare Serials Ledger. A complete copy of the ledger is kept in the study room."
+    ],
+    "answer": 0,
+    "link": 3,
+    "case": "acronym"
+  },
+  {
+    "q": "《渡船上的星期天》再版时换成了哪种装订？",
+    "paragraphs": [
+      "书展把两套河港童书的初版和再版放在一起，书脊朝外，读者可以从侧面看清线脚。",
+      "《渡船上的星期天》的英文书名是 Sunday on the Ferry。馆里收到的是印刷厂留存的英文样书，扉页盖着一枚船锚章。",
+      "The first run of Sunday on the Ferry was saddle-stitched. A few staples have left rust marks on the centre spread.",
+      "For the second edition of A Dock at Dawn, the printer chose a spiral binding so the book would lie flat.",
+      "The second edition of Sunday on the Ferry switched to a hand-sewn binding with exposed blue stitches along the spine."
+    ],
+    "answer": 4,
+    "link": 1,
+    "case": "bilingual"
+  },
+  {
+    "q": "Which room is hosting the Rain in a Jar workshop this weekend?",
+    "paragraphs": [
+      "周末的气象小课都在旧仓库里开，上午九点可以到西门领材料袋。",
+      "“一瓶雨”安排在二楼的桐木室。桌上已经铺好吸水布，装水的量杯放在窗台上。",
+      "“纸上的云”借用一楼的折扇室，想看云图拓印的家庭可以直接去那里排队。",
+      "Last weekend the jar-painting class met in the Lantern Room, which will be closed for repairs this Saturday and Sunday.",
+      "For visitors using the English leaflet, the workshop listed as Rain in a Jar is called “一瓶雨” on the Chinese timetable.",
+      "所有小课都在十一点半结束。中午的故事会改到院子里举行。"
+    ],
+    "answer": 1,
+    "link": 4,
+    "case": "bilingual"
+  },
+  {
+    "q": "站里说的“燕巢”要隔多久换一次玻璃片？",
+    "paragraphs": [
+      "山站把几样老仪器借给了气象馆。观众看到的英文说明抄自当年的值班手册。",
+      "Replace the glass slides in the Pollen Tray every morning, even after a night of heavy rain.",
+      "手册里的 Mist Deposit Box 在站里有个外号，叫“燕巢”。最初的木匣就钉在屋檐下面。",
+      "The Dew Frame takes a clean glass slide at the start of each week. The old slide can be washed and used again.",
+      "The brass clips on the Mist Deposit Box should be checked once a month. Loose clips can spoil an entire set of readings.",
+      "Change the glass slide in the Mist Deposit Box every four hours. Keep the used slides in their numbered sleeves."
+    ],
+    "answer": 5,
+    "link": 2,
+    "case": "bilingual"
+  },
+  {
+    "q": "Which month did Lantern Shoal pick for its public stargazing night?",
+    "paragraphs": [
+      "“灯洲”观星社的英文名是 Lantern Shoal。两种语言的活动单都由河口书店代印。",
+      "A nearby club, West Bank Skies, picked August for its public stargazing night to coincide with the holiday market.",
+      "灯洲观星社把面向公众的观星夜定在十月，打算等码头的露天电影季结束后再架起望远镜。",
+      "五月那场只对社员开放，大家要练习在黑暗中组装脚架。",
+      "The bookshop will host a public talk on the history of star charts in March. The speaker is bringing a set of folding maps."
+    ],
+    "answer": 2,
+    "link": 0,
+    "case": "bilingual"
+  },
+  {
+    "q": "小银壶多久送去校准一次？",
+    "paragraphs": [
+      "游客中心把山顶和湖边两个观测点的维护记录合订成册，每个点都有自己的器材柜。",
+      "山顶的翻斗雨量计外壳是银色的，老值班员叫它“小银壶”。",
+      "这台翻斗雨量计每半年送县里校准一次，备用机顶班两天。",
+      "湖边的人也把自己的金属蒸发皿叫“小银壶”。称呼碰巧一样，两处从未共用设备。",
+      "金属蒸发皿每年送去校准一次，通常安排在封湖以后。"
+    ],
+    "answer": null,
+    "link": null,
+    "case": "ambiguous"
+  },
+  {
+    "q": "写作时署名“北窗”的那位，第一本诗集叫什么？",
+    "paragraphs": [
+      "这期小展收了两家校刊的旧稿。校刊各自在本校印行，作者之间几乎没有来往。",
+      "溪桥中学的苏怀青用过笔名“北窗”。他在回忆里说，宿舍只有北窗能看见一小片山。",
+      "苏怀青的第一本诗集是《山脚取信》，封面由同桌画了一只信箱。",
+      "河口师范的林以素也以“北窗”为笔名，两位作者在多年后的校刊联展上才头一回见面。",
+      "林以素的首部诗集《雪落在伞背》由学校的读书社印了八十册。",
+      "两套校刊都有缺期，馆里还在向当年的读者征集散页。"
+    ],
+    "answer": null,
+    "link": null,
+    "case": "ambiguous"
+  },
+  {
+    "q": "风筝里图书室周几闭馆？",
+    "paragraphs": [
+      "街坊议事会开春讨论过给槐下图书室换招牌的事，有人提议改名为“风筝里图书室”。",
+      "提案在表决前就撤回了，图书室没有改名，刻字店也退还了订金。",
+      "槐下图书室每逢星期三闭馆，馆员利用那天修补借阅次数多的绘本。",
+      "街对面的风筝工坊每周一休息，门外的彩纸箱照常供人取用。"
+    ],
+    "answer": null,
+    "link": null,
+    "case": "negated"
+  },
+  {
+    "q": "白瓷舟是在哪个窑口烧的？",
+    "paragraphs": [
+      "小件瓷器展换展时，馆员逐张复核了旧照片背后的铅笔题名。",
+      "有人把照片里的白釉笔洗误称为“白瓷舟”。放大后可以看清洗底的三只小足，馆里已经撤下这条错误题注。",
+      "白釉笔洗出自西屏窑，足边还粘着几粒浅褐色的窑砂。",
+      "同柜的青瓷船模烧于竹岙窑，船舱里坐着两个捏塑的小人。",
+      "旧目录另记有一件白瓷舟，至今没找到对应的实物照片，窑口一栏也空着。"
+    ],
+    "answer": null,
+    "link": null,
+    "case": "misnomer"
+  },
+  {
+    "q": "Who illustrated The Reed House?",
+    "paragraphs": [
+      "The spring catalogue includes a short correction to last year's list of translated picture books.",
+      "The Reed House is not the English title of 《芦花小院》. The two books were paired by mistake when the facing pages were scanned.",
+      "《芦花小院》的插图由章越绘制，画家把祖母家的旧木门画进了每一个季节。",
+      "The Little Courtyard, the authorised English edition of 《芦花小院》, uses the same set of drawings.",
+      "Only the front cover of The Reed House survives in the collection. It credits the writer but carries no illustration credit."
+    ],
+    "answer": null,
+    "link": null,
+    "case": "negated"
+  },
+  {
+    "q": "How many minutes apart are the readings on the HTR?",
+    "paragraphs": [
+      "Two volunteer teams shared the observatory last winter. Each brought its own equipment and its own set of abbreviations.",
+      "The weather team labelled its Hillside Temperature Recorder (HTR) with a strip of yellow tape.",
+      "The Hillside Temperature Recorder takes a reading every fifteen minutes, day and night.",
+      "In the telescope team's notebook, HTR stands for Horizon Tilt Reader. The instrument sits on the stone pier beside the dome.",
+      "The Horizon Tilt Reader is set to take readings five minutes apart during an observing session.",
+      "The volunteer coordinator kept the two sets of data in separate folders, one yellow and one blue."
+    ],
+    "answer": null,
+    "link": null,
+    "case": "ambiguous"
+  }
+]

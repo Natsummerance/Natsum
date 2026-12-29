@@ -196,6 +196,8 @@ def main(argv=None):
                      '__init__.py','chapter.py','chapter_review.py','channels.py','documents.py','e5.mjs','library.py',
                      'kSimplifiedVariant.txt','UNICODE-LICENSE.txt','onion-directory.json',
                      'browser.py','neural.py','packs.json','pdf.mjs','plugin.py','public-search.mjs',
+                     'citations.py','collection_scope.py','corpus.py','corpus_quotes.py','corpus_search.py','corpus_semantic.py','corpus_text.py',
+                     'craft.py','identity.py','research_turn.py','revision.py','sequences.py','source_review.py','study.py','synthesis.py','terminology.py','reading_links.py','attribution.py','transfer.py',
                      'relay.py','retrieval.py','store.py','tools.py','tor.py','tor-sources.json','web.py','web_evidence.py','dns.py','publications.py'))]
     if args.electron:
         required += ['frontend/gloom-app/packages/desktop/resources/chrome-extension/manifest.json']

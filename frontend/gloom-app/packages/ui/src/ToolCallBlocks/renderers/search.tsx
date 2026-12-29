@@ -105,7 +105,16 @@ function researchTitle(input: unknown) {
   return target ? label + " · " + target : label;
 }
 
-function researchDetails(output: unknown) {
+const sourceRef = /^#natsum-source-([a-f0-9]{24}(?:[a-f0-9]{8})?)$/;
+
+function researchDetails(input: unknown, raw: unknown, output: unknown) {
+  // Only local tools can supply reader links. A WebSearch argument or a
+  // reference embedded in a web excerpt is never a local citation.
+  if (!isPlainRecord(raw) || typeof raw.toolName !== "string" || !isPlainRecord(input)) return null;
+  const tool = /^(?:mcp__natsum_host__|natsum_host[_./:])([a-z_]+)$/.exec(
+    raw.toolName.toLowerCase(),
+  )?.[1];
+  if (!tool || tool !== input.natsumResearch || !researchLabels.has(tool)) return null;
   if (typeof output !== "string") return null;
   let result: unknown;
   try {
@@ -114,36 +123,108 @@ function researchDetails(output: unknown) {
     return null;
   }
   if (!isPlainRecord(result)) return null;
-  const rows = result.items ?? result.sources ?? result.links;
-  if (!Array.isArray(rows)) return null;
-  const items = rows.filter(isPlainRecord).slice(0, 16);
-  if (!items.length) return null;
+  const local = tool.startsWith("knowledge_");
+  const items = new Map<string, { title: string; body: string; related: boolean }>();
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const add = (row: unknown) => {
+    if (!isPlainRecord(row)) return;
+    let ref = "";
+    if (local && row.ref !== undefined) {
+      if (typeof row.ref !== "string") return;
+      const cid = sourceRef.exec(row.ref)?.[1];
+      if (!cid || (row.cid !== undefined && row.cid !== cid)) return;
+      ref = row.ref;
+    } else if (typeof row.url === "string" && /^https?:\/\//.test(row.url)) {
+      try {
+        const url = new URL(row.url);
+        if (!url.username && !url.password && !/\.onion\.?$/i.test(url.hostname)) ref = url.href;
+      } catch {
+        return;
+      }
+    }
+    const title = text(row.title) || text(row.heading);
+    const location =
+      text(row.location) ||
+      (!title && typeof row.seq === "number" ? "第 " + (row.seq + 1) + " 段" : "");
+    const label = [title, location].filter(Boolean).join(" · ");
+    const body = text(row.excerpt) || text(row.body);
+    if (!ref && !label && !body) return;
+    const key = ref || "text:" + label + "\n" + body;
+    const previous = items.get(key);
+    if (previous) {
+      if (row.related === true) previous.related = true;
+      return;
+    }
+    if (items.size < 16) {
+      items.set(key, {
+        title: label || (ref && (local ? "原文" : ref)),
+        body,
+        related: row.related === true,
+      });
+    }
+  };
+  const addRows = (rows: unknown) => {
+    if (Array.isArray(rows)) rows.forEach(add);
+  };
+  // Prefer the actual supporting excerpt over the enclosing search result.
+  // Restrict traversal to fields produced by the store and study services.
+  if (tool === "knowledge_read") addRows(result.outline);
+  if (tool === "knowledge_search") {
+    if (isPlainRecord(result.synthesis)) addRows(result.synthesis.evidence);
+    const craft = result.craft;
+    if (isPlainRecord(craft)) {
+      if (isPlainRecord(craft.sequences)) addRows(craft.sequences.examples);
+      if (isPlainRecord(craft.overlap) && Array.isArray(craft.overlap.matches)) {
+        for (const match of craft.overlap.matches) {
+          add(match);
+          if (isPlainRecord(match)) add(match.endEvidence);
+        }
+      }
+      if (Array.isArray(craft.dimensions)) {
+        for (const dimension of craft.dimensions) {
+          if (isPlainRecord(dimension)) addRows(dimension.examples);
+        }
+      }
+    }
+  }
+  if (tool === "knowledge_collect" && result.ref) add(result);
+  addRows(result.items);
+  if (local) addRows(result.sources);
+  else addRows(result.links);
+  if (!items.size) return null;
   return (
-    <div className="flex max-h-52 flex-col gap-1 overflow-y-auto px-2 py-1 select-text">
-      {items.map((item, index) => {
-        const title = [item.title, item.location].filter((x) => typeof x === "string").join(" · ");
-        const ref =
-          typeof item.ref === "string" && /^#natsum-source-[a-f0-9]{24}$/.test(item.ref)
-            ? item.ref
-            : typeof item.url === "string" &&
-                /^https?:\/\//.test(item.url) &&
-                !item.url.includes(".onion")
-              ? item.url
-              : null;
-        const body = item.excerpt ?? item.body;
-        return (
-          <div key={index} className="min-w-0 shrink-0 py-1">
-            {ref ? (
-              <a className="block truncate text-foreground hover:underline" href={ref}>
-                {title || ref}
-              </a>
-            ) : (
-              <div className="truncate">{title}</div>
+    <div
+      data-testid="knowledge-tool-details"
+      className="flex max-h-52 flex-col gap-1 overflow-y-auto px-2 py-1 select-text"
+    >
+      {Array.from(items, ([key, { title, body, related }]) => {
+        const contents = (
+          <>
+            <span className="block truncate">
+              {related && "线索 · "}
+              {title}
+            </span>
+            {body && (
+              <span className="line-clamp-2 break-words text-ui-sm text-foreground-subtle">
+                {body}
+              </span>
             )}
-            {typeof body === "string" && (
-              <div className="line-clamp-2 text-ui-sm text-foreground-subtle">{body}</div>
-            )}
+          </>
+        );
+        return key.startsWith("text:") ? (
+          <div key={key} className="min-w-0 shrink-0 py-1">
+            {contents}
           </div>
+        ) : (
+          <a
+            key={key}
+            href={key}
+            data-testid={key.startsWith("#") ? "knowledge-tool-citation" : undefined}
+            data-related={related || undefined}
+            className="min-w-0 shrink-0 rounded-md px-1 py-1 text-foreground hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {contents}
+          </a>
         );
       })}
     </div>
@@ -200,8 +281,8 @@ function SearchToolCallLayout(
   const { toolCall } = toolCallNode;
   const { searchPrimaryText } = context;
   const details = useMemo(
-    () => (researchTitle(toolCall.input) ? researchDetails(toolCall.output) : null),
-    [toolCall.input, toolCall.output],
+    () => researchDetails(toolCall.input, toolCall.raw, toolCall.output),
+    [toolCall.input, toolCall.raw, toolCall.output],
   );
   const primaryText = useMemo(
     () => <span className="truncate">{searchPrimaryText}</span>,

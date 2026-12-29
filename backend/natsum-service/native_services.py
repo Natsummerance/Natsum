@@ -1565,7 +1565,8 @@ class NativeServices:
         if goal_followup:self._goal_followup(sid,active)
         if policy:active.input_intent=policy
         if getattr(active,'knowledge_lock',None) is not None:
-            active.knowledge_query=turn['text'] if method=='sendPrompt' and not host_source and not policy.get('backgroundDispatch') else ''
+            from knowledge.tools import set_query
+            set_query(active,turn['text'] if method=='sendPrompt' and not host_source and not policy.get('backgroundDispatch') else '')
         if (method=='sendPrompt' and not host_source and not _remote_client.get() and not policy.get('backgroundDispatch')
                 and not content.lstrip().startswith('/')):
             from native_browser import browser_owner

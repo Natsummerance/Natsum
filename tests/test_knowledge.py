@@ -15,7 +15,7 @@ from zipfile import ZipFile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend/natsum-service"))
 from knowledge.documents import parse
 from knowledge.library import Library, file_bytes, file_paths
-from knowledge.neural import embed_pending, unit
+from knowledge.neural import QWEN, embed_pending, unit
 from knowledge.store import Store
 from knowledge import tools
 from service import Workspace
@@ -52,6 +52,40 @@ class Knowledge(unittest.TestCase):
         service=Library(self.root)
         self.addCleanup(service.close)
         return service
+
+    def test_enveloped_edition_keeps_original_and_ordinary_books_intact(self):
+        lines=['The Project Gutenberg Ebook of 山海渡','Title: 山海渡',
+               '*** START OF THE PROJECT GUTENBERG EBOOK 山海渡 ***','','第一回 雾港',
+               '-'*64,'江面起雾．','第二回','','-'*50,'寄书东去逢新雨　回棹西来见旧人',
+               '第一回中既说过那来客去处，且看今日','第二回的正文．',
+               '第一二零回 远航','又是一年．','*** END OF THE PROJECT GUTENBERG EBOOK 山海渡 ***',
+               'Section 4. Distributors','afterword text.']
+        data='\r\n'.join(lines).encode()
+        parsed=parse(data,'山海渡.txt')
+        self.assertEqual(len(parsed.segments),3)
+        self.assertEqual(parsed.segments[0].line,7)
+        self.assertIn('寄书东去',parsed.segments[1].heading)
+        self.assertIn('第一回中既说过',parsed.segments[1].body)
+        self.assertEqual(parsed.segments[-1].body,'又是一年．')
+        saved=self.store.ingest(self.book,data,'山海渡.txt')
+        self.assertEqual([x['chapter'] for x in self.store.outline(self.book,saved['id'])],[1,2,120])
+        with self.store.db() as db:
+            key=db.execute('SELECT file FROM sources WHERE id=?',(saved['id'],)).fetchone()[0]
+        self.assertEqual((self.store.files/key).read_bytes(),data)
+        malformed=parse(data.replace(b'END OF',b'END? OF'),'handbook.txt')
+        self.assertIn('afterword text.',malformed.segments[-1].body)
+
+    def test_rule_inside_the_first_words_of_printed_prose(self):
+        lines=['*** START OF THE PROJECT GUTENBERG EBOOK 海湾 ***',
+               '第一回　 水手夜观星　渔人朝问路　话','说两人正','-'*50,'','要上船。',
+               '第二回　 江畔船将发　城头雾未消 卻說风起，','','='*50,'窗外有人。',
+               '第三回　 江畔船将发　城头雾未消 附记','','-'*50,'他日又来。',
+               '*** END OF THE PROJECT GUTENBERG EBOOK 海湾 ***']
+        rows=parse('\n'.join(lines).encode(),'海湾.txt').segments
+        self.assertEqual([s.body for s in rows],['话说两人正要上船。','卻說风起，窗外有人。','他日又来。'])
+        self.assertTrue(rows[0].heading.endswith('问路'))
+        self.assertTrue(rows[2].heading.endswith('附记'))
+        self.assertEqual(rows[-1].line,14)
 
     def test_source_identity_scope_and_refresh(self):
         saved=self.store
@@ -170,6 +204,18 @@ class Knowledge(unittest.TestCase):
         reopened=Store(self.root,SimpleNamespace(name=None))
         self.assertEqual(reopened.search(book,'女娲')['items'][0]['cid'],form[0]['cid'])
 
+    def test_same_name_is_not_evidence_for_the_requested_action(self):
+        book=self.store.create('机房')['id']
+        self.store.ingest(book,'机房里，林牧正在给一台电机做保养。林牧拿出了工具。'.encode(),'工作记录.txt')
+        possible=self.store.search(book,'林牧潜水')
+        self.assertTrue(possible['items'])
+        self.assertEqual(possible['unmatchedTerms'],['潜水'])
+        self.assertIn('复核',possible['verification'])
+        self.assertNotIn('unmatchedTerms',self.store.search(book,'林牧保养'))
+        self.assertNotIn('unmatchedTerms',self.store.search(book,'林牧'))
+        self.assertNotIn('unmatchedTerms',self.store.search(book,'林牧在干什么？'))
+        self.assertFalse(self.store.search(book,'林牧潜水',mode='quote')['items'])
+
     def test_role_evidence_is_scoped_and_not_a_fact(self):
         book=self.store.create('行记')['id']
         first=self.store.ingest(book,'陆清川曾遇见一位老师。清川的老师姓张。'.encode(),'游记.txt')
@@ -183,6 +229,33 @@ class Knowledge(unittest.TestCase):
         self.assertNotIn('roles',restricted['methods'])
         self.assertEqual({row['source'] for row in restricted['items']},{first['id']})
 
+
+    def test_index_resumes_without_committing_a_partial_or_changing_encoder(self):
+        calls=[]
+        class Encoder:
+            name=QWEN
+            offline=True
+            def embed(this,docs):
+                calls.append(len(docs))
+                if this.offline or len(docs)>2:raise OSError('busy')
+                return [unit([int('03' in doc),1]) for doc in docs]
+        self.store.encoder=Encoder()
+        book=self.store.create('排队')['id']
+        row=self.store.ingest(book,'\n'.join(f'第{i}章\n观察编号{i:02d}。' for i in range(1,9)).encode(),'观测.txt')
+        def count():
+            with self.store.db() as db:
+                return db.execute('SELECT count(*) FROM vectors WHERE encoder=?',(QWEN,)).fetchone()[0]
+        with self.assertRaises(OSError):embed_pending(self.store,source=row['id'],batch=6)
+        self.assertEqual(calls,[6,3,2,1])
+        self.assertEqual(count(),0)
+        self.store.encoder.offline=False
+        self.assertEqual(embed_pending(self.store,source=row['id'],batch=6),6)
+        self.assertEqual(count(),6)
+        self.assertEqual(embed_pending(self.store,source=row['id'],batch=6,cancel=lambda:True),0)
+        self.assertEqual(count(),6)
+        self.assertEqual(embed_pending(self.store,source=row['id'],batch=6),2)
+        self.assertEqual(count(),8)
+        self.assertFalse(embed_pending(self.store,source=row['id']))
 
     def test_multiview_retrieval_preserves_original_and_identity(self):
         class Encoder:
@@ -220,6 +293,132 @@ class Knowledge(unittest.TestCase):
         r=self.store.search(self.book,'new text')
         self.assertTrue(r['degraded'])
         self.assertEqual(r['items'][0]['body'],'new text')
+
+    def test_upload_transfer_verifies_identity_and_reclaims_unpublished_data(self):
+        service=self.run_library()
+        store=service.store
+        raw=b'{"text":"A partly frozen stream."}\n'
+        files=set(store.files.iterdir())
+        leaf='c'*32
+        path=store.staging/leaf
+        path.write_bytes(raw)
+        receipt=leaf,path.stat()
+        other=store.staging/('d'*32)
+        other.write_bytes(raw)
+        os.replace(other,path)
+        with self.assertRaisesRegex(ValueError,'已变化'):
+            store.ingest_stream(self.book,None,'ice.jsonl',upload=receipt,size=len(raw))
+        self.assertEqual(path.read_bytes(),raw)
+        done=Event()
+        with self.assertRaises(InterruptedError):
+            store.ingest_stream(self.book,None,'ice.jsonl',upload=(leaf,path.stat()),size=len(raw),
+                                checking=lambda *_:done.set(),cancel=done.is_set)
+        self.assertTrue(done.is_set())
+        self.assertFalse(path.exists())
+        self.assertEqual([r['id'] for r in store.list(self.book)['sources']],[self.source])
+        self.assertEqual(set(store.files.iterdir()),files)
+        self.assertFalse(list(store.corpus.iterdir()))
+
+    def test_corpus_ingest_from_upload_and_workspace_selection(self):
+        service=self.run_library()
+        def send(op,**params):
+            return service.call(self.workspace,dict(op=op,**params))
+        def finished(job):
+            if job:job.finished.wait(20)
+            detail=send('job',job=token)
+            self.assertEqual(detail['state'],'completed',detail['detail']['errors'])
+            return detail['detail']
+        record=b'{"id":"r1","title":"Orchard","text":"Gentle autumn winds."}\n'
+        raw=record+b'{"id":"r2","chapter":2,"body":"Families gather pears."}\n'
+        upload=send('beginUpload',book=self.book,name='garden.NDJSON',size=len(raw))['upload']
+        send('appendUpload',upload=upload,data=base64.b64encode(raw).decode(),offset=0)
+        staged=(service.store.staging/upload).stat()
+        with patch('knowledge.corpus._stage',side_effect=AssertionError('upload must not be copied twice')):
+            token=send('endUpload',upload=upload)['job']
+            one=finished(service.jobs.get(token))
+        self.assertEqual(one['saved'],1)
+        with service.store.db() as db:
+            leaf=db.execute('SELECT file FROM sources WHERE id=?',(one['items'][0]['id'],)).fetchone()[0]
+        self.assertTrue(os.path.samestat(staged,(service.store.files/leaf).stat()))
+        self.assertEqual((service.store.files/leaf).read_bytes(),raw)
+        self.assertTrue(one['items'][0]['sharded'])
+        self.assertFalse((service.store.staging/upload).exists())
+        (self.root/'work'/'garden.jsonl').write_bytes(raw)
+        job=service.submit(self.book,{'paths':['garden.jsonl']},self.workspace)
+        token=job.id
+        self.assertEqual(len(finished(job)['duplicates']),1)
+        self.assertEqual((self.root/'work'/'garden.jsonl').read_bytes(),raw)
+        found=send('search',query='pears',book=self.book,sources=[one['items'][0]['id']])
+        self.assertIn('pears',found['items'][0]['body'])
+        # Unsupported formats still use their bounded parsers.
+        with self.assertRaises(ValueError):send('beginUpload',book=self.book,name='large.pdf',size=70*1024**2)
+        with self.assertRaises(ValueError):send('beginUpload',book=self.book,name='large.txt',size=1024**4+1)
+        other=send('beginUpload',book=self.book,name='large.txt',size=70*1024**2)['upload']
+        self.assertTrue(send('abortUpload',upload=other)['cancelled'])
+
+    def test_upload_can_wait_for_space_or_cancel_without_another_copy(self):
+        lib=self.run_library()
+        send=lambda op,**args:lib.call(self.workspace,dict(op=op,**args))
+        raw='浅湾灯标'.encode()
+        def ready():
+            token=send('beginUpload',book=self.book,name='泊位.txt',size=len(raw))['upload']
+            send('appendUpload',upload=token,offset=0,data=base64.b64encode(raw).decode())
+            return token
+        with patch.object(lib.pending,'full',return_value=True):
+            token=ready()
+            for _ in range(2):
+                self.assertEqual(send('endUpload',upload=token,waitForSlot=True),{'waiting':True})
+            self.assertEqual((lib.store.staging/token).read_bytes(),raw)
+            with self.assertRaisesRegex(ValueError,'队列已满'):
+                send('endUpload',upload=token)
+            other=ready()
+            self.assertTrue(send('endUpload',upload=other,waitForSlot=True)['waiting'])
+            send('abortUpload',upload=other)
+            self.assertFalse((lib.store.staging/other).exists())
+        receipt=send('endUpload',upload=token,waitForSlot=True)
+        lib.pending.join()
+        self.assertEqual(lib.job(receipt['job'])['state'],'completed')
+        with self.assertRaises(ValueError):send('endUpload',upload=token,waitForSlot=True)
+        self.assertFalse((lib.store.staging/token).exists())
+
+    def test_folder_past_512_has_ordered_complete_receipts_and_cleanup(self):
+        lib=self.run_library()
+        folder=Path(self.workspace.root)/'coast'
+        folder.mkdir()
+        for i in range(513):
+            (folder/f'{i:04d}.txt').write_text(f'红色泊位编号 {i}。',encoding='utf8')
+        for i in range(28):
+            (folder/f'a{i:04d}.txt').write_bytes((folder/'0512.txt').read_bytes())
+        for i in range(13):
+            (folder/f'b{i:04d}.docx').write_bytes(b'invalid')
+        (folder/'.secret.txt').write_bytes(b'private')
+        job=lib.submit(self.book,{'paths':['coast','coast/0002.txt']},self.workspace)
+        self.assertTrue(job.finished.wait(90))
+        self.assertEqual((job.state,job.done,job.total,job.detail['saved']),('partial',554,554,513))
+        self.assertLessEqual(len(job.detail['items']),40)
+        offset=0
+        items=[]
+        errors=[]
+        skips=[]
+        while True:
+            report=lib.call(self.workspace,{'op':'job','job':job.id,'offset':offset})
+            detail=report['detail']
+            items.extend(detail['items'])
+            errors.extend(detail['errors'])
+            skips.extend(detail['duplicates'])
+            if 'nextOffset' not in report:break
+            self.assertGreater(report['nextOffset'],offset)
+            offset=report['nextOffset']
+        self.assertEqual([i['title'] for i in items],[f'{n:04d}' for n in range(513)])
+        self.assertEqual(len(errors),13)
+        self.assertEqual(len(skips),28)
+        self.assertEqual({row['id'] for row in skips},{items[-1]['id']})
+        self.assertEqual(len(lib.store.list(self.book)['sources']),514)
+        with self.assertRaises(ValueError):lib.job(job.id,offset=-1)
+        lib.call(self.workspace,{'op':'dismiss','job':job.id})
+        with lib.store.db() as db:
+            self.assertFalse(db.execute('SELECT 1 FROM job_entries WHERE job=?',(job.id,)).fetchone())
+        self.assertEqual(len(lib.store.list(self.book)['sources']),514)
 
     def test_upload_lease_and_shutdown(self):
         lib=self.run_library()
@@ -262,7 +461,13 @@ class Knowledge(unittest.TestCase):
             for wrong in ('https://review.example.org/1','https://elsewhere.example/1'):
                 with self.assertRaises(ValueError):
                     tools.call(active,'knowledge_collect',{'urls':[wrong]},lambda:active)
-            self.assertEqual(before,lib.store.list()['books'])
+            status=tools.call(active,'knowledge_search',{'book':'原稿'},lambda:active)
+            self.assertEqual(status['state'],'select_sources')
+            self.assertEqual(status['sources'],[])
+            with self.assertRaises(ValueError):
+                tools.call(active,'knowledge_search',{'book':'原稿','query':'原文'},lambda:active)
+            with self.assertRaises(ValueError):
+                tools.call(active,'knowledge_search',{'book':'雾港'},lambda:active)
             self.assertEqual(before,lib.store.list()['books'])
             self.assertIsNone(lib.store.selection(self.workspace.root,'choose'))
             self.assertTrue(look.call_args.kwargs['include_candidates'])
@@ -281,6 +486,107 @@ class Knowledge(unittest.TestCase):
                 self.assertNotIn('query',submitted)
                 self.assertEqual((submitted['fromChapter'],submitted['toChapter']),(1,2))
                 look.assert_called_once()
+
+    def test_collection_receipts_respect_the_same_chapters_as_follow_up_reads(self):
+        lib=self.run_library()
+        owner=SimpleNamespace(knowledge=lib,data_root=self.root,workspace=self.workspace)
+        active=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'receipts','permission':'workspace-write'},
+                               remote_client=False,cancelled=Event())
+        lib.store.bind(self.workspace.root,'receipts',self.book,start=1,end=3)
+        tools.prepare(active,'导入文档和笔记，只读第三章。')
+        self.addCleanup(tools.release,active)
+        def call(tool,**args):return tools.call(active,tool,args,lambda:active)
+        def verify(row):
+            self.assertEqual((row['chapter'],row['refKind']),(3,'section-start'))
+            read=call('knowledge_read',ref=row['ref'])
+            self.assertEqual([r['chapter'] for r in read['items']],[3])
+        work=Path(self.workspace.root)
+        (work/'海岸.jsonl').write_text('{"chapter":1,"text":"早晨"}\n{"chapter":3,"text":"正午"}',encoding='utf8')
+        (work/'海岸副本.jsonl').write_bytes((work/'海岸.jsonl').read_bytes())
+        (work/'序言.md').write_text('第一章\n沿海岸前行。',encoding='utf8')
+        paths=['海岸.jsonl','海岸副本.jsonl','序言.md']
+        for saved in (1,0):
+            report=call('knowledge_collect',paths=paths)
+            self.assertEqual(report,call('knowledge_search',job=report['job']))
+            self.assertEqual((report['saved'],len(report['items']),len(report['duplicates'])),(saved,1,2-saved))
+            self.assertNotIn('序言',str(report))
+            for row in report['items']+report['duplicates']:verify(row)
+        note=call('knowledge_collect',name='观潮',note='第一章\n月初。\n第三章\n月末。')
+        verify(note)
+        hidden=call('knowledge_collect',name='越界附记',note='第一章\n清晨。')
+        self.assertNotIn('越界附记',str(hidden))
+        for key in ('id','cid','ref'):self.assertNotIn(key,hidden)
+        active.browser_research=True
+        page=dict(title='游记',url='https://example.org/coast',body='第一章\n出发。\n第三章\n归航。')
+        with patch('knowledge.browser.view',return_value=page):
+            verify(call('knowledge_collect',browserUrl=page['url']))
+
+    def test_chapter_receipt_counts_the_original_even_with_same_batch_repost(self):
+        from knowledge import web
+        lib=self.run_library()
+        owner=SimpleNamespace(knowledge=lib,data_root=self.root,workspace=self.workspace)
+        active=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'reposts','permission':'read-only'},
+                               remote_client=False,cancelled=Event())
+        lib.store.bind(self.workspace.root,'reposts',self.book,start=3,end=3)
+        tools.prepare(active,'查看导入结果')
+        self.addCleanup(tools.release,active)
+        a,b='https://archive.example.org/port','https://journal.example.net/reprint'
+        text=('傍晚潮水从河口涌入，岸边的木船顺着缆绳缓缓浮了起来。'
+              '守塔人在第三层台阶放下灯盏，回身确认船尾的货箱已经逐一清点过，才把钥匙交给巡夜人。')
+        def page(url,tag):
+            data=f'<title>第三章 港湾</title><{tag}><p>{text}</p></{tag}>'.encode()
+            return web.Page(url,data,'html','utf-8','2026-01-01','')
+        pages={a:page(a,'article'),b:page(b,'main')}
+        with patch.object(web,'fetch',side_effect=AssertionError('unexpected network access')) as fetch:
+            job=lib.submit(self.book,{'urls':[a,b]},reviewed=pages)
+            self.assertTrue(job.finished.wait(10))
+            fetch.assert_not_called()
+        raw=lib.job(job.id)['detail']
+        self.assertEqual(raw['duplicates'][0]['reason'],'same-text')
+        result=tools.call(active,'knowledge_search',dict(job=job.id),lambda:active)
+        self.assertEqual((result['saved'],len(result['items']),len(result['duplicates'])),(1,1,1))
+        self.assertEqual(result['items'][0]['chapter'],3)
+        self.assertEqual(result['items'][0]['ref'],result['duplicates'][0]['ref'])
+
+    def test_source_pages_advance_only_while_visible_rows_remain(self):
+        lib=self.run_library()
+        owner=SimpleNamespace(knowledge=lib,data_root=self.root,workspace=self.workspace)
+        active=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'pages','permission':'read-only'},
+                               remote_client=False,cancelled=Event())
+        visible=[self.source]
+        for i in range(81):
+            body=f'第{1 if i==40 else 3}章\n第{i}处泊位。'
+            item=lib.store.ingest(self.book,body.encode(),f'泊位{i}.md')
+            if i!=40:visible.append(item['id'])
+        lib.store.bind(self.workspace.root,'pages',self.book)
+        tools.prepare(active,'查看来源目录')
+        self.addCleanup(tools.release,active)
+        for args in ({},dict(start=3,end=3)):
+            def search(offset):return tools.call(active,'knowledge_search',dict(args,offset=offset),lambda:active)
+            first=search(0)
+            self.assertEqual(first['nextOffset'],80)
+            last=search(first['nextOffset'])
+            self.assertNotIn('nextOffset',last)
+            ids=[row['id'] for row in first['sources']+last['sources']]
+            self.assertEqual(len(set(ids)),first['total'])
+            self.assertEqual(len(ids),81 if args else 82)
+            if args:self.assertEqual(ids,visible)
+            self.assertNotIn('nextOffset',search(first['total']-80))
+        miss=tools.call(active,'knowledge_search',dict(query='不存在的标记',mode='quote',start=2,end=2),lambda:active)
+        self.assertNotIn('sourceGuide',miss)
+        with self.assertRaises(ValueError):tools.call(active,'knowledge_search',dict(start=4,end=3),lambda:active)
+
+        # The shelf chooser advertises the same cursor with a 100-book page.
+        browse=SimpleNamespace(native_owner=owner,runtime_context={'sessionId':'shelves','permission':'read-only'},
+                               remote_client=False,cancelled=Event())
+        tools.prepare(browse,'列出全部知识库')
+        self.addCleanup(tools.release,browse)
+        books=[{'name':f'资料{i}'} for i in range(101)]
+        with patch.object(lib.store,'list',return_value={'books':books}):
+            first=tools.call(browse,'knowledge_search',{},lambda:browse)
+            last=tools.call(browse,'knowledge_search',dict(offset=first['nextOffset']),lambda:browse)
+            self.assertEqual(first['books']+last['books'],books)
+            self.assertNotIn('nextOffset',last)
 
     def test_read_full_reference_preserves_session_scope(self):
         lib=self.run_library()

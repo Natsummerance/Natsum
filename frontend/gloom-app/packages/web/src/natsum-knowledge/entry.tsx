@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Library } from "lucide-react";
 import { client } from "./client.js";
 import type { KnowledgeScope, NatsumKnowledgeContract } from "./contract.js";
@@ -19,20 +19,22 @@ export function routeOnion(href: string): boolean {
   return true;
 }
 
-const citation = /^#natsum-source-([a-f0-9]{24})$/;
+const citation = /^#natsum-source-([a-f0-9]{24}(?:[a-f0-9]{8})?)$/;
 export function useKnowledge(scope?: KnowledgeScope): NatsumKnowledgeContract {
   const workspace = scope?.workspace;
   const sessionId = scope?.sessionId;
   const key = workspace && sessionId ? JSON.stringify([workspace, sessionId]) : "";
+  const selectionEpoch = useRef(0);
   const [active, setActive] = useState<{ key: string; selected: boolean }>();
   const [opened, setOpened] = useState<{ key: string; cid?: string; onion?: string }>();
   useEffect(() => {
     if (!workspace || !sessionId) return;
     const request = new AbortController();
     const update = () => {
+      const epoch = ++selectionEpoch.current;
       void client({ workspace, sessionId })("selection", {}, request.signal).then(
         (selection) => {
-          if (!request.signal.aborted) setActive({ key, selected: !!selection });
+          if (!request.signal.aborted && epoch === selectionEpoch.current) setActive({ key, selected: !!selection });
         },
         () => undefined,
       );
@@ -60,7 +62,7 @@ export function useKnowledge(scope?: KnowledgeScope): NatsumKnowledgeContract {
       document.removeEventListener("click", handle, true);
       window.removeEventListener("focus", update);
     };
-  }, [workspace, sessionId, key]);
+  }, [workspace, sessionId, key, scope?.collectionRevision]);
   if (!key || !scope) return { dialog: null };
   return {
     action: {
@@ -77,7 +79,10 @@ export function useKnowledge(scope?: KnowledgeScope): NatsumKnowledgeContract {
           scope={scope}
           initialCid={opened.cid}
           onion={opened.onion}
-          onSelect={(selected) => setActive({ key, selected })}
+          onSelect={(selected) => {
+            ++selectionEpoch.current;
+            setActive({ key, selected });
+          }}
           close={() => setOpened(undefined)}
         />
       ) : null,

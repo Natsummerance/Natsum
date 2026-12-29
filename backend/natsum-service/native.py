@@ -618,7 +618,8 @@ def start_native(bridge, request_id, active, payload, *, actor=False, profile=No
             web_process = host_process.spawn([node, str(web_script)], stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": context["profile"],
-                                                "NATSUM_RETRIEVAL_URL": retrieval_url})
+                                                "NATSUM_RETRIEVAL_URL": retrieval_url,
+                                                "NATSUM_WEB_MCP_CLIENT": active.executor})
             if not host_process.readable(web_process.stdout, 10):
                 raise OSError("Native web MCP startup timed out")
             web_endpoint = json.loads(web_process.stdout.readline())["url"]

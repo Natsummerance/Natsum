@@ -20,7 +20,98 @@ from knowledge.documents import Document, Segment
 INDEX='http://'+'a'*56+'.onion'
 
 
+class VisibleArticle(unittest.TestCase):
+    base='https://journal.example/archive'
+    paragraph='钟停了，他们把一枚小铜垫圈立在玻璃罩上。窗外风雪打在石板路上，人说话时也听不清了。'
+    menu=''.join(f'<li><a href="/topic/{i}">外地新闻栏目{i}与最近的活动</a></li>' for i in range(35))
+
+    def read(self,markup,url=None):
+        from knowledge.documents import _html_page
+        return _html_page(markup.encode(),self.base if url is None else url,'utf-8')
+
+    def test_trim_link_bars_without_losing_snapshot_navigation_or_inline_links(self):
+        prose=f'<h1>修钟人</h1><p>{self.paragraph*32}</p><a href="/photo">齿轮照片</a>'
+        for outer in ['div','main']:
+            html=f'<{outer}><ul>{self.menu}</ul><section>{prose}</section><ul>{self.menu}</ul></{outer}>'
+            _,body,links,refs=self.read(html)
+            self.assertNotIn('外地新闻',body)
+            self.assertIn('修钟人',body)
+            self.assertIn(self.paragraph*32,body)
+            self.assertEqual(len(links),71)
+            self.assertEqual(refs,[('齿轮照片','https://journal.example/photo')])
+            self.assertIn('外地新闻',self.read(html,'')[1])
+
+    def test_multiple_long_sections_and_link_collections_remain_intact(self):
+        markup=(f'<main>{self.menu}<div>上册{self.paragraph*40}</div>{self.menu}'
+                f'<div>下册{self.paragraph*40}</div>{self.menu}</main>')
+        _,body,_,refs=self.read(markup)
+        self.assertEqual(len(refs),105)
+        self.assertIn('上册',body)
+        self.assertIn('下册',body)
+        self.assertIn('外地新闻',self.read(f'<div>{self.menu}<section>索引{self.paragraph*10}</section></div>')[1])
+
+    def test_teaser_cards_do_not_replace_prose_or_documentation(self):
+        markup=f'<main><div>{self.paragraph*40}</div><article>推荐内容{self.paragraph*3}</article></main>'
+        self.assertIn(self.paragraph*40,self.read(markup)[1])
+        markup=f'<div class="content">{self.menu}</div><div>{self.paragraph*40}</div>'
+        self.assertIn(self.paragraph*40,self.read(markup)[1])
+
+    def test_comments_do_not_displace_short_main_text(self):
+        for label in ('article','div class="entry-content"','div itemprop="articleBody"','div id="chaptercontent"'):
+            text=f'<{label}>{self.paragraph*2}</{label.split()[0]}>'
+            tail=f'<div class="comments"><p>跟帖{self.paragraph*45}</p></div>'
+            body=self.read(f'<main>{text}{tail}</main>')[1]
+            self.assertEqual(body.strip(),self.paragraph*2)
+        # A standalone public discussion is itself a source.
+        self.assertIn('跟帖',self.read(f'<main>{tail}</main>')[1])
+
+    def test_static_forum_fallback_is_never_combined_with_an_ordinary_page(self):
+        forum=(f'<noscript><main>{self.paragraph*6}<a href="/note">注解</a>'
+               '<span hidden>不可见</span><script>不执行</script></main></noscript>')
+        _,body,_,refs=self.read(forum)
+        self.assertNotIn('不可见',body)
+        self.assertNotIn('不执行',body)
+        self.assertEqual(body.count(self.paragraph),6)
+        self.assertEqual(refs,[('注解','https://journal.example/note')])
+        self.assertEqual(self.read('<main>短诗</main>'+forum)[1],'短诗')
+        self.assertFalse(self.read(forum,'')[1])
+        self.assertFalse(self.read('<noscript>请启用脚本。</noscript>')[1])
+
+    def test_menu_cleanup_does_not_remove_access_notices(self):
+        for message in ('登录后阅读','付费后继续','Sign in to keep reading'):
+            body=f'<main>{message}<div>{self.menu}</div><section>{self.paragraph*40}</section></main>'
+            page=web.Page(self.base,body.encode(),'html','utf-8','','')
+            with self.assertRaisesRegex(ValueError,'需要登录'):web.page_document(page)
+
+    def test_missing_close_brackets_do_not_shift_the_link_span(self):
+        raw=(f'<main><div>{self.menu}</div><section><div><p>{self.paragraph*40}'
+             '<a href="/image">原图</a></section></main>')
+        _,body,links,refs=self.read(raw)
+        self.assertNotIn('外地新闻',body)
+        self.assertIn(self.paragraph*40,body)
+        self.assertEqual(len(links),36)
+        self.assertEqual(refs,[('原图','https://journal.example/image')])
+
+
 class WebScope(unittest.TestCase):
+    def test_long_declared_interval_defers_only_following_reads_across_turns(self):
+        url='https://journal.example/report'
+        rules=SimpleNamespace(data=b'User-agent: *\nCrawl-delay: 120\nDisallow: /private\n')
+        first=web.Crawl(lambda:False)
+        second=web.Crawl(lambda:False)
+        with patch.object(web,'fetch',return_value=rules),patch.object(web.Crawl,'_next',{}),\
+             patch.object(web.time,'monotonic',return_value=5) as now,\
+             patch.object(web.time,'sleep',side_effect=AssertionError('no long blocking waits')):
+            with self.assertRaisesRegex(ValueError,'不允许'):first.check('https://journal.example/private')
+            first.check(url)
+            now.return_value=15
+            for reader in [first,second]:
+                with self.assertRaisesRegex(ValueError,'110 秒'):reader.check(url)
+            second.check('https://other.example/page')
+            now.return_value=125
+            second.check(url)
+            with self.assertRaisesRegex(ValueError,'120 秒'):first.check(url)
+
     def test_chapter_index_variant_uses_one_original_heading(self):
         heading='第三回 金陵城起復賈雨村'
         page=web.Page('https://example.org/3',f'<main><h2>{heading}</h2><p>本回正文。</p></main>'.encode(),
@@ -180,7 +271,7 @@ class PublicationLookup(unittest.TestCase):
             self.assertEqual(report['items'][0]['type'],'passage')
             fetch.assert_called_once()
             search.assert_not_called()
-            for urls in ([],[source]*11,['https://elsewhere.example/'],['http://localhost/']):
+            for urls in ([],[source]*13,['https://elsewhere.example/'],['http://localhost/']):
                 with self.assertRaises(ValueError):web.research('brass',urls=urls,sites=['example.org'])
             with self.assertRaises(ValueError):web.research('brass -site:example.org',urls=[source])
             fetch.assert_called_once()

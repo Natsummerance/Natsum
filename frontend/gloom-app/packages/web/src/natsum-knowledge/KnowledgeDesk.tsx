@@ -26,19 +26,24 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../ui/src/components/ui/dropdown-menu.js";
 import { TooltipProvider } from "../../../ui/src/components/ui/tooltip.js";
 import { Input } from "../../../ui/src/components/ui/input.js";
 import { Textarea } from "../../../ui/src/components/ui/textarea.js";
 import type { KnowledgeScope } from "./contract.js";
+import { startUpload, watchUploads, type Transfer } from "./uploads.js";
 import {
   accept,
   busyJob,
+  indexing,
   client,
   message,
-  uploadFile,
   type Matches,
+  uploadError,
+  type UploadIssue,
+  type SearchState,
   type Shelf,
   type Source,
 } from "./client.js";
@@ -46,7 +51,7 @@ import { ErrorLine, IconButton } from "./controls.js";
 import { EngineSettings } from "./Engines.js";
 import { OnionReader, Reader, type Location } from "./Reader.js";
 import { Research } from "./Research.js";
-import { Sources, Tasks } from "./Sources.js";
+import { chapter, Sources, Tasks } from "./Sources.js";
 
 type View =
   | { page: "library" | "engines" | "create" | "rename" | "note" }
@@ -63,10 +68,43 @@ const labels = {
   note: "笔记",
   reader: "原文",
   web: "联网收集",
-  remove: "移除",
+  remove: "移除来源",
 };
 const blank = { query: "", mode: "auto" };
-type Draft = typeof blank & { results?: Matches };
+type Draft = typeof blank & { results?: Matches; search?: SearchState };
+
+// Keep edits in memory when this book changes. Discard all references into
+// the old source revision, including cached follow-up results.
+function refreshDraft({ query, mode, search }: Draft): Draft {
+  return {
+    query,
+    mode,
+    search: search && {
+      draft: search.draft,
+      editing: search.editing,
+      range: search.range,
+      rangeEditing: search.rangeEditing,
+      start: search.start,
+      end: search.end,
+      sourcePosition: search.sourcePosition,
+    },
+  };
+}
+
+function changedSources(before: Shelf, next: Shelf) {
+  if (
+    before.sources.length !== next.sources.length ||
+    before.sources.some(
+      (s, i) => s.id !== next.sources[i]?.id || s.added !== next.sources[i]?.added,
+    )
+  )
+    return true;
+  const bound = (s: Shelf) => (s.selection?.book === s.book ? s.selection?.sources : undefined);
+  const previous = bound(before) ?? [];
+  const current = bound(next) ?? [];
+  return previous.length !== current.length || previous.some((id, i) => id !== current[i]);
+}
+
 interface Props {
   scope: KnowledgeScope;
   initialCid?: string;
@@ -86,26 +124,52 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
         : { page: "library" },
   );
   const [shelf, setShelf] = useState<Shelf>();
-  const [selected, setSelected] = useState<{ book: string; ids: string[] | null }>();
+  const [selected, setSelected] = useState<{
+    book: string;
+    ids: string[] | null;
+  }>();
   const [draft, setDraft] = useState<Draft>(blank);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [problem, fail] = useState("");
+  const [issue, fail] = useState<string | UploadIssue>("");
+  const problem = typeof issue === "string" ? issue : uploadError(issue, shelf);
   const [saving, save] = useState(false);
-  const [progress, report] = useState("");
+  const [transfer, report] = useState<Transfer>();
   const request = useRef<AbortController | null>(null);
-  const upload = useRef<AbortController | null>(null);
+  const activeSearch = useRef<AbortController | null>(null);
+  const observedCollection = useRef(scope.collectionRevision);
+  const loaded = useRef<Shelf | null>(null);
   const replacement = useRef<string | undefined>(undefined);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const book = shelf?.book;
+  const progress = transfer?.book === book ? transfer : undefined;
   const current = shelf?.books.find((which) => which.id === book);
   const sourceIds = shelf?.sources.map((s) => s.id) ?? [];
   const bound = !!book && shelf?.selection?.book === book;
   const saved = bound && shelf?.selection?.sources.length ? shelf.selection.sources : null;
   const selection = (selected?.book === book && selected ? selected.ids : saved) ?? sourceIds;
-  const ids = selection.filter((id) => sourceIds.includes(id));
+  // An explicit removal in the editor must survive background shelf refreshes.
+  const preset = bound ? shelf?.selection : undefined;
+  const search =
+    draft.search ??
+    (preset && (preset.start != null || preset.end != null)
+      ? {
+          range: true,
+          rangeEditing: false,
+          start: preset.start?.toString(),
+          end: preset.end?.toString(),
+        }
+      : undefined);
+  const available = new Set(sourceIds);
+  const ids = selection.filter((id) => available.has(id));
 
+  // A search can resolve after a background import. Invalidate it before
+  // clearing results so it cannot restore old citations or follow-up history.
+  const invalidate = useCallback(() => {
+    activeSearch.current?.abort();
+    setDraft(refreshDraft);
+  }, []);
   const load = useCallback(
     async (id?: string) => {
       request.current?.abort();
@@ -113,31 +177,57 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
       request.current = token;
       try {
         const next = await call("list", { book: id }, token.signal);
-        if (!token.signal.aborted) setShelf(next);
+        if (token.signal.aborted) return;
+        const before = loaded.current;
+        if (before?.book !== next.book) {
+          activeSearch.current?.abort();
+          setSelected(undefined);
+          setDraft(blank);
+        } else if (before && changedSources(before, next)) {
+          invalidate();
+        }
+        loaded.current = next;
+        setShelf(next);
       } catch (e) {
         if (!token.signal.aborted) fail(message(e));
       }
     },
-    [call],
+    [call, invalidate],
   );
   useEffect(() => {
     void load();
     return () => {
       request.current?.abort();
-      upload.current?.abort();
     };
   }, [load]);
   useEffect(() => {
-    if (!shelf?.book || view.page !== "library" || saving) return;
+    if (!book) return;
+    return watchUploads(book, (next, finished, error) => {
+      report(next);
+      if (error) fail(error);
+      if (finished) {
+        invalidate();
+        void load(book);
+      }
+    });
+  }, [book, load, invalidate]);
+  useEffect(() => {
+    const revision = scope.collectionRevision;
+    if (!revision || revision === observedCollection.current || saving || view.page !== "library")
+      return;
+    observedCollection.current = revision;
+    // Keep an explicitly browsed book open and refresh the session selection.
+    void load(book && !bound ? book : undefined);
+  }, [scope.collectionRevision, saving, view.page, load, book, bound]);
+  useEffect(() => {
+    if (!shelf?.book || view.page !== "library" || saving || progress) return;
     const working = shelf.jobs.some(busyJob);
-    const needsIndex =
-      shelf.encoder &&
-      shelf.indexStatus !== "deferred" &&
-      shelf.sources.some((s) => s.segments !== s.indexed);
+    const needsIndex = shelf.encoder && shelf.sources.some(indexing);
     if (!working && !needsIndex) return;
-    const timer = window.setTimeout(() => void load(shelf.book), working ? 800 : 2400);
+    const interval = working ? 800 : shelf.indexStatus === "deferred" ? 12000 : 2400;
+    const timer = window.setTimeout(() => void load(shelf.book), interval);
     return () => window.clearTimeout(timer);
-  }, [shelf, view.page, saving, load]);
+  }, [shelf, view.page, saving, progress, load]);
 
   const back = () => {
     show({ page: "library" });
@@ -146,8 +236,6 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
     fail("");
   };
   const choose = (id?: string) => {
-    setSelected(undefined);
-    setDraft(blank);
     back();
     void load(id);
   };
@@ -169,7 +257,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
       choose(result.id);
     } else if (view.page === "note") {
       await call("note", { book, name: title.trim(), text: body });
-      setDraft(blank);
+      invalidate();
       back();
       await load(book);
     } else if (view.page === "remove") {
@@ -185,9 +273,21 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
     }
   };
   const bind = async (unset = false) => {
+    if (!unset && ids.length !== sourceIds.length && ids.length > 4096)
+      throw new Error("请全选或缩减到 4096 份以内");
+    const start = unset ? undefined : chapter(search?.start);
+    const end = unset ? undefined : chapter(search?.end);
+    if (start != null && end != null && start > end) throw new Error("起始章不能晚于结束章");
     const selection = await call(
       "bind",
-      unset ? {} : { book, sources: ids.length === sourceIds.length ? [] : ids },
+      unset
+        ? {}
+        : {
+            book,
+            sources: ids.length === sourceIds.length ? [] : ids,
+            start,
+            end,
+          },
     );
     onSelect(!!selection);
     close();
@@ -204,30 +304,10 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
         allowed.some((ext) => item.name.toLowerCase().endsWith(ext)) &&
         !item.webkitRelativePath
           .split("/")
-          .some((part) => part.startsWith(".") || part === "node_modules"),
+          .some((part) => /^(?:\.|(?:node_modules|appdata|library|__pycache__)$)/i.test(part)),
     );
     if (!batch.length || (replace && batch.length !== 1)) throw new Error("请选择可导入的文档");
-    if (batch.length > 512) throw new Error("请分批选择，每次最多 512 份");
-    const controller = new AbortController();
-    upload.current = controller;
-    const errors: string[] = [];
-    try {
-      for (const [i, file] of batch.entries()) {
-        report(batch.length > 1 ? i + 1 + " / " + batch.length : file.name);
-        try {
-          await uploadFile(call, book, file, controller.signal, replace);
-        } catch (e) {
-          if (controller.signal.aborted) break;
-          errors.push(file.name + " · " + message(e));
-        }
-      }
-      if (errors.length) fail(errors.slice(0, 3).join("，"));
-    } finally {
-      report("");
-      setDraft(blank);
-      upload.current = null;
-      await load(book);
-    }
+    startUpload(call, book, batch, replace);
   };
   const replace = (source: Source) => {
     if (/^https?:\/\//.test(source.origin)) {
@@ -236,7 +316,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
           book,
           source: source.id,
         });
-        setDraft(blank);
+        invalidate();
         await load(book);
       });
     } else {
@@ -253,11 +333,58 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
       : ids.length === sourceIds.length
         ? []
         : sourceIds;
-    setSelected({ book, ids: values.length === sourceIds.length ? null : values });
+    setSelected({
+      book,
+      ids: values.length === sourceIds.length ? null : values,
+    });
   };
   const home = view.page === "library";
   const editor = view.page === "create" || view.page === "rename" || view.page === "note";
   const dialog = useRef<HTMLDivElement>(null);
+  const wide = (home && book) || ["reader", "note", "web", "onion"].includes(view.page);
+  const addSources = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="secondary"
+          data-testid="knowledge-add"
+          aria-label="添加来源"
+          disabled={saving || !!progress}
+        >
+          <Plus />
+          <span className={sourceIds.length ? "max-[440px]:sr-only" : undefined}>添加来源</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuItem
+          onSelect={() => {
+            replacement.current = undefined;
+            files.current?.click();
+          }}
+        >
+          <FilePlus2 />
+          导入文件
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            replacement.current = undefined;
+            folder.current?.click();
+          }}
+        >
+          <FolderPlus />
+          导入文件夹
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => show({ page: "web" })}>
+          <Globe />
+          联网收集
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => show({ page: "note" })}>
+          <NotebookPen />
+          新建笔记
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
     <TooltipProvider>
       <Dialog
@@ -274,9 +401,12 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
             dialog.current?.focus();
           }}
           data-testid="knowledge-dialog"
-          className="flex w-[calc(100vw-2rem)] max-w-lg flex-col gap-3 overflow-hidden max-h-[min(38rem,calc(100dvh-2rem))]"
+          className={
+            "flex w-[calc(100vw-2rem)] max-h-[min(46rem,calc(100dvh-2rem))] flex-col gap-4 overflow-hidden sm:gap-5 sm:p-6 sm:[&>[data-slot=dialog-close]]:right-6 sm:[&>[data-slot=dialog-close]]:top-7 [@media(max-height:470px)]:gap-2 [@media(max-height:470px)]:py-3 [@media(max-height:470px)]:[&>[data-slot=dialog-close]]:top-4 [&>[role=alert]]:max-h-[12dvh] [&>[role=alert]]:overflow-y-auto " +
+            (wide ? "max-w-[44rem]" : "max-w-lg")
+          }
         >
-          <div className="flex min-h-6 shrink-0 items-center gap-1 pr-7">
+          <div className="flex min-h-7 shrink-0 items-center gap-1 pr-8">
             {!home && (
               <IconButton
                 label="返回"
@@ -293,7 +423,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
             <DialogTitle
               className={home && book ? "sr-only" : "min-w-0 flex-1 truncate font-medium"}
             >
-              {labels[view.page]}
+              {view.page === "remove" && !view.source ? "删除知识库" : labels[view.page]}
             </DialogTitle>
             <DialogDescription className="sr-only">本机知识库</DialogDescription>
             {home && current && (
@@ -302,7 +432,8 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
                   <Button
                     size="lg"
                     variant="ghost"
-                    className="min-w-0 max-w-full px-1"
+                    className="-ml-1 min-w-0 max-w-full shrink px-1 text-ui-lg"
+                    title={current.name}
                     disabled={saving}
                   >
                     <span className="truncate font-medium">{current.name}</span>
@@ -316,21 +447,20 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
                       {b.id === book && <Check />}
                     </DropdownMenuItem>
                   ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    data-testid="knowledge-create"
+                    onSelect={() => show({ page: "create" })}
+                  >
+                    <Plus />
+                    新建知识库
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
             {home && (
-              <div className="ml-auto flex items-center">
-                {book && (
-                  <IconButton
-                    label="新建知识库"
-                    testId="create"
-                    disabled={saving}
-                    act={() => show({ page: "create" })}
-                  >
-                    <Plus />
-                  </IconButton>
-                )}
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {book && !!sourceIds.length && !search?.editing && addSources}
                 <IconButton
                   label="检索设置"
                   testId="settings"
@@ -383,6 +513,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
               <Input
                 autoFocus
                 maxLength={200}
+                className="shrink-0"
                 value={title}
                 data-testid="knowledge-title"
                 aria-label="名称"
@@ -392,7 +523,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
               />
               {view.page === "note" && (
                 <Textarea
-                  className="min-h-36 resize-y"
+                  className="min-h-12 resize-y overflow-y-auto [@media(min-height:470px)]:min-h-36"
                   rows={8}
                   placeholder="写下笔记"
                   aria-label="正文"
@@ -400,7 +531,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
                   onChange={(e) => setBody(e.target.value)}
                 />
               )}
-              <div className="flex justify-end gap-2">
+              <div className="flex shrink-0 justify-end gap-2">
                 {view.page === "note" && scope.lastAnswer && (
                   <Button
                     type="button"
@@ -422,12 +553,18 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
           )}
           {view.page === "remove" && (
             <>
-              <p className="break-words">
-                {view.source
-                  ? "移除「" + view.source.title + "」？"
-                  : "删除「" + current?.name + "」及其中的 " + current?.sources + " 个来源？"}
+              <p
+                className="max-h-[3lh] min-h-0 overflow-y-auto overscroll-contain select-text [overflow-wrap:anywhere]"
+                title={view.source?.title ?? current?.name}
+              >
+                {view.source?.title ?? current?.name}
               </p>
-              <div className="flex justify-end gap-2">
+              <div className="flex shrink-0 items-center justify-end gap-2">
+                {!view.source && !!current?.sources && (
+                  <span className="mr-auto text-ui-sm text-foreground-subtle">
+                    {current.sources} 个来源
+                  </span>
+                )}
                 <Button variant="ghost" disabled={saving} onClick={back}>
                   取消
                 </Button>
@@ -448,7 +585,7 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
               book={book}
               initial={view.url}
               done={() => {
-                setDraft(blank);
+                invalidate();
                 back();
                 void load(book);
               }}
@@ -489,49 +626,22 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
                     void act(() => importFiles(input));
                   }}
                 />
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button
-                    variant="secondary"
-                    disabled={saving}
-                    onClick={() => {
-                      replacement.current = undefined;
-                      files.current?.click();
-                    }}
-                  >
-                    <FilePlus2 />
-                    文件
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={saving}
-                    onClick={() => {
-                      replacement.current = undefined;
-                      folder.current?.click();
-                    }}
-                  >
-                    <FolderPlus />
-                    文件夹
-                  </Button>
-                  <Button variant="ghost" disabled={saving} onClick={() => show({ page: "web" })}>
-                    <Globe />
-                    网页
-                  </Button>
-                  <Button variant="ghost" disabled={saving} onClick={() => show({ page: "note" })}>
-                    <NotebookPen />
-                    笔记
-                  </Button>
-                </div>
+                {!sourceIds.length && !progress && !shelf.jobs.some(busyJob) && (
+                  <div className="flex justify-center py-10">{addSources}</div>
+                )}
                 {progress && (
                   <div className="flex items-center gap-2 text-ui-sm">
                     <LoaderCircle className="size-3.5 animate-spin" />
-                    <span className="flex-1 truncate">{progress}</span>
-                    <IconButton label="取消上传" act={() => upload.current?.abort()}>
+                    <span className="flex-1 truncate">{progress.label}</span>
+                    <IconButton label="取消上传" act={progress.stop}>
                       <X />
                     </IconButton>
                   </div>
                 )}
                 <Tasks
-                  items={shelf.jobs}
+                  items={
+                    progress ? shelf.jobs.filter((job) => !progress.jobs.has(job.id)) : shelf.jobs
+                  }
                   act={(op, job) =>
                     void act(async () => {
                       await call(op, { job });
@@ -541,37 +651,43 @@ export function KnowledgeDesk({ scope, initialCid, close, onion, onSelect }: Pro
                   directory={(url) => show({ page: "web", url })}
                 />
                 <Sources
+                  key={book}
                   shelf={shelf}
                   call={call}
+                  running={activeSearch}
                   selection={ids}
                   toggle={toggle}
                   read={(at) => show({ page: "reader", at })}
                   view={{
                     ...draft,
-                    update: (query, mode, results) => setDraft({ query, mode, results }),
+                    search,
+                    update: (query, mode, results, search) =>
+                      setDraft({ query, mode, results, search }),
                   }}
                   replace={replace}
                   remove={(source) => show({ page: "remove", source })}
                 />
 
-                <div className="flex shrink-0 items-center justify-end gap-2">
-                  {bound && (
+                {!search?.editing && (bound || !!sourceIds.length) && (
+                  <div className="flex shrink-0 items-center justify-end gap-2">
+                    {bound && (
+                      <Button
+                        variant="ghost"
+                        disabled={saving}
+                        onClick={() => void act(() => bind(true))}
+                      >
+                        停止引用
+                      </Button>
+                    )}
                     <Button
-                      variant="ghost"
-                      disabled={saving}
-                      onClick={() => void act(() => bind(true))}
+                      data-testid="knowledge-use"
+                      disabled={saving || !ids.length}
+                      onClick={() => void act(() => bind())}
                     >
-                      停止引用
+                      用于对话
                     </Button>
-                  )}
-                  <Button
-                    data-testid="knowledge-use"
-                    disabled={saving || !ids.length}
-                    onClick={() => void act(() => bind())}
-                  >
-                    用于对话
-                  </Button>
-                </div>
+                  </div>
+                )}
               </>
             ))}
         </DialogContent>

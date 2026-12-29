@@ -73,6 +73,13 @@ export async function searchWeb(params,signal) {
 
 export async function fetchWeb(params,signal) {
   const maxLength=Math.max(1000,Math.min(30000,Math.trunc(params.max_chars||12000)));
+  // Ask the local desktop to pin the inspected bytes when building a corpus.
+  // Otherwise retain the native reader and its Markdown output.
+  if(process.env.NATSUM_RETRIEVAL_URL && process.env.NATSUM_SKIP_GATEWAY!=='1'){
+    const page=await relay({op:'fetch',url:params.url,max_chars:maxLength,reviewIfCollecting:true},signal);
+    if(page?.content)return page;
+    if(!page?.direct)throw Error(page?.error||'暂时无法读取该网页，请重试。');
+  }
   let url;
   try{url=String(await publicURL(params.url));}
   catch(error){

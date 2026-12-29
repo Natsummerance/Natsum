@@ -46,6 +46,33 @@ test('all-engine failures retain their reason and fail instead of claiming no re
   assert.ok(destinations.every(value=>['www.bing.com','cn.bing.com','html.duckduckgo.com','lite.duckduckgo.com','www.so.com'].includes(new URL(value).hostname)),destinations)
 })
 
+test('desktop fetch keeps the selected snapshot and never retries a blocked site directly',async t=>{
+  const before=process.env.NATSUM_RETRIEVAL_URL
+  const skip=process.env.NATSUM_SKIP_GATEWAY
+  const address='http://127.0.0.1:15961/retrieval/'+'o'.repeat(43)
+  process.env.NATSUM_RETRIEVAL_URL=address
+  delete process.env.NATSUM_SKIP_GATEWAY
+  t.after(()=>{
+    if(before===undefined)delete process.env.NATSUM_RETRIEVAL_URL
+    else process.env.NATSUM_RETRIEVAL_URL=before
+    if(skip!==undefined)process.env.NATSUM_SKIP_GATEWAY=skip
+  })
+  const pages=[]
+  t.mock.method(globalThis,'fetch',async (target,options)=>{
+    assert.equal(target,address)
+    const data=JSON.parse(options.body)
+    assert.equal(data.op,'fetch')
+    assert.equal(data.reviewIfCollecting,true)
+    pages.push(data.url)
+    return Response.json(pages.length===1?{url:data.url,content:'article',pick:'s7523191'}:
+      {blocked:true,error:'所选网址在排除范围内'})
+  })
+  const opened=await fetchWeb({url:'https://harbor.example.com/field'})
+  assert.equal(opened.pick,'s7523191')
+  await assert.rejects(fetchWeb({url:'https://outside.example.net/field'}),/排除范围/)
+  assert.equal(pages.length,2)
+})
+
 test('public reader accepts headerless UTF-8 but retains binary and HTTP errors',async t=>{
   const client=createRequire(new URL('../../../frontend/gloom-app/package.json',import.meta.url))('undici')
   const original=client.fetch
@@ -70,4 +97,28 @@ test('public reader accepts headerless UTF-8 but retains binary and HTTP errors'
   await assert.rejects(read(new Uint8Array([0xff,0xab])),/cannot read/)
   await assert.rejects(read('header\u0000body'),/cannot read/)
   await assert.rejects(read('',{},403),/HTTP 403/)
+})
+
+test('an answered empty site search is not an outage or a broader network retry',async t=>{
+  const address='http://127.0.0.1:16613/retrieval/'+'k'.repeat(43)
+  const env=['NATSUM_RETRIEVAL_URL','NATSUM_SKIP_GATEWAY'].map(key=>[key,process.env[key]])
+  process.env.NATSUM_RETRIEVAL_URL=address
+  delete process.env.NATSUM_SKIP_GATEWAY
+  t.after(()=>{for(const [key,value] of env){
+    if(value===undefined)delete process.env[key]
+    else process.env[key]=value
+  }})
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async (target,options)=>{
+    calls.push(target)
+    assert.equal(JSON.parse(options.body).op,'search')
+    return Response.json(calls.length===1?{results:[],empty:true,scoped:true}:
+      {error:'unavailable',results:[]})
+  })
+  const result=await searchWeb({query:'海岛轮渡 site:harbor.example.org'})
+  assert.deepEqual(result.sources,[])
+  assert.deepEqual(result.failures,[])
+  assert.match(result.note,/限定站点/)
+  await assert.rejects(searchWeb({query:'harbor ferry'}),/服务暂不可用/)
+  assert.deepEqual(calls,[address,address])
 })

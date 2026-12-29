@@ -155,7 +155,37 @@ def verify_shelf(origin):
     assert receipt['state']=='completed',receipt
     assert '31415' in shelf('search',book=book,query='Beacon Tulip')['items'][0]['body']
     assert not shelf('browser')['enabled']
-    print('Local knowledge: Chinese notes, PDF ingestion, retrieval and source read passed',flush=True)
+    note=shelf('note',book=book,name='守塔日志',
+               text='第一章 记录\n风起时，值班员在门上挂起一盏旧灯。小舟停靠后，灯便熄了。\n第二章 归航\n钟声停息，山路很静。')
+    selected=[note['id']]
+    evidence=shelf('search',book=book,sources=selected,start=1,end=1,mode='style',query='',
+                   draft='黄昏时，值班员在门上挂起一盏旧灯。小舟已在岸边。')
+    assert 'craft' in evidence['methods'] and evidence['craft']['sampledSections']==1
+    overlap=evidence['craft']['overlap']['matches'][0]
+    assert '值班员' in overlap['excerpt'] and '第二章' not in str(evidence)
+    position=shelf('read',book=book,ref=overlap['ref'],before=0,after=0)
+    assert position['items'][0]['chapter']==1
+    unknown=shelf('search',book=book,mode='explore',query='比较不同发动机的喷气推力')
+    assert not unknown['synthesis']['evidence']
+    other=shelf('note',book=book,name='靠岸',text='风起时，船工会挂起一盏旧灯。旅客循着灯光找到栈桥。')
+    study=shelf('search',book=book,mode='explore',query='风起时挂起一盏旧灯',sources=[note['id'],other['id']])
+    assert 'synthesis' in study['methods']
+    assert {p['source'] for p in study['synthesis']['evidence']}=={note['id'],other['id']}
+    raw=('{"chapter":1,"text":"青铜门上刻着海堤的名字。"}\n'
+         '{"chapter":2,"text":"渔网内有三枚贝壳。"}\n').encode()
+    upload=shelf('beginUpload',book=book,name='清册.jsonl',size=len(raw))['upload']
+    shelf('appendUpload',upload=upload,offset=0,data=base64.b64encode(raw).decode())
+    job=shelf('endUpload',upload=upload)['job']
+    deadline=time.monotonic()+45
+    while time.monotonic()<deadline:
+        receipt=shelf('job',job=job)
+        if receipt['state'] not in ('waiting','running'):break
+        time.sleep(.2)
+    assert receipt['state']=='completed',receipt
+    hit=shelf('search',book=book,mode='quote',query='渔网内有三枚贝壳')
+    assert 'shards' in hit['methods'] and hit['items'][0]['chapter']==2
+    assert '渔网内' in shelf('read',book=book,cid=hit['items'][0]['cid'],before=0,after=0)['items'][0]['body']
+    print('Local knowledge passed including PDF, JSONL, chapter scope, draft comparison and evidence',flush=True)
 
 
 def check(resources, root, prepared_host=None, retrieval_assets=None):

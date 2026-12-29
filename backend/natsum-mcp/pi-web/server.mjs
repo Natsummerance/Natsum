@@ -16,6 +16,10 @@ localWeb({
 export function describePiWebTools(){
   return [...tools.values()].map(tool=>({
     name:tool.name,description:tool.description,inputSchema:tool.parameters,
+    // A search gateway timeout can still lead to a successful provider
+    // fallback. ZCode's per-tool metadata keeps its normal startup deadline.
+    ...(process.env.NATSUM_WEB_MCP_CLIENT==='zcode'&&['web_search','web_fetch'].includes(tool.name)
+        ?{_meta:{timeoutMs:180_000}}:{}),
     annotations:{title:tool.label,readOnlyHint:true,destructiveHint:false,openWorldHint:true}
   }))
 }

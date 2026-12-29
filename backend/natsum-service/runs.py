@@ -380,6 +380,11 @@ class Runs:
             if (frame.get('kind')=='usage' and frame.get('source')=='model-relay'
                     and frame.get('callState') in ('completed','failed','cancelled')):
                 frame={**frame,'observationRevision':max(self.observation_revision+1,time.time_ns()//1_000_000)}
+            if frame.get('kind')=='text':
+                citations=getattr(row.get('active'),'knowledge_citations',None)
+                if citations:
+                    text=citations.delta(row['turn'].get('answer',''),frame.get('text',''))
+                    frame={**frame,'text':text}
             if frame.get('kind')=='tool':
                 frame=position_tool(row['turn'],frame)
                 observe_edit(self.workspace,row,frame)
@@ -523,6 +528,9 @@ class Runs:
                 with self.lock:
                     row['frames'].append({'kind':'error','message':'运行记录未能持久化，请先核对原生会话，不要重复执行','sequence':row['sequence'],'seq':row['sequence']})
             finally:
+                if getattr(active,'knowledge_searches',None) is not None:
+                    from knowledge.tools import release
+                    release(active)
                 self.server.omlx.finish(request_id,active)
                 # 队列派发运行的 Host 工作树准入随运行收口释放（HTTP 路径由请求 finally 释放）。
                 admission=self._admissions.pop(request_id,None)

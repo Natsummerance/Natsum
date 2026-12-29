@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 export interface KnowledgeScope {
   workspace: string;
   sessionId: string;
+  /** Last completed native collection in this turn. */
+  collectionRevision?: string;
   /** Only called after the user chooses to save an answer as a note. */
   lastAnswer?: () => string | undefined;
 }

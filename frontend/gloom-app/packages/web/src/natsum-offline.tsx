@@ -408,8 +408,18 @@ function NatsumApp() {
   const conversationStarted = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents, ()=> (runtime?.getView().turns.length ?? 0) > 0);
   // 展示读取的是通用账本，只有 DSH 专有预设与原生控制仍按能力判断。
   const sessionId = useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>runtime?.getView().sessionId);
+  const collectionRevision=useSyncExternalStore(runtime?.chat.subscribe ?? noEvents,()=>{
+    const turn=runtime?.getView().turns.at(-1);
+    const tools=turn?.tools;
+    if (!turn || !tools) return undefined;
+    for(let i=tools.length-1;i>=0;i--){
+      const tool=tools[i];
+      if(tool?.state==="succeeded" && tool.name.endsWith("knowledge_collect"))return turn.id+"/"+tool.id;
+    }
+    return undefined;
+  });
   const knowledge=useKnowledge(runtime && sessionId && !mountedPocket()?{
-    workspace:runtime.info.root,sessionId,
+    workspace:runtime.info.root,sessionId,collectionRevision,
     lastAnswer:runtime.getView().turns.at(-1)?.answer?()=>runtime.getView().turns.at(-1)?.answer:undefined,
   }:undefined);
   useEffect(()=>{setConversationView("conversation");},[sessionId]);

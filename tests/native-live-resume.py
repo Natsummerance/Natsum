@@ -34,7 +34,13 @@ def run(kernel):
             return json.load(resp)['value']
         ws=Workspace(str(work))
         model=LocalModelServices(config.get('omlxPort',8000),config['omlxSettings'],config['modelCatalog'],config['modelPolicy'])
-        server=Server(port,ws,origin,omlx=model)
+        action=os.getenv('NATSUM_TEST_LIVE_COMMAND')
+        renderer=os.environ.get('NATSUM_LIVE_TOPIC_DIST') if action in ('knowledge-topic','knowledge-novel') else None
+        if action=='knowledge-novel' and not renderer and os.getenv('NATSUM_NOVEL_REPORT'):
+            dist=Path(__file__).resolve().parents[1]/'frontend/gloom-app/natsum-web-dist'
+            if (dist/'natsum.html').is_file():renderer=str(dist)
+        frontend=Workspace(str(Path(renderer).resolve(strict=True))) if renderer else None
+        server=Server(port,ws,origin,omlx=model,frontend=frontend)
         server.data_root=str(data)
         server.history=History(str(data/'natsum.sqlite'),str(work),None)
         thread=threading.Thread(target=server.serve_forever,daemon=True)
@@ -683,7 +689,9 @@ def run(kernel):
             tempfile.tempdir=old_temp
             server.shutdown()
             thread.join()
+            if server.terminals:server.terminals.close()
             server.server_close()
+            if frontend:frontend.close()
             server.history.close()
             ws.close()
 

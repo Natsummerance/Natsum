@@ -10,6 +10,16 @@ import desktop_control
 from knowledge import tools as knowledge_tools
 
 
+def _knowledge_descriptors(active):
+    for tool in knowledge_tools.definitions(active):
+        # ZCode reads the per-tool deadline from tools/list. Its default is
+        # 30 s, shorter than a multi-site read. Do not mutate shared schemas
+        # or apply this to an independently registered tool with the same name.
+        if getattr(active, "executor", None) == "zcode" and tool["name"] in ("web_research", "knowledge_collect"):
+            tool = {**tool, "_meta": {**tool.get("_meta", {}), "timeoutMs": 180_000}}
+        yield tool
+
+
 class NativeMcp:
     """Expose activated host MCP servers through native kernels' MCP clients.
 
@@ -49,7 +59,7 @@ class NativeMcp:
             result = {"tools": [] if self.bridge is None else self.bridge.native_tools() if hasattr(self.bridge, "native_tools") else [{"name": f["name"], "description": f.get("description", ""),
                                   "inputSchema": f["parameters"]}
                                  for item in self.bridge.tools() for f in [item["function"]]]}
-            result["tools"] = [*result["tools"], *knowledge_tools.definitions(self.active),
+            result["tools"] = [*result["tools"], *_knowledge_descriptors(self.active),
                                *desktop_control.definitions(self.active)]
             if file_approval.available(self.active):
                 result["tools"] = [*result["tools"], file_approval.TOOL]

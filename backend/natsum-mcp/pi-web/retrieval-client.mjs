@@ -56,7 +56,10 @@ export async function retrieve(query,limit,signal,opts={}) {
   }
   if(result?.blocked)throw Error(result.error||'请只用不含凭据、私人标识或本地路径的简短关键词搜索。');
   if(!result?.results?.length){
-    if(result?.portable)throw Error('暂未找到匹配来源，请尝试更具体的关键词或网址。');
+    if((result?.empty||result?.portable)&&Array.isArray(result.results)&&!result.error)
+      return {sources:[],failures:[],failureDetails:[],mode:result.mode||'auto',cache:result.cache,
+        note:result.scoped?'限定站点中未找到匹配内容，可在原范围内换用短关键词。':'没有匹配结果，可更换关键词。'};
+    if(result?.error)throw Error('搜索服务暂不可用。');
     return unavailable();
   }
   const tags={passage:'正文摘录',record:'来源记录',snippet:'搜索摘要',index:'仅目录'};

@@ -373,7 +373,14 @@ try{
     const execution=d.result?.perf?.detail?.command;
     const failed=shellTools.includes(call.name)&&(execution?.status==='failed'||execution?.timedOut||
       Number.isInteger(execution?.exitCode)&&execution.exitCode!==0);
-    const state=!done?'running':d.kind==='error'||d.result?.success===false||failed?'failed':'succeeded';
+    // ZCode reports a completed MCP transport as success even when the
+    // host returned isError. Its host adapter wraps that case in a fixed
+    // prefix. Never classify prose inside a document or a shell result.
+    const mcp=d.result?.display;
+    const hostError=mcp?.kind==='mcp_tool'&&mcp.serverName==='natsum_host'&&(
+      mcp.ui?.isError===true||d.result?.isError===true||
+      typeof d.result?.content==='string'&&d.result.content.startsWith('MCP tool returned an error:\n'));
+    const state=!done?'running':d.kind==='error'||d.result?.success===false||failed||hostError?'failed':'succeeded';
     call.started??=typeof d.startedAt==='number'?d.startedAt:Date.now();
     const extra={input:call.input,requestId:call.owner??requestId,started:call.started};
     if(call.childSessionId)Object.assign(extra,{agentId:call.agentId,childSessionId:call.childSessionId,executionId:call.executionId});

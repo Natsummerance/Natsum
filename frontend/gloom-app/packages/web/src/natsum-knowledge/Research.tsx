@@ -1,11 +1,38 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Globe, LoaderCircle, Search, SlidersHorizontal } from "lucide-react";
+import { ExternalLink, Globe, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../../../ui/src/components/ui/button.js";
 import { Checkbox } from "../../../ui/src/components/ui/checkbox.js";
 import { Input } from "../../../ui/src/components/ui/input.js";
 import { Textarea } from "../../../ui/src/components/ui/textarea.js";
 import { type Client, type WebItem, message } from "./client.js";
 import { ErrorLine, IconButton } from "./controls.js";
+
+function hostname(url: string) {
+  try {
+    return new URL(url).hostname.replace(/\.$/, "");
+  } catch {
+    return "";
+  }
+}
+
+function chapterRange(start: string, end: string) {
+  if (!start && !end) return {};
+  const first = start.trim().normalize("NFKC") || "1";
+  const last = end.trim().normalize("NFKC") || first;
+  const fromChapter = Number(first);
+  const toChapter = Number(last);
+  if (
+    !/^\d+$/.test(first) ||
+    !/^\d+$/.test(last) ||
+    !Number.isSafeInteger(fromChapter) ||
+    !Number.isSafeInteger(toChapter) ||
+    fromChapter < 1 ||
+    toChapter < fromChapter
+  )
+    throw new Error("请检查起止章号");
+  if (toChapter - fromChapter >= 300) throw new Error("一次最多导入 300 章");
+  return { fromChapter, toChapter };
+}
 
 export function Research({
   call,
@@ -44,32 +71,39 @@ export function Research({
   const [end, setEnd] = useState("");
   const [rows, setRows] = useState<WebItem[]>();
   const [checked, setChecked] = useState(new Set<string>());
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState<"search" | "import">();
+  const busy = !!working;
+  const saving = working === "import";
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const query = value.trim();
   const urls = /^https?:\/\//i.test(query) ? query.split(/\s+/) : [];
+  const throughTor = onion || urls.some((url) => /\.onion$/i.test(hostname(url)));
+  const filters = advanced && !throughTor;
   const sites = scope
     .trim()
     .split(/[\s,，]+/)
     .filter(Boolean);
   const reset = () => {
     pending.current?.abort();
-    setBusy(false);
+    setWorking(undefined);
     setRows(undefined);
     setChecked(new Set());
     setError("");
   };
-  const canBrowse =
-    browser && !onion && urls.length === 1 && !/\.onion(?:[/:?#]|$)/i.test(urls[0]!);
+  const canBrowse = browser && !throughTor && urls.length === 1 && !!hostname(urls[0]!);
   const submit = async (collect = false, viaBrowser = false) => {
+    if (!query || busy) return;
     const request = new AbortController();
     pending.current?.abort();
     pending.current = request;
-    setBusy(true);
+    setWorking(collect || urls.length ? "import" : "search");
     setError("");
     try {
+      if (throughTor && !tor) throw new Error("请在检索设置中安装 Tor");
+      if (throughTor && urls.some((url) => !/\.onion$/i.test(hostname(url))))
+        throw new Error("请分开导入普通网页和 Tor 网页");
       if (viaBrowser && canBrowse) {
         await call("browserImport", { book, url: urls[0] }, request.signal);
         if (!request.signal.aborted) done();
@@ -80,12 +114,7 @@ export function Research({
           setChecked(new Set());
         }
       } else if (urls.length || collect) {
-        const routeTor = onion || urls.some((url) => /\.onion(?:[/:?#]|$)/i.test(url));
-        if (routeTor && !tor) throw new Error("请在检索设置中安装 Tor");
-        const range =
-          !routeTor && urls.length === 1 && advanced && (start || end)
-            ? { fromChapter: Number(start || 1), toChapter: Number(end || start) }
-            : {};
+        const range = filters && urls.length === 1 ? chapterRange(start, end) : {};
         await call(
           "collect",
           {
@@ -95,8 +124,8 @@ export function Research({
               : checked.size
                 ? { urls: Array.from(checked) }
                 : { query }),
-            onion: routeTor,
-            ...(!routeTor && advanced && sites.length ? { sites } : {}),
+            onion: throughTor,
+            ...(filters && sites.length ? { sites } : {}),
           },
           request.signal,
         );
@@ -104,7 +133,7 @@ export function Research({
       } else {
         const next = await call(
           "discover",
-          { query, sites: advanced ? sites : [], limit: 12 },
+          { query, sites: filters ? sites : [], limit: 12 },
           request.signal,
         );
         if (!request.signal.aborted) {
@@ -115,64 +144,70 @@ export function Research({
     } catch (e) {
       if (!request.signal.aborted) setError(message(e));
     } finally {
-      if (!request.signal.aborted) setBusy(false);
+      if (!request.signal.aborted) setWorking(undefined);
     }
   };
   return (
-    <>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (query && !busy) void submit();
-        }}
-      >
-        <div className="flex items-center gap-1">
-          <Textarea
-            className="min-h-9 flex-1 resize-none"
-            rows={1}
-            aria-label="搜索词或网页链接"
-            placeholder="搜索词或网页链接"
-            value={value}
-            data-testid="knowledge-web-query"
-            disabled={busy && !!urls.length}
-            onChange={(e) => {
+    <form
+      className="flex min-h-0 min-w-0 flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="flex min-w-0 shrink-0 items-center gap-1">
+        <Textarea
+          className="max-h-[min(8rem,24dvh)] min-h-9 min-w-0 flex-1 overflow-y-auto"
+          rows={1}
+          aria-label="搜索词或网页链接"
+          placeholder="搜索词或网页链接"
+          value={value}
+          data-testid="knowledge-web-query"
+          disabled={saving}
+          onChange={(e) => {
+            reset();
+            setValue(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (query && !busy) void submit();
+            }
+          }}
+        />
+        {tor && (!urls.length || onion) && (
+          <Button
+            type="button"
+            aria-pressed={onion}
+            disabled={saving}
+            variant={onion ? "secondary" : "ghost"}
+            onClick={() => {
+              setOnion(!onion);
+              setAdvanced(false);
               reset();
-              setValue(e.target.value);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                if (query && !busy) void submit();
-              }
+          >
+            Tor
+          </Button>
+        )}
+        {!throughTor && (
+          <IconButton
+            label="限定范围"
+            disabled={saving}
+            act={() => {
+              setAdvanced(!advanced);
+              reset();
             }}
-          />
-          {tor && (
-            <Button
-              type="button"
-              aria-pressed={onion}
-              variant={onion ? "secondary" : "ghost"}
-              onClick={() => {
-                setOnion(!onion);
-                setAdvanced(false);
-                reset();
-              }}
-            >
-              Tor
-            </Button>
-          )}
-          {!onion && (
-            <IconButton
-              label="限定范围"
-              act={() => {
-                setAdvanced(!advanced);
-                reset();
-              }}
-            >
-              <SlidersHorizontal />
-            </IconButton>
-          )}
-          {!urls.length && (
+          >
+            <SlidersHorizontal />
+          </IconButton>
+        )}
+        {working === "search" ? (
+          <IconButton label="取消" act={reset}>
+            <X />
+          </IconButton>
+        ) : (
+          !urls.length && (
             <Button
               type="submit"
               variant="secondary"
@@ -180,117 +215,165 @@ export function Research({
               aria-label="搜索网页"
               disabled={!query || busy}
             >
-              {busy ? <LoaderCircle className="animate-spin" /> : <Search />}
+              <Search />
             </Button>
+          )
+        )}
+      </div>
+      {filters && (
+        <div className="flex min-w-0 shrink-0 flex-col gap-2 sm:flex-row">
+          <Input
+            className="min-w-0 sm:flex-1"
+            placeholder="限定域名"
+            aria-label="限定域名"
+            value={scope}
+            disabled={saving}
+            onChange={(e) => {
+              reset();
+              setScope(e.target.value);
+            }}
+          />
+          {urls.length === 1 && (
+            <div className="flex min-w-0 items-center gap-2 sm:w-52">
+              <Input
+                className="min-w-0 flex-1"
+                placeholder="起始章"
+                aria-label="起始章节"
+                inputMode="numeric"
+                disabled={saving}
+                value={start}
+                onChange={(e) => {
+                  reset();
+                  setStart(e.target.value);
+                }}
+              />
+              <span aria-hidden className="text-foreground-subtle">
+                –
+              </span>
+              <Input
+                className="min-w-0 flex-1"
+                placeholder="结束章"
+                aria-label="结束章节"
+                inputMode="numeric"
+                disabled={saving}
+                value={end}
+                onChange={(e) => {
+                  reset();
+                  setEnd(e.target.value);
+                }}
+              />
+            </div>
           )}
         </div>
-        {advanced && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              className="min-w-32 flex-1"
-              placeholder="限定域名"
-              aria-label="限定域名"
-              value={scope}
-              onChange={(e) => {
-                reset();
-                setScope(e.target.value);
-              }}
-            />
-            {urls.length === 1 && (
-              <>
-                <Input
-                  className="w-20"
-                  placeholder="起始章"
-                  aria-label="起始章节"
-                  type="number"
-                  min={1}
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
-                />
-                <span>至</span>
-                <Input
-                  className="w-20"
-                  placeholder="结束章"
-                  aria-label="结束章节"
-                  type="number"
-                  min={1}
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
-              </>
+      )}
+      <ErrorLine text={error} />
+      {working === "search" ? (
+        <div
+          role="status"
+          aria-label="搜索中"
+          className="min-h-0 space-y-5 overflow-hidden px-2 py-2 motion-safe:animate-pulse"
+        >
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="space-y-2">
+              <div className="h-3 w-2/5 rounded bg-secondary" />
+              <div className="h-3 w-5/6 rounded bg-secondary" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        rows && (
+          <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
+            {rows.map((item) => (
+              <div
+                key={item.url}
+                className="flex min-w-0 items-center gap-1 rounded-lg px-2 hover:bg-hover"
+              >
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2.5">
+                  <Checkbox
+                    checked={checked.has(item.url)}
+                    aria-label={item.title || item.url}
+                    disabled={saving}
+                    onCheckedChange={(on) =>
+                      setChecked((previous) => {
+                        const next = new Set(previous);
+                        if (on) next.add(item.url);
+                        else next.delete(item.url);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span
+                        className="min-w-0 flex-1 truncate font-medium"
+                        title={item.title || item.url}
+                      >
+                        {item.title || item.url}
+                      </span>
+                      <span className="max-w-[42%] truncate text-ui-sm text-foreground-subtle">
+                        {hostname(item.url)}
+                      </span>
+                    </span>
+                    {item.snippet && item.snippet !== item.title && (
+                      <span className="mt-0.5 line-clamp-2 text-ui-sm text-foreground-subtle [overflow-wrap:anywhere]">
+                        {item.snippet}
+                      </span>
+                    )}
+                  </span>
+                </label>
+                <Button variant="ghost" size="icon" className="text-foreground-subtle" asChild>
+                  <a href={item.url} title={item.url} aria-label="查看来源">
+                    <ExternalLink />
+                  </a>
+                </Button>
+              </div>
+            ))}
+            {!rows.length && (
+              <p className="py-6 text-center text-foreground-subtle">未找到匹配网页</p>
             )}
           </div>
-        )}
-      </form>
-      <ErrorLine text={error} />
-      <div className="min-h-0 overflow-y-auto">
-        {rows?.map((item) => (
-          <div
-            key={item.url}
-            className="flex items-center gap-3 rounded-lg px-1 py-2 hover:bg-hover"
-          >
-            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-              <Checkbox
-                checked={checked.has(item.url)}
-                onCheckedChange={(on) =>
-                  setChecked((previous) => {
-                    const next = new Set(previous);
-                    if (on) next.add(item.url);
-                    else next.delete(item.url);
-                    return next;
-                  })
-                }
-              />
-              <div className="min-w-0">
-                <div className="truncate font-medium" title={item.title}>
-                  {item.title}
-                </div>
-                <div className="line-clamp-2 text-ui-sm text-foreground-subtle">
-                  {item.snippet || item.url}
-                </div>
-              </div>
-            </label>
-            <Button variant="ghost" size="icon" asChild>
-              <a href={item.url} title={new URL(item.url).hostname} aria-label="查看来源">
-                <ExternalLink />
-              </a>
+        )
+      )}
+      {query && working !== "search" && (!throughTor || !!urls.length || !!checked.size) && (
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          {canBrowse && !filters && (
+            <IconButton
+              label="用已登录的浏览器导入"
+              disabled={busy}
+              testId="browser-import"
+              act={() => void submit(true, true)}
+            >
+              <Globe />
+            </IconButton>
+          )}
+          {saving && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                pending.current?.abort();
+                setWorking(undefined);
+              }}
+            >
+              取消
             </Button>
-          </div>
-        ))}
-        {rows?.length === 0 && (
-          <p className="py-6 text-center text-foreground-subtle">未找到匹配网页</p>
-        )}
-      </div>
-      <div className="flex justify-end gap-2">
-        {canBrowse && !advanced && (
-          <IconButton
-            label="用已登录的浏览器导入"
+          )}
+          <Button
+            type={urls.length ? "submit" : "button"}
             disabled={busy}
-            testId="browser-import"
-            act={() => void submit(true, true)}
+            data-testid="knowledge-save-web"
+            onClick={urls.length ? undefined : () => void submit(true)}
           >
-            <Globe />
-          </IconButton>
-        )}
-        {busy && (
-          <Button variant="ghost" onClick={reset}>
-            取消
-          </Button>
-        )}
-        <Button
-          disabled={!query || busy || (onion && !urls.length && !checked.size)}
-          data-testid="knowledge-save-web"
-          onClick={() => void submit(true)}
-        >
-          {urls.length
-            ? "导入"
-            : checked.size
-              ? "导入 " + checked.size + " 项"
-              : onion
+            {saving
+              ? "提交中"
+              : urls.length
                 ? "导入"
-                : "深度收集"}
-        </Button>
-      </div>
-    </>
+                : checked.size
+                  ? "导入 " + checked.size + " 项"
+                  : "深度收集"}
+          </Button>
+        </div>
+      )}
+    </form>
   );
 }
