@@ -1,8 +1,12 @@
 """Actual original V4 dispatch, private relay admission, SQLite and native terminals."""
+import base64
+import json
 import threading
 import time
 import unittest
+import urllib.request
 from unittest.mock import patch
+from types import SimpleNamespace
 import native
 import test_native_services as fixture
 
@@ -10,6 +14,91 @@ import test_native_services as fixture
 class ZCodeAttributionTests(unittest.TestCase):
     setUp = fixture.NativeServicesTests.setUp
     call = fixture.NativeServicesTests.call
+
+    def test_workflow_role_cannot_follow_a_newer_turn_or_a_different_launch(self):
+        from zcode_attribution import ModelError, ZCodeAttribution
+        job = dict(runId='dwfrun-a', status='running', toolCallId='tool-a')
+        launch = dict(inputId='query_first', parentSessionId='sess_parent', toolCallId='tool-a')
+
+        def request(method, params):
+            self.assertEqual(params['sessionId'], 'sess_parent')
+            if method == 'v4/conversation/workflowRuns':
+                return {'runs': [job]}
+            self.assertEqual(method, 'v4/conversation/workflowRunEvents')
+            self.assertEqual(params['runId'], job['runId'])
+            return {'events': [dict(type='run-launched', payload=launch)]}
+
+        service = SimpleNamespace(server=self.server, lock=threading.RLock(),
+            sessions={'gui': {'nativeSessionId':'sess_parent'}})
+        actor = SimpleNamespace(lock=threading.RLock(), native_snapshots={}, native_session_id='sess_parent',
+            requests={k: dict(active=SimpleNamespace(session_id='gui'), settled=k=='first') for k in ('first','second')},
+            request=request, lookup=lambda rid=None: rid or 'second')
+        attribution = ZCodeAttribution(service)
+        headers = {'x-zcode-query-source':'workflow_child','x-session-id':'dwf-dwfrun-a-actor_1_1',
+                   'x-query-id':'child'}
+        self.assertEqual(attribution.context(actor, headers), 'first')
+        for obj, key, bad in ((job,'status','completed'), (launch,'parentSessionId','other'),
+                              (launch,'toolCallId','other'), (launch,'inputId','missing')):
+            with self.subTest(key=key), patch.dict(obj, {key:bad}):
+                with self.assertRaises(ModelError):
+                    attribution.context(actor, headers)
+
+    def test_inline_workflow_parallel_children_publish_to_the_launching_chat(self):
+        from live_knowledge import exchange
+        sid = 'inline-workflow-attribution'
+        script = '''phase("Check");
+const a = agent("Reader", "Return only the requested number.");
+const b = agent("Checker", "Return only the requested number.");
+const answers = await Promise.all([a.ask("Return 114."), b.ask("Return 114.")]);
+await artifact.markdown("proof", answers.join("/"), {title:"proof"});
+return answers;'''
+
+        def select(body):
+            names = {item.get('function', item).get('name') for item in body.get('tools', [])}
+            if 'CreateWorkflow' not in names:
+                return
+            step = getattr(self.model, 'tool_sequence', 0)
+            if step == 0:
+                return 'Skill', {'skill': 'dynamic-workflows'}, None
+            if step == 1:
+                return 'CreateWorkflow', {'name': 'qa-flow', 'script': script}, None
+
+        def post(path, payload, stream=False):
+            request = urllib.request.Request(self.server.origin + '/v1/natsum/' + path,
+                data=json.dumps(payload).encode(), headers={'Origin': self.server.origin,
+                'X-Natsum-Intent':'1', 'Content-Type':'application/json'})
+            response = urllib.request.urlopen(request, timeout=30)
+            if stream:
+                return response
+            with response:
+                return json.load(response)['value']
+
+        def workflow(method, **params):
+            return self.call('agent', 'conversationWorkflow' + method + 'V4',
+                dict(sessionId=sid, workspacePath=str(self.work), **params), executor='auto')
+
+        self.model.tool_selector = select
+        self.model.response_for = lambda _: '114'
+        current = dict(id='fixture-model', provider='oMLX', defaultEffort=None)
+        proof, _ = exchange(self.server, post, sid, 'auto', current, '/workflow Check two numbers.',
+                            ('Skill', 'CreateWorkflow'))
+        self.assertEqual(proof['executor'], 'zcode')
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            jobs = workflow('Runs')['runs']
+            if jobs and jobs[0]['status'] != 'running':
+                break
+            time.sleep(.1)
+        job, = jobs
+        self.assertEqual(job['status'], 'completed', job)
+        item, = workflow('RunArtifacts', runId=job['runId'])['artifacts']
+        data = workflow('RunArtifactRead', runId=job['runId'], artifactId=item['id'],
+                        version=item['version'], offset=0, limit=1024)
+        self.assertEqual(base64.b64decode(data['dataBase64']).decode(), '114/114')
+        self.assertEqual({row['sessionId'] for row in self.server.runs.snapshot()['runs']}, {sid})
+        actor = next(iter(self.server.native_actors.actors.values()))
+        owner, _ = actor.lookup(proof['id'])
+        self.assertFalse(owner.children)
 
     def test_gated_child_terminal_requires_exact_execution_and_is_consumed_once(self):
         sid='team-owner'

@@ -6923,8 +6923,8 @@
     },
     {
       "path": "backend/natsum-service/native.py",
-      "size": 53318,
-      "sha256": "85156b43c356fc71072c1092e393b642a57bd46c4fefc046dfc7192bb49bf6a2"
+      "size": 53935,
+      "sha256": "dcc8ee2a6b0143169bd21414b7b5a05b9a3e1c50516d2a97048b1f5755471314"
     },
     {
       "path": "backend/natsum-service/native_actors.py",
@@ -7408,8 +7408,8 @@
     },
     {
       "path": "backend/natsum-service/zcode_attribution.py",
-      "size": 24384,
-      "sha256": "9740b699cea06966d3e9b045b5714aa26f2830a57250d6ffbe253667e73914db"
+      "size": 27178,
+      "sha256": "8a187ddf20883c94aa5330050f98a592765c6140ec1d65eea8567347d3dfe141"
     },
     {
       "path": "backend/natsum-service/zcode_home.py",
@@ -7749,7 +7749,7 @@
     {
       "path": "backend/natsum-version.json",
       "size": 43,
-      "sha256": "2578dc94742415143e70e08ecc00433590481a2ffba01720e20948f5e7bf5324"
+      "sha256": "94aebf377cb6ef6a8d49d66a881f25714d56857ed1f5c60aa6f82155e06f1abc"
     },
     {
       "path": "backend/natsum-workflow/README.md",
@@ -77518,8 +77518,8 @@
     },
     {
       "path": "reports/natsum-0.2.22-integration.md",
-      "size": 2435,
-      "sha256": "f17022d887db70566ed97bd6bfc49f99684e12a28669e88850431c2d5c0c9493"
+      "size": 2912,
+      "sha256": "1b391adf03923c1334c8330347b18dd331ed6d58641e3dc59a01d57d9af23f24"
     },
     {
       "path": "reports/natsum-topic-library.json",
@@ -78768,8 +78768,8 @@
     },
     {
       "path": "tests/test_zcode_attribution.py",
-      "size": 7065,
-      "sha256": "2660a4bfabc582433057b9413c106ad40e5a34536e07a256e6177aee37591746"
+      "size": 11890,
+      "sha256": "95648a2aa2d85ced94173b75dbc741c689dce98daf8579594964323863f54c0b"
     },
     {
       "path": "tests/test_zcode_compact_terminal.py",

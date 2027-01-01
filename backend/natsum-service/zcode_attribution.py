@@ -35,6 +35,8 @@ class ZCodeAttribution:
         if not source or not native_id or not query:
             return actor.lookup(explicit)
         key = (id(actor), native_id, query)
+        if source == 'workflow_child' and native_id.startswith('dwf-'):
+            return self._workflow_owner(actor, native_id)
         check_live = source in ('main_turn', 'workflow_child')
         with self.lock:
             if key in self.bindings:
@@ -89,6 +91,53 @@ class ZCodeAttribution:
                     self.bindings[key]=identifier
                     return actor.lookup(identifier)
             return self._adopt(actor, native_sid, gui_sid, query, key, event, snapshot)
+
+    def _workflow_owner(self, actor, native_id):
+        """A dynamic workflow runs behind the child session's readiness gate.
+
+        Its native job and launch event identify the *original* input even
+        after the parent answers or a later prompt takes over the actor.
+        A child model call is part of that job, not another user turn.
+        """
+        workspace = self.services.server.workspace.root
+        with actor.lock:
+            parents = list(dict.fromkeys((actor.native_session_id, *actor.native_snapshots)))
+        for parent in parents:
+            if not parent:
+                continue
+            params = {'sessionId': parent, 'workspace': {'workspacePath': workspace, 'workspaceKey': workspace}}
+            try:
+                runs = actor.request('v4/conversation/workflowRuns', {**params, 'limit': 64})['runs']
+            except ModelError:
+                # A resumed actor may also carry snapshots of closed forks.
+                continue
+            matches = [r for r in runs if r.get('status') == 'running' and r.get('toolCallId')
+                       and native_id.startswith('dwf-' + r['runId'] + '-')]
+            if len(matches) != 1:
+                continue
+            job = matches[0]
+            events = actor.request('v4/conversation/workflowRunEvents',
+                                   {**params, 'runId': job['runId'], 'limit': 16})['events']
+            launches = [e['payload'] for e in events if e['type'] == 'run-launched'
+                        and e['payload'].get('parentSessionId') == parent
+                        and e['payload'].get('toolCallId') == job.get('toolCallId')]
+            if len(launches) != 1 or not isinstance(launches[0].get('inputId'), str) or not launches[0]['inputId']:
+                continue
+            query = query_key(launches[0]['inputId'])
+            with self.services.lock:
+                aliases = {sid for sid, row in self.services.sessions.items()
+                           if row.get('nativeSessionId') == parent} or {parent}
+            if len(aliases) != 1:
+                continue
+            with self.lock:
+                bound = self.bindings.get((id(actor), session_key(parent), query))
+            with actor.lock:
+                owners = [rid for rid, row in actor.requests.items()
+                          if (rid == bound or query_key(rid) == query)
+                          and getattr(row['active'], 'session_id', None) in aliases]
+                if len(owners) == 1:
+                    return actor.lookup(owners[0])
+        raise ModelError(409, 'native_workflow_owner_unavailable', '工作流缺少对应的原生启动记录')
 
     def _session(self, actor, native_id, source=None):
         with actor.lock:

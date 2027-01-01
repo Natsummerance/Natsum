@@ -18,7 +18,7 @@ import hashlib
 import re
 from uuid import uuid4
 from urllib.parse import urlsplit, parse_qs
-from omlx import ModelError
+from omlx import ActiveRequest, ModelError
 import provider_wire
 from native_usage import UsageObserver, context_measurements
 from kernel_mcp import KernelTools, NativeMcp, serve_rpc
@@ -457,6 +457,7 @@ class InferenceHandler(BaseHTTPRequestHandler):
             return
         connection = None
         counted = False
+        workflow_connection = None
         usage_observer = None
         usage_success = False
         try:
@@ -532,7 +533,14 @@ class InferenceHandler(BaseHTTPRequestHandler):
                 usage_observer = UsageObserver(urlsplit(upstream).path, '', emit_usage)
             connection = bridge.connection(timeout=180,active=active)
             connection.connect()
-            active.bind(connection)
+            if getattr(active, 'executor', None) == 'zcode' and self.headers.get('x-zcode-query-source') == 'workflow_child':
+                # Parallel native roles share their launcher's model selection,
+                # but each socket must remain independently cancellable.
+                workflow_connection = ActiveRequest()
+                active.add_child(workflow_connection)
+                workflow_connection.bind(connection)
+            else:
+                active.bind(connection)
             connection.request("POST", bridge.request_path(upstream,active), body=json.dumps(payload, ensure_ascii=False).encode(), headers=bridge._headers(active))
             response = connection.getresponse()
             if conversion and 200 <= response.status < 300:
@@ -563,6 +571,8 @@ class InferenceHandler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, KeyError, OSError, http.client.HTTPException):
             self.server.issue = "执行器与本机模型的连接中断"
         finally:
+            if workflow_connection is not None:
+                active.remove_child(workflow_connection)
             if usage_observer: usage_observer.finish(usage_success, cancelled=active.cancelled.is_set())
             if counted:
                 with self.server.lock:
