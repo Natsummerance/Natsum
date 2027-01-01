@@ -403,7 +403,8 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
           else turn.tools[i]=merged;
           if (event.state === "succeeded" && writesFiles(merged.name)) fileRevision++;
           if(current===session && /^(?:todo_?write|write_todos|update_plan|agent|subagent|task|spawn_agent|wait_agent)$/i.test(event.name))void refreshActivity();
-          if (event.name === "workflow" && (event.state === "succeeded" || event.state === "failed")) void refreshWorkflowRuns();
+          if (current===session && /^(?:workflow|CreateWorkflow|ResumeWorkflowRun|AmendWorkflow)$/.test(merged.name)
+              && (event.state === "succeeded" || event.state === "failed")) void refreshWorkflowRuns();
         }
         if (event.kind === "approval" && event.requestId === turn.id) interactions.push({kind:"approval",value:event});
         if (event.kind === "question" && event.requestId === turn.id) interactions.push({kind:"question",value:event});
@@ -816,6 +817,6 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     onMessage(fn: (evt: {channel: string}) => void) {
       projectListeners.add(fn); return { dispose: () => projectListeners.delete(fn) };
     },
-    dispose() { disposed=true;generation++;plugins.dispose?.();catalog.dispose();interactions.clear();if(runPolling)clearInterval(runPolling);if(interactionTimer)clearTimeout(interactionTimer);textFiles.clear();modes.dispose();stopSelection();active?.controller.abort();listeners.clear();projectListeners.clear();taskListListeners.clear(); },
+    dispose() { disposed=true;generation++;projection.dispose();plugins.dispose?.();catalog.dispose();interactions.clear();if(runPolling)clearInterval(runPolling);if(interactionTimer)clearTimeout(interactionTimer);textFiles.clear();modes.dispose();stopSelection();active?.controller.abort();listeners.clear();projectListeners.clear();taskListListeners.clear(); },
   };
 }

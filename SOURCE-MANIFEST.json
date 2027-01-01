@@ -7749,7 +7749,7 @@
     {
       "path": "backend/natsum-version.json",
       "size": 43,
-      "sha256": "94aebf377cb6ef6a8d49d66a881f25714d56857ed1f5c60aa6f82155e06f1abc"
+      "sha256": "d55c960413fc48b0a728cec5fedb8e82df5065056c5d2fe172f15d5dcec08bfe"
     },
     {
       "path": "backend/natsum-workflow/README.md",
@@ -58858,8 +58858,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-chat.ts",
-      "size": 52688,
-      "sha256": "3f928381b916720b9be4888eaff1738ad0b850fb980caa3ddf0e0cfa1efed157"
+      "size": 52800,
+      "sha256": "f436ea41865f1987f898226b35e2adbdc4dab6e27d7923ec0f3ee654655c359a"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/CONTRACT.md",
@@ -59177,9 +59177,14 @@
       "sha256": "f776fb4266c7cddf05d50b710bc0b542e13a7f7ec2466a934396a4a7330323dc"
     },
     {
+      "path": "frontend/gloom-app/packages/web/src/natsum-workflow.test.mjs",
+      "size": 4086,
+      "sha256": "35d7b1d2729161fed3f2ae703b95ecf8203e7ac2d364c8c5a44d3a0469ee47f0"
+    },
+    {
       "path": "frontend/gloom-app/packages/web/src/natsum-workflow/CONTRACT.md",
-      "size": 572,
-      "sha256": "c0ee5be520553f6add5aa9deaf9f2035ad0a62ecbeda574988bdc9f9d7811f05"
+      "size": 846,
+      "sha256": "2a4b95e3889429f25b63915828a2277ad30e3208ead713d40f2e5a6ae83a5bc1"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-workflow/contract.example.ts",
@@ -59193,8 +59198,8 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-workflow/index.ts",
-      "size": 2445,
-      "sha256": "07e378f4375337a1bf724f1b91c59f6666b693b521f6cc6c35780b4b6dfa9356"
+      "size": 5164,
+      "sha256": "17837037cb4273156f048d335ab4784e06791336a472136fa0ff388962640e2e"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-workflow/module.ts",
@@ -77518,8 +77523,8 @@
     },
     {
       "path": "reports/natsum-0.2.22-integration.md",
-      "size": 2912,
-      "sha256": "1b391adf03923c1334c8330347b18dd331ed6d58641e3dc59a01d57d9af23f24"
+      "size": 3487,
+      "sha256": "447cdac56721f3eed7fe265334d9c85cb4e0d8799ae4122d2f7f2e7cae10b01e"
     },
     {
       "path": "reports/natsum-topic-library.json",
