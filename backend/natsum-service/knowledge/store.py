@@ -342,20 +342,18 @@ class Store:
         finally:
             db.close()
 
-    def create(self,name,*,bind_if=None):
-        """Create and switch the requesting session only if its selection is unchanged."""
+    def create(self,name,*,check_selection=None):
+        """A collection can check the user's selection atomically, never change it."""
         book=uuid4().hex
         label=title(name)
         with self.db(True) as db:
-            if bind_if is not None:
-                workspace,sid,expected=bind_if
+            if check_selection is not None:
+                workspace,sid,expected=check_selection
                 key=self._binding(workspace,sid)
                 if self._selection(db,key)!=expected:
                     raise ValueError('会话资料范围已更改，请重试')
             try:db.execute('INSERT INTO books VALUES(?,?,?)',(book,label,epoch()))
             except sqlite3.IntegrityError as exc:raise ValueError('已有同名知识库') from exc
-            if bind_if is not None:
-                db.execute('INSERT OR REPLACE INTO bindings VALUES(?,?,?,?)',(*key,book,'[]'))
         return {'id':book,'name':label}
 
     def rename(self,book,name):

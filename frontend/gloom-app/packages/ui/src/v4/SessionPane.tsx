@@ -235,7 +235,7 @@ import {
 import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.js";
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { NatsumIntegration } from "@/NatsumIntegration.js";
-import { dispatchLocalCommand, useNatsumConversation } from "@/v4/NatsumConversation.js";
+import { dispatchLocalCommand, useNatsumConversation, type LocalSnapshot } from "@/v4/NatsumConversation.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
@@ -6773,7 +6773,8 @@ export function SessionPane({
   // 使对话框内的目标胶囊与计划卡与原生 UI 逐字一致。
   const goalOwner = local?.state.activity?.goalOwner ?? local?.state.executor;
   const localGoalView = (() => {
-    const goal = local?.state.mode?.goal;
+    const goal: NonNullable<LocalSnapshot["mode"]>["goal"] =
+      local?.state.mode?.goal ?? (local?.state.acceptedGoal ? { objective: local.state.acceptedGoal, phase: "active" } : undefined);
     if (!goal?.objective) {
       const native = local?.state.activity?.nativeGoal;
       return native ? { ...native, summaryTitle: null, timeUsedSeconds: 0, activeRunStartedAtMs: null,
@@ -6827,16 +6828,16 @@ export function SessionPane({
       endedSubagentCount={subagents.endedTotal}
       rootSessionId={rootSessionId ?? sessionId ?? localSessionId ?? undefined}
       parentSessionId={sessionId ?? localSessionId ?? undefined}
-      goalPauseSupported={goalOwner !== "claude"}
+      goalPauseSupported={goalOwner !== "claude" && !local?.state.acceptedGoal}
       onPauseGoal={
         readOnly || selectionSideChat || goalOwner === "claude" ? undefined
-          : local?.controller.changeGoal && localGoalView
+          : local?.controller.changeGoal && localGoalView?.targetId
             ? () => void local.controller.changeGoal?.("pause")
             : snapshot?.availability.pauseGoal.allowed ? handlePauseGoal : undefined
       }
       onResumeGoal={
         readOnly || selectionSideChat || goalOwner === "claude" ? undefined
-          : local?.controller.changeGoal && localGoalView
+          : local?.controller.changeGoal && localGoalView?.targetId
             ? () => void local.controller.changeGoal?.("resume")
             : snapshot?.availability.resumeGoal.allowed ? handleResumeGoal : undefined
       }
@@ -6910,6 +6911,7 @@ export function SessionPane({
       // 浮窗复用同一会话，只隐藏状态栏投影，不清理快照。
       statusContent={showQuotaBanner || isFloatingPresentation ? null : (local?.state.notice ? (
         <div className="flex min-w-0 flex-col gap-1">
+          {localGoalView && statusCapsules}
           <div role="status" className="px-3 py-1 text-ui-sm text-muted-foreground">{local.state.notice}</div>
         </div>
       ) : statusCapsules)}

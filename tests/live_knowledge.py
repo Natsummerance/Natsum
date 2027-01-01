@@ -119,7 +119,7 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
         if not any(r['state'] in ('waiting','running') for r in result['jobs']):break
         time.sleep(.25)
     assert [r['name'] for r in result['books']]==[label]
-    assert result['selection']['book']==result['books'][0]['id']
+    assert result['selection'] is None and result['book']==result['books'][0]['id']
     assert result['jobs'] and all(r['state']=='completed' for r in result['jobs'])
     sources=result['sources']
     if kind=='plot':
@@ -149,7 +149,7 @@ def intake(server,post,sid,kernel,current,work,marker,kind):
             urls=[urlsplit(r['origin']) for r in sources]
             assert all(u.hostname=='zh.wikisource.org' for u in urls)
             assert [unquote(u.path) for u in urls]==['/wiki/三國演義/第001回','/wiki/三國演義/第002回']
-        query=post('knowledge',dict(op='search',book=result['selection']['book'],
+        query=post('knowledge',dict(op='search',book=result['book'],
                                    query='劉備' if kind=='pick' else '賈雨村',start=2,end=2))
         assert query['items'] and {r['source'] for r in query['items']}=={sources[1]['id']}
         print(kind+': exact chapters, full text and chapter-restricted query verified',flush=True)

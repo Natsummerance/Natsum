@@ -27,6 +27,40 @@ def fetch(url,**kwargs):
 
 
 class TopicScope(unittest.TestCase):
+    def test_mentions_are_not_persistence_requests(self):
+        ordinary=[
+            '收集、下载和整理五篇资料，给我链接和摘要。','帮我写一个港口故事。',
+            '普通写作时，助手动不动就要建立知识库。',
+            '不是每次都要建立知识库','不是什么都要建库','它又自动建库了，修一下',
+            '如果需要创建知识库请先问我','解释一下如何创建知识库','不要再擅自建立知识库',
+            '把“新建一个知识库”翻译成英文','> 建立知识库\n请批评这条建议。',
+            '如何把资料导入当前知识库？','能不能不要每次都建库？',
+            '修好这个建库失败的测试','编写 SQL 建库脚本','新建一个数据库，后续按需检索',
+            'Build a Python library for web search.','How do I create a corpus?',
+            'Add to the collection of unit tests.', 'Do not create a knowledge base.',
+            'Collect and download the sources and write a story.',
+            '不要把内容加入知识库','我没让你建立知识库','我并没有要你建库',
+            '不要将结果保存到当前知识库','帮我写一篇关于建库的文章','帮我找一些关于建库的文献',
+            '创建一个知识库应用','做一个知识库功能','写个自动建库的函数',
+            'Write a build script for a library.','Build a knowledge base web app.',
+            'Save it to my photo library.','Add this to my music collection.',
+        ]
+        for query in ordinary:
+            with self.subTest(query=query):
+                self.assertIsNone(research_turn.write_intent(query,selected=True))
+        for query in (BRIEF,'请新建知识库「灯塔」','帮我建立一个本地语料库','Build a local writing corpus on tides.',
+                      '请先建库后再做摘要','请先创建知识库再导入资料','不要修改代码，请新建语料库。'):
+            self.assertEqual(research_turn.write_intent(query),'create',query)
+
+    def test_only_explicit_source_limits_are_exclusive(self):
+        for text in ['只根据知识库回答','仅依据所选文档','只按原文作答','Only use the selected sources.',
+                     '只使用我选择的知识库','只依据这些资料']:
+            self.assertEqual(research_turn.reference_mode(text),'only',text)
+        for text in ['不要局限于知识库','参考知识库，独立思考','不要仅限于知识库',
+                     '别只参考知识库','不要只用知识库','不必只按原文','不用只看原文',
+                     'Not only the selected sources.','Use the corpus for context.']:
+            self.assertNotEqual(research_turn.reference_mode(text),'only',text)
+
     def test_discovery_prompt_is_not_general_write_access(self):
         for text in [BRIEF,'给我新建一个语料库，收集三个网站的航海资料。',
                      '建个手工造纸资料库，了解工坊如何抄纸和晒纸。',
@@ -285,6 +319,67 @@ class TopicCollection(unittest.TestCase):
     def call(self,tool,**args):
         return tools.call(self.turn,tool,args,lambda:self.turn)
 
+    def test_fresh_search_has_no_persistent_side_effect_or_import_suggestion(self):
+        from native import turn_catalog
+        self.turn=self.active('ordinary','收集并下载几份山地救援资料，写一段故事')
+        names={t['name'] for t in tools.definitions(self.turn)}
+        self.assertIn('web_research',names)
+        self.assertFalse(any(n.startswith('knowledge_') for n in names))
+        # Resident MCP tools can return in different model API formats.
+        all_tools=[{'name':'knowledge_collect'},{'name':'mcp__natsum_host__knowledge_search'},
+                   {'type':'function','function':{'name':'natsum_host_knowledge_collect'}},
+                   {'functionDeclarations':[{'name':'knowledge_read'}]},
+                   {'type':'namespace','name':'mcp__natsum_host__','tools':[{'name':'knowledge_collect'}]}]
+        unrelated=[{'name':'web_research'},{'name':'mcp__other__knowledge_read'},
+                   {'type':'namespace','name':'external','tools':[{'name':'knowledge_collect'}]}]
+        self.assertEqual(turn_catalog(self.turn,{'tools':all_tools+unrelated})['tools'],unrelated)
+        self.assertEqual(turn_catalog(self.turn,{'tools':all_tools,'tool_choice':'auto'}),{})
+        self.turn.executor='claude'
+        deferred=('The following deferred tools are now available via ToolSearch.\n'
+                  'mcp__natsum_host__knowledge_collect\nmcp__natsum_host__web_research\nmcp__other__knowledge_collect')
+        system=[{'type':'text','text':deferred}]
+        payload={'messages':[{'role':'system','content':system},{'role':'user','content':deferred}],'tools':[{'name':'ToolSearch'}]}
+        projected=turn_catalog(self.turn,payload)
+        self.assertEqual(projected['messages'][0]['content'][0]['text'],deferred.replace('mcp__natsum_host__knowledge_collect\n',''))
+        self.assertEqual(projected['messages'][1]['content'],deferred)
+        self.assertEqual(system[0]['text'],deferred)
+        tools.set_query(self.turn,'建一个资料库')
+        self.assertEqual(turn_catalog(self.turn,payload),payload)
+        tools.set_query(self.turn,'帮我查一下山地救援资料')
+        result=self.call('web_research',query='山地救援',urls=LINKS[:2])
+        self.assertTrue(result['items'])
+        self.assertNotIn('入库',str(result))
+        self.assertFalse(any('pick' in row for row in result['items']))
+        attempt=tools.rpc(self.turn,'knowledge_collect',{'book':'擅自建立','create':True,'urls':LINKS},lambda:self.turn)
+        self.assertTrue(attempt['isError'])
+        self.assertFalse(self.store.list()['books'])
+
+    def test_create_is_one_turn_and_selected_book_does_not_constrain_normal_tasks(self):
+        sid='one-turn'
+        self.turn=self.active(sid,'请建立「港口」知识库，保存这段笔记')
+        self.call('knowledge_collect',book='港口',create=True,name='航标',note='北堤的航标每隔七秒闪一次。')
+        book=self.turn.knowledge_created
+        self.assertTrue(book)
+        self.assertEqual(self.turn.knowledge_scope['book'],book)
+        self.assertIsNone(self.store.selection(*tools.binding(self.turn)))
+        for query in ['继续','修复脚本里的错误','写一个港口故事','搜索港口的天气']:
+            tools.set_query(self.turn,query)
+            self.assertIsNone(self.turn.knowledge_scope)
+            self.assertEqual(tools.evidence(self.turn),'')
+            self.assertIn('knowledge_collect',tools.hidden_tools(self.turn))
+        self.turn=self.active(sid,'把这段资料存入知识库「港口」')
+        self.call('knowledge_collect',book='港口',name='船名',note='靠港的船叫渡鸦。')
+        self.store.bind(*tools.binding(self.turn),book)
+        self.turn=self.active(sid,'请修复代码里的排序算法，然后写单元测试')
+        self.assertEqual(tools.evidence(self.turn),'')
+        self.assertIn('knowledge_collect',tools.hidden_tools(self.turn))
+        with self.assertRaises(ValueError):
+            self.call('knowledge_collect',book='港口',name='无关',note='未授权')
+        tools.set_query(self.turn,'参考港口知识库，航标多久闪一次？')
+        self.assertIn('独立推理',tools.evidence(self.turn))
+        tools.set_query(self.turn,'只根据知识库回答，航标多久闪一次？')
+        self.assertIn('只依据指定资料',tools.evidence(self.turn))
+
     def test_invalid_pick_receipt_keeps_current_choices_without_a_partial_write(self):
         import json
         rows=self.call('web_research',query='山地救援',urls=LINKS)['items']
@@ -473,7 +568,8 @@ class TopicCollection(unittest.TestCase):
         self.assertEqual(self.store.selection(*binding),prior)
         result=self.call('knowledge_collect',book='新资料',create=True,picks=[pick])
         self.assertEqual(result['book'],'新资料')
-        self.assertEqual(self.store.selection(*binding)['name'],'新资料')
+        self.assertEqual(self.store.selection(*binding),prior)
+        self.assertEqual(self.turn.knowledge_scope['name'],'新资料')
         self.assertEqual(len(self.store.list(old)['sources']),1)
         second=self.call('knowledge_collect',picks=[pick])
         self.assertEqual(second['saved'],0)
@@ -557,7 +653,7 @@ class TopicCollection(unittest.TestCase):
         with self.assertRaises(ValueError):
             relay.request({'op':'search','query':'救援 site:other.com'},lambda:False,True,brief=prompt)
 
-    def test_multi_batch_import_keeps_native_prompt_stable_and_next_turn_is_grounded(self):
+    def test_multi_batch_import_is_readable_but_does_not_bind_future_turns(self):
         brief='新建知识库，收集山地救援资料'
         self.turn=self.active('batches',brief)
         found=self.call('web_research',query='山地救援',urls=LINKS[:2])
@@ -570,6 +666,9 @@ class TopicCollection(unittest.TestCase):
             loaded=self.call('knowledge_read',cid=saved['items'][0]['cid'],before=0,after=0)
             self.assertTrue(loaded['items'][0]['body'])
         self.turn=self.active('batches','写一段关于山地救援队护目镜除雾的故事。')
+        self.assertIsNone(self.turn.knowledge_scope)
+        self.assertFalse(tools.evidence(self.turn))
+        self.turn=self.active('batches','参考资料库「救援记录」写一段关于山地救援队护目镜除雾的故事。')
         self.assertIn('护目镜',tools.evidence(self.turn))
         self.assertEqual(self.call('knowledge_search')['total'],2)
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.2.21",
+  "version": "0.2.22",
   "purpose": "Explicit source delivery allowlist; never stage the entire working tree.",
   "files": [
     ".github/workflows/native-release.yml",
@@ -46,6 +46,7 @@
     "reports/natsum-0.2.20-evidence.json",
     "reports/natsum-0.2.20-library.png",
     "reports/natsum-0.2.21-integration.md",
+    "reports/natsum-0.2.22-integration.md",
     "reports/natsum-0.2.21-evidence.json",
     "reports/natsum-0.2.21-sources.png",
     "reports/natsum-0.2.21-revision.png",

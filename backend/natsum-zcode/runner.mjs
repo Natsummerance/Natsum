@@ -627,9 +627,14 @@ try{
   adoptBinding({nativeSessionId:sessionId,requestId:ownedRequestId,queryId:ownedRequestId});
   const nativeWorkspace=runtime.nativeWorkspacePath??runtime.workspace;
   const modelSelection={providerId:'natsum',modelId:data.model,options:runtime.modelOptionValues??{reasoningLevel:data.reasoning_effort??'none'}};
-  const content=compact?undefined:[instructions(data),confinedWindows&&
+  const last=compact?'':data.messages.at(-1).content;
+  const workflow=!compact&&!runtime.parentWorkflowSession&&/^\s*\/workflow\s/i.test(last);
+  const user=compact?undefined:prompt(data,!state.sessionId);
+  const body=compact?undefined:[instructions(data),confinedWindows&&
    'In this restricted Windows session Bash runs non-interactive Windows PowerShell without profiles. Use PowerShell syntax.',
-   prompt(data,!state.sessionId)].filter(Boolean).join('\n\n');
+   workflow?user.slice(0,-last.length)+last.replace(/^\s*\/workflow\s+/i,''):user].filter(Boolean).join('\n\n');
+  // Gloom expands its native command only at the start of the prompt.
+  const content=workflow?'/workflow '+body:body;
   const workspace={workspacePath:nativeWorkspace,workspaceKey:nativeWorkspace};
   const attachments=compact?[]:await uploadImages(data.nativeImages,workspace);
   // The legacy session/send silently strips GenUI metadata. The original V4

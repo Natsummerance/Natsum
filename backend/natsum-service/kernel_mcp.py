@@ -11,7 +11,7 @@ from knowledge import tools as knowledge_tools
 
 
 def _knowledge_descriptors(active):
-    for tool in knowledge_tools.definitions(active):
+    for tool in knowledge_tools.definitions(active,resident=True):
         # ZCode reads the per-tool deadline from tools/list. Its default is
         # 30 s, shorter than a multi-site read. Do not mutate shared schemas
         # or apply this to an independently registered tool with the same name.

@@ -181,7 +181,8 @@ class WebSelection(unittest.TestCase):
         self.assertFalse(store.list(old)['sources'])
         pick=remember(self.active.knowledge_reading,page(PAPER,'候鸟夜间迁徙，志愿者沿着外墙记录鸟撞事件。'))
         self.assertEqual(self.save(pick)['saved'],1)
-        self.assertEqual(store.selection(*pair)['name'],'山路')
+        self.assertEqual(store.selection(*pair),previous)
+        self.assertEqual(self.active.knowledge_scope['name'],'山路')
         self.assertFalse(store.list(old)['sources'])
         web.fetch.assert_not_called()
 
@@ -232,7 +233,7 @@ class WebSelection(unittest.TestCase):
         tools.set_query(self.active,'建立资料库，只收一篇。')
         with patch.object(web,'fetch',return_value=page(PAPER)):
             pending=self.call('knowledge_collect',book='记录',create=True,urls=[PAPER])
-        new=remember(self.reading,page(PAPER,'现场日志更正了电台呼号与人员名单。'))
+        new=remember(self.active.knowledge_reading,page(PAPER,'现场日志更正了电台呼号与人员名单。'))
         with self.assertRaisesRegex(ValueError,'pick'):
             self.call('knowledge_collect',**pending['arguments'])
         self.assertFalse(self.lib.store.list()['books'])

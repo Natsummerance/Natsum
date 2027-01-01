@@ -14,8 +14,10 @@ from .web_evidence import site
 
 LIBRARY = r'(?:知识库|知識庫|资料库|資料庫|语料库|語料庫|素材库|素材庫|文献库|文獻庫|写作库|書庫|书库)'
 CREATE = re.compile(
-    r'(?:新建|建(?:[一个個座份套]|[立成]|本机|本地|写作)|创建|創建|創立|搭建|做[一个份套]|整理成|收集成|组建|設立|设立)'
-    r'[^。？！!?\n]{0,48}?' + LIBRARY + r'|建库|建庫|'
+    r'(?:新建|建(?:[一个個座份套]|[立成]|本机|本地|写作)|创建|创立|創建|創立|搭建|做[一个份套]|整理成|收集成|组建|設立|设立)'
+    r'[^，,。？！!?\n]{0,48}?' + LIBRARY + r'|建\s*'+LIBRARY+
+    r'|'+LIBRARY+r'(?:功能)?(?:里|中|内)?\s*(?:新建|创建|建立)\s*(?:一个|一份)?\s*$|'
+    r'建[库庫]|'
     r'\b(?:create|make|build|start|set up)\b[^.!?\n]{0,65}\b(?:knowledge base|library|corpus|collection)\b', re.I)
 NEGATIVE = re.compile(r'(?:不[要用需许能必]?|无需|禁止|别|勿|莫|避免)(?:再|去|新|自动|擅自|自行|直接)*'
                       r'(?:创建|創建|建立|建[个一库庫]?|导入|收集|使用|用|选|读|访|查|参考|保存|修改|下载|联网)|'
@@ -69,15 +71,88 @@ def _intent(query):
     return collection_scope.without_source_filters(request_text(query))
 
 
-def new_book_request(query):
-    """Separate the choice of shelf from permission to use the web."""
-    # "新建资料库，不要联网" must leave any previous selection untouched.
-    # An ambiguous request can still require approval before an actual write.
-    for sentence in _SENTENCES.split(_intent(query)):
+# Never infer persistence from search, downloads, tool arguments or past turns.
+_DISCUSS=re.compile(
+    r'动不动|动辄|老是|总[是要]|每次都|一直[会要]|为什么|怎么又|一旦|假如|假设|是否需要|如果|'
+    r'(?:不是|并非|不该|不应该|又自动|竟然|莫名其妙|一上来就|不想让|擅自)[^。？！\n]{0,30}(?:建|入库|导入|写入)|'
+    r'(?:建库|建[立成]?[^。，,]{0,22}'+LIBRARY+r')(?:了|的时候|会|就会)|'
+    r'(?:关于|有关|谈谈|研究|探讨|不建议|并未|没(?:有)?(?:让|要求|要|叫|请))[^，。？！\n]{0,32}(?:建库|创建|建立|保存|添加|导入|写入)|'
+    r'(?:讨论|解释|讲解|介绍|分析|咨询|演示|描述|模拟|翻译|改写|润色|设计|实现|修复|优化|排查|测试)'
+    r'[^，。？！\n]{0,28}(?:建|入库|导入|写入|保存|添加)|'
+    r'(?:库|庫)(?:的)?(?:方案|操作|逻辑|接口|命令|按钮|代码|脚本|流程|工具|权限|提示|时机|有问题|失败|报错|很慢|教程|需求|原因|机制|问题|应用|功能|页面|面板|模块|函数|系统|产品|插件|网站|程序|服务)|'
+    r'(?:有必要|要不要|需不需要|应不应该|该不该)|'
+    r'\b(?:if|why|whether|should|would it|how (?:can|to|do)|keeps?|always|whenever|explain|discuss|simulate|'
+    r'implement|debug|fix|translate|example of|tutorial|instructions for|build script|'
+    r'(?:photo|music|video|game|media|code|software|standard|shared) (?:library|collection)|'
+    r'(?:knowledge base|corpus|library) (?:web )?(?:app|application|ui|service|feature|plugin|website|system))\b',re.I)
+_DATABASE=re.compile(r'数据库|建表|表结构|迁移脚本|代码库|仓库|\b(?:mysql|postgres(?:ql)?|sqlite\d*|sql|mongodb|database|npm|python|javascript|shared library|unit tests?|test cases?)\b',re.I)
+_CANCEL_WRITE=re.compile(
+    r'(?:不要|别|无需|无须|不用|避免|禁止|不许|不准|不能|不必|不需要|不想|请勿|拒绝|不得|停止|取消|不)'
+    r'(?:再|去|自动|擅自|自己|自行|主动|随便|直接|实际|真的|帮我|给我|进行|任何|新)*'
+    r'(?:(?:把|将|对)[^，。,;；！？\n]{0,48}?)?'
+    r'(?:[创創搭组构新]?建|做[一个]|保存|存[入到档]|入库|导入|写入|新增|添加|加入|收录|补充|更新|修改(?=[^，。,;；！？\n]{0,15}库))|'
+    r"\b(?:do not|don[’']t|never|without|avoid|stop|no)\s+(?:(?:automatically|ever|actually)\s+)*"
+    r'(?:creat|build|mak|sav|add|import|stor|append|updat|writ|new (?:library|corpus|knowledge base))',re.I)
+_APPEND=re.compile(
+    r'(?:保存[至到进]?|存[入到进至]|加[入进到至]|导入|导进|放[入进到]|收录|归入|记入|写入|追加|补充|补到|添加|收进|整理[进到])'
+    r'[^，。！？,;；\n]{0,36}?(?:'+LIBRARY+r'|[本该此这原旧]库|库[里中内])|'
+    +LIBRARY+r'(?:里|中|内)?\s*(?:加[入进]|导入|收录|写入|追加|添加|补充|保存)|'
+    r'\b(?:save|add|import|append|store|put|include|update|expand)\b[^,;.!?\n]{0,65}'+LABEL.pattern,re.I)
+_INTO_SELECTED=re.compile(r'入[库庫]|(?:导入|收录|补充到|加入|存[入进到]|添加到|追加到)\s*(?:当前|已选|这个|选中|原来|现有)?(?:的)?库(?:中|里|内|$)|'
+                          r'^(?:请|帮我|给我)?导入(?:文档|资料|笔记|原文|语料)(?:和笔记)?$')
+
+
+def _write_parts(query):
+    text=_OLD_BOOK.sub(' ',_intent(query))
+    if _CANCEL_WRITE.search(text):return
+    for sentence in _SENTENCES.split(text):
+        if _DISCUSS.search(sentence):continue
         for part in re.split('[，,]',sentence):
-            if CREATE.search(part) and not _NON_ACTION.search(_NO_WEB.sub(' ',part.strip())):
-                return True
-    return False
+            part=part.strip()
+            if not part or _NON_ACTION.search(_NO_WEB.sub(' ',part)):continue
+            if _DATABASE.search(part) and not re.search(LIBRARY+r'|\b(?:knowledge base|corpus)\b',part,re.I):continue
+            yield part
+
+
+def new_book_request(query):
+    return any(CREATE.search(part) for part in _write_parts(query))
+
+
+def write_intent(query,*,selected=False):
+    append=False
+    for part in _write_parts(query):
+        if CREATE.search(part):return 'create'
+        if _APPEND.search(part) or selected and _INTO_SELECTED.search(part):append=True
+    return 'append' if append else None
+
+
+_READ_REQUEST=re.compile(r'列出|查看|有哪些|有什么|找出|书目|清单|目录|原文|库[内里中]|knowledge_(?:search|read)|'
+                         r'\b(?:list|which|show|in|what)\b',re.I)
+_ONLY=re.compile(
+    r'(?<!不)(?<!别)(?<!不要)(?<!不用)(?<!无需)(?<!不必)(?<!不应)(?<!不能)(?<!不要仅)(?:仅|只|严格|限于|局限于)'
+    r'(?:能|许|可|限|以|按|用|看|读|参考|查阅|依据|依照|使用|根据|基于|从|取材于|于){1,4}\s*'
+    r'(?:(?:本次|当前|已选|选定|选中|所选|选择|指定|本地|本机|提供|会话|中|的|我|这些|这本|这份|这部|该|此|本)\s*){0,8}'
+    r'(?:'+LIBRARY+r'|库[内里中]|语料|原文|原著|材料|资料|文档|书(?:中|籍)?)|'
+    r'(?<!not )\b(?:only|exclusively|solely)\s+(?:(?:use|using|from|on|in|the|my|this|selected|local|provided)\s+){0,7}'
+    r'(?:library|knowledge base|corpus|sources|material|book)\b',re.I)
+
+
+def read_requested(query):
+    plain=request_text(query)
+    return bool(LABEL.search(plain) and (READ.search(plain) or _READ_REQUEST.search(plain)))
+
+
+def reference_mode(query,*,named=False):
+    """A selection permits reading. It never implicitly narrows the answer."""
+    from . import study
+    plain=request_text(query)
+    if _ONLY.search(plain):return 'only'
+    if (named or read_requested(query) or study.chapter_scope(plain)
+            or study.requests_examples(plain) or re.search(
+                r'原文|原著|书中|文中|所选|选中|资料中|资料里|库[内中里]|引用.{0,12}(?:细节|来源|出处)|'
+                r'\b(?:selected sources|this book|according to the text)\b',plain,re.I)):
+        return 'reference'
+    return 'optional'
 
 
 def declines_network(query,*,bound=False):

@@ -218,7 +218,7 @@ async function main(){
    assert.deepEqual(enabled,checks.map(name=>flags[name]===true),at+' native capability projection')
    await page.getByTestId('chat-attachment-button').first().click()
    await page.getByTestId('chat-attachment-menu-item').first().waitFor()
-   for(const [feature,id] of [['planMode','chat-composer-session-action-plan'],['goals','prompt-suggestion-option-add-goal'],['workflow','chat-composer-session-action-workflow']])
+   for(const [feature,id] of [['planMode','chat-composer-session-action-plan'],['goals','prompt-suggestion-option-add-goal'],['workflow','prompt-suggestion-option-add-workflow']])
     assert.equal(await page.getByTestId(id).isVisible(),flags[feature]===true,at+' '+feature)
    await page.keyboard.press('Escape')
    await page.getByTestId('prompt-suggestion-panel').waitFor({state:'hidden'})

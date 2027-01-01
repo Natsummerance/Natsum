@@ -36,6 +36,8 @@ export interface LocalSnapshot {
   approval?: LocalApprovalRequest;
   /** 阻塞中的内核提问请求；与原生 pendingInteractions 的 userInput 同位。 */
   question?: LocalQuestionRequest;
+  /** 运行已由宿主接收，原生目标引用尚在同步。 */
+  acceptedGoal?: string;
   /**
    * 宿主 modes 适配器投影（计划/目标/权限）。本地会话没有 v4 快照，
    * 对话框内的目标胶囊、计划卡与权限状态从这里取数，与原生 SessionPane

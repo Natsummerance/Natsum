@@ -1,4 +1,4 @@
-# Natsum 0.2.21 桌面版
+# Natsum 0.2.22 桌面版
 
 [GitHub 正式版与 SHA256SUMS.txt](https://github.com/Natsummerance/Natsum/releases/latest) · [DeekSuck 概览国内下载](https://ai.iphone5.cn/#overview) · [Pocket](https://ai.iphone5.cn/natsum/) · [本机知识库与检索](../docs/本机知识库与检索.md)
 
@@ -8,11 +8,11 @@
 
 | 系统 | 文件 | 安装和启动 |
 | --- | --- | --- |
-| macOS 13.5+，Apple 芯片 | `Natsum-0.2.21-macOS-arm64.dmg` | 打开磁盘映像，将 Natsum 拖到「应用程序」，从该目录启动。 |
-| macOS 13.5+，Intel | `Natsum-0.2.21-macOS-x64.dmg` | 同上。可在「关于本机」中查看芯片或处理器。 |
-| Windows 10 及以上，x64 | `Natsum-0.2.21-Windows-x64-Setup.exe` | 双击安装。优先选择空间充足、可写的非系统 NTFS 盘，安装时可以改目录。安装结束后自动打开，也可从开始菜单启动。无需 WSL。 |
-| Linux x86_64，Debian 12、Ubuntu 22.04 及后续兼容版本 | `Natsum-0.2.21-linux-amd64.deb` | 在下载目录运行 `sudo apt install ./Natsum-0.2.21-linux-amd64.deb`，从应用菜单或 `natsum` 启动。 |
-| 其他兼容 Linux x86_64 桌面环境 | `Natsum-0.2.21-linux-amd64.tar.gz` | 解压到用户可写目录，保留可执行权限，运行 `./Natsum/natsum`。 |
+| macOS 13.5+，Apple 芯片 | `Natsum-0.2.22-macOS-arm64.dmg` | 打开磁盘映像，将 Natsum 拖到「应用程序」，从该目录启动。 |
+| macOS 13.5+，Intel | `Natsum-0.2.22-macOS-x64.dmg` | 同上。可在「关于本机」中查看芯片或处理器。 |
+| Windows 10 及以上，x64 | `Natsum-0.2.22-Windows-x64-Setup.exe` | 双击安装。优先选择空间充足、可写的非系统 NTFS 盘，安装时可以改目录。安装结束后自动打开，也可从开始菜单启动。无需 WSL。 |
+| Linux x86_64，Debian 12、Ubuntu 22.04 及后续兼容版本 | `Natsum-0.2.22-linux-amd64.deb` | 在下载目录运行 `sudo apt install ./Natsum-0.2.22-linux-amd64.deb`，从应用菜单或 `natsum` 启动。 |
+| 其他兼容 Linux x86_64 桌面环境 | `Natsum-0.2.22-linux-amd64.tar.gz` | 解压到用户可写目录，保留可执行权限，运行 `./Natsum/natsum`。 |
 
 Linux 需要 glibc 2.35+、libstdc++、GTK 3、libcurl4、NSS、图形与音频等桌面运行库。`.deb` 的依赖列表见 [release.py](release.py)。通用包还需要系统允许普通用户创建用户命名空间。系统限制该能力时，请优先使用适配发行版的 `.deb`，保留 Chromium 沙箱。
 
@@ -31,11 +31,11 @@ Pi、ZCode、Codex CLI、DSH、OpenCode 和 Loop 随包提供。Claude Code 是�
 
 ## 本机知识库
 
-用「＋ → 知识库」导入文件，或直接给出题材和范围让模型跨站建库。选择资料、章节范围后点「用于对话」。从检索框右侧选「文风」可对照草稿，选「拓展」可对照证据并继续检索。详见[本机知识库与检索](../docs/本机知识库与检索.md)。
+用「＋ → 知识库」导入文件，或明确要求模型按题材和范围跨站建库。普通搜索不会建库。新库默认只在当轮启用。选择资料、章节范围后点「用于对话」。从检索框右侧选「文风」可对照草稿，选「拓展」可对照证据并继续检索。详见[本机知识库与检索](../docs/本机知识库与检索.md)。
 
 ## 版本更新与签名
 
-0.2.21 会在启动后和运行期间自动检查稳定版。唤醒或切回窗口时，仅在到期后补查。也可从应用菜单或「帮助」选择「检查更新」。检测使用 [DeekSuck 发布目录](https://ai.iphone5.cn/api/natsum/downloads) 与 [GitHub Releases](https://github.com/Natsummerance/Natsum/releases)，按平台、处理器和安装包类型选择文件。
+0.2.22 会在启动后和运行期间自动检查稳定版。唤醒或切回窗口时，仅在到期后补查。也可从应用菜单或「帮助」选择「检查更新」。检测使用 [DeekSuck 发布目录](https://ai.iphone5.cn/api/natsum/downloads) 与 [GitHub Releases](https://github.com/Natsummerance/Natsum/releases)，按平台、处理器和安装包类型选择文件。
 
 - 开启「自动更新」后，客户端在后台下载并核对文件大小和 SHA-256。在 Windows、安装到「应用程序」的 Mac、Linux 通用包上，正常退出且本机任务结束后交给安装程序。也可单击「安装更新」。Linux DEB 使用系统安装程序，可能需要授权。
 - 0.2.19 可检测本版。如果旧界面显示「显示安装包」，需打开该文件进行本次升级。
@@ -104,7 +104,7 @@ npm ci --prefix runtime/deps/dsh --include=optional --ignore-scripts --no-audit 
 
 - `restore-source.py` 只恢复固定修订的 ZCode 源码。另按 [upstream-lock.json](../docs/upstream-lock.json) 准备 `upstream/codex`、`upstream/dsh`、`upstream/opencode` 和 `upstream/loop`，打包时需读取各目录中的 `LICENSE`。
 - ZCode 的发布运行时单独放在 `runtime/deps/zcode/`。使用 [ZCode 文件锁](../docs/zcode-runtime-lock.json) 标明的官方应用 `Contents/Resources/glm` 及对应来源记录，包含 `zcode.cjs`、`provider`、`packages`、`LICENSE` 和 `SOURCE.json`。打包器校验入口和供应商文件，再按目标架构替换 sharp、libvips 及 koffi 依赖。原始来源记录中的 `darwin-arm64` 只指输入包。
-- 从同版 Release 获取 `Natsum-0.2.21-local-services-source.tar.gz` 并解压。下面的 `NEW_API` 要指向和 [new-api-source.json](../backend/natsum-deeksuck/new-api-source.json) 文件清单匹配的源码根目录。
+- 从同版 Release 获取 `Natsum-0.2.22-local-services-source.tar.gz` 并解压。下面的 `NEW_API` 要指向和 [new-api-source.json](../backend/natsum-deeksuck/new-api-source.json) 文件清单匹配的源码根目录。
 - Windows 构建使用微软 Visual Studio 2022 的 x64 桌面 CRT。来源和文件哈希见[运行库清单](windows-vc-runtime.json)。打包者须具备对应许可，并遵守[微软再分发条款](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)。安装包保留[组件声明](windows-vc-runtime.txt)。不需要用户另行运行系统安装程序。
 - Windows 版 Loop 由固定提交及补丁交叉编译。先按 [Loop Windows 构建说明](ports/loop-win32.md)准备工具链与源码，运行 `python3 packaging/ports/build_loop_win32.py --source upstream/loop` 生成 `.release/cache/loop-win32-x64.exe`。
 

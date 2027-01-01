@@ -71,7 +71,7 @@ const paneQueries = new Set([
 const readQueue: Array<() => void> = [];
 let activeReads = 0;
 export async function pocketQuery<T>(service:string, method:string, signal:AbortSignal|undefined, run:()=>Promise<T>):Promise<T> {
-  if (!mountedPocket() || !paneQueries.has(service+"."+method)) return run();
+  if (!paneQueries.has(service+"."+method)) return run();
   signal?.throwIfAborted();
   if (activeReads<3) activeReads++;
   else await new Promise<void>((resolve,reject)=>{
@@ -98,11 +98,13 @@ export function requestLocal(action: string, params: object, signal?: AbortSigna
   const values = params as {op?: string; value?: unknown; patch?: Record<string,unknown>};
   const explicit = ["gloom", "services", "site", "kernels", "workflow", "terminal", "mcp", "approval", "question", "remote", "platform", "knowledge"].includes(action) || (action === "modes" && values.op==="permission" && values.value==="danger-full-access")
     || (action === "settings" && values.patch?.defaultPermission==="danger-full-access");
-  const background = action==="gloom" && "service" in values && values.service==="events" &&
-    "method" in values && (values.method==="poll" || values.method==="pollBatch");
-  const interactive = action==="modes" || action==="approval" || action==="question" || action==="chat";
+  const rpc=params as {service?:string;method?:string;op?:string};
+  const background = action==="gloom" && (paneQueries.has(rpc.service+"."+rpc.method) ||
+    (rpc.service==="events" && (rpc.method==="poll" || rpc.method==="pollBatch")));
+  const interactive = ["modes","approval","question","chat","chat/cancel"].includes(action) ||
+    (action==="gloom" && rpc.service==="agent" && (rpc.method==="sendConversationCommandV4"||rpc.method==="goalSession"));
   return fetch(natsumPath(endpoint + action), {
-    ...(mountedPocket() && (background || interactive) ? {priority:background?"low" as const:"high" as const}:{}),
+    ...(background || interactive ? {priority:background?"low" as const:"high" as const}:{}),
     method: "POST", credentials: action==="site" ? "same-origin" : natsumCredentials(), redirect: "error", cache: "no-store",
     headers: { "Content-Type": "application/json", ...workspaceHeaders(workspace), ...(explicit ? {"X-Natsum-Intent":"1"} : {}) }, body: JSON.stringify(params), signal,
   });
@@ -160,7 +162,9 @@ export async function localValue<T>(action: string, params: object): Promise<T> 
     (action==="gloom" && (paneQueries.has(rpc.service+"."+rpc.method) ||
       (rpc.service==="runtime" && rpc.method==="describe")))
   );
-  const timeout = action==="knowledge" ? 120000 : startupRead || (action==="modes" && mountedPocket()) ? 45000 : 15000;
+  const goal = action==="gloom" && rpc.service==="agent" && rpc.method==="sendConversationCommandV4" &&
+    (params as {args?:{envelope?:{type?:string}}[]}).args?.[0]?.envelope?.type==="sendGoalCommand";
+  const timeout = action==="knowledge" ? 120000 : goal ? 90000 : startupRead || (action==="modes" && mountedPocket()) ? 45000 : 15000;
   const invoke = async () => {
     const response = await requestLocal(action, params, AbortSignal.timeout(timeout));
     const body = await response.json();

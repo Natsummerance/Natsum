@@ -427,7 +427,9 @@ class Runs:
             turn['replacesTurnId']=active.replaces_turn
         if getattr(active,'requested_executor',None):
             turn['requestedExecutor']=active.requested_executor
-        if task=='workflow' and not turn.get('workflowStep'):
+        # A command typed in chat is the parent user turn, not an artificial
+        # saved-workflow child. The CLI reports its own run and step IDs.
+        if task=='workflow' and not turn.get('workflowStep') and not re.match(r'^\s*/workflow\s',turn['text'],re.I):
             turn['workflowStep']={'runId':request_id,'name':str(turn.get('text') or request_id)[:120],
                                   'actor':active.executor,'stepId':request_id}
         if payload.get('reasoning_effort'):turn['effort']=payload['reasoning_effort']
@@ -993,12 +995,14 @@ class Runs:
         with self.lock:
             row=self.rows.get(request_id)
             if row is None or row['done']:raise ModelError(404,'request_not_active','任务已结束')
-            self._call('cancel',jobId=row['jobId'],requestId='cancel:'+request_id)
+            # Interrupt the native stream immediately, even while the durable
+            # job record is flushing. Only _consume may confirm settlement.
             row['active'].cancel()
             # stop 暂停该会话的队列恢复（原生：stop 后 autoDrain=false，需 resume）。
             # 队列为空时不留暂停标记，避免影响下一条消息的入队即派发。
             if any(item['sessionId']==row['sessionId'] for item in self.queue):
                 self.paused[row['sessionId']]='stopped'
+            self._call('cancel',jobId=row['jobId'],requestId='cancel:'+request_id)
         return {'requestId':request_id,'accepted':True,'confirmed':False}
 
     def idle_tasks(self):

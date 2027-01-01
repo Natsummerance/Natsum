@@ -59,6 +59,7 @@ export interface LocalTurn {
   approvalPrompts?: boolean;
   /** 由运行服务标注，目标正文不混入斜杠命令。 */
   inputKind?: "sendGoalCommand" | "sendText";
+  sourceCommandId?: string;
   effort?: string;
   started: number;
   firstToken?: number;

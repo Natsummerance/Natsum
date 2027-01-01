@@ -94,7 +94,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   const canSelectExecutor=()=>!disposed&&!opening&&!active&&current.turns.at(-1)?.state!=="running"
     &&(!info.modesEnabled||!modes.adapter.getSnapshot().locked);
   const plugins=watchCommandPlugins(preferences,publish);
-  const {feature,refreshActivity,refreshGoal,goalAction,submitGoal,activityView,ownsGoal,exportSession,beforeSend}=sessionActivity({
+  const {feature,refreshActivity,refreshGoal,goalAction,submitGoal,confirmGoalReceipt,activityView,ownsGoal,exportSession,beforeSend}=sessionActivity({
     info,models,modes,saved,publish,restoreServerRuns,pluginEnabled:plugins.enabled,
     get generation(){return generation;},get selectedFile(){return selectedFile;},get ready():boolean{return view.ready;},
     get busy(){return opening||!!active||serverRuns.get(current.id)?.state==="running";},
@@ -104,11 +104,11 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
   const review=workspaceReview(info.root,sid=>!disposed&&current.id===sid,publish);
   function snapshot() {
     const state = current.turns.at(-1)?.state;
-    const {mode,activity}=activityView();
+    const {mode,activity,acceptedGoal}=activityView();
     const workflowView=projection.snapshot();
     const phase: LocalSnapshot["phase"] = state === "failed" ? "error" : state ?? "draft";
     const queueItems = queueState?.items.filter(item => (item as {sessionId?: string}).sessionId === current.id) ?? [];
-    return { sessionId: current.id, mode, selectionSideSessions:current.selectionSideSessions, ...(historyRevision>=0?{historyRevision}:{}), goalSupported:!side && feature("goals"),
+    return { sessionId: current.id, mode, acceptedGoal, selectionSideSessions:current.selectionSideSessions, ...(historyRevision>=0?{historyRevision}:{}), goalSupported:!side && feature("goals"),
       slashCommands:catalog.commands(current.id,executor,mode.preset??"standard",models.getSelection(),effectiveExecutor(executor,current.turns.at(-1)),feature),
       activity, executor, canSelectExecutor:canSelectExecutor(), selectedFile, ...interactions.first(), fileRevision, turns: [...current.turns], rows: sessionRows(current,workflowView.workflowRuns?.runs),
       ...(queueItems.length || queueState?.followupMode==="guide" ? {queue: {...queueState!, items: queueItems}} : {}),
@@ -202,7 +202,10 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
     if(initial){opening=true;publish();}
     try{
       const watched=active?.owned?active:undefined;
-      const state=await localValue<RunSnapshot>("runs",{op:"snapshot",sessionId:current.id,watch:true,requestId:active?.turn.id});
+      const sessionId=current.id;
+      const state=await localValue<RunSnapshot>("runs",{op:"snapshot",sessionId,watch:true,requestId:active?.turn.id});
+      if(disposed||version!==generation||sessionId!==current.id)return;
+      confirmGoalReceipt(sessionId,state);
       await listing;
       if(disposed||version!==generation)return;
       // 精确监视仍会包含已结算的轮次。对端编辑重跑或删除后，旧请求才会从当前分支消失。
@@ -430,6 +433,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       }
     } finally {
       planReceipt?.("blocked");
+      if(active?.turn===turn && turn.state!=="running")active.settled?.();
       if(!disposed && controller.signal.reason!==detached && active?.turn===turn){
       serverOwned ||= active.owned===true;
       if(!turn.backgroundActive)interactions.finish(turn.id);
@@ -572,16 +576,18 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
         publish();
         return "blocked";
       }
+      const inlineWorkflow=!workflow && /^\/workflow(?:\s|$)/i.test(text.trimStart());
+      if(inlineWorkflow){
+        if(!feature("workflow")){notice="此内核或预设不支持工作流";publish();return "blocked";}
+        if(!text.trim().slice("/workflow".length)){notice="请输入工作流任务";publish();return "blocked";}
+        workflow=true;
+      }
       const plain=!workflow && !attachments.length && !options?.conversationQuotes?.length && !options?.sharedContextRefs?.length && !selectedFile;
       const requestedPlan=workflow?undefined:parsePlanCommand(text),plan=plain?requestedPlan:undefined;
       if(requestedPlan&&!modes.canPlan()){
         notice="此内核或预设不支持计划模式";publish();return "blocked";
       }
       if (plain) {
-        if(/^\/workflow\s*$/i.test(text.trim())){
-          if(!feature("workflow")){notice="此内核或预设不支持工作流";publish();return "blocked";}
-          window.dispatchEvent(new Event("natsum:open-workflows"));return "sent";
-        }
         const archive=/^\/export(?:\s+(md|markdown|zip))?$/i.exec(text.trim());
         if(executor==="dsh"&&archive){
           try{await exportSession(/^(md|markdown)$/i.test(archive[1]??""));return "sent";}

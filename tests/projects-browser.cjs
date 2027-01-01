@@ -1454,8 +1454,7 @@ async function main(){
    const names={dsh:/DSH|DeepSeek/i,claude:/Claude/i,loop:/^Loop\b/i,zcode:/ZCode/i,pi:/^Pi\b/i,opencode:/OpenCode/i,codex:/Codex/i}
    await page.getByTestId('natsum-executor').first().click()
    await page.getByRole('option',{name:names[kernel]}).first().click()
-   await page.getByTestId('chat-attachment-button').first().click()
-   await page.getByTestId('chat-composer-session-action-workflow').click()
+   await page.evaluate(()=>window.dispatchEvent(new Event('natsum:open-workflows')))
    await page.getByTestId('workflow-import-file').waitFor({state:'attached'})
    assert.equal(await page.locator('[data-testid=natsum-workflow-panel],[data-testid=natsum-workflow-source]').count(),0)
    await page.getByTestId('workflow-import-file').setInputFiles({name:'natsum-check.dwf.ts',mimeType:'text/plain',buffer:Buffer.from(source)})
@@ -1653,15 +1652,18 @@ async function main(){
    await page.getByText('Answer '+kernel,{exact:true}).first().waitFor();
    await page.getByTestId('chat-attachment-button').first().click()
    const plan=page.getByTestId('chat-composer-session-action-plan')
-   const workflow=page.getByTestId('chat-composer-session-action-workflow')
+   const workflow=page.getByTestId('prompt-suggestion-option-add-workflow')
    await workflow.waitFor({state:'visible',timeout:5000})
    if(kernel==='pi')assert.equal(await plan.count(),0)
    else {
      await plan.waitFor({state:'visible',timeout:5000})
      if(kernel==='dsh'){
        await workflow.click()
-       await page.getByTestId('workflows-empty').waitFor({timeout:8000})
-       await page.getByText('Request dsh',{exact:true}).first().click()
+       await workflow.waitFor({state:'hidden'})
+       assert.equal(await page.getByTestId('workflows-empty').count(),0)
+       await page.locator('[contenteditable=true]:visible').last().click()
+       await page.keyboard.press(process.platform==='darwin'?'Meta+a':'Control+a')
+       await page.keyboard.press('Backspace')
        await page.getByTestId('chat-attachment-button').first().click()
      }
      const changed=page.waitForResponse(r=>r.url().endsWith('/natsum/modes') && r.request().postDataJSON()?.op==='plan',{timeout:6000})

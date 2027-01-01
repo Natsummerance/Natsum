@@ -669,7 +669,6 @@ function NatsumApp() {
   const composerSessionActions=runtime && current ? [
     ...planActions(runtime),
     ...(knowledge.action?[knowledge.action]:[]),
-    ...(workflowAvailable?[{id:"workflow",label:"工作流",onSelect:()=>window.dispatchEvent(new Event("natsum:open-workflows"))}]:[]),
   ]:undefined;
   const canDelegate=!!runtime&&current?.mode.teamAvailable!==false&&kernelCapabilityAny(runtime,"teams");
   const modelSelectionFooterActions = runtime && current && canDelegate ? [{

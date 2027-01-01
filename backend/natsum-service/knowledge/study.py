@@ -290,6 +290,11 @@ def scene_review(query,draft):
     return dict(check=check+'摘录只是核对位置。有冲突才就近修改，无需为了统计差异重写。',**cues)
 
 
+def requests_examples(text):
+    return bool(_TRANSFER.search(text) or transfer.source_focus(text)
+                or re.search(r'对比.{1,24}(?:应用到|运用到|迁移到)',text))
+
+
 def _directions(style,query):
     common='写法以原句为据。借鉴停顿、句尾语气、虚词和语句衔接，不照搬题材、措辞或机械凑比例。'
     if _VERSE.search(query):
@@ -308,7 +313,7 @@ def _directions(style,query):
         direction=('先辨明体裁和读者，比较开篇、段落推进与收束，区分常用表达和题材词。'
                    '参考组织方式时保留新题目的事实、适用条件与例外，分清原作者的经历和自己的判断。')
         check='核对前后指代和段落衔接，复查数字、时间、引文和推论适用的条件。'
-    note=common+direction+'写作依据按用户指定位置另列。'
+    note=common+direction+'仅在用户要求时另列写作依据。'
     if (query and _TRANSFER.search(query) and _COMPOSE.search(query)
             and not _SKIP_REVIEW.search(query) and style.get('sampledPassages')
             and not style.get('draftStats')):

@@ -10,12 +10,67 @@ from unittest.mock import patch
 
 from omlx import ModelError
 from runs import Runs
-from service import Workspace
+from service import Handler, Workspace
 import test_sandbox_native_ui as fixtures
 
 
 class StopUI(unittest.TestCase):
     setUp = fixtures.SandboxRendererTests.setUp
+
+    def _composer(self,workflow=False,slow=False):
+        web=Path(os.getenv('NATSUM_PROJECT_DIST',fixtures.ROOT/'frontend/gloom-app/natsum-web-dist'))
+        self.server.frontend=Workspace(str(web))
+        self.addCleanup(self.server.frontend.close)
+        kernel=os.getenv('NATSUM_GOAL_KERNEL','')
+        if not self.live:
+            models=self.bridge.models()
+            self.bridge.models=lambda:[{**m,'name':'Local fixture','efforts':['high'],'defaultEffort':'high'} for m in models]
+            gate=threading.Event()
+            self.addCleanup(gate.set)
+            def deferred(body):
+                gate.wait(65)
+                return 'finished'
+            self.model.response_for=deferred
+            self.model.tool_selector=None
+        selected,=[m for m in self.bridge.models() if m.get('loaded') and m.get('service')=='omlx' and m['provider']=='oMLX']
+        if kernel:
+            rule=dict(provider='oMLX',model=selected['id'],task='workflow' if workflow else 'goal',executor=kernel)
+            self.server.preferences.call({'patch':{'routeRules':[rule]},'expectedRevision':0},self.server.history)
+        receipts=[]
+        if slow:
+            respond=Handler._response
+            def delayed(handler,status,payload,*args,**kwargs):
+                value=payload.get('value') if isinstance(payload,dict) else None
+                if status==200 and isinstance(value,dict):
+                    # Count the renderer's command, not the internal native
+                    # facade's delivery of the same id to the ZCode actor.
+                    if handler.api_path.endswith('/gloom') and value.get('commandId') and value.get('status')=='accepted':
+                        receipts.append('command')
+                        time.sleep(18)
+                    if handler.api_path.endswith('/chat/cancel'):
+                        receipts.append('stop')
+                        time.sleep(7)
+                return respond(handler,status,payload,*args,**kwargs)
+            self.enterContext(patch.object(Handler,'_response',delayed))
+        options={'origin':self.server.origin,'workflow':workflow,'kernel':kernel,'slow':slow}
+        proc=subprocess.run(['node',str(fixtures.ROOT/'tests/goal-composer-browser.cjs'),json.dumps(options)],
+                            capture_output=True,text=True,timeout=100)
+        self.assertEqual(proc.returncode,0,proc.stderr[-2100:])
+        result=json.loads(proc.stdout)
+        record=self.server.runs.rows[result['request']]
+        self.assertEqual(record['turn']['state'],'completedInterrupted',result)
+        if slow:self.assertCountEqual(receipts,['command','stop'])
+        if kernel:self.assertEqual(record['turn']['executor'],kernel)
+        print(record['turn']['executor'],result['events'][-8:])
+
+    def test_auto_goal_and_stop(self):
+        self._composer()
+
+    def test_late_command_and_stop_receipts(self):
+        self._composer(slow=True)
+
+    def test_inline_workflow_and_stop(self):
+        self._composer(workflow=True)
 
     def test_owner_confirms_stop(self):
         root = fixtures.ROOT

@@ -77,7 +77,7 @@ const controls=[
   ["compact","nativeCompaction","压缩当前会话上下文"],
   ["goal","goals","设置当前会话目标"],
   ["plan","planMode","切换计划模式"],
-  ["workflow","workflow","打开工作流"],
+  ["workflow","workflow","在对话中执行工作流"],
 ] as const;
 // 内核 SDK 列表中也包含 TUI 专用操作。窗口内优先使用已有的 Gloom 入口。
 const settings:Record<string,string>={

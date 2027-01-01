@@ -1,5 +1,5 @@
 import type { LocalConversation, LocalSnapshot } from "../../../ui/src/v4/NatsumConversation.js";
-import type {Session} from "./contract.js";
+import type {RunSnapshot,Session} from "./contract.js";
 import type {createModes} from "../natsum-modes.js";
 import type {createNatsumModelService} from "../natsum-model-service.js";
 import type {WorkspaceInfo} from "../natsum-files.js";
@@ -27,12 +27,23 @@ export function sessionActivity(host:Host) {
   let activity: Activity | undefined;
   const automatic=()=>host.executor==="auto"||host.executor==="model";
   function goalKernel(){
-    const owner=activity?.sessionId===host.current.id?activity.goalOwner:undefined;
+    const run=host.current.turns.at(-1);
+    const owner=run?.inputKind==="sendGoalCommand" && run.state==="running" ? run.executor :
+      activity?.sessionId===host.current.id?activity.goalOwner:undefined;
     return automatic() && owner && (owner==="dsh"||isThreadKernel(owner)) ? owner : host.executor;
   }
   const ownsGoal=()=>goalKernel()==="dsh"||isThreadKernel(goalKernel());
   let progressTicket = 0;
   let goalBusy = false;
+  let pendingGoal:{sid:string;commandId:string;confirm:()=>void}|undefined;
+  function confirmGoalReceipt(sid:string,state:RunSnapshot){
+    const pending=pendingGoal;
+    if(!pending||pending.sid!==sid)return;
+    const id=pending.commandId;
+    if(state.runs.some(r=>r.sessionId===sid && r.inputKind==="sendGoalCommand" &&
+      (r.sourceCommandId===id||r.requestId===id)) ||
+      state.queue?.items.some(i=>i.kind==="sendGoalCommand"&&i.sourceCommandId===id))pending.confirm();
+  }
   const waiting = new Set<string>();
   // Dumps shows the new label before its save returns. Keep Enter bound to
   // that exact draft. Never dispatch under an older or a different grant.
@@ -79,10 +90,10 @@ export function sessionActivity(host:Host) {
   }
   const feature=(name:string)=>host.pluginEnabled(name)&&hasSessionFeature(info,effectiveExecutor(host.executor,host.current.turns.at(-1)),
     modes.adapter.getSnapshot().preset??"standard",name);
-  async function dshGoal(action:string, objective?:string) {
+  async function dshGoal(action:string, objective?:string, silent=false) {
     const selection=models.getSelection();
     if(!selection)throw Error("请先选择模型");
-    const sid=host.current.id;
+    const sid=host.current.id,observed=dshGoals.get(sid);
     const params={sessionId:sid,selection:{modelId:selection.id,providerId:selection.provider,
       ...(selection.effort?{options:{reasoningLevel:selection.effort}}:{})}};
     const remote=<T>(method:string,fields:object={})=>localValue<T>("gloom",{
@@ -101,7 +112,6 @@ export function sessionActivity(host:Host) {
     if(action!=="show"){
       if(action==="create" && goal)throw Error("已有目标，请用 /goal edit 修改或 /goal clear 清除");
       if(action!=="create" && !goal)throw Error("当前会话没有目标");
-      const observed=dshGoals.get(sid);
       if(goal && observed && (goal.id!==observed.id || goal.revision!==observed.revision)){
         dshGoals.set(sid,goal);
         throw Error("目标已更新，请再次确认");
@@ -111,9 +121,11 @@ export function sessionActivity(host:Host) {
         ...(objective?{request:{objective}}:{})});
       goal=await invoke<Goal|null>("get");
     }
+    if(silent&&(host.disposed||host.current.id!==sid||goalKernel()!=="dsh"||dshGoals.get(sid)!==observed))return;
     dshGoals.set(sid,goal);
     if(host.current.id!==sid)return;
-    if(action==="show")host.notice=goal?.objective??"当前会话未设置目标";
+    if(silent)publish();
+    else if(action==="show")host.notice=goal?.objective??"当前会话未设置目标";
     if(action==="create" || action==="resume")void restoreServerRuns();
   }
   async function threadGoal(action:string,objective?:string,silent=false){
@@ -149,14 +161,20 @@ export function sessionActivity(host:Host) {
     if(response.startedTurn)void restoreServerRuns();
     if(silent)publish();
   }
+  const readingGoals=new Set<string>();
   function refreshGoal(){
     const kernel=goalKernel();
-    if(host.disposed||!isThreadKernel(kernel)||goalBusy||!models.canSend()||!feature("goals"))return;
+    if(host.disposed||!ownsGoal()||goalBusy||!models.canSend()||!feature("goals"))return;
+    const key=kernel+":"+host.current.id;
+    if(readingGoals.has(key))return;
     // Do not prewarm unrelated kernels just to populate hidden controls.
-    if(!threadGoals.get(kernel+":"+host.current.id)&&(activity?.sessionId!==host.current.id||activity.goalOwner!==kernel))return;
-    void threadGoal("show",undefined,true).catch(error=>{
+    const known=kernel==="dsh"?dshGoals.get(host.current.id):threadGoals.get(key);
+    if(!known&&(activity?.sessionId!==host.current.id||activity.goalOwner!==kernel))return;
+    readingGoals.add(key);
+    const read=kernel==="dsh"?dshGoal("show",undefined,true):threadGoal("show",undefined,true);
+    void read.catch(error=>{
       if(error?.code!=="goal_missing")console.warn("[natsum-goal]",error?.code??"unavailable");
-    });
+    }).finally(()=>readingGoals.delete(key));
   }
   // Busy and held goals stay typed queue items until their kernel admits them.
   async function submitGoal(objective:string, options?:Parameters<LocalConversation["send"]>[1]) {
@@ -168,21 +186,38 @@ export function sessionActivity(host:Host) {
       if(modes.adapter.getSnapshot().plan?.active)throw Error("请先退出计划模式");
       const modelSelection={providerId:selection.provider,modelId:selection.id,
         ...(selection.effort?{options:{reasoningLevel:selection.effort}}:{})};
-      const ack=await localValue<{status:string;reasonCode?:string;message?:string}>("gloom",{
+      type Receipt={status:string;reasonCode?:string;message?:string};
+      const commandId=crypto.randomUUID();
+      const recorded=new Promise<Receipt>(resolve=>{
+        pendingGoal={sid,commandId,confirm:()=>resolve({status:"accepted"})};
+      });
+      // A cold kernel can publish the run well before the command reply.
+      // The existing run watcher is authoritative too. Never replay a POST.
+      const submitted=localValue<Receipt>("gloom",{
         service:"agent",method:"sendConversationCommandV4",executor:host.executor,
         args:[{sessionId:sid,localRow:true,workspacePath:info.root,envelope:{
-          sessionId:sid,type:"sendGoalCommand",clientId:"natsum-ui",commandId:crypto.randomUUID(),issuedAt:Date.now(),
+          sessionId:sid,type:"sendGoalCommand",clientId:"natsum-ui",commandId,issuedAt:Date.now(),
           payload:{text:objective,modelSelection,heldQueueDisposition:options?.heldQueueDisposition,
             expectedHeldQueueItemIds:options?.expectedHeldQueueItemIds},
         }}],
+      }).catch(async error=>{
+        if(!host.disposed && host.current.id===sid && (error?.name==="TimeoutError"||error instanceof TypeError)){
+          await restoreServerRuns();
+          throw Error("尚未确认目标，请查看当前会话");
+        }
+        throw error;
       });
+      const ack=await Promise.race([recorded,submitted]);
       if(!["accepted","duplicate"].includes(ack.status)){
         throw Object.assign(Error(ack.message??"当前目标未被接收"),{code:ack.reasonCode});
       }
       if(host.current.id===sid){
         host.notice="";
-        await Promise.allSettled([modes.refresh(sid),restoreServerRuns()]);
-        if(!host.disposed&&host.current.id===sid)await refreshActivity(true);
+        // The typed command is committed. Secondary reads must not block the
+        // composer or turn a successful send into a failed, retryable input.
+        void Promise.allSettled([modes.refresh(sid),restoreServerRuns()]).then(()=>{
+          if(!host.disposed&&host.current.id===sid)void refreshActivity(true);
+        });
       }
       return "sent" as const;
     }catch(error){
@@ -195,6 +230,7 @@ export function sessionActivity(host:Host) {
       }
       return "blocked" as const;
     }finally{
+      pendingGoal=undefined;
       goalBusy=false;
       if(!host.disposed&&host.current.id===sid){publish();refreshGoal();}
     }
@@ -253,13 +289,17 @@ export function sessionActivity(host:Host) {
     const active=typeof run?.planActive==="boolean"&&(run.modeRevision??base.revision)>=base.revision
       ?run.planActive:base.plan?.active===true;
     const permission=active?"read-only":run?.permission??base.permissions?.effectiveValue??base.permissions?.currentValue;
+    // A native run can precede the first goal/change event. Display its
+    // accepted objective immediately, never fabricate a mutable goal ref.
+    const acceptedGoal=run?.inputKind==="sendGoalCommand" && run.executor &&
+      !visible?.nativeGoal && !goal && !base.goal ? run.text : undefined;
     const mode={...base,...(ownsGoal()?{goal:goal??null}:{}),
       ...(permission?{permissions:{currentValue:permission,effectiveValue:permission}}:{}),
       plan:supported?{active,pending:base.plan?.pending===true}:undefined,
       locked:base.locked||host.busy||!!run};
-    return {mode,activity:visible?{...visible,goalOwner:ownsGoal()?executor:undefined,
+    return {mode,acceptedGoal,activity:visible?{...visible,goalOwner:ownsGoal()?executor:undefined,
       plan:supported?visible.plan:null,
       nativeGoal:executor==="dsh" && goal!==null?visible.nativeGoal:null}:undefined};
   }
-  return {feature,refreshActivity,refreshGoal,goalAction,submitGoal,activityView,ownsGoal,exportSession,beforeSend};
+  return {feature,refreshActivity,refreshGoal,goalAction,submitGoal,confirmGoalReceipt,activityView,ownsGoal,exportSession,beforeSend};
 }

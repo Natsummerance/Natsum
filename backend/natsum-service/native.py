@@ -218,6 +218,28 @@ class _GenUiInput:
         return message
 
 
+def _claude_catalog(payload, excluded):
+    """Claude advertises deferred MCP tools as a separate system list."""
+    if not excluded:return payload
+    names={'mcp__natsum_host__'+key for key in excluded}
+    def project(text):
+        if not isinstance(text,str) or 'deferred tools' not in text or 'ToolSearch' not in text:return text
+        return ''.join(line for line in text.splitlines(keepends=True) if line.strip() not in names)
+    def content(block):
+        if isinstance(block,str):return project(block)
+        if isinstance(block,list):return [content(item) for item in block]
+        if isinstance(block,dict) and block.get('type')=='text' and 'text' in block:
+            return {**block,'text':project(block['text'])}
+        return block
+    result=payload
+    if 'system' in payload:result={**result,'system':content(payload['system'])}
+    if isinstance(payload.get('messages'),list):
+        result={**result,'messages':[
+            {**row,'content':content(row['content'])} if isinstance(row,dict)
+            and row.get('role')=='system' and 'content' in row else row for row in payload['messages']]}
+    return result
+
+
 def turn_catalog(active,payload):
     """Mirror a turn's tool visibility to the model. CLI permission checks remain authoritative."""
     hidden=set((getattr(active,'input_intent',None) or {}).get('toolDisallowlist') or ())
@@ -226,14 +248,27 @@ def turn_catalog(active,payload):
         hidden.update(SUBAGENT_NAMES)
         hidden.update(('TeamCreate','TeamDelete','SendMessage','wait_agent','send_input','close_agent'))
     tools=payload.get('tools')
-    if not hidden or not isinstance(tools,list):return payload
-    def visible(tool):
+    if not isinstance(tools,list):return payload
+    # Native SDKs retain MCP schemas between prompts. Project just our own
+    # capabilities here, before any provider-specific schema conversion.
+    from knowledge.tools import hidden_tools
+    private=hidden_tools(active)
+    if getattr(active,'executor',None)=='claude':payload=_claude_catalog(payload,private)
+    if not hidden and not private:return payload
+    def visible(tool,namespace=''):
         if not isinstance(tool,dict):return True
         fn=tool.get('function')
         name=fn.get('name') if isinstance(fn,dict) else tool.get('name')
-        return not isinstance(name,str) or name not in hidden
+        if not isinstance(name,str):return True
+        if name in hidden:return False
+        if namespace and namespace.rstrip('_') not in ('mcp__natsum_host','natsum_host'):return True
+        return re.sub(r'^(?:mcp__)?natsum_host(?:__|_)','',name) not in private
     filtered=[]
     for tool in tools:
+        if isinstance(tool,dict) and tool.get('type')=='namespace' and isinstance(tool.get('tools'),list):
+            entries=[row for row in tool['tools'] if visible(row,tool.get('name') or '')]
+            if entries:filtered.append({**tool,'tools':entries})
+            continue
         group=next((k for k in ('functionDeclarations','function_declarations') if isinstance(tool,dict)
                     and isinstance(tool.get(k),list)),None)
         if group:
@@ -244,7 +279,8 @@ def turn_catalog(active,payload):
     if filtered==tools:return payload
     if not visible(payload.get('tool_choice')):
         raise ModelError(409,'tool_unavailable_for_input','本轮输入不允许指定的工具')
-    return {**payload,'tools':filtered}
+    if filtered:return {**payload,'tools':filtered}
+    return {k:v for k,v in payload.items() if k not in ('tools','tool_choice','parallel_tool_calls')}
 
 
 class InferenceHandler(BaseHTTPRequestHandler):

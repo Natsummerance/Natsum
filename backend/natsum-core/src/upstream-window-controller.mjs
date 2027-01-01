@@ -40819,7 +40819,7 @@ var paneQueries = /* @__PURE__ */ new Set([
 var readQueue = [];
 var activeReads = 0;
 async function pocketQuery(service, method2, signal, run) {
-  if (!mountedPocket() || !paneQueries.has(service + "." + method2)) return run();
+  if (!paneQueries.has(service + "." + method2)) return run();
   signal?.throwIfAborted();
   if (activeReads < 3) activeReads++;
   else await new Promise((resolve3, reject) => {
@@ -40843,9 +40843,6 @@ async function pocketQuery(service, method2, signal, run) {
     if (next) next();
     else activeReads--;
   }
-}
-function mountedPocket() {
-  return typeof window !== "undefined" && window.__NATSUM_POCKET__ === true && /^\/natsum\/(?:devices\/[a-f0-9]{32}\/)?$/.test(window.__NATSUM_BASE_PATH__ ?? "");
 }
 
 // natsum-controller-http:explicit-scope-transport

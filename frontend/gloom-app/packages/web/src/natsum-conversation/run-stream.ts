@@ -10,6 +10,7 @@ export type ActiveRun = {
   owned?: boolean;
   submission?: Promise<Response>;
   stopping?: Promise<boolean>;
+  settled?: () => void;
   stopError?: string;
 };
 
@@ -27,7 +28,10 @@ export function stopRun(run:ActiveRun|undefined,refresh:()=>Promise<void>,publis
     return Promise.resolve(true);
   }
   run.stopError=undefined;
-  run.stopping=(async()=>{
+  const terminal=new Promise<boolean>(resolve=>{
+    run.settled=()=>resolve(turn.state==="completedInterrupted");
+  });
+  const cancel=async()=>{
     try{
       // A very early click can overtake the POST. Wait for admission, with
       // a bound in case a proxy buffers headers until the first token.
@@ -35,7 +39,16 @@ export function stopRun(run:ActiveRun|undefined,refresh:()=>Promise<void>,publis
         await Promise.race([submission,new Promise(resolve=>setTimeout(resolve,2500))]);
         if(controller.signal.aborted||turn.state!=="running")return turn.state==="completedInterrupted";
       }
-      const result=await requestLocal("chat/cancel",{requestId:turn.id},AbortSignal.timeout(5000));
+      const deadline=AbortSignal.timeout(20000);
+      const send=()=>requestLocal("chat/cancel",{requestId:turn.id},deadline);
+      let result=await send();
+      if(result.status===404 && submission && run.owned===undefined){
+        // A submission buffered before admission cannot be stopped yet.
+        // Retry only after the owner acknowledges this exact request.
+        const admitted=await Promise.race([submission,new Promise<undefined>(resolve=>setTimeout(resolve,10000))]);
+        if(turn.state!=="running"||controller.signal.aborted)return turn.state==="completedInterrupted";
+        if(admitted?.ok && admitted.headers.get("X-Natsum-Run-Owner")==="server")result=await send();
+      }
       const body=await result.json().catch(()=>null);
       if(!result.ok)throw serviceError(result.status,body?.error);
       const ack=body?.value;
@@ -43,14 +56,15 @@ export function stopRun(run:ActiveRun|undefined,refresh:()=>Promise<void>,publis
         throw Error(body?.error?.message || "服务未接受停止请求");
       return true;
     }catch(error){
-      if(!controller.signal.aborted&&turn.state==="running"&&run.owned)await refresh();
+      if(!controller.signal.aborted&&turn.state==="running"&&run.owned)await refresh().catch(()=>{});
       if(controller.signal.aborted||turn.state!=="running")return turn.state==="completedInterrupted";
       run.stopping=undefined;
       run.stopError=error instanceof Error && error.name!=="TimeoutError" ? error.message : "停止请求超时，请重试";
       publish();
       return false;
     }
-  })();
+  };
+  run.stopping=Promise.race([terminal,cancel()]).finally(()=>{run.settled=undefined;});
   publish();
   return run.stopping;
 }

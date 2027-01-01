@@ -305,7 +305,7 @@ def exercise(server,post,sid,kernel,model,work):
            articles=[(row['title'][:90],row['origin'],row['chars']) for row in rows])
     assert len(books)==1 and rows
     book=books[0]
-    assert result['selection'] and result['selection']['book']==book['id']
+    assert result['selection'] is None and result['book']==book['id']
     sources=reopen(server,post,book['id'],rows,reading)
     listed=set(re.findall(r'#natsum-source-([a-zA-Z0-9_-]+)',built))
     for identifier in listed:

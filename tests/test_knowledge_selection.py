@@ -60,8 +60,8 @@ class ChoosingChapters(unittest.TestCase):
         return tools.call(self.active,'knowledge_collect',args,lambda:self.active)
 
     def saved(self):
-        bound=self.library.store.selection(self.workspace.root,'test')
-        return self.library.store.list(bound['book'])['sources']
+        self.assertIsNone(self.library.store.selection(self.workspace.root,'test'))
+        return self.library.store.list(self.active.knowledge_created)['sources']
 
     def empty(self):
         self.assertFalse(self.library.store.list()['books'])

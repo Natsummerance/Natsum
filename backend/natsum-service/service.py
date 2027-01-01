@@ -159,7 +159,9 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
     routing_messages = []
     if isinstance(messages, list) and messages:
         from routing import user_text
-        text = (queue_config or {}).get("routingText", user_text(messages))
+        # The rendered prompt may contain quoted turns and full attachment
+        # bodies. Only the unexpanded composer text can request persistence.
+        text = (queue_config or {}).get("routingText", (client_turn or {}).get("text",user_text(messages)))
         if isinstance(text, str):
             routing_messages = [{"role": "user", "content": text}]
     kernel_control = False
@@ -171,7 +173,9 @@ def begin_chat(server, params, scoped, account_token=None, *, remote_client=Fals
         # Keep CLI arguments byte-for-byte. Workspace prompt templates,
         # memory and anchors apply to prose, never to a native control.
         command = content.lstrip().split(maxsplit=1)[0] if isinstance(content,str) and content.lstrip().startswith("/") else ""
-        kernel_control = command in {
+        inline_workflow = (command.lower()=='/workflow' and not (client_turn or {}).get('workflowStep'))
+        if inline_workflow:params['task']='workflow'
+        kernel_control = inline_workflow or command in {
             "/compact", "/compress", "/goal", "/review", "/plan", "/clear", "/resume", "/init",
             "/export", "/status", "/context", "/output-style", "/effort", "/autocompact"
         } or command.startswith("/skill:") or (params.get('executor') in ('loop','pi') and command=='/trust')
