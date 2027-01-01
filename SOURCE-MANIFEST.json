@@ -77233,8 +77233,8 @@
     },
     {
       "path": "packaging/release.py",
-      "size": 11787,
-      "sha256": "b4dce54b4091d5640153dbda39ab53c8a707671784f14fecbfa670ebf89bd058"
+      "size": 12162,
+      "sha256": "a100d8298b8eedd30504fccb2b339825f636e71e741ce72cc1e9d778715b0965"
     },
     {
       "path": "packaging/render-logo.mjs",
@@ -77523,8 +77523,8 @@
     },
     {
       "path": "reports/natsum-0.2.22-integration.md",
-      "size": 3487,
-      "sha256": "447cdac56721f3eed7fe265334d9c85cb4e0d8799ae4122d2f7f2e7cae10b01e"
+      "size": 3904,
+      "sha256": "5732d7f13a11466a9ef4473c9028ae571dca4766021ebe08a9ed59bc7784fdfc"
     },
     {
       "path": "reports/natsum-topic-library.json",
@@ -78613,8 +78613,8 @@
     },
     {
       "path": "tests/test_portable_runtime.py",
-      "size": 5754,
-      "sha256": "86ad65ab04bbccb232deae02c56b36373010592171ba949c22d739bd34ca5b8a"
+      "size": 7395,
+      "sha256": "b77363980b21ae486fac599b207120f0152fe2d9d34b56a1cf1efb7cf0e275fc"
     },
     {
       "path": "tests/test_provider_models.py",

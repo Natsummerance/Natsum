@@ -1,4 +1,4 @@
-"""The macOS launcher and its standard library must travel together."""
+"""Distribution archives and their bundled runtimes must work after install."""
 from pathlib import Path
 import json
 import os
@@ -6,6 +6,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -16,6 +17,34 @@ helpers = runpy.run_path(str(TOOL))
 
 
 class DesktopCore(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'Requires POSIX permission bits')
+    def test_deb_runtime_is_usable_by_non_root_after_a_private_build(self):
+        sys.path.insert(0, str(ROOT / 'packaging'))
+        try:
+            tar_tree = runpy.run_path(str(ROOT / 'packaging/release.py'))['tar_tree']
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / 'data'
+            app = data / 'opt/natsum'
+            binary = app / 'resources/python/bin/python3.13'
+            binary.parent.mkdir(parents=True)
+            binary.parent.chmod(0o700)
+            for path, mode in ((binary, 0o700), (app / 'resources/kernels.tgz', 0o600),
+                               (app / 'chrome-sandbox', 0o755)):
+                path.touch()
+                path.chmod(mode)
+            output = Path(tmp) / 'data.tar.gz'
+            for installed in (True, False):
+                tar_tree(data, output, installed=installed)
+                with tarfile.open(output) as tar:
+                    entries = {i.name.removeprefix('./opt/natsum/'): i for i in tar}
+                self.assertEqual(entries['resources/python/bin'].mode, 0o755 if installed else 0o700)
+                self.assertEqual(entries['resources/python/bin/python3.13'].mode, 0o755 if installed else 0o700)
+                self.assertEqual(entries['resources/kernels.tgz'].mode, 0o644 if installed else 0o600)
+                self.assertEqual(entries['chrome-sandbox'].mode, 0o4755 if installed else 0o755)
+                self.assertTrue(all(e.uid == e.gid == 0 for e in entries.values()))
+
     def test_help_and_invalid_options_leave_the_staged_core_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             core = Path(tmp) / 'core.zip'

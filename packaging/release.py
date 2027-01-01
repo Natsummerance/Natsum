@@ -107,8 +107,15 @@ def tar_tree(directory, out, *, prefix='.', installed=False):
         if entry.issym() and (entry.linkname.startswith('/') or
                                not (directory / Path(entry.name).relative_to(prefix)).resolve().is_relative_to(directory.resolve())):
             raise ValueError('External runtime link: ' + entry.name)
-        if installed and entry.name.removeprefix('./') == 'opt/natsum/chrome-sandbox':
-            entry.mode = 0o4755  # Chromium's root-owned helper in the .deb only.
+        if installed:
+            # Staged runtimes may be private to the builder (0700/0600).
+            # dpkg installs as root, but the desktop runs as a normal user.
+            if entry.isdir():
+                entry.mode = 0o755
+            elif entry.isfile() or entry.islnk():
+                entry.mode = 0o755 if entry.mode & 0o111 else 0o644
+                if entry.isfile() and entry.name.removeprefix('./') == 'opt/natsum/chrome-sandbox':
+                    entry.mode = 0o4755  # Chromium's root-owned helper in the .deb only.
         return entry
     # dpkg rejects POSIX pax type 'x' during installation, including extended
     # headers emitted for long module paths. GNU long names are supported.
