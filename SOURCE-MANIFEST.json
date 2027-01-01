@@ -58858,13 +58858,13 @@
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-chat.ts",
-      "size": 52800,
-      "sha256": "f436ea41865f1987f898226b35e2adbdc4dab6e27d7923ec0f3ee654655c359a"
+      "size": 53192,
+      "sha256": "74e34f9d4a8f713f65f6f5cc420ea4b07b9b04fa466a87e676e219d382bb5b41"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/CONTRACT.md",
-      "size": 6842,
-      "sha256": "fbedf021e62f287dee6ae4c7a9e18fec395cfc12d59d039b0928549ba3ee3241"
+      "size": 7027,
+      "sha256": "d327b34f68236e0a9185779bd9db9c132cd22afee712e301cd22b8764dfa8ade"
     },
     {
       "path": "frontend/gloom-app/packages/web/src/natsum-conversation/contract.example.ts",

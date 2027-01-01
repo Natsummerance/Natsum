@@ -256,8 +256,14 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       const index=session.turns.findIndex(item=>item.id===turn.id);
       if(index<0)session.turns.push(turn);else session.turns[index]=turn;
       current=cacheSession(session);session=current;
-      executor=turn.requestedExecutor??turn.executor??"auto";
-      models.modelSelectionService.applyNatsumSelection({providerId:turn.provider||"oMLX",modelId:turn.model,...(turn.effort?{options:{reasoningLevel:turn.effort}}:{})});
+      // A background notification reports its actual kernel. It did not
+      // select that kernel or model for the user's next message.
+      const choice = turn.origin !== "backgroundResult" ? turn :
+        initial ? session.turns.findLast(item => item.origin !== "backgroundResult") : undefined;
+      if (choice) {
+        executor=choice.requestedExecutor??choice.executor??"auto";
+        models.modelSelectionService.applyNatsumSelection({providerId:choice.provider||"oMLX",modelId:choice.model,...(choice.effort?{options:{reasoningLevel:choice.effort}}:{})});
+      }
       if(info.modesEnabled)await modes.bind(session.id);
       if(disposed||version!==generation)return;
       restoreInteractions(state,session.id);
@@ -324,7 +330,7 @@ export function createChat(info: WorkspaceInfo, models: ReturnType<typeof create
       if(state)restoreInteractions(state,next.id);
       modes.lock(false);
       const draft = draftChoices.get(next.id);
-      const last = next.turns.at(-1);
+      const last = next.turns.findLast(turn => turn.origin !== "backgroundResult");
       const selection = draft?.selection;
       if (selection && models.modelSelectionService?.applyNatsumSelection) {
         models.modelSelectionService.applyNatsumSelection({providerId:selection.provider,modelId:selection.id,
